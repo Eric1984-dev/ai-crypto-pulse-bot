@@ -44,11 +44,14 @@ by symbol rather than momentum rank, so it opened rank-4 ALGO-EUR while
 skipping rank-2 XPL-EUR. See the [first-cycle analysis](reports/new_strategy_2026-12-02.md).
 
 EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
-modeled 5% net-loss stop. Closed 1m candle lows are evaluated during the
-existing five-minute cycle, not continuously. The simulated stop is not a
-real exchange order or fill guarantee. The public-data strategy screen did
-not show a robust edge; v3 is a prospectively evaluated paper experiment only.
-The verified trades establish runtime execution, not profitability. See the
+modeled 5% net-loss stop. XSMOM adds a net break-even/1.5 × 4h ATR trail after
+estimated net profit reaches 0.5% of entry cost. Persisted high-water and stop
+values allow existing XSMOM positions to use the rule after runtime rollout.
+Closed 1m candle lows are evaluated during the existing five-minute cycle,
+not continuously. The simulated stop is not a real exchange order or fill
+guarantee. The public-data strategy screen did not show a robust edge; v3 is a
+prospectively evaluated paper experiment only. The verified trades establish
+runtime execution, not profitability. See the
 [implementation report](reports/new_strategy_2026-12-02.md).
 
 > **Historical material:** Sections below retain the pre-migration Supabase/Vercel design and phase history. Supabase is not part of the current project. These sections are not current deployment instructions or descriptions of the active runtime.
@@ -422,7 +425,7 @@ Each user profile without a portfolio is provisioned with a €10,000 simulated 
 
 ## Active Position Exit Policy
 
-The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. The active stop is the more protective of the 5% modeled net-loss threshold and, once armed, the +€3 net floor or high-water price minus 1.5 × ATR from 15 consecutive, closed 5-minute candles. The loss threshold includes modeled exit fee and slippage, but is not a guaranteed realized-loss ceiling because the runtime evaluates only fresh stored marks and gaps can exceed the threshold. Missing, stale, incomplete, misaligned, or gapped candles cannot create or advance the ATR trail; the loss stop remains active. The additive Phase 8.17 migration extends the allowed automatic-exit and audit reasons. Review and apply it after Phases 8.15 and 8.16 before deploying; this repository task does not apply it to the Pi database.
+The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to net break-even, and then trails the high-water price by 1.5 × closed 4h ATR. The loss threshold and break-even calculation include modeled exit fee and slippage, but are not guaranteed realized outcomes because the runtime evaluates stored marks and gaps can exceed the trigger. Missing, stale, incomplete, misaligned, or gapped candles cannot create or advance the ATR trail; existing stops remain active. The current schema already stores the needed high-water, stop, and exit-cursor values; this policy change requires no migration.
 
 ## Shadow Exit Scenarios
 

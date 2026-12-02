@@ -230,3 +230,20 @@ decisions by ascending rank before the three-position strategy cap is applied.
 Its focused repository regression passes. This code change is local only; it
 has not been deployed to or verified on the Raspberry Pi, so the first-cycle
 production evidence above remains an accurate record of the old behavior.
+
+### Local XSMOM profit-protection follow-up — 2026-12-02
+
+A read-only query through the configured PostgreSQL connection (database
+`ai_crypto_bot_store`, role `copilot_ro`, transaction read-only) showed the
+three XSMOM positions open with stored mark P&L of about +€2.97 before modeled
+exit costs. Estimated net P&L at the 16:00 CET stored market marks was about
++€0.86 if sold then; the latest strategy decisions were HOLD and the rebalance
+was not due. The existing XSMOM stop was still the approximately 5% modeled
+net-loss stop, not a profit-locking trail.
+
+The local exit policy now activates XSMOM protection at +0.5% estimated net
+profit relative to entry cost, raises the stop to net break-even, and ratchets
+at 1.5 × closed 4h ATR. Existing positions are included using their persisted
+high-water/stop values. Focused policy tests pass. No database write, migration,
+runtime deployment, or production verification was performed; the operator
+must pull the code to activate it.

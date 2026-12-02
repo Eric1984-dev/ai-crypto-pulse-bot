@@ -70,6 +70,15 @@ focused regression test passes. The fix is not deployed to or verified on the
 Pi. The three open trades establish runtime execution only, not profitability;
 see the [first-cycle report](reports/new_strategy_2026-12-02.md).
 
+### XSMOM profit-protection follow-up
+
+A local paper-exit update keeps the existing 5% modeled net-loss stop until
+estimated net profit reaches 0.5% of entry cost. It then moves the stop to net
+break-even and ratchets it with the high-water price at 1.5 × closed 4h ATR.
+Persisted high-water and stop values include existing open XSMOM positions
+when the operator deploys the code. Focused policy tests pass; the change is
+not deployed to or verified on the Pi and is not a profitability claim.
+
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).
 

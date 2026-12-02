@@ -132,8 +132,11 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   5% of its fee/slippage-inclusive entry cost basis. It is a simulated trigger,
   not a guaranteed realized-loss ceiling.
 - EMA and Donchian positions maintain a monotonic high-water mark and a
-  2.5 × ATR trail from 15 consecutive, closed 4h candles. XSMOM uses the hard
-  loss stop and its scheduled rank/hysteresis SELL decision.
+  2.5 × ATR trail from 15 consecutive, closed 4h candles. XSMOM keeps its hard
+  loss stop until estimated net profit reaches 0.5% of entry cost; it then
+  raises the stop to net break-even and trails the high-water mark by 1.5 ×
+  closed 4h ATR. The persisted high-water and stop values apply this rule to
+  existing open XSMOM positions when the updated runtime is deployed.
 - Closed 1m candle lows are checked from the saved exit cursor during each
   existing five-minute paper cycle. A low crossing exits at the stop price;
   if the candle opens below the stop, the simulated fill uses the open to model
@@ -147,14 +150,18 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   - **XSMOM:** at a due rebalance (at least three days after the latest executed
     XSMOM trade), an otherwise eligible held market is unranked or falls below
     rank 10. An ineligible market produces WAIT before this rank-exit check.
+    Separately, the automatic net-profit stop activates at +0.5% of entry cost,
+    then protects break-even and follows the high-water mark at 1.5 × closed
+    4h ATR.
 - Strategy SELL decisions are stored with their AI-decision attribution.
   Automatic hard-stop/ATR exits are SELL trades without an AI-decision link
   and retain the opening strategy version. There is no fixed take-profit.
 - Missing/stale/gapped candles cannot advance the trail; the hard stop remains
   active and a fresh market mark is still checked.
 
-The 2.5 × ATR and 5% stop are experimental PAPER risk settings, not validated
-profitability parameters. The operator reports that the required backup,
+The 2.5 × ATR, XSMOM +0.5% activation/1.5 × ATR trail, and 5% stop are
+experimental PAPER risk settings, not validated profitability parameters.
+The new XSMOM rule is local and has not been verified on the Pi. The operator reports that the required backup,
 reset, and Phase 8.18 migration were completed. The production value of
 `ENABLE_LIVE_TRADING=false` and any profitability result remain unverified.
 

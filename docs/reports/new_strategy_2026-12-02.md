@@ -247,3 +247,29 @@ The query returned the four rows above: three `EXECUTED / TRADE_EXECUTED`
 rows and one `SKIPPED / STRATEGY_POSITION_LIMIT` row. No profitability or
 live-trading conclusion follows; the current value of
 `ENABLE_LIVE_TRADING=false` was not checked in this query.
+
+## Local XSMOM profit-protection follow-up — 2026-12-02 16:04 CET
+
+A later read-only query through the configured PostgreSQL connection reported
+database `ai_crypto_bot_store`, role `copilot_ro`, and
+`transaction_read_only = on`. The latest stored market marks were captured at
+16:00 CET. All three original XSMOM positions remained open; their latest
+strategy decisions were HOLD with `rebalanceDue = false` and ranks 4 (ALGO),
+3 (BCH), and 1 (BILL).
+
+The database's stored mark-to-entry P&L summed to approximately +€2.97 before
+future exit costs. Applying the configured simulated sell slippage and fee to
+those marks produced estimated net P&L of about +€0.86 if all were sold at
+those marks: approximately +€0.04 ALGO, −€0.19 BCH, and +€1.01 BILL. These
+are mark-based estimates, not executable quotes. Each stored XSMOM stop still
+targeted approximately a €10 modeled net loss (5% of its roughly €200 entry
+cost); none had a profit-locking stop.
+
+The local paper exit policy now activates XSMOM profit protection after
+estimated net profit reaches 0.5% of entry cost, moves the stop to net
+break-even, and then ratchets it with the high-water price at 1.5 × closed 4h
+ATR. It applies to already-open XSMOM positions using their persisted
+high-water/stop state. The policy tests pass locally. No production database
+write, Pi deployment, or runtime verification was performed. The rule is a
+paper experiment, not evidence that the bot will achieve frequent or
+profitable exits.

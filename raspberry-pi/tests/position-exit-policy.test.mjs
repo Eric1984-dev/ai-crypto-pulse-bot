@@ -6,6 +6,7 @@ const NOW = new Date("2026-01-01T12:00:00.000Z");
 const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const EMA_VERSION = "3.0.0-ema-4h";
+const XSMOM_VERSION = "3.0.0-xsmom-slow";
 
 function fourHourCandles({
   high = "101",
@@ -99,6 +100,101 @@ test("the initial stop caps modeled net loss at five percent of entry cost basis
   );
   assert.equal(triggered.shouldExit, true);
   assert.equal(triggered.exitReason, "MAX_POSITION_LOSS_EXIT");
+});
+
+test("XSMOM retains its loss stop until net profit clears the activation threshold", () => {
+  const hardStop = assessPositionExit(
+    position({ strategy_version: XSMOM_VERSION, high_water_price: "100" }),
+    "100",
+    [],
+    [],
+    NOW
+  );
+  const belowActivation = assessPositionExit(
+    position({ strategy_version: XSMOM_VERSION, high_water_price: "100" }),
+    "100.7",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+
+  assert.equal(belowActivation.trailingStopPrice, hardStop.trailingStopPrice);
+  assert.equal(belowActivation.exitReason, "MAX_POSITION_LOSS_EXIT");
+  assert.equal(belowActivation.shouldExit, false);
+});
+
+test("XSMOM applies break-even protection to an existing position and trails at 1.5 ATR", () => {
+  const hardStop = assessPositionExit(
+    position({ strategy_version: XSMOM_VERSION, high_water_price: "100" }),
+    "100",
+    [],
+    [],
+    NOW
+  );
+  const existingPosition = position({
+    strategy_version: XSMOM_VERSION,
+    current_price: "100",
+    high_water_price: "104",
+    trailing_stop_price: hardStop.trailingStopPrice
+  });
+  const breakEven = assessPositionExit(
+    existingPosition,
+    "100.5",
+    [],
+    fourHourCandles({ high: "102", low: "98" }),
+    NOW
+  );
+  assert.ok(Number(breakEven.trailingStopPrice) > 100);
+  assert.ok(Number(breakEven.trailingStopPrice) < 100.5);
+  assert.equal(breakEven.exitReason, "ATR_TRAILING_EXIT");
+  assert.equal(breakEven.shouldExit, false);
+
+  const risingMark = assessPositionExit(
+    position({
+      strategy_version: XSMOM_VERSION,
+      current_price: "110",
+      high_water_price: "110",
+      trailing_stop_price: breakEven.trailingStopPrice
+    }),
+    "110",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+  assert.equal(risingMark.atr, "2.000000000000");
+  assert.equal(risingMark.trailingStopPrice, "107.000000000000");
+  assert.equal(risingMark.shouldExit, false);
+
+  const ratcheted = assessPositionExit(
+    position({
+      strategy_version: XSMOM_VERSION,
+      current_price: "111",
+      high_water_price: "110",
+      trailing_stop_price: risingMark.trailingStopPrice
+    }),
+    "111",
+    oneMinuteCandle({ open: "110", high: "112", low: "109", close: "111" }),
+    fourHourCandles(),
+    NOW
+  );
+  assert.equal(ratcheted.trailingStopPrice, "109.000000000000");
+  assert.equal(ratcheted.shouldExit, false);
+
+  const pullback = assessPositionExit(
+    position({
+      strategy_version: XSMOM_VERSION,
+      current_price: "111",
+      high_water_price: "112",
+      trailing_stop_price: ratcheted.trailingStopPrice
+    }),
+    "108",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+  assert.equal(pullback.trailingStopPrice, "109.000000000000");
+  assert.equal(pullback.exitReason, "ATR_TRAILING_EXIT");
+  assert.equal(pullback.shouldExit, true);
 });
 
 test("a closed one-minute candle low triggers a stop using the stop or gap-open price", () => {

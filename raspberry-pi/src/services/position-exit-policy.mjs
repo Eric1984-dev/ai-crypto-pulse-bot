@@ -5,13 +5,17 @@ const FOUR_HOUR_FRESHNESS_MS = 8 * 60 * 60 * 1000;
 const EXIT_NET_FACTOR_NUMERATOR = 9_965_025n;
 const EXIT_NET_FACTOR_DENOMINATOR = 10_000_000n;
 const ATR_STRATEGIES = new Set(["3.0.0-ema-4h", "3.0.0-donchian-regime"]);
+const XSMOM_STRATEGY_VERSION = "3.0.0-xsmom-slow";
 const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
-  version: "POSITION_EXIT_POLICY_V3_0_0",
+  version: "POSITION_EXIT_POLICY_V3_1_0",
   maximumLossBasisPoints: 500,
   atrMultipleNumerator: 5,
   atrMultipleDenominator: 2,
+  xsmomProfitActivationBasisPoints: 50,
+  xsmomAtrMultipleNumerator: 3,
+  xsmomAtrMultipleDenominator: 2,
   stopInterval: "1m",
   atrInterval: "4h",
   minimumAtrCandles: MINIMUM_ATR_CANDLES
@@ -20,7 +24,8 @@ export const POSITION_EXIT_POLICY = Object.freeze({
 export function assessPositionExit(position, marketPrice, oneMinuteCandles, fourHourCandles, now) {
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
-  const hardStop = maximumLossPrice(position);
+  const economics = getPositionEconomics(position);
+  const hardStop = maximumLossPrice(economics);
   let highWater = decimalToScaled(position.high_water_price ?? position.current_price);
   let existingStop = position.trailing_stop_price === null
     || position.trailing_stop_price === undefined
@@ -28,14 +33,28 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     : decimalToScaled(position.trailing_stop_price);
   const atrQuality = validateFourHourCandles(fourHourCandles, nowMs);
   const atr = atrQuality.valid ? calculateAtr(fourHourCandles) : null;
-  const useAtr = ATR_STRATEGIES.has(position.strategy_version);
+  const isXsmom = position.strategy_version === XSMOM_STRATEGY_VERSION;
+  const breakEvenStop = isXsmom
+    ? minimumNetExitPrice(economics, economics.entryCostBasis)
+    : null;
+  let profitProtectionArmed = isXsmom && (
+    (existingStop !== null && existingStop >= breakEvenStop)
+    || hasReachedXsmomProfitActivation(economics, highWater)
+  );
+  let useAtr = ATR_STRATEGIES.has(position.strategy_version)
+    || (isXsmom && profitProtectionArmed);
   let dataQuality = atrQuality.reason;
   let lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
   let stop = maxNullable(existingStop, hardStop);
   let stopReason = stop === hardStop ? "MAX_POSITION_LOSS_EXIT" : "ATR_TRAILING_EXIT";
 
+  if (profitProtectionArmed && breakEvenStop > stop) {
+    stop = breakEvenStop;
+    stopReason = "ATR_TRAILING_EXIT";
+  }
+
   if (useAtr && atr !== null && atr > 0n) {
-    const candidateStop = highWater - atr * 5n / 2n;
+    const candidateStop = calculateAtrStop(highWater, atr, isXsmom);
     if (candidateStop > stop) {
       stop = candidateStop;
       stopReason = "ATR_TRAILING_EXIT";
@@ -73,8 +92,17 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     }
     const high = decimalToScaled(candle.high);
     highWater = maxScaled(highWater, high);
+    if (isXsmom && !profitProtectionArmed
+      && hasReachedXsmomProfitActivation(economics, highWater)) {
+      profitProtectionArmed = true;
+      useAtr = true;
+      if (breakEvenStop > stop) {
+        stop = breakEvenStop;
+        stopReason = "ATR_TRAILING_EXIT";
+      }
+    }
     if (useAtr && atr !== null && atr > 0n) {
-      const candidateStop = highWater - atr * 5n / 2n;
+      const candidateStop = calculateAtrStop(highWater, atr, isXsmom);
       if (candidateStop > stop) {
         stop = candidateStop;
         stopReason = "ATR_TRAILING_EXIT";
@@ -84,8 +112,17 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
   }
 
   highWater = maxScaled(highWater, mark);
+  if (isXsmom && !profitProtectionArmed
+    && hasReachedXsmomProfitActivation(economics, highWater)) {
+    profitProtectionArmed = true;
+    useAtr = true;
+    if (breakEvenStop > stop) {
+      stop = breakEvenStop;
+      stopReason = "ATR_TRAILING_EXIT";
+    }
+  }
   if (useAtr && atr !== null && atr > 0n) {
-    const candidateStop = highWater - atr * 5n / 2n;
+    const candidateStop = calculateAtrStop(highWater, atr, isXsmom);
     if (candidateStop > stop) {
       stop = candidateStop;
       stopReason = "ATR_TRAILING_EXIT";
@@ -191,21 +228,52 @@ function calculateAtr(candles) {
   return total / BigInt(recent.length - 1);
 }
 
-function maximumLossPrice(position) {
+function getPositionEconomics(position) {
   const amount = decimalToScaled(position.amount);
   const entryCostBasis = position.entry_cost_basis === undefined
     ? amount * decimalToScaled(position.entry_price) / SCALE
     : decimalToScaled(position.entry_cost_basis);
-  const maximumLoss = entryCostBasis
-    * BigInt(POSITION_EXIT_POLICY.maximumLossBasisPoints)
-    / 10_000n;
-  const minimumNetProceeds = entryCostBasis - maximumLoss;
   const amountAfterExitCosts = amount * EXIT_NET_FACTOR_NUMERATOR
     / EXIT_NET_FACTOR_DENOMINATOR;
   if (amount <= 0n || entryCostBasis <= 0n || amountAfterExitCosts <= 0n) {
     throw new TypeError("An open paper position must have a positive cost basis and amount.");
   }
-  return ceilDivide(minimumNetProceeds * SCALE, amountAfterExitCosts) + 1n;
+  return { amount, entryCostBasis, amountAfterExitCosts };
+}
+
+function maximumLossPrice(economics) {
+  const { entryCostBasis } = economics;
+  const maximumLoss = entryCostBasis
+    * BigInt(POSITION_EXIT_POLICY.maximumLossBasisPoints)
+    / 10_000n;
+  const minimumNetProceeds = entryCostBasis - maximumLoss;
+  return minimumNetExitPrice(economics, minimumNetProceeds);
+}
+
+function minimumNetExitPrice(economics, minimumNetProceeds) {
+  return ceilDivide(
+    minimumNetProceeds * SCALE,
+    economics.amountAfterExitCosts
+  ) + 1n;
+}
+
+function hasReachedXsmomProfitActivation(economics, price) {
+  const activationProfit = economics.entryCostBasis
+    * BigInt(POSITION_EXIT_POLICY.xsmomProfitActivationBasisPoints)
+    / 10_000n;
+  const estimatedNetProceeds = economics.amount * price / SCALE
+    * EXIT_NET_FACTOR_NUMERATOR / EXIT_NET_FACTOR_DENOMINATOR;
+  return estimatedNetProceeds >= economics.entryCostBasis + activationProfit;
+}
+
+function calculateAtrStop(highWater, atr, isXsmom) {
+  const numerator = BigInt(isXsmom
+    ? POSITION_EXIT_POLICY.xsmomAtrMultipleNumerator
+    : POSITION_EXIT_POLICY.atrMultipleNumerator);
+  const denominator = BigInt(isXsmom
+    ? POSITION_EXIT_POLICY.xsmomAtrMultipleDenominator
+    : POSITION_EXIT_POLICY.atrMultipleDenominator);
+  return highWater - atr * numerator / denominator;
 }
 
 function validOhlc(candle) {
