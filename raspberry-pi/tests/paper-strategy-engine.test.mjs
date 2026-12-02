@@ -11,14 +11,14 @@ import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
 const NOW = new Date("2026-03-20T12:00:00.000Z");
 
 function createMarketData(symbol, {
-  fourHour = "flat",
+  hourly = "flat",
   daily = "up",
-  currentFourHourVolume = 200,
+  currentHourlyVolume = 200,
   dailyVolume = 2000,
-  staleFourHour = false
+  staleHourly = false
 } = {}) {
   const candles = [
-    ...createCandles(symbol, "4h", 60, fourHour, NOW, currentFourHourVolume, staleFourHour),
+    ...createCandles(symbol, "1h", 60, hourly, NOW, currentHourlyVolume, staleHourly),
     ...createCandles(symbol, "1d", 60, daily, NOW, dailyVolume, false, dailyVolume)
   ];
   return {
@@ -86,12 +86,12 @@ function decisionFor(result, strategyVersion, symbol) {
   );
 }
 
-test("EMA 4h requires an upward cross, volume confirmation, and daily EMA50 trend", () => {
+test("EMA 1h requires an upward cross, volume confirmation, and daily EMA50 trend", () => {
   const symbol = "SOL-EUR";
-  const data = createMarketData(symbol, { fourHour: "cross-up" });
+  const data = createMarketData(symbol, { hourly: "cross-up" });
   data.candles = data.candles.map((candle) => {
-    if (candle.interval !== "4h" || candle.timestamp.getTime() !== Math.max(
-      ...data.candles.filter(({ interval }) => interval === "4h")
+    if (candle.interval !== "1h" || candle.timestamp.getTime() !== Math.max(
+      ...data.candles.filter(({ interval }) => interval === "1h")
         .map(({ timestamp }) => timestamp.getTime())
     )) {
       return candle;
@@ -102,12 +102,12 @@ test("EMA 4h requires an upward cross, volume confirmation, and daily EMA50 tren
   const buy = analyze([data]);
   assert.equal(decisionFor(buy, PAPER_STRATEGIES[0].version, symbol).decision, "BUY");
 
-  const noVolume = createMarketData(symbol, { currentFourHourVolume: 50 });
+  const noVolume = createMarketData(symbol, { currentHourlyVolume: 50 });
   noVolume.candles = noVolume.candles.map((candle, index, values) => {
-    if (candle.interval !== "4h") return candle;
-    const fourthHourIndex = values.filter(({ interval }) => interval === "4h")
+    if (candle.interval !== "1h") return candle;
+    const hourlyIndex = values.filter(({ interval }) => interval === "1h")
       .findIndex(({ timestamp }) => timestamp.getTime() === candle.timestamp.getTime());
-    if (fourthHourIndex === 59) {
+    if (hourlyIndex === 59) {
       return { ...candle, close: 120, high: 121, volume: 50 };
     }
     return candle;
@@ -118,13 +118,13 @@ test("EMA 4h requires an upward cross, volume confirmation, and daily EMA50 tren
   );
 
   const noDailyTrend = createMarketData(symbol, {
-    fourHour: "flat",
+    hourly: "flat",
     daily: "down"
   });
   noDailyTrend.candles = noDailyTrend.candles.map((candle) =>
-    candle.interval === "4h" && candle.timestamp.getTime()
+    candle.interval === "1h" && candle.timestamp.getTime()
       === Math.max(...noDailyTrend.candles
-        .filter(({ interval }) => interval === "4h")
+        .filter(({ interval }) => interval === "1h")
         .map(({ timestamp }) => timestamp.getTime()))
       ? { ...candle, close: 120, high: 121, volume: 200 }
       : candle
@@ -135,15 +135,15 @@ test("EMA 4h requires an upward cross, volume confirmation, and daily EMA50 tren
   );
 });
 
-test("Donchian breakout entries require both BTC and ETH daily EMA50 regimes", () => {
+test("1h Donchian breakout entries require both BTC and ETH daily EMA50 regimes", () => {
   const rows = ["BTC-EUR", "ETH-EUR", "SOL-EUR"].map((symbol) =>
-    createMarketData(symbol, { fourHour: "flat", daily: "up" })
+    createMarketData(symbol, { hourly: "flat", daily: "up" })
   );
   const target = rows.find(({ market }) => market.symbol === "SOL-EUR");
   target.candles = target.candles.map((candle) => {
-    if (candle.interval !== "4h") return candle;
+    if (candle.interval !== "1h") return candle;
     const latest = Math.max(...target.candles
-      .filter(({ interval }) => interval === "4h")
+      .filter(({ interval }) => interval === "1h")
       .map(({ timestamp }) => timestamp.getTime()));
     return candle.timestamp.getTime() === latest
       ? { ...candle, close: 125, high: 126 }
@@ -162,7 +162,7 @@ test("Donchian breakout entries require both BTC and ETH daily EMA50 regimes", (
   assert.match(blocked.reason, /BTC_ETH_REGIME_OFF/);
 });
 
-test("cross-sectional momentum ranks positive 7d/14d returns and applies top-10 hysteresis", () => {
+test("daily cross-sectional momentum ranks positive 3d/7d returns and exits below rank 8", () => {
   const rows = Array.from({ length: 12 }, (_, index) =>
     createMarketData(`COIN${String(index + 1).padStart(2, "0")}-EUR`, {
       daily: "up"
@@ -184,17 +184,17 @@ test("cross-sectional momentum ranks positive 7d/14d returns and applies top-10 
     strategy_version === crossVersion
   );
   const rankSix = crossDecisions.find(({ indicators }) => indicators.rank === 6).symbol;
-  const rankEleven = crossDecisions.find(({ indicators }) => indicators.rank === 11).symbol;
+  const rankNine = crossDecisions.find(({ indicators }) => indicators.rank === 9).symbol;
   const held = analyze(rows, {
     openPositions: [
       { symbol: rankSix, strategy_version: crossVersion },
-      { symbol: rankEleven, strategy_version: crossVersion }
+      { symbol: rankNine, strategy_version: crossVersion }
     ]
   });
 
   assert.equal(decisionFor(held, crossVersion, rankSix).decision, "HOLD");
   assert.match(decisionFor(held, crossVersion, rankSix).reason, /HYSTERESIS/);
-  assert.equal(decisionFor(held, crossVersion, rankEleven).decision, "SELL");
+  assert.equal(decisionFor(held, crossVersion, rankNine).decision, "SELL");
   assert.equal(
     crossDecisions.filter(({ decision }) => decision === "BUY").length,
     5
@@ -204,7 +204,7 @@ test("cross-sectional momentum ranks positive 7d/14d returns and applies top-10 
 test("stablecoins, low-turnover markets, stale candles, and stale snapshots are excluded", () => {
   const stable = createMarketData("USDC-EUR");
   const illiquid = createMarketData("LOW-EUR", { dailyVolume: 1 });
-  const stale = createMarketData("STALE-EUR", { staleFourHour: true });
+  const stale = createMarketData("STALE-EUR", { staleHourly: true });
   const staleSnapshot = createMarketData("OLD-EUR");
   staleSnapshot.snapshot.captured_at = new Date(NOW.getTime() - 16 * 60 * 1000);
   const result = analyze([stable, illiquid, stale, staleSnapshot]);
@@ -213,7 +213,7 @@ test("stablecoins, low-turnover markets, stale candles, and stale snapshots are 
   assert.equal(excluded.get("USDC-EUR"), "STABLECOIN_MARKET");
   assert.equal(excluded.get("LOW-EUR"), "LOW_DAILY_TURNOVER");
   assert.ok(MIN_DAILY_TURNOVER_EUR >= 100_000);
-  assert.equal(excluded.get("STALE-EUR"), "STALE_4H_CANDLES");
+  assert.equal(excluded.get("STALE-EUR"), "STALE_1H_CANDLES");
   assert.equal(excluded.get("OLD-EUR"), "STALE_MARKET_DATA");
   assert.ok(result.staleMarkets.some(({ symbol }) => symbol === "STALE-EUR"));
 });
@@ -232,7 +232,7 @@ test("a cross-sectional signal error is isolated from EMA and Donchian decisions
     .startsWith("STRATEGY_ERROR"), true);
 });
 
-test("cross-sectional momentum does not rebalance before the three-day interval", () => {
+test("daily cross-sectional momentum does not rebalance before the one-day interval", () => {
   const rows = Array.from({ length: 6 }, (_, index) =>
     createMarketData(`COIN${index + 1}-EUR`)
   );

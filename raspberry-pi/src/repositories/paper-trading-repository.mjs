@@ -1,6 +1,9 @@
 import { withWriteTransaction } from "../database/write-transaction.mjs";
 import { queryReadOnly } from "./postgres-read.mjs";
-import { PAPER_STRATEGIES } from "../services/paper-strategy-engine.mjs";
+import {
+  ALL_PAPER_STRATEGIES,
+  PAPER_STRATEGIES
+} from "../services/paper-strategy-engine.mjs";
 
 export const MAX_PAPER_TRADING_MARKETS = 500;
 export const MAX_PAPER_STRATEGY_DECISIONS = MAX_PAPER_TRADING_MARKETS * PAPER_STRATEGIES.length;
@@ -10,7 +13,9 @@ export const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STRATEGY_VERSIONS = new Set(PAPER_STRATEGIES.map(({ version }) => version));
+const DECISION_STRATEGY_VERSIONS = new Set(PAPER_STRATEGIES.map(({ version }) => version));
+const POSITION_STRATEGY_VERSIONS = new Set(ALL_PAPER_STRATEGIES.map(({ version }) => version));
+const TRADE_STRATEGY_VERSIONS = POSITION_STRATEGY_VERSIONS;
 const STATUS_VALUES = new Set(["ACTIVE", "ANALYZING", "IDLE", "STOPPED", "ERROR"]);
 const EMERGENCY_VALUES = new Set(["NORMAL", "PAUSED", "EMERGENCY_STOP"]);
 const PAPER_EXECUTION_OUTCOMES = new Set(["EXECUTED", "SKIPPED", "DUPLICATE"]);
@@ -101,9 +106,9 @@ const LATEST_DECISIONS_SQL = `
   FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market
   CROSS JOIN (
     VALUES
-      ('3.0.0-ema-4h'::text, 1),
-      ('3.0.0-donchian-regime'::text, 2),
-      ('3.0.0-xsmom-slow'::text, 3)
+      ('3.1.0-ema-1h'::text, 1),
+      ('3.1.0-donchian-1h'::text, 2),
+      ('3.1.0-xsmom-daily'::text, 3)
   ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
@@ -124,7 +129,7 @@ const LATEST_DECISIONS_SQL = `
   ORDER BY strategy.priority ASC,
            CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
            CASE
-             WHEN latest_decision.strategy_version = '3.0.0-xsmom-slow'
+             WHEN latest_decision.strategy_version = '3.1.0-xsmom-daily'
                AND latest_decision.decision = 'BUY'
              THEN (latest_decision.indicators->>'rank')::integer
            END ASC NULLS LAST,
@@ -663,7 +668,7 @@ export class PaperTradingRepository {
           "PAPER_TRADING_DECISION_INVALID"
         );
       }
-      if (!STRATEGY_VERSIONS.has(decision.strategy_version)
+      if (!DECISION_STRATEGY_VERSIONS.has(decision.strategy_version)
         || typeof decision.strategy_name !== "string" || decision.strategy_name.trim() === "") {
         throw new PaperTradingRepositoryError(
           "An AI decision has an unsupported paper strategy version.",
@@ -732,7 +737,7 @@ export class PaperTradingRepository {
       requireNumeric(position.current_price, "position current price");
       requireNumeric(position.unrealized_pnl, "position unrealized P&L");
       requireNumeric(position.high_water_price, "position high-water price");
-      if (!STRATEGY_VERSIONS.has(position.strategy_version)) {
+      if (!POSITION_STRATEGY_VERSIONS.has(position.strategy_version)) {
         throw new PaperTradingRepositoryError(
           "An open paper position has an unsupported strategy version.",
           "PAPER_TRADING_POSITION_INVALID"
@@ -1177,7 +1182,7 @@ export class PaperTradingRepository {
       ].includes(executionReason)
         && (side !== "SELL" || decisionId !== null))
       || (executionReason === "AI_DECISION" && decisionId === null)
-      || !STRATEGY_VERSIONS.has(strategyVersion)) {
+      || !TRADE_STRATEGY_VERSIONS.has(strategyVersion)) {
       throw new TypeError("The paper trade source and decision reference are inconsistent.");
     }
     const result = await client.query(INSERT_TRADE_SQL, [

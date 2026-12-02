@@ -7,6 +7,7 @@ const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const EMA_VERSION = "3.0.0-ema-4h";
 const XSMOM_VERSION = "3.0.0-xsmom-slow";
+const FAST_XSMOM_VERSION = "3.1.0-xsmom-daily";
 
 function fourHourCandles({
   high = "101",
@@ -181,6 +182,22 @@ test("XSMOM retains its loss stop until net profit clears the activation thresho
   assert.equal(belowActivation.trailingStopPrice, hardStop.trailingStopPrice);
   assert.equal(belowActivation.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.equal(belowActivation.shouldExit, false);
+});
+
+test("the faster XSMOM version retains the existing profit-lock and ATR exit policy", () => {
+  const assessment = assessPositionExit(
+    position({
+      strategy_version: FAST_XSMOM_VERSION,
+      high_water_price: "100"
+    }),
+    "101",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+
+  assert.equal(assessment.exitReason, "ATR_TRAILING_EXIT");
+  assert.ok(Number(assessment.trailingStopPrice) > 100);
 });
 
 test("XSMOM activation from a fresh mark sets the minimum net-profit floor", () => {

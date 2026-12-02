@@ -19,29 +19,29 @@ The former standalone archive server is retired and is no longer used. The dashb
 
 The operator's live-state report is not an independent production check. See [deployment](./DEPLOYMENT.md), [API contracts](./API.md), the [Phase 9 authentication report](../raspberry-pi/docs/phase-9-dashboard-authentication.md), and the [Phase 10 cleanup report](./post-migration-cleanup-report.md).
 
-### Local v3 paper-strategy experiment
+### Local v3.1 faster paper-strategy experiment
 
-The local Pi code replaces the previous single V2.1 decision generator with
-three strategy-versioned decision streams. `3.0.0-ema-4h` uses a confirmed
-4h EMA(12/26) cross and positive daily EMA50 regime;
-`3.0.0-donchian-regime` uses 4h Donchian-55 with BTC/ETH daily EMA50 regime;
-`3.0.0-xsmom-slow` ranks positive 7d/14d momentum with top-five entries and
-top-ten hysteresis. All decisions use the watched-market list and share one
-system portfolio and cash balance.
+The local code replaces new v3.0 entries with three strategy-versioned
+streams: `3.1.0-ema-1h` uses a 1h EMA(12/26) cross, volume confirmation, and a
+positive daily EMA50 regime; `3.1.0-donchian-1h` uses a 1h Donchian-55 breakout
+with BTC/ETH daily EMA50 regime; `3.1.0-xsmom-daily` ranks positive 3d/7d
+momentum and rebalances daily, entering the top five and exiting below rank
+eight. All decisions use the watched-market list and share one system portfolio
+and cash balance.
 
-The paper executor processes signals EMA → Donchian → XSMOM, with nine total
-positions, three per strategy, one position per market, and a one-hour
-cooldown. Stablecoins, markets with median 20-day turnover below €100,000, and
-markets with stale/incomplete data are excluded. Existing position sizing,
-daily/portfolio drawdown brakes, and emergency controls remain. Phase 8.18
-labels positions and trades, installs single-market uniqueness, provides the
-forward-metrics view, and adds exit cursors. The operator reports that the Pi
-code was pulled, the paper data was reset, the migration was applied, and the
-runtime was started. A read-only tunnel query confirmed the first post-start
-cycle at 15:31 CET: three XSMOM BUY trades executed and one XSMOM BUY was
-skipped by the per-strategy position cap. The execution queue was alphabetical
-by symbol rather than momentum rank, so it opened rank-4 ALGO-EUR while
-skipping rank-2 XPL-EUR. See the [first-cycle analysis](reports/new_strategy_2026-12-02.md).
+The paper executor still processes signals EMA → Donchian → XSMOM, with nine
+total positions, three per strategy family (including still-open v3.0
+positions), one position per market, and a one-hour cooldown. Stablecoins,
+markets with median 20-day turnover below €100,000, and markets with
+stale/incomplete 1h or daily data are excluded. Existing sizing,
+daily/portfolio drawdown brakes, emergency controls, and 4h-ATR-based
+position-exit policy remain. Existing v3.0 positions remain eligible for
+automatic loss-stop, trailing-stop, and partial-profit exits, but receive no
+new v3.0 AI signal decisions. Phase 8.20 updates only the metrics view to
+include both historical v3.0 and local v3.1 versions. The v3.1 code and
+migration are not deployed/applied to the Pi; the latest operator-reported
+production state remains the earlier v3.0 rollout described in the
+[first-cycle analysis](reports/new_strategy_2026-12-02.md).
 
 EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
 modeled 5% net-loss stop. XSMOM adds a +0.25% minimum modeled net-profit

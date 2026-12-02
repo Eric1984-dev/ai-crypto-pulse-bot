@@ -26,9 +26,11 @@ test("price formatting preserves five decimals below one euro and two decimals f
   assert.match(formatPrice(1), /1\.00$/);
 });
 
-test("quantity formatting removes precision noise and compacts very large amounts", () => {
+test("quantity formatting preserves fractional amounts and compacts very large amounts", () => {
   assert.equal(formatQuantity("16348102.95927201"), "16.35M");
-  assert.equal(formatQuantity("220837.14636271"), "220,837");
+  assert.equal(formatQuantity("220837.14636271"), "220,837.14636271");
+  assert.equal(formatQuantity("1.01554321"), "1.01554321");
+  assert.equal(formatQuantity("1"), "1");
   assert.equal(formatQuantity("0.000123456789"), "0.00012346");
   assert.equal(formatQuantity(null), "—");
 });

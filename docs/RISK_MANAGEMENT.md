@@ -4,22 +4,26 @@
 
 The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 runtime, Phase 8.18 and Phase 8.19 migrations, and the Phase 8.19 exit follow-up are deployed. Read-only production catalog checks confirm the Phase 8.19 execution-reason constraint, indexes, and multi-SELL metrics view; no `PARTIAL_PROFIT_TAKE` trade has yet exercised the new trigger. Earlier read-only queries confirmed XSMOM entries and an automatic ATR exit; this is operational evidence, not a profitability result.
 
-### V3 shared-portfolio forward-paper experiment
+### V3.1 faster shared-portfolio paper experiment
 
-The three decision streams are `3.0.0-ema-4h` (4h EMA 12/26 cross,
-volume confirmation, daily close above EMA50), `3.0.0-donchian-regime` (4h
+The local active decision streams are `3.1.0-ema-1h` (1h EMA 12/26 cross,
+volume confirmation, daily close above EMA50), `3.1.0-donchian-1h` (1h
 Donchian-55 breakout with BTC/ETH daily-EMA50 regime), and
-`3.0.0-xsmom-slow` (positive 7d/14d cross-sectional momentum, top-five entries,
-top-ten hysteresis, at least three days between executed rebalances). They use
-one portfolio and shared cash; no strategy-specific portfolio, ledger, or cash
-balance is created.
+`3.1.0-xsmom-daily` (positive 3d/7d cross-sectional momentum, top-five entries,
+rank-eight exits, daily rebalance). They use one portfolio and shared cash.
+The operator-reported Pi runtime remains on v3.0 until the v3.1 code and Phase
+8.20 metrics-view migration are deployed by the operator.
 
-Stablecoin bases, stale/incomplete 4h or daily histories, and markets whose
-median 20-day daily turnover is below €100,000 are excluded from entries.
+The previous `3.0.0-*` versions remain recognized for existing positions but
+receive no new AI signal decisions. Those positions continue to use their
+automatic loss-stop, trailing-stop, and partial-profit controls. Stablecoin
+bases, stale/incomplete 1h or daily histories, and markets whose median
+20-day daily turnover is below €100,000 are excluded from new entries.
 Execution order is EMA, Donchian, XSMOM, with at most nine positions total,
-three per strategy, one position per market, and a one-hour cooldown. The V2.1
-confidence >=70 and daily/hourly-alignment execution gates are removed.
-Confidence is informational and is not a calibrated probability.
+three per strategy family including legacy positions, one position per market,
+and a one-hour cooldown. The V2.1 confidence >=70 and daily/hourly-alignment
+execution gates remain removed. Confidence is informational and is not a
+calibrated probability.
 
 The 10%-of-portfolio position-notional cap, five-percent daily drawdown block,
 15% portfolio drawdown block, 20% emergency stop, 0.25% fee, and 0.10%
@@ -33,8 +37,10 @@ at that historical candle's open: a fresh current mark is used, otherwise the
 exit is deferred without moving the candle cursor. Paper fills remain simulated
 and cannot guarantee stop execution.
 
-The first evaluation is after four weeks and at least 30 closed trades per
-strategy. Below 30 is “te weinig frequentie,” not success or failure. A
+The first evaluation is after four weeks and at least 30 closed positions per
+strategy. Below 30 is “te weinig frequentie,” not success or failure. V3.1 is
+intended to increase the opportunity rate, but actual frequency is not yet
+measured and the change does not guarantee 30 closures. A
 strategy succeeds only with net expectancy >0 and profit factor >1.2; the
 shared portfolio must have maximum drawdown <15%. Cash during a bearish market
 is valid behavior. Shared cash, slots, and drawdown controls make strategy

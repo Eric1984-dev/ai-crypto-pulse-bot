@@ -3,7 +3,10 @@ import {
   AI_DECISION_INTERVAL,
   MAX_CANDLES_PER_INTERVAL
 } from "../services/ai-engine.mjs";
-import { PAPER_STRATEGIES } from "../services/paper-strategy-engine.mjs";
+import {
+  ALL_PAPER_STRATEGIES,
+  PAPER_STRATEGIES
+} from "../services/paper-strategy-engine.mjs";
 import { canonicalJson } from "../services/ai-decision-identity.mjs";
 import { withWriteTransaction } from "../database/write-transaction.mjs";
 import {
@@ -18,7 +21,7 @@ export const AI_DECISION_WRITE_BATCH_SIZE = 50;
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const DECISIONS = new Set(["BUY", "SELL", "HOLD", "WAIT"]);
-const STRATEGY_VERSIONS = new Set(PAPER_STRATEGIES.map(({ version }) => version));
+const STRATEGY_VERSIONS = new Set(ALL_PAPER_STRATEGIES.map(({ version }) => version));
 const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
 
 const MARKET_SNAPSHOTS_SQL = `
@@ -93,7 +96,7 @@ const LATEST_XSMOM_TRADE_SQL = `
   SELECT MAX(trade.created_at) AS latest_trade_at
   FROM public."AI_Crypto_Bot_Trades" AS trade
   WHERE trade.portfolio_id = $1::uuid
-    AND trade.strategy_version = $2::text
+    AND trade.strategy_version = ANY($2::text[])
 `;
 
 export class AiAnalysisRepositoryError extends Error {
@@ -165,7 +168,7 @@ export class AiAnalysisRepository {
     const tradeResult = await queryReadOnly(
       this.pool,
       LATEST_XSMOM_TRADE_SQL,
-      [portfolioId, "3.0.0-xsmom-slow"],
+      [portfolioId, ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily"]],
       { logger: this.logger }
     );
     const latestXsmomTradeAt = tradeResult.rows[0]?.latest_trade_at ?? null;

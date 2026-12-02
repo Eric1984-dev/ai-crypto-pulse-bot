@@ -61,10 +61,45 @@ opgeslagen beslissingen; een read-only tunnelquery bevestigde vervolgens dat
 vier XSMOM BUY-signalen drie uitgevoerde paper buys en één
 `STRATEGY_POSITION_LIMIT`-skip opleverden. De strategiecap werd bereikt voordat
 de sterkste ranking was uitgevoerd: rank 2 XPL-EUR werd overgeslagen en rank 4
-ALGO-EUR geopend, doordat de executor alfabetisch op symbool ordent. Dit moet
-worden beoordeeld voordat XSMOM-prestaties worden geïnterpreteerd. De actuele
-waarde van `ENABLE_LIVE_TRADING=false` is niet bevestigd. Geen hypothese heeft
-bewezen positieve netto-expectancy.
+ALGO-EUR geopend, doordat de executor alfabetisch op symbool ordende. De
+operator meldt de latere rank-order-correctie uitgerold; de productie-impact
+is nog niet onafhankelijk gemeten. De actuele waarde van
+`ENABLE_LIVE_TRADING=false` is niet bevestigd. Geen hypothese heeft bewezen
+positieve netto-expectancy.
+
+### V3.1 hogere signaalfrequentie in paper
+
+Besluit:
+
+Vervang lokaal de nieuwe v3.0 entries door drie sneller reagerende,
+afzonderlijk versiebeheerbare paperstrategieën:
+
+- `3.1.0-ema-1h`: EMA(12/26)-cross op gesloten 1h-candles met volume- en
+  daily-EMA50-confirmatie.
+- `3.1.0-donchian-1h`: Donchian-55 op 1h-candles, met BTC/ETH daily-EMA50-
+  regimefilter.
+- `3.1.0-xsmom-daily`: cross-sectionele ranking op positieve 3d/7d returns,
+  top vijf voor entries, exit onder rank acht en dagelijks herwegen.
+
+Behoud de bestaande 10%-positiegrootte, maximaal negen open posities, maximaal
+drie posities per strategie-familie (ook over oude/nieuwe versies), één positie
+per markt, markt-cooldown, drawdown-remmen, emergency-stop, kostenmodel en
+vijfminutencyclus. Nieuwe strategieversies gebruiken hetzelfde 4h-ATR-
+gebaseerde uitstapbeleid; de code maakt de strategie niet kunstmatig actiever
+door risico- of datacontroles te versoepelen.
+
+Open v3.0-posities blijven geldig en tellen mee voor de familielimiet, maar
+krijgen geen nieuwe v3.0 AI-besluiten. Ze blijven onder de bestaande
+automatische verliesstop, ATR-trail en gedeeltelijke winstneming; de oude
+signaalgestuurde EMA/Donchian/XSMOM-uitstappen worden niet meer gegenereerd.
+Dit voorkomt een portfolio-reset of herschrijven van historische trades.
+
+Status:
+
+Lokaal geïmplementeerd als paper-experiment; tests en Phase 8.20-viewmigratie
+zijn vereist vóór operator-beheerde uitrol. Niet gebacktest en niet uitgerold
+door deze workspace. De vierweken/30-gesloten-posities-evaluatie blijft een
+meetdoel, geen gegarandeerde tradefrequentie of winstverwachting.
 
 ### Eenmalige gedeeltelijke winstneming
 

@@ -33,17 +33,17 @@ function decision(index = 1) {
   return {
     id: `00000000-0000-8000-8000-${String(index).padStart(12, "0")}`,
     symbol: "BTC-EUR",
-    interval: "4h",
+    interval: "1h",
     decision: "BUY",
     confidence: 75.25,
     indicators: {
-      interval: "4h",
+      interval: "1h",
       timeframes: { "1d": { trend: { direction: "bullish" } } }
     },
     reason: "Daily trend and confirmation are positive.",
     timestamp: "2026-03-20T12:00:00.000Z",
-    strategy_name: "CryptoPulse EMA 4h",
-    strategy_version: "3.0.0-ema-4h"
+    strategy_name: "CryptoPulse EMA 1h",
+    strategy_version: "3.1.0-ema-1h"
   };
 }
 
@@ -211,4 +211,40 @@ test("invalid AI decision input is rejected before opening a database transactio
   });
   await assert.rejects(repository.listLatestCandles(["BTC-EUR"], "2h"), /supported AI analysis interval/);
   assert.equal(pool.calls.length, 0);
+});
+
+test("legacy XSMOM positions remain valid and share the new daily rebalance clock", async () => {
+  const portfolioId = "00000000-0000-4000-8000-000000000100";
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('LEFT JOIN public."AI_Crypto_Bot_Positions"')) {
+        return {
+          rows: [{
+            portfolio_id: portfolioId,
+            symbol: "BTC-EUR",
+            strategy_version: "3.0.0-xsmom-slow"
+          }]
+        };
+      }
+      if (sql.includes('MAX(trade.created_at)')) {
+        return { rows: [{ latest_trade_at: "2026-03-19T12:00:00.000Z" }] };
+      }
+      return { rows: [] };
+    }
+  });
+  const repository = new AiAnalysisRepository(pool, { logger });
+
+  const context = await repository.listPaperStrategyContext();
+  const tradeQuery = pool.calls.find(({ sql }) => sql.includes("MAX(trade.created_at)"));
+
+  assert.deepEqual(context.openPositions, [{
+    symbol: "BTC-EUR",
+    strategy_version: "3.0.0-xsmom-slow"
+  }]);
+  assert.equal(context.latestXsmomTradeAt, "2026-03-19T12:00:00.000Z");
+  assert.deepEqual(tradeQuery.values, [
+    portfolioId,
+    ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily"]
+  ]);
+  assert.match(tradeQuery.sql, /strategy_version = ANY\(\$2::text\[\]\)/);
 });

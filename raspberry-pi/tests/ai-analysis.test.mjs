@@ -43,7 +43,7 @@ function createFixture({
   }));
   const candlesBySymbol = new Map(marketSymbols.map((symbol) => [
     symbol,
-    ["4h", "1d"].flatMap((interval) => createCandles(symbol, interval))
+    ["1h", "1d"].flatMap((interval) => createCandles(symbol, interval))
   ]));
   const snapshots = marketSymbols.map((symbol) => ({
     symbol,
@@ -111,7 +111,7 @@ function createFixture({
   };
 }
 
-test("AI service analyzes enabled markets in bounded 4h/1d batches and stores three strategies", async () => {
+test("AI service analyzes enabled markets in bounded 1h/1d batches and stores three strategies", async () => {
   const fixture = createFixture({ marketSymbols: MARKET_SYMBOLS });
 
   const result = await fixture.service.run();
@@ -120,7 +120,7 @@ test("AI service analyzes enabled markets in bounded 4h/1d batches and stores th
   assert.equal(result.analyzedMarkets, MARKET_SYMBOLS.length);
   assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
   assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
-  assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)), new Set(["4h", "1d"]));
+  assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)), new Set(["1h", "1d"]));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
   assert.equal(fixture.persistCalls, 1);
   const decisions = fixture.persisted[0];
@@ -168,7 +168,7 @@ test("strategy errors are logged and do not prevent other strategy decisions fro
 });
 
 test("a candle read failure fails before decisions are persisted", async () => {
-  const fixture = createFixture({ failInterval: "4h" });
+  const fixture = createFixture({ failInterval: "1h" });
 
   await assert.rejects(fixture.service.run(), /database failure/);
   assert.equal(fixture.persistCalls, 0);
@@ -179,5 +179,5 @@ test("strategy context errors fail closed before signal generation", async () =>
 
   await assert.rejects(fixture.service.run(), /strategy context failure/);
   assert.equal(fixture.persistCalls, 0);
-  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["4h", "1d"]);
+  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["1h", "1d"]);
 });

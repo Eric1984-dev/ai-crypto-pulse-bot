@@ -379,3 +379,46 @@ The initial forward-paper window recorded three XSMOM BUYs and one
 `ATR_TRAILING_EXIT` SELL for BILL-EUR with -€0.43 realized net P&L; ALGO-EUR and
 BCH-EUR remained open. This is an early operational sample, not a daily-rate
 estimate or evidence of strategy profitability.
+
+## Local faster-strategy revision v3.1 — 2026-12-02
+
+The user noted that four weeks with fewer than 30 closed positions per
+strategy would not provide enough evidence. The deployed v3.0 XSMOM rebalance
+interval is three days, and all three entry streams use 4h or daily signals.
+This local revision replaces new v3.0 entries with:
+
+- `3.1.0-ema-1h`: EMA(12/26) cross on closed 1h candles, with prior-20-hour
+  volume confirmation and the daily EMA50 trend filter.
+- `3.1.0-donchian-1h`: 1h Donchian-55 breakout with the existing BTC/ETH
+  daily-EMA50 regime requirement.
+- `3.1.0-xsmom-daily`: cross-sectional momentum over positive 3d and 7d
+  returns, top-five entries, exits below rank eight, and a one-day rebalance
+  interval.
+
+The nine-position portfolio maximum, three-position-per-family cap (including
+any remaining v3.0 position), one-position-per-market rule, one-hour
+market cooldown, liquidity/data filters, 10% notional limit, fees/slippage,
+drawdown controls, emergency stop, 4h-ATR exit policy, 1m stop checks, and
+five-minute runtime cycle are unchanged. Existing v3.0 positions remain
+recognized and automatically risk-managed, but no new v3.0 AI decisions,
+including their old signal-driven exits, are produced.
+
+Phase 8.20 updates only `AI_Crypto_Bot_Strategy_Forward_Metrics` to expose
+historical v3.0 and local v3.1 results while retaining Phase 8.19's aggregation
+of multiple SELL legs into one closed-position outcome. The migration is
+included in the Raspberry Pi runbook and has not been applied to production.
+The operator manages runtime deployment; this workspace did not deploy or
+write to production. No historical backtest was run, so the frequency change
+is a paper hypothesis, not a claim that the strategies will meet the 30-close
+target or be profitable.
+
+Executed local validation:
+
+| Validation | Result |
+|---|---|
+| `npm.cmd test --prefix raspberry-pi` | 292 passed, 0 failed, 0 skipped |
+| `node --test tests/database-migrations.test.js` | 27 passed, 0 failed, 2 skipped |
+| `git diff --check` | Passed |
+
+These checks do not verify Pi deployment, apply Phase 8.20, or establish
+production trade frequency or strategy performance.

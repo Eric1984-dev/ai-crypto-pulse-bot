@@ -29,7 +29,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.16-paper-execution-audit-conflict-key-select.sql \
   migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql \
   migrations/phase-8.18-shared-portfolio-strategy-experiment.sql \
-  migrations/phase-8.19-partial-profit-taking.sql
+  migrations/phase-8.19-partial-profit-taking.sql \
+  migrations/phase-8.20-faster-paper-strategy-metrics.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -313,6 +314,30 @@ WHERE schemaname = 'public'
 ORDER BY indexname;
 SELECT strategy_version, closed_trades, net_pnl, net_expectancy,
        profit_factor, win_rate_pct
+FROM public.\"AI_Crypto_Bot_Strategy_Forward_Metrics\"
+ORDER BY strategy_version;
+"
+```
+
+## Phase 8.20 faster-strategy metrics
+
+Phase 8.20 updates only the forward-metrics view so it includes both the
+historical v3.0 strategy versions and the faster v3.1 paper versions. It does
+not alter trades, positions, balances, or risk controls. Apply it after Phase
+8.19 and before starting runtime code that emits v3.1 decisions. Back up the
+database and use the same operator-managed stop/apply/verify/start procedure.
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.20-faster-paper-strategy-metrics.sql
+```
+
+Verify that all six historical/current strategy rows are returned:
+
+```bash
+sudo -u postgres psql --dbname=ai_crypto_bot_store --command="
+SELECT strategy_version, closed_trades, trades_per_day
 FROM public.\"AI_Crypto_Bot_Strategy_Forward_Metrics\"
 ORDER BY strategy_version;
 "

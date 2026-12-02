@@ -169,6 +169,8 @@ The additive Phase 8.17 Pi migration expands the trade-execution reason constrai
 
 The additive Phase 8.19 Pi migration enables `PARTIAL_PROFIT_TAKE`, replaces the unique trade position/side index with a non-unique lookup plus a unique BUY-per-position index, and updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to aggregate every SELL leg into one completed-position result. It adds no tables or columns and must be applied after Phase 8.18 before deploying the partial-exit runtime. The operator reports it deployed; a read-only production catalog check confirms the expected constraint, indexes, and view definition. No partial-profit trade has yet been recorded, so live trigger behavior remains unobserved. Do not apply it automatically or reset the paper portfolio for this migration.
 
+The local Phase 8.20 migration replaces only `AI_Crypto_Bot_Strategy_Forward_Metrics` so it reports both legacy v3.0 and faster v3.1 strategy versions. It retains Phase 8.19's aggregation of every SELL leg per closed position and changes no portfolio rows or risk controls. It must be manually applied after Phase 8.19 and before deploying runtime code that emits v3.1 decisions; it has not been applied to production by this workspace.
+
 Historical migration files are stored in `PostgreSQL/migrations/` and run in timestamp order:
 
 1. `20261031190000_create_agent_tables.sql` creates the prefixed schema, constraints, indexes, Auth synchronization triggers, RLS policies, and grants.

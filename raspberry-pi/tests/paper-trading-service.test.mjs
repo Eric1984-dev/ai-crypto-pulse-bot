@@ -1101,7 +1101,7 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
         unrealized_pnl: "0",
         high_water_price: "10",
         trailing_stop_price: null,
-        strategy_version: EMA_VERSION
+        strategy_version: "3.0.0-ema-4h"
       })),
       listMarketData: async (_client, symbols) =>
         symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }))

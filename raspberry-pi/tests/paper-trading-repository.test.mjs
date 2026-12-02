@@ -132,30 +132,30 @@ test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank
       INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
         (id, symbol, decision, confidence, indicators, strategy_name, strategy_version, created_at)
       VALUES
-        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', 'BUY', 70, '{}', 'EMA', '3.0.0-ema-4h',
+        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', 'BUY', 70, '{}', 'EMA', '3.1.0-ema-1h',
           '2026-11-16T12:00:00Z'),
-        ('00000000-0000-4000-8000-000000000002', 'BTC-EUR', 'BUY', 80, '{}', 'EMA', '3.0.0-ema-4h',
+        ('00000000-0000-4000-8000-000000000002', 'BTC-EUR', 'BUY', 80, '{}', 'EMA', '3.1.0-ema-1h',
           '2026-11-16T12:05:00Z'),
-        ('00000000-0000-4000-8000-000000000003', 'BTC-EUR', 'SELL', 85, '{}', 'EMA', '3.0.0-ema-4h',
+        ('00000000-0000-4000-8000-000000000003', 'BTC-EUR', 'SELL', 85, '{}', 'EMA', '3.1.0-ema-1h',
           '2026-11-16T12:05:00Z'),
-        ('00000000-0000-4000-8000-000000000004', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA', '3.0.0-ema-4h',
+        ('00000000-0000-4000-8000-000000000004', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA', '3.1.0-ema-1h',
           '2026-11-16T12:04:00Z'),
-        ('00000000-0000-4000-8000-000000000005', 'DOGE-EUR', 'BUY', 90, '{}', 'EMA', '3.0.0-ema-4h',
+        ('00000000-0000-4000-8000-000000000005', 'DOGE-EUR', 'BUY', 90, '{}', 'EMA', '3.1.0-ema-1h',
           '2026-11-16T12:06:00Z'),
         ('00000000-0000-4000-8000-000000000006', 'BTC-EUR', 'BUY', 91, '{}', 'Donchian',
-          '3.0.0-donchian-regime', '2026-11-16T12:07:00Z'),
+          '3.1.0-donchian-1h', '2026-11-16T12:07:00Z'),
         ('00000000-0000-4000-8000-000000000007', 'BTC-EUR', 'WAIT', 88, '{}', 'XSMOM',
-          '3.0.0-xsmom-slow', '2026-11-16T12:08:00Z'),
+          '3.1.0-xsmom-daily', '2026-11-16T12:08:00Z'),
         ('00000000-0000-4000-8000-000000000008', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA',
-          '3.0.0-ema-4h', '2026-11-16T12:06:00Z'),
+          '3.1.0-ema-1h', '2026-11-16T12:06:00Z'),
         ('00000000-0000-4000-8000-000000000009', 'ALGO-EUR', 'BUY', 100, '{"rank": 4}', 'XSMOM',
-          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000010', 'BCH-EUR', 'BUY', 100, '{"rank": 3}', 'XSMOM',
-          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000011', 'BILL-EUR', 'BUY', 100, '{"rank": 1}', 'XSMOM',
-          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000012', 'XPL-EUR', 'BUY', 100, '{"rank": 2}', 'XSMOM',
-          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z');
+          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z');
     `);
     const repository = new PaperTradingRepository({
       connect: async () => ({
@@ -176,49 +176,49 @@ test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank
         id: "00000000-0000-4000-8000-000000000003",
         symbol: "BTC-EUR",
         decision: "SELL",
-        strategy_version: "3.0.0-ema-4h"
+        strategy_version: "3.1.0-ema-1h"
       },
       {
         id: "00000000-0000-4000-8000-000000000008",
         symbol: "ETH-EUR",
         decision: "HOLD",
-        strategy_version: "3.0.0-ema-4h"
+        strategy_version: "3.1.0-ema-1h"
       },
       {
         id: "00000000-0000-4000-8000-000000000006",
         symbol: "BTC-EUR",
         decision: "BUY",
-        strategy_version: "3.0.0-donchian-regime"
+        strategy_version: "3.1.0-donchian-1h"
       },
       {
         id: "00000000-0000-4000-8000-000000000011",
         symbol: "BILL-EUR",
         decision: "BUY",
-        strategy_version: "3.0.0-xsmom-slow"
+        strategy_version: "3.1.0-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000012",
         symbol: "XPL-EUR",
         decision: "BUY",
-        strategy_version: "3.0.0-xsmom-slow"
+        strategy_version: "3.1.0-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000010",
         symbol: "BCH-EUR",
         decision: "BUY",
-        strategy_version: "3.0.0-xsmom-slow"
+        strategy_version: "3.1.0-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000009",
         symbol: "ALGO-EUR",
         decision: "BUY",
-        strategy_version: "3.0.0-xsmom-slow"
+        strategy_version: "3.1.0-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000007",
         symbol: "BTC-EUR",
         decision: "WAIT",
-        strategy_version: "3.0.0-xsmom-slow"
+        strategy_version: "3.1.0-xsmom-daily"
       }
     ]);
   } finally {
@@ -570,6 +570,11 @@ test("Phase 8.19 supports split position exits and aggregates metrics per closed
       "utf8"
     );
     await database.exec(partialProfitMigration);
+    const fasterStrategyMetricsMigration = await readFile(
+      new URL("../migrations/phase-8.20-faster-paper-strategy-metrics.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(fasterStrategyMetricsMigration);
 
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (reason_code)
@@ -593,6 +598,21 @@ test("Phase 8.19 supports split position exits and aggregates metrics per closed
       },
       {
         strategy_version: "3.0.0-xsmom-slow",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.1.0-donchian-1h",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.1.0-ema-1h",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.1.0-xsmom-daily",
         closed_trades: 0,
         max_portfolio_drawdown_pct: "0"
       }

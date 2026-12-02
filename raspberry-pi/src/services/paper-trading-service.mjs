@@ -7,6 +7,7 @@ import {
   assessPositionExit,
   POSITION_EXIT_POLICY
 } from "./position-exit-policy.mjs";
+import { getPaperStrategyFamily } from "./paper-strategy-engine.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.10,
@@ -746,8 +747,9 @@ function getBuySkipReason({
   if (openPositions.length >= PAPER_TRADING_RULES.maxOpenPositions) {
     return "MAX_OPEN_POSITIONS";
   }
-  if (openPositions.filter(({ strategy_version: strategyVersion }) =>
-    strategyVersion === decision.strategy_version
+  const strategyFamily = getPaperStrategyFamily(decision.strategy_version);
+  if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
+    getPaperStrategyFamily(version) === strategyFamily
   ).length >= PAPER_TRADING_RULES.maxOpenPositionsPerStrategy) {
     return "STRATEGY_POSITION_LIMIT";
   }

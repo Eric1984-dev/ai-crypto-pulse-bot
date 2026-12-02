@@ -4,6 +4,56 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Experiment: Faster Shared-Portfolio Strategies (v3.1)
+
+### Strategy / Versions
+
+- `3.1.0-ema-1h`
+- `3.1.0-donchian-1h`
+- `3.1.0-xsmom-daily`
+
+### Change Date
+
+2026-12-02
+
+### Changes
+
+- Move EMA(12/26) and Donchian-55 entries/exits to closed 1h candles while
+  retaining volume and daily BTC/ETH regime filters.
+- Rebalance cross-sectional momentum daily using 3d/7d returns; enter the top
+  five and exit below rank eight.
+- Keep all position, portfolio, cooldown, fee/slippage, drawdown, emergency,
+  and exit controls unchanged. Count legacy v3.0 positions against the same
+  three-position strategy-family limit.
+- Preserve existing v3.0 positions for automatic risk exits only; no new v3.0
+  AI decisions are generated.
+- Add Phase 8.20 to expose both v3.0 and v3.1 versions through the
+  multi-SELL-aggregating forward-metrics view.
+
+### Reason and Hypothesis
+
+The original 4h/daily signals and three-day XSMOM rebalance cadence were too
+slow to reasonably expect 30 closed positions per strategy in four weeks.
+Shorter signal intervals and daily cross-sectional rebalance should create
+more opportunities without relaxing risk gates. Higher frequency is only a
+hypothesis; additional turnover can lose to fees, slippage, and spread.
+
+### Monitoring and Success Criteria
+
+Keep the existing four-week review and 30-closed-position-per-strategy target.
+Measure signal count, executed entries, reason-coded blocks, closed-position
+count, trades/day, net expectancy and profit factor after costs, drawdown, and
+average holding time. Do not count individual partial SELL ledger rows as
+separate closed-position observations.
+
+### Results
+
+Not yet measured. The implementation and Phase 8.20 migration are local;
+runtime deployment and migration application remain operator-managed. No
+backtest or profitability claim was made.
+
+---
+
 ### Experiment: Shared-Portfolio Strategy Search (v3)
 
 ### Strategy / Versions
@@ -66,9 +116,10 @@ XSMOM BUY decisions, three executed and one XPL-EUR BUY skipped with
 because same-priority decisions are ordered alphabetically rather than by
 momentum rank. The local latest-decision query has since been corrected to
 order XSMOM BUYs by ascending rank before the per-strategy position cap, and a
-focused regression test passes. The fix is not deployed to or verified on the
-Pi. The three open trades establish runtime execution only, not profitability;
-see the [first-cycle report](reports/new_strategy_2026-12-02.md).
+focused regression test passes. The operator later reported this correction
+deployed; its production allocation effect has not been independently
+measured. The three first-cycle trades establish runtime execution only, not
+profitability; see the [first-cycle report](reports/new_strategy_2026-12-02.md).
 
 ### XSMOM profit-protection follow-up
 
@@ -80,8 +131,9 @@ mark instead of a historical candle fill when an exit trigger is more than one
 runtime cycle late. If the mark is stale, it defers and retains the exit
 cursor. Persisted high-water and stop values include existing open XSMOM
 positions. A later read-only Pi query recorded an automatic XSMOM ATR exit,
-but did not identify its exact runtime build. This local update still requires
-operator-managed rollout and does not guarantee profitability through gaps.
+but did not identify its exact runtime build. The operator later reported this
+exit follow-up deployed; the exact running build remains unverified, and the
+policy does not guarantee profitability through gaps.
 
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).

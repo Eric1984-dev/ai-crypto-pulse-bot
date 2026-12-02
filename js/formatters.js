@@ -32,7 +32,6 @@
     maximumFractionDigits: 2
   });
   const quantityFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 8 });
-  const integerQuantityFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
   const compactQuantityFormat = new Intl.NumberFormat("en-GB", {
     notation: "compact",
     maximumFractionDigits: 2
@@ -230,9 +229,7 @@
     if (absoluteQuantity >= 1_000_000) {
       return compactQuantityFormat.format(quantity).replace(/([a-z])$/, (suffix) => suffix.toUpperCase());
     }
-    return absoluteQuantity >= 1
-      ? integerQuantityFormat.format(quantity)
-      : quantityFormat.format(quantity);
+    return quantityFormat.format(quantity);
   }
 
   function formatCurrency(value) {

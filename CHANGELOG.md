@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve fractional asset quantities in the dashboard and trade history instead of rounding amounts of one unit or more to whole numbers.
+- Replace the local v3.0 new-entry signals with versioned 1h EMA/Donchian strategies and daily 3d/7d XSMOM to pursue higher paper-trade frequency. Keep existing risk controls and legacy-position family caps; add Phase 8.20 for v3.0/v3.1 forward metrics. No backtest or production rollout is claimed.
 - Clarify Open Position AI Status with the latest strategy/version, strategy-specific context and rationale, and explicit distinction between missing Market Strength and unavailable market data. The operator reports the dashboard update deployed; latest market signal is not necessarily the position-entry signal and paper execution remains risk-checked.
 - Add a one-time 50% paper scale-out at +1.0% estimated net profit to all three v3 strategies, preserve the existing exit policy for the remainder, and add Phase 8.19 support for multiple SELL legs while retaining one BUY per position. The operator reports the runtime and migration deployed; read-only production catalog checks confirm the Phase 8.19 constraint, indexes, and multi-SELL metrics view. No partial-profit event has been recorded yet. Keep the full runtime at five minutes; results remain experimental.
 - Raise the XSMOM post-activation stop from modeled break-even to a minimum +0.25% net-profit floor after +0.5% activation. Process all valid 1m candles across missing bars; for a trigger detected more than one runtime cycle late, use a fresh current mark rather than backdating the fill, and retain the exit cursor when market data is stale. Paper-only; gaps can still breach the floor.

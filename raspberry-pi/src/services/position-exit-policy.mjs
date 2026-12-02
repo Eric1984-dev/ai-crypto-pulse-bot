@@ -4,8 +4,16 @@ const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const FOUR_HOUR_FRESHNESS_MS = 8 * 60 * 60 * 1000;
 const EXIT_NET_FACTOR_NUMERATOR = 9_965_025n;
 const EXIT_NET_FACTOR_DENOMINATOR = 10_000_000n;
-const ATR_STRATEGIES = new Set(["3.0.0-ema-4h", "3.0.0-donchian-regime"]);
-const XSMOM_STRATEGY_VERSION = "3.0.0-xsmom-slow";
+const ATR_STRATEGIES = new Set([
+  "3.0.0-ema-4h",
+  "3.0.0-donchian-regime",
+  "3.1.0-ema-1h",
+  "3.1.0-donchian-1h"
+]);
+const XSMOM_STRATEGY_VERSIONS = new Set([
+  "3.0.0-xsmom-slow",
+  "3.1.0-xsmom-daily"
+]);
 const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
@@ -37,7 +45,7 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     : decimalToScaled(position.trailing_stop_price);
   const atrQuality = validateFourHourCandles(fourHourCandles, nowMs);
   const atr = atrQuality.valid ? calculateAtr(fourHourCandles) : null;
-  const isXsmom = position.strategy_version === XSMOM_STRATEGY_VERSION;
+  const isXsmom = XSMOM_STRATEGY_VERSIONS.has(position.strategy_version);
   const breakEvenStop = isXsmom
     ? minimumNetExitPrice(economics, economics.entryCostBasis)
     : null;
