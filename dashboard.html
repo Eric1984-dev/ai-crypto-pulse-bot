@@ -165,7 +165,7 @@
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain AI Decisions" aria-controls="kpi-info-ai-decisions" aria-describedby="kpi-info-ai-decisions" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-ai-decisions" role="tooltip" hidden>The number of AI decisions recorded for your account.</span>
+              <span class="kpi-info-popover" id="kpi-info-ai-decisions" role="tooltip" hidden>Recorded BUY, SELL, HOLD, and WAIT signals across strategies. A BUY signal is not the same as an executed paper entry.</span>
             </dt>
             <dd data-dashboard-value="aiDecisions">—</dd>
           </div>
@@ -321,6 +321,21 @@
       </section>
 
       <section class="dashboard-grid dashboard-grid-lists" aria-label="Portfolio, agent, and risk summaries">
+        <article class="dashboard-panel" aria-labelledby="paper-strategies-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Paper strategy set · v3.1</p>
+              <h2 id="paper-strategies-heading">Current strategies</h2>
+            </div>
+          </div>
+          <ul class="dashboard-list">
+            <li><strong>EMA 1h · 3.1.0-ema-1h</strong><span>EMA(12/26) cross with volume confirmation; the daily close must be above EMA50.</span></li>
+            <li><strong>Donchian 1h · 3.1.0-donchian-1h</strong><span>Break above the previous 55 hourly candles; BTC and ETH must both be above daily EMA50.</span></li>
+            <li><strong>XSMOM daily · 3.1.0-xsmom-daily</strong><span>Rank positive 3-day/7-day momentum daily; enter the top 5 and hold through rank 8.</span></li>
+          </ul>
+          <p class="dashboard-muted">Signals use closed 1-hour and daily candles plus fresh market data. Exit monitoring separately uses 1-minute candles and 4-hour ATR. All strategies share the paper portfolio: position caps, cooldown, and risk checks can block a BUY signal.</p>
+          <a class="dashboard-link" href="/analytics.html">View the strategy signal-to-trade funnel</a>
+        </article>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
             <div><p class="eyebrow">AI signals</p><h2>Near Buy <span class="dashboard-panel-count">(<span data-dashboard-value="nearBuyMarkets">0</span>)</span></h2></div>

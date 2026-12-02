@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Clarify the dashboard's v3.1 strategies, signal-versus-entry distinction, strategy-specific context, and candle-data exclusions; document the active data tables. No signal logic or risk controls changed.
 - Add a per-strategy-version Analytics funnel for BUY decisions, audited execution attempts, executed entries, global/per-strategy position-limit and occupied-market blocks, other skips, duplicates, current open positions, and distinct closures in the selected period. Reuse existing APIs/tables; no migration or Vercel function added. Pi/dashboard rollout remains operator-managed.
 - Preserve fractional asset quantities in the dashboard and trade history instead of rounding amounts of one unit or more to whole numbers.
 - Replace v3.0 new-entry signals with versioned 1h EMA/Donchian strategies and daily 3d/7d XSMOM to pursue more paper-trade opportunities; preserve risk controls, add legacy-position family caps, and add Phase 8.20 metrics-view support. The operator reports the runtime and migration deployed/applied on the Pi. The shared metrics query showed no closed v3.1 positions at that check; no backtest, frequency result, or profitability claim is made.

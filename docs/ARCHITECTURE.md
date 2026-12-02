@@ -45,6 +45,19 @@ closed v3.1 positions at that check. The frequency increase remains a
 hypothesis, not a measured result or profitability claim. See the
 [strategy report](reports/new_strategy_2026-12-02.md).
 
+The v3.1 strategy definitions are code-defined, not loaded from the
+`AI_Crypto_Bot_Strategies` catalog table. The active market universe comes from
+`AI_Crypto_Bot_Watched_Markets`; eligibility also checks fresh snapshots in
+`AI_Crypto_Bot_Market_Data` and fresh closed 1h/1d candles in
+`AI_Crypto_Bot_Candles`. EMA/Donchian calculate their signal from 1h candles
+and daily filters; XSMOM ranks daily 3d/7d returns. The shared portfolio/open
+position state is read from `AI_Crypto_Bot_Portfolios` and
+`AI_Crypto_Bot_Positions`; `AI_Crypto_Bot_Trades` supplies XSMOM's last-trade
+rebalance timestamp. Signals are stored in `AI_Crypto_Bot_AI_Decisions`.
+Paper execution records trades/positions and per-evaluation results in
+`AI_Crypto_Bot_Paper_Execution_Audit`. Stop/trailing-exit monitoring separately
+uses 1m candles and 4h ATR from the same candles table.
+
 The existing Analytics API/page now combines versioned BUY decisions,
 reason-coded execution attempts, executed entries, current open positions, and
 distinct positions closed in the selected period into a strategy funnel. It

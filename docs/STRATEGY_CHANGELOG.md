@@ -30,6 +30,29 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 - Add Phase 8.20 to expose both v3.0 and v3.1 versions through the
   multi-SELL-aggregating forward-metrics view.
 
+### Runtime data sources
+
+The active v3.1 strategy definitions are code-defined in
+`raspberry-pi/src/services/paper-strategy-engine.mjs`; the signal engine does
+not load them from `AI_Crypto_Bot_Strategies`.
+
+- `AI_Crypto_Bot_Watched_Markets` supplies the enabled market universe.
+- `AI_Crypto_Bot_Market_Data` supplies the fresh market snapshot required for
+  eligibility.
+- `AI_Crypto_Bot_Candles` supplies closed candles. All three strategies
+  require fresh 1h and 1d history for eligibility. EMA and Donchian signals
+  use 1h candles; EMA also checks the daily EMA50, Donchian uses BTC/ETH daily
+  EMA50 regimes, and XSMOM ranks 1d close returns over 3d and 7d.
+- `AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions` provide the shared
+  paper portfolio and open-position context. `AI_Crypto_Bot_Trades` provides
+  the last XSMOM trade time for its daily rebalance and stores executions.
+- `AI_Crypto_Bot_AI_Decisions` stores strategy signals and versions.
+  `AI_Crypto_Bot_Paper_Execution_Audit` stores evaluated execution outcomes.
+  The paper executor also reads and updates the portfolio, positions, and
+  trades.
+- Exit monitoring is separate from signal generation: it reads 1m candles
+  and 4h candles for ATR-based stops from `AI_Crypto_Bot_Candles`.
+
 ### Reason and Hypothesis
 
 The original 4h/daily signals and three-day XSMOM rebalance cadence were too

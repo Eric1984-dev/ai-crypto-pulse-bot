@@ -874,45 +874,61 @@
       : {};
     const strategyVersion = latestDecision.strategyVersion || indicators.strategyVersion;
     const reasonCode = getDecisionReasonCode(latestDecision.reason);
+    if (indicators.universeEligible === false) {
+      return describeStrategyExclusion(indicators.exclusionReason);
+    }
 
-    if (strategyVersion === "3.0.0-donchian-regime") {
+    if (strategyVersion === "3.0.0-donchian-regime"
+      || strategyVersion === "3.1.0-donchian-1h") {
+      const currentVersion = strategyVersion === "3.1.0-donchian-1h";
+      const prefix = currentVersion ? "1-hour Donchian-55; " : "";
       if (indicators.regimeAvailable !== true) {
-        return "BTC/ETH regime data unavailable.";
+        return currentVersion
+          ? "BTC/ETH daily EMA50 regime data unavailable."
+          : "BTC/ETH regime data unavailable.";
       }
       if (indicators.regimeBullish === true) {
-        return "BTC and ETH are above their daily EMA50 (regime on).";
+        return `${prefix}BTC and ETH are above their daily EMA50 (regime on).`;
       }
       if (indicators.btcAboveDailyEma50 === false
         && indicators.ethAboveDailyEma50 === false) {
-        return "BTC and ETH are below their daily EMA50 (regime off).";
+        return `${prefix}BTC and ETH are below their daily EMA50 (regime off).`;
       }
-      return "The BTC/ETH daily EMA50 regime is off.";
+      return currentVersion
+        ? `${prefix}the BTC/ETH daily EMA50 regime filter is off.`
+        : "The BTC/ETH daily EMA50 regime is off.";
     }
 
-    if (strategyVersion === "3.0.0-ema-4h") {
+    if (strategyVersion === "3.0.0-ema-4h" || strategyVersion === "3.1.0-ema-1h") {
+      const interval = strategyVersion === "3.1.0-ema-1h" ? "1-hour" : "4-hour";
+      const emaLabel = strategyVersion === "3.1.0-ema-1h" ? "EMA(12/26)" : "EMA";
       if (reasonCode === "EMA_POSITION_HELD") {
-        return "The 4-hour EMA exit condition has not triggered.";
+        return `The ${interval} ${emaLabel} exit condition has not triggered.`;
       }
       const checks = indicators.entryChecks;
       if (checks && typeof checks === "object") {
         if (checks.crossDown === true) {
-          return "The 4-hour EMA crossover turned down.";
+          return `The ${interval} ${emaLabel} crossover turned down.`;
         }
         const missingChecks = [];
         if (checks.crossUp !== true) {
-          missingChecks.push("4-hour EMA crossover not confirmed");
+          missingChecks.push(`${interval} ${emaLabel} crossover not confirmed`);
         }
         if (checks.volumeConfirmed !== true) {
           missingChecks.push("volume not confirmed");
         }
         if (checks.dailyTrendPositive !== true) {
-          missingChecks.push("daily trend below EMA50");
+          missingChecks.push("daily close not above EMA50");
         }
         if (missingChecks.length === 0) {
-          return "The 4-hour EMA, volume, and daily trend checks are confirmed.";
+          return `${interval} ${emaLabel}, volume, and daily EMA50 checks are confirmed.`;
         }
         return missingChecks.join("; ");
       }
+    }
+
+    if (strategyVersion === "3.1.0-xsmom-daily") {
+      return describeV31XsmomContext(indicators);
     }
 
     if (strategyVersion === "3.0.0-xsmom-slow") {
@@ -941,6 +957,45 @@
       return "Market data is available; this strategy does not provide an aggregate market-strength score.";
     }
     return "No market-strength score was stored with this signal.";
+  }
+
+  function describeStrategyExclusion(reason) {
+    const explanations = {
+      STABLECOIN_MARKET: "Stablecoin-base markets are excluded from strategy signals.",
+      MISSING_MARKET_DATA: "No current market-data snapshot is available.",
+      INVALID_MARKET_DATA: "The current market-data snapshot failed validation.",
+      STALE_MARKET_DATA: "The current market-data snapshot is older than 15 minutes.",
+      INSUFFICIENT_CLOSED_CANDLES: "At least 56 closed 1-hour and 50 closed daily candles are required.",
+      STALE_1H_CANDLES: "The latest closed 1-hour candle is older than the 2-hour freshness limit.",
+      STALE_1D_CANDLES: "The latest closed daily candle is older than the 72-hour freshness limit.",
+      INVALID_CANDLES: "One or more 1-hour or daily candles failed validation.",
+      LOW_DAILY_TURNOVER: "Median 20-day daily turnover is below the €100,000 eligibility floor."
+    };
+    return explanations[reason] || `This market is excluded from new signals (${reason || "reason not recorded"}).`;
+  }
+
+  function describeV31XsmomContext(indicators) {
+    const returns = [];
+    if (Number.isFinite(indicators.return3dPct)) {
+      returns.push(`3-day ${formatStrategyReturn(indicators.return3dPct)}`);
+    }
+    if (Number.isFinite(indicators.return7dPct)) {
+      returns.push(`7-day ${formatStrategyReturn(indicators.return7dPct)}`);
+    }
+    const returnSummary = returns.length ? ` (${returns.join(", ")})` : "";
+    const rank = Number.isSafeInteger(indicators.rank) && indicators.rank > 0
+      ? `rank #${indicators.rank} among positive-momentum markets`
+      : indicators.positiveAbsoluteMomentum === false
+        ? "not ranked because both 3-day and 7-day returns must be positive"
+        : "rank unavailable";
+    const cadence = indicators.rebalanceDue === false
+      ? "Next daily rebalance is not due"
+      : "Daily rebalance";
+    return `${cadence}: ${rank}${returnSummary}; enter the top 5 and hold through rank 8.`;
+  }
+
+  function formatStrategyReturn(value) {
+    return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
   }
 
   function describeMarketView(value) {
@@ -979,6 +1034,22 @@
       ? latestDecision.decision.toUpperCase()
       : "";
     const reasonCode = getDecisionReasonCode(latestDecision.reason);
+    const indicators = latestDecision.strategyIndicators
+      && typeof latestDecision.strategyIndicators === "object"
+      ? latestDecision.strategyIndicators
+      : {};
+    if (indicators.universeEligible === false) {
+      return strategyContext;
+    }
+    const strategyVersion = latestDecision.strategyVersion || indicators.strategyVersion;
+    const v31Rationale = describeV31StrategyRationale(
+      strategyVersion,
+      reasonCode,
+      indicators
+    );
+    if (v31Rationale) {
+      return v31Rationale;
+    }
     const strategyRationales = {
       BTC_ETH_REGIME_OFF: "The Donchian BTC/ETH daily EMA50 filter is off.",
       BTC_ETH_REGIME_DATA_UNAVAILABLE: "BTC/ETH regime data was unavailable for this analysis.",
@@ -1036,6 +1107,47 @@
       return "This strategy does not provide an aggregate market-strength score; see its context above.";
     }
     return "No recent AI decision is available for this market.";
+  }
+
+  function describeV31StrategyRationale(strategyVersion, reasonCode, indicators) {
+    if (strategyVersion === "3.1.0-ema-1h") {
+      const rationales = {
+        EMA_CROSS_DOWN_1H: "The 1-hour EMA(12/26) crossed down; the strategy signals an exit.",
+        EMA_POSITION_HELD: "No 1-hour EMA(12/26) down-cross has occurred, so the strategy holds.",
+        EMA_CROSS_UP_1H: "The 1-hour EMA(12/26) crossed up with volume confirmation and a positive daily EMA50 trend.",
+        EMA_ENTRY_NOT_CONFIRMED: "The 1-hour cross, volume, and daily EMA50 entry checks are not all satisfied."
+      };
+      return rationales[reasonCode] || null;
+    }
+
+    if (strategyVersion === "3.1.0-donchian-1h") {
+      const rationales = {
+        BTC_ETH_REGIME_OFF: "The BTC/ETH daily EMA50 regime requirement is not met.",
+        BTC_ETH_REGIME_DATA_UNAVAILABLE: "BTC or ETH daily data was unavailable for the regime check.",
+        DONCHIAN_BREAKOUT_55_1H: "The latest 1-hour close broke above the previous 55 one-hour-candle highs.",
+        DONCHIAN_BREAKOUT_NOT_CONFIRMED: "The latest 1-hour close has not exceeded the previous 55-candle high.",
+        DONCHIAN_CLOSE_BELOW_20_BAR_LOW: "The latest 1-hour close fell below the previous 20-candle low.",
+        DONCHIAN_POSITION_HELD: "The bullish regime remains on and no 20-candle exit condition has triggered."
+      };
+      return rationales[reasonCode] || null;
+    }
+
+    if (strategyVersion === "3.1.0-xsmom-daily") {
+      const rationales = {
+        XSMOM_REBALANCE_NOT_DUE: "Cross-sectional momentum entries and exits are evaluated once per day.",
+        XSMOM_OUTSIDE_TOP_5: "This market is not in the top-five entry ranks for positive 3-day and 7-day momentum.",
+        XSMOM_TOP_5: "This market ranks in the top five for positive 3-day and 7-day momentum.",
+        XSMOM_HYSTERESIS_HOLD: "The position remains within the top-eight hold range."
+      };
+      if (reasonCode === "XSMOM_OUTSIDE_TOP_10") {
+        return Number.isSafeInteger(indicators.rank) && indicators.rank > 8
+          ? `Rank #${indicators.rank} is outside the top-eight hold range; an exit is signaled.`
+          : "The market no longer qualifies for ranking on positive 3-day and 7-day momentum; an exit is signaled.";
+      }
+      return rationales[reasonCode] || null;
+    }
+
+    return null;
   }
 
   function renderActivityTimestamps(documentRef, view, recentTrades) {

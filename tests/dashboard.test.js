@@ -628,6 +628,99 @@ test("position AI status explains v3 Donchian context instead of reporting missi
   assert.match(unavailableCard.textContent, /Strategy ContextMarket data was unavailable for this signal\./);
 });
 
+test("position AI status explains v3.1 signal rules and candle exclusions", () => {
+  const { dashboardDocument, elements } = createDashboardDocument();
+  const strategies = [
+    {
+      symbol: "EMA-EUR",
+      version: "3.1.0-ema-1h",
+      name: "CryptoPulse EMA 1h",
+      decision: "HOLD",
+      reason: "EMA_ENTRY_NOT_CONFIRMED: entry checks failed.",
+      indicators: {
+        universeEligible: true,
+        marketData: { available: true },
+        entryChecks: { crossUp: false, volumeConfirmed: true, dailyTrendPositive: true }
+      }
+    },
+    {
+      symbol: "DON-EUR",
+      version: "3.1.0-donchian-1h",
+      name: "CryptoPulse Donchian 1h Regime",
+      decision: "BUY",
+      reason: "DONCHIAN_BREAKOUT_55_1H: breakout.",
+      indicators: {
+        universeEligible: true,
+        marketData: { available: true },
+        regimeAvailable: true,
+        regimeBullish: true,
+        btcAboveDailyEma50: true,
+        ethAboveDailyEma50: true
+      }
+    },
+    {
+      symbol: "XSMOM-EUR",
+      version: "3.1.0-xsmom-daily",
+      name: "CryptoPulse Cross-Sectional Momentum Daily",
+      decision: "SELL",
+      reason: "XSMOM_OUTSIDE_TOP_10: exit.",
+      indicators: {
+        universeEligible: true,
+        marketData: { available: true },
+        rank: 9,
+        return3dPct: 1.2,
+        return7dPct: 5.4,
+        positiveAbsoluteMomentum: true,
+        rebalanceDue: true
+      }
+    },
+    {
+      symbol: "STALE-EUR",
+      version: "3.1.0-ema-1h",
+      name: "CryptoPulse EMA 1h",
+      decision: "WAIT",
+      reason: "STALE_1D_CANDLES: daily data is stale.",
+      indicators: {
+        universeEligible: false,
+        exclusionReason: "STALE_1D_CANDLES",
+        marketData: { available: true }
+      }
+    }
+  ];
+
+  dashboard.renderDashboard({
+    openPositionAiStatus: {
+      count: strategies.length,
+      items: strategies.map((strategy) => ({
+        symbol: strategy.symbol,
+        amount: 1,
+        entry_price: 1,
+        current_market_price: 1,
+        latestAiDecision: {
+          decision: strategy.decision,
+          strategyName: strategy.name,
+          strategyVersion: strategy.version,
+          reason: strategy.reason,
+          marketStrength: null,
+          strategyIndicators: strategy.indicators
+        }
+      }))
+    }
+  }, dashboardDocument, null);
+
+  const cards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;
+  assert.equal(cards.length, 4);
+  assert.match(cards[0].textContent, /1-hour EMA\(12\/26\) crossover not confirmed/);
+  assert.match(cards[0].textContent, /1-hour cross, volume, and daily EMA50 entry checks/);
+  assert.doesNotMatch(cards[0].textContent, /4-hour/);
+  assert.match(cards[1].textContent, /1-hour Donchian-55; BTC and ETH are above their daily EMA50/);
+  assert.match(cards[1].textContent, /previous 55 one-hour-candle highs/);
+  assert.match(cards[2].textContent, /rank #9 among positive-momentum markets \(3-day \+1\.20%, 7-day \+5\.40%\)/);
+  assert.match(cards[2].textContent, /outside the top-eight hold range/);
+  assert.match(cards[3].textContent, /latest closed daily candle is older than the 72-hour freshness limit/);
+  assert.doesNotMatch(cards[3].textContent, /market conditions are unavailable/i);
+});
+
 test("dashboard omits all scanner content and uses only its watched-market summary", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const script = fs.readFileSync(path.join(rootDirectory, "js", "dashboard.js"), "utf8");
@@ -637,6 +730,15 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(html, /href="\/scanner\.html"/);
   assert.match(html, /Portfolio history/);
   assert.match(html, /data-portfolio-chart/);
+  const strategyOverview = html.match(
+    /<article class="dashboard-panel" aria-labelledby="paper-strategies-heading">([\s\S]*?)<\/article>/
+  );
+  assert.ok(strategyOverview);
+  assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
+  assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
+  assert.match(strategyOverview[1], /3\.1\.0-xsmom-daily/);
+  assert.match(strategyOverview[1], /1-minute candles and 4-hour ATR/);
+  assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
 
 test("infrastructure metrics are collapsed below the live backend signal", () => {
