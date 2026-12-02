@@ -46,7 +46,7 @@ The repository migrations explicitly revoke `PUBLIC` execution from the known ap
 
 ### 4. Utility compatibility and activation sequence
 
-[`archive-market-seed.mjs`](../../archive-server/src/archive-market-seed.mjs#L238) compares the connected source identity and `transaction_read_only`, checks `public` schema `USAGE`/`CREATE`, and checks `SELECT` versus `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE` on the watched-market table. The role created by the SQL satisfies that contract once a password has been set and `LOGIN` enabled.
+`archive-market-seed.mjs` (retired source path: `../../archive-server/src/archive-market-seed.mjs#L238`) compares the connected source identity and `transaction_read_only`, checks `public` schema `USAGE`/`CREATE`, and checks `SELECT` versus `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE` on the watched-market table. The role created by the SQL satisfies that contract once a password has been set and `LOGIN` enabled.
 
 The SQL validates the initial disabled-login role. The separate `ALTER ROLE ... LOGIN` step is not covered by that validation block, so repeat the role-attribute and effective-privilege checks after activation, using an owner inspection and a test connection as the reader. Compare the reader-visible row count with a trusted owner count before setting `SUPABASE_ARCHIVE_MARKET_READ_SCOPE_CONFIRMED=true`; that flag is an operator attestation, not a visibility proof.
 
@@ -70,7 +70,7 @@ The `default_transaction_read_only` role setting is defense in depth, not the au
 
 - Removed superseded draft: `ARCHIVE_MARKET_READER_ROLE.sql`
 - [`ARCHIVE_MARKET_READER_SETUP.md`](./ARCHIVE_MARKET_READER_SETUP.md)
-- [`archive-market-seed.mjs`](../../archive-server/src/archive-market-seed.mjs)
+- `archive-market-seed.mjs` (retired source path: `../../archive-server/src/archive-market-seed.mjs`)
 - [`20261031190000_create_agent_tables.sql`](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql)
 - [`DATABASE.md`](../DATABASE.md)
 - [`ARCHIVE_CREDENTIAL_IMPLEMENTATION.md`](./ARCHIVE_CREDENTIAL_IMPLEMENTATION.md)

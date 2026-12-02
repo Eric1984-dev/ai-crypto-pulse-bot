@@ -9,7 +9,7 @@ Use this sequence only after the owner accepts the reader-role limitation descri
 ## 1. Confirm prerequisites and stop conditions
 
 - [ ] Confirm the Supabase project reference from its Dashboard Connect panel. Do not rely only on the database name `postgres` to identify the project.
-- [ ] Confirm the Supabase server is PostgreSQL 16 or later. [`ARCHIVE_MARKET_READER_ROLE_V2.sql`](../../ARCHIVE_MARKET_READER_ROLE_V2.sql) requires the PostgreSQL 16 membership-option columns.
+- [ ] Confirm the Supabase server is PostgreSQL 16 or later. `ARCHIVE_MARKET_READER_ROLE_V2.sql` (retired source path: `../../ARCHIVE_MARKET_READER_ROLE_V2.sql`) requires the PostgreSQL 16 membership-option columns.
 - [ ] Confirm the archive database is `ai_crypto_bot_archive`, the archive schema is deployed, the watched-market table is empty, and a recoverable archive backup exists.
 - [ ] Confirm the Pi can reach the Supabase **direct** PostgreSQL endpoint and validate its TLS certificate. The utility rejects pooler endpoints.
 - [ ] Confirm a dedicated, non-owner archive writer is available with only `USAGE` on `public` and `SELECT`/`INSERT`/`UPDATE` on the watched-market table. Keep the health-check `ARCHIVE_DB_*` account read-only and separate.
@@ -66,7 +66,7 @@ Expected: `source_rows = distinct_ids = distinct_symbols = 102`. If not, stop an
 ## 3. Supabase: create the temporary reader
 
 1. Use the approved database-change process to record/authorize the temporary role and RLS policy.
-2. In the verified Supabase `postgres` database, execute the entire [`ARCHIVE_MARKET_READER_ROLE_V2.sql`](../../ARCHIVE_MARKET_READER_ROLE_V2.sql) once.
+2. In the verified Supabase `postgres` database, execute the entire `ARCHIVE_MARKET_READER_ROLE_V2.sql` (retired source path: `../../ARCHIVE_MARKET_READER_ROLE_V2.sql`) once.
 3. Do **not** combine V2 with the superseded V1 role or standalone RLS drafts; those files have been removed. V2 creates the policy itself.
 4. If the transaction raises an exception, stop. A transaction failure rolls back the role and grants; inspect the reported privilege/state rather than broadening access.
 5. In a trusted administrator `psql` session connected to the same Supabase project, set the password without placing it in SQL, shell history, or this repository:
@@ -331,6 +331,6 @@ After both runs and validations pass:
 - [Archive market seed implementation](./ARCHIVE_MARKET_SEED_IMPLEMENTATION.md)
 - [Archive credential implementation](./ARCHIVE_CREDENTIAL_IMPLEMENTATION.md)
 - [V2 role review](./ARCHIVE_MARKET_READER_ROLE_V2_REVIEW.md)
-- [Archive schema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
-- [Seed utility](../../archive-server/src/archive-market-seed.mjs)
+- Archive schema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)
+- Seed utility (retired source path: `../../archive-server/src/archive-market-seed.mjs`)
 - [Database documentation](../DATABASE.md)

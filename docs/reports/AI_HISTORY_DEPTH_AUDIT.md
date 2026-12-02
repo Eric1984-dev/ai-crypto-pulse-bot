@@ -35,7 +35,7 @@ Freshness exclusions account for the difference between fetched and analyzed tot
 
 ## Indicator lookbacks in the implementation
 
-The depths below describe the current calculations in [lib/ai-engine.mjs](../../lib/ai-engine.mjs). “All history” means a recursive calculation consumes the supplied series; it does not mean each old candle has equal influence.
+The depths below describe the current calculations in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`). “All history” means a recursive calculation consumes the supplied series; it does not mean each old candle has equal influence.
 
 | Indicator | Candles affecting the latest value | Finite or recursive? | Notes |
 |---|---:|---|---|
@@ -101,7 +101,7 @@ Therefore, **76.31% fewer rows must not be reported as 76.31% less billed Disk I
 
 ## Evidence and limitations
 
-- Formula and fetch-limit source: [lib/ai-engine.mjs](../../lib/ai-engine.mjs)
+- Formula and fetch-limit source: `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`)
 - Production row-count source: live `AI_Crypto_Bot_AI_Decisions` records from the 102-symbol run at 2026-11-03 20:31:18.941 UTC.
 - Current history distribution and cap simulations: live grouped counts from `AI_Crypto_Bot_Candles`, 102 symbols per interval.
 - Query/index context: [CANDLE_QUERY_PLAN_REPORT.md](./CANDLE_QUERY_PLAN_REPORT.md).

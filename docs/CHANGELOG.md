@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Prune the unused Raspberry Pi health handler and retired Supabase project config, refresh stale phase/instruction text, and clarify focused test selection; retain Near Buy because the dashboard and Pi API still use it.
 - Clarify the dashboard's v3.1 strategies, signal-versus-entry distinction, strategy-specific context, and candle-data exclusions; document the active data tables. No signal logic or risk controls changed.
 - Add a per-strategy-version Analytics funnel for BUY decisions, audited execution attempts, executed entries, global/per-strategy position-limit and occupied-market blocks, other skips, duplicates, current open positions, and distinct closures in the selected period. Reuse existing APIs/tables; no migration or Vercel function added. Pi/dashboard rollout remains operator-managed.
 - Preserve fractional asset quantities in the dashboard and trade history instead of rounding amounts of one unit or more to whole numbers.

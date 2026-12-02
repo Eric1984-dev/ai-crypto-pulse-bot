@@ -80,7 +80,7 @@ The five current open positions equal the configured limit. Their values below u
 | `WIN-EUR` | 70.57 | -21.93 |
 | **Total** | | **-167.47** |
 
-All five are currently enabled and must stay in every proposed universe until their positions close. [ROADMAP.md](../ROADMAP.md) identifies the missing durable execution-outcome audit as backlog; therefore, raw BUY counts and confidence-qualified counts are not actual executed or rejected-trade counts.
+All five are currently enabled and must stay in every proposed universe until their positions close. [ROADMAP.md](../../ROADMAP.md) identifies the missing durable execution-outcome audit as backlog; therefore, raw BUY counts and confidence-qualified counts are not actual executed or rejected-trade counts.
 
 ## Per-market evidence
 

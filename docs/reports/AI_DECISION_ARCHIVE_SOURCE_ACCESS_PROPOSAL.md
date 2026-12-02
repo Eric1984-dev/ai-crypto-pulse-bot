@@ -17,10 +17,10 @@ Do not revoke `TEMP` or function execution from `PUBLIC`. Those are shared datab
 
 ## Existing repository findings
 
-- [`ARCHIVE_MARKET_READER_ROLE_V2.sql`](../../ARCHIVE_MARKET_READER_ROLE_V2.sql) creates `cryptopulse_archive_market_reader` and grants `SELECT` only on `AI_Crypto_Bot_Watched_Markets`. It is not a decision reader and its role name does not follow the project prefix.
+- `ARCHIVE_MARKET_READER_ROLE_V2.sql` (retired source path: `../../ARCHIVE_MARKET_READER_ROLE_V2.sql`) creates `cryptopulse_archive_market_reader` and grants `SELECT` only on `AI_Crypto_Bot_Watched_Markets`. It is not a decision reader and its role name does not follow the project prefix.
 - The removed `ARCHIVE_MARKET_READER_RLS_MIGRATION.sql` draft added a watched-market policy only and duplicated the role script's policy creation. It was superseded by the V2 role setup artifact.
 - The source migration creates `AI_Crypto_Bot_AI_Decisions_select_authenticated` with `USING (true)` for `authenticated`, revokes application-table grants from `PUBLIC`, `anon`, and `authenticated`, and grants `SELECT` to `authenticated`. There is no archive-reader decision policy.
-- [`AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql) defines archive tables and constraints; it does not provision roles or grants.
+- `AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql` (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`) defines archive tables and constraints; it does not provision roles or grants.
 - The archive CLI requires a direct source role with decision-table `SELECT`, a matching all-row RLS policy, verified TLS, and no effective access to unrelated project tables. It uses a read-only source transaction. This does not make the PostgreSQL login itself absolutely incapable of other writes.
 
 ## Prepared source-role scope
@@ -181,7 +181,7 @@ If a dependency or active-session error occurs, stop and inspect it; do not forc
 
 ## Pi-local read-only archive verification procedure
 
-This procedure is for an authorized operator **on the Raspberry Pi**. It does not use SSH or the Vercel tunnel. Use only already-provisioned connection profiles and credentials. If those are unavailable, stop; do not place a password in a command, environment dump, shell history, or log. The source profile uses the user-verified decision reader. The Pi-local writer role is prepared in [the writer-role SQL script](../../archive-server/sql/prepare-archive-decision-writer.sql) but has not been applied; it remains `NOLOGIN` until separately approved and provisioned. Before then, use only an already-authorized Pi-local inspection identity for read-only checks. Do not use the agent role or change its login state as part of this procedure.
+This procedure is for an authorized operator **on the Raspberry Pi**. It does not use SSH or the Vercel tunnel. Use only already-provisioned connection profiles and credentials. If those are unavailable, stop; do not place a password in a command, environment dump, shell history, or log. The source profile uses the user-verified decision reader. The Pi-local writer role is prepared in the writer-role SQL script (retired source path: `../../archive-server/sql/prepare-archive-decision-writer.sql`) but has not been applied; it remains `NOLOGIN` until separately approved and provisioned. Before then, use only an already-authorized Pi-local inspection identity for read-only checks. Do not use the agent role or change its login state as part of this procedure.
 
 Use `psql` service aliases backed by the existing protected PostgreSQL service/passfile configuration; do not put credentials in the service name or command line. Ensure the services retain verified TLS (`sslmode=verify-full`) and the intended certificate trust. Replace the service-alias placeholders with already configured aliases only.
 

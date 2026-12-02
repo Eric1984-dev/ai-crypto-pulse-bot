@@ -34,7 +34,7 @@ The implementation still compares snapshot timestamps with a reference time capt
 
 The incident comprised 38 analysis cycles and 3,876 decisions. All 102 markets were affected in each cycle. The stored quotes had non-null prices and capture timestamps; their capture times were only **6.7–31.7 seconds before** the corresponding decision persistence time, averaging 16.3 seconds. This does not resemble a prolonged absence of provider data.
 
-The AI engine captures its reference time near run start, fetches market snapshots later, then validates the fetched timestamps against that earlier reference. A snapshot timestamp later than the reference is treated as stale, even if it is recent relative to when the decision is stored. This is consistent with the production evidence and with overlapping refresh/analysis execution or runtime clock skew. The retained records do not include run-start timestamps or correlated market-refresh execution logs, so neither cause can be confirmed. See [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs) and the detailed production findings in [`STRATEGY_HEALTH_AUDIT.md`](./STRATEGY_HEALTH_AUDIT.md).
+The AI engine captures its reference time near run start, fetches market snapshots later, then validates the fetched timestamps against that earlier reference. A snapshot timestamp later than the reference is treated as stale, even if it is recent relative to when the decision is stored. This is consistent with the production evidence and with overlapping refresh/analysis execution or runtime clock skew. The retained records do not include run-start timestamps or correlated market-refresh execution logs, so neither cause can be confirmed. See `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) and the detailed production findings in [`STRATEGY_HEALTH_AUDIT.md`](./STRATEGY_HEALTH_AUDIT.md).
 
 The incident ended between the last stale decision at 16:15:48 and the first clean full batch at 16:20:45. There is no timestamped scheduler change or verified Vercel deployment event in that interval. Thus, production recovery is bounded to that interval, but cannot be attributed to a specific action.
 
@@ -78,6 +78,6 @@ The full available decision history after the Nov 1 incident likewise contains n
 - [`CANDLE_REFRESH_COVERAGE_REPORT.md`](./CANDLE_REFRESH_COVERAGE_REPORT.md) — Nov 3 production candle coverage.
 - [`SCHEDULER_CADENCE_VERIFICATION.md`](./SCHEDULER_CADENCE_VERIFICATION.md) — observed cron-job.org configuration and Vercel request volume.
 - [`POST_SCHEDULER_OPPORTUNITY_ANALYSIS.md`](./POST_SCHEDULER_OPPORTUNITY_ANALYSIS.md) — complete AI-analysis batches observed on Nov 3.
-- [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs) — AI run timing and market-snapshot freshness validation.
+- `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) — AI run timing and market-snapshot freshness validation.
 
 No tests were run because this was a report-only task.

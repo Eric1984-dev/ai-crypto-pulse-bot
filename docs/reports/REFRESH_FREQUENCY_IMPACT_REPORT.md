@@ -162,7 +162,7 @@ This is not a claim that all six intervals are unnecessary or that future decisi
 
 - Live cron-job.org inventory and request-rate comparison in the [Scheduler Cadence Verification](./SCHEDULER_CADENCE_VERIFICATION.md).
 - Recommended schedule and operating safeguards in the [Scheduler Simplification Report](./SCHEDULER_SIMPLIFICATION_REPORT.md) and [Scheduling documentation](../SCHEDULING.md).
-- Current candle freshness limits and decision logic in [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs); batch reads, latest-timestamp checks, and upserts in [`lib/market-data.mjs`](../../lib/market-data.mjs).
+- Current candle freshness limits and decision logic in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`); batch reads, latest-timestamp checks, and upserts in `lib/market-data.mjs` (retired source path: `../../lib/market-data.mjs`).
 - Live Supabase AI decisions, market snapshots, watched-market list, and candle rows through the 22:11:16 UTC batch.
 - Candle row counts and Disk IO measurement limitations in the [Disk IO Analysis Report](./DISK_IO_ANALYSIS_REPORT.md).
 - Supabase and CPU estimates are conditional models, not measured post-change outcomes. The replay is a single point-in-time sensitivity analysis, not a historical backtest across multiple market regimes.

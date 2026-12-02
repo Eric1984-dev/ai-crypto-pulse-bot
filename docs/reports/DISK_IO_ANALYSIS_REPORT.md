@@ -20,7 +20,7 @@ The strongest current CryptoPulse write signals are:
 - Live PostgreSQL counters: `pg_stat_user_tables`, `pg_statio_user_tables`, `pg_stat_statements`, `pg_stat_io`, and `pg_stat_wal`.
 - Live candle-row counts and timestamps across 102 enabled markets.
 - Earlier coverage snapshot in [CANDLE_REFRESH_COVERAGE_REPORT.md](./CANDLE_REFRESH_COVERAGE_REPORT.md), collected at 12:15 UTC on 2026-11-03.
-- Scheduler and batching design in [SCHEDULING.md](../SCHEDULING.md), [PHASE_06_CANDLE_BATCHING_REPORT.md](./PHASE_06_CANDLE_BATCHING_REPORT.md), and [lib/market-data.mjs](../../lib/market-data.mjs).
+- Scheduler and batching design in [SCHEDULING.md](../SCHEDULING.md), [PHASE_06_CANDLE_BATCHING_REPORT.md](./PHASE_06_CANDLE_BATCHING_REPORT.md), and `lib/market-data.mjs` (retired source path: `../../lib/market-data.mjs`).
 
 Database-wide statistics were reset on 2026-08-25; `pg_stat_statements` was reset on 2026-09-07. The candle upsert statement counters began on Nov 1 and AI-decision inserts on Nov 1. They therefore span both pre-expansion activity and catch-up activity; there is no reset or retained time-series at the scheduler-expansion boundary. Candle rows have no ingestion timestamp, and the external cron task list/run history was not accessible. Endpoint attribution below is inferred from the SQL relation and the repository’s endpoint responsibilities, not from a recorded HTTP request ID.
 
@@ -104,7 +104,7 @@ The refresh service catches up from the latest stored timestamp, subject to a 50
 
 No single interval is strictly required for the engine to return an analysis. The current engine can analyze with at least two fresh intervals containing sufficient candle history. However, when fewer than four intervals are fresh it caps confidence at 64, while a directional signal requires confidence of at least 65. Thus **at least four fresh intervals are necessary, but not sufficient, for BUY/SELL decisions**. All six add multi-timeframe context and confidence coverage, but refreshing all six at every possible natural cadence is not required for directional operation.
 
-The engine’s freshness and confidence behavior is implemented in [lib/ai-engine.mjs](../../lib/ai-engine.mjs). Interval weights are unequal, so removing intervals would change the normalized signal; any decision to reduce interval coverage should be evaluated as a strategy behavior change, not assumed to be output-neutral.
+The engine’s freshness and confidence behavior is implemented in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`). Interval weights are unequal, so removing intervals would change the normalized signal; any decision to reduce interval coverage should be evaluated as a strategy behavior change, not assumed to be output-neutral.
 
 ## Assessment and conclusion
 

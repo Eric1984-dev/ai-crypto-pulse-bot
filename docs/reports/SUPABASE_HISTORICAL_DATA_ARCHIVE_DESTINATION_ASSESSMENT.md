@@ -143,11 +143,11 @@ Deleting rows may make pages reusable inside PostgreSQL without reducing the rep
 
 ### Repository
 
-- [AI engine](../../lib/ai-engine.mjs)
-- [Market data and scanner](../../lib/market-data.mjs)
-- [Analytics](../../lib/analytics.mjs)
+- AI engine (retired source path: `../../lib/ai-engine.mjs`)
+- Market data and scanner (retired source path: `../../lib/market-data.mjs`)
+- Analytics (retired source path: `../../lib/analytics.mjs`)
 - [Dashboard data API](../../api/dashboard-data.mjs)
-- [Exports](../../lib/exports.mjs)
+- Exports (retired source path: `../../lib/exports.mjs`)
 - [Database documentation](../DATABASE.md)
 - [Architecture documentation](../ARCHITECTURE.md)
 - [Phase 16 strategy optimization simulator](../../prompts/16_STRATEGY_OPTIMIZATION_SIMULATOR.md)

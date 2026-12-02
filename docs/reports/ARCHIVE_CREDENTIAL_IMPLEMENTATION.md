@@ -7,7 +7,7 @@
 
 Use a **direct PostgreSQL connection from the Raspberry Pi with a dedicated, temporary, non-privileged read-only login role** for the watched-market seed proof of concept. Do not use the bot's `SUPABASE_SERVICE_ROLE_KEY`, the anon key, a user JWT, or the database `postgres` administrator password.
 
-The service-role key is **not technically required**. The bot uses it server-side for privileged Data API/PostgREST operations, while [`archive-market-seed.mjs`](../../archive-server/src/archive-market-seed.mjs) uses the `pg` driver to connect directly to PostgreSQL. An API key is not a PostgreSQL login/password, and the seed utility does not implement a REST API source reader. The utility also rejects a source role that is a superuser, bypasses RLS, can create databases/roles, or can write to the source table.
+The service-role key is **not technically required**. The bot uses it server-side for privileged Data API/PostgREST operations, while `archive-market-seed.mjs` (retired source path: `../../archive-server/src/archive-market-seed.mjs`) uses the `pg` driver to connect directly to PostgreSQL. An API key is not a PostgreSQL login/password, and the seed utility does not implement a REST API source reader. The utility also rejects a source role that is a superuser, bypasses RLS, can create databases/roles, or can write to the source table.
 
 An authenticated JWT is not a drop-in alternative: it is intended for Supabase's Data API, not this direct `pg` connection. The existing `authenticated` role's RLS policy allows reads beyond this one-table seed scope. The anon key alone cannot read this application table.
 
@@ -147,7 +147,7 @@ The previously reported source count of 102 watched markets and archive count of
 
 ## References
 
-- [Archive market seed utility](../../archive-server/src/archive-market-seed.mjs)
+- Archive market seed utility (retired source path: `../../archive-server/src/archive-market-seed.mjs`)
 - [Market seed execution guide](./MARKET_SEED_EXECUTION_GUIDE.md)
 - [Archive POC simplification assessment](./ARCHIVE_POC_SIMPLIFICATION_REPORT.md)
 - [Archive sync architecture](./ARCHIVE_SYNC_ARCHITECTURE.md)

@@ -30,21 +30,21 @@ branch alone is not sufficient.
 
 ### Runtime and configuration
 
-- [ ] **Create** [`lib/ai-engine-version.mjs`](../../lib/ai-engine-version.mjs)  
+- [ ] **Create** `lib/ai-engine-version.mjs` (retired source path: `../../lib/ai-engine-version.mjs`)
   Centralize strict server-side parsing of `AI_ENGINE_VERSION` and its mapping
   to the immutable stored identity. Unset means V1; only `V1` and `V2` are
   accepted. Reject invalid values instead of falling back.
-- [ ] **Update** [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs)  
+- [ ] **Update** `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`)
   Preserve V1 output; implement the frozen V2 score/confidence branch; tag all
   decisions; select the corresponding JavaScript or database analysis call.
 - [ ] **Update** [`lib/paper-trading.mjs`](../../lib/paper-trading.mjs)  
   Send the selected version to the version-aware database RPC and validate the
   returned run result.
-- [ ] **Update** [`api/ai-analysis.mjs`](../../api/ai-analysis.mjs)  
+- [ ] **Update** `api/ai-analysis.mjs` (retired source path: `../../api/ai-analysis.mjs`)
   Resolve the shared server-side version and pass it to the AI service.
-- [ ] **Update** [`api/paper-trading.mjs`](../../api/paper-trading.mjs)  
+- [ ] **Update** `api/paper-trading.mjs` (retired source path: `../../api/paper-trading.mjs`)
   Resolve the same version and pass it to the paper-trading service.
-- [ ] **Update** [`api/admin-actions.mjs`](../../api/admin-actions.mjs)  
+- [ ] **Update** `api/admin-actions.mjs` (retired source path: `../../api/admin-actions.mjs`)
   Admin-triggered AI analysis and paper trading call the same selected
   version as the scheduled endpoints. This is a separate existing execution
   path and must not silently default to V1 during a V2 run.
@@ -59,13 +59,13 @@ branch alone is not sufficient.
 
 ### Tests
 
-- [ ] **Update** [`tests/ai-engine.test.mjs`](../../tests/ai-engine.test.mjs)  
+- [ ] **Update** `tests/ai-engine.test.mjs` (retired source path: `../../tests/ai-engine.test.mjs`)
   Cover V1 default/parity, V2 formula and required input behavior, invalid
   version failure, and JavaScript/database output parity.
-- [ ] **Update** [`tests/paper-trading.test.mjs`](../../tests/paper-trading.test.mjs)  
+- [ ] **Update** `tests/paper-trading.test.mjs` (retired source path: `../../tests/paper-trading.test.mjs`)
   Assert that the selected version reaches the RPC and malformed or
   mismatched-version results fail safely.
-- [ ] **Update** [`tests/admin-actions.test.mjs`](../../tests/admin-actions.test.mjs)  
+- [ ] **Update** `tests/admin-actions.test.mjs` (retired source path: `../../tests/admin-actions.test.mjs`)
   Verify both admin actions pass the configured engine version and invalid
   configuration executes neither service.
 - [ ] **Update** [`tests/database-migrations.test.js`](../../tests/database-migrations.test.js)  

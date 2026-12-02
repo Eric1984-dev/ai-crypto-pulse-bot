@@ -187,6 +187,6 @@ This sequence keeps rollback independent of candle data and scheduler configurat
 ## Sources
 
 - [Checkpoint implementation review](./CHECKPOINT_QUERY_OPTIMIZATION_REVIEW.md).
-- [Candle refresh service](../../lib/market-data.mjs), [existing candle-refresh endpoint](../../api/candle-refresh.mjs), and [AI Engine candle reader](../../lib/ai-engine.mjs).
+- Candle refresh service (retired source path: `../../lib/market-data.mjs`), existing candle-refresh endpoint (retired source path: `../../api/candle-refresh.mjs`), and AI Engine candle reader (retired source path: `../../lib/ai-engine.mjs`).
 - [Existing service-role RPC call pattern](../../lib/paper-trading.mjs) and [existing `SECURITY INVOKER` migration pattern](../../PostgreSQL/migrations/20261102120000_trade_history_stats.sql).
-- [Market-data tests](../../tests/market-data.test.mjs), [migration tests](../../tests/database-migrations.test.js), [database validation script](../../scripts/validate-database.js), [database docs](../DATABASE.md), and [scheduling docs](../SCHEDULING.md).
+- Market-data tests (retired source path: `../../tests/market-data.test.mjs`), [migration tests](../../tests/database-migrations.test.js), [database validation script](../../scripts/validate-database.js), [database docs](../DATABASE.md), and [scheduling docs](../SCHEDULING.md).

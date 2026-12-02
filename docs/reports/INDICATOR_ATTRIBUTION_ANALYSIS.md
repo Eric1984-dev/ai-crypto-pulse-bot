@@ -185,7 +185,7 @@ The final combination is the best observed 24-hour result, but it is not robust 
 - The history covers only about eight days and includes multiple market regimes, a changing BUY population, and many repeated decisions.
 - The de-duplicated sample is still small and clustered by symbol/time. Selecting among many intervals and indicators makes the strongest observed correlations prone to multiple-testing noise.
 - Correlations are conditional on BUY decisions. They cannot establish what would happen among HOLD/WAIT decisions or if the BUY-generation logic changed.
-- Market Strength is a composite of timeframes and market context; Confidence is derived from score magnitude, data coverage/depth, and volatility penalty. They are not independent predictors. Implementation definitions were checked in [the AI Engine](../../lib/ai-engine.mjs); production decision values remain the empirical source for this report.
+- Market Strength is a composite of timeframes and market context; Confidence is derived from score magnitude, data coverage/depth, and volatility penalty. They are not independent predictors. Implementation definitions were checked in the AI Engine (retired source path: `../../lib/ai-engine.mjs`); production decision values remain the empirical source for this report.
 - Forward candle returns do not reproduce the Risk Manager, position limits, cooldowns, execution timing, actual order sizing, or actual exit logic. The cost model uses configured/observed paper fees and slippage, not historical spread.
 - Actual realized trade attribution has only three closed losing positions and no closed winners. Open-position P&L can change and is not realized performance.
 - No statistical significance or out-of-sample validation is claimed.

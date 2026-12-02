@@ -11,7 +11,7 @@
 - The operator reports the Phase 8.19 partial-exit runtime and migration deployed. It sells 50% of a v3 position once estimated net profit reaches +1.0%, then leaves the remainder under its existing stop/trailing/strategy exits. The production database's reason constraint, indexes, and aggregate metrics view match Phase 8.19; no `PARTIAL_PROFIT_TAKE` trade was present at the latest read-only check, so the trigger has not yet been observed in a production trade. The full runtime remains on its five-minute cycle; thresholds are experimental and do not guarantee profit through a gap.
 - No candidate has a proven edge. First paper evaluation is predefined as four weeks and at least 30 closed positions per strategy; below 30 is insufficient frequency. The v3.1 cadence is intended to address frequency, but is not yet measured and the thresholds are not backtest-optimized. The shared portfolio makes attribution imperfect.
 - Phases 1–9: the operator reports the Raspberry Pi runtime, database, scheduler, trading services, dashboard, single-admin authentication, and tunnel operational. See the [Phase 7.7 validation](raspberry-pi/docs/phase-7.7-operational-validation.md), [Phase 8 cutover](raspberry-pi/docs/phase-8-dashboard-cutover.md), and [Phase 9 authentication](raspberry-pi/docs/phase-9-dashboard-authentication.md).
-- Phase 10: conservative post-migration cleanup is being validated. See the [cleanup report](docs/post-migration-cleanup-report.md).
+- Phase 10: the post-migration cleanup was documented and its validation evidence is preserved in the [cleanup report](docs/post-migration-cleanup-report.md). The report's Supabase-era details are historical; use the current migration status above for present operations.
 - Local paper-trading hardening now excludes incomplete candles, reports stale/missing candle intervals, and uses an explicit snapshot sequence for equal timestamps. The snapshot migration remains unapplied and no live Pi validation or deployment is claimed.
 - Historical V2.1 paper-trading changes added daily/hourly EMA alignment and a modeled 5% per-position net-loss stop. V3 removes the V2.1 alignment/confidence entry gates but retains its risk controls. The operator-shared schema output contains the relevant exit/reason columns and constraints; see the v3 rollout status above.
 - Historical V2.1 AI scoring applied a 20-point Market Strength/confidence penalty for daily/hourly misalignment and capped the average ATR volatility penalty at five points. These are not v3 entry gates; v3 uses its separately versioned signal rules.
@@ -27,13 +27,12 @@
 - The dashboard activity strip distinguishes AI analysis and paper-trading run statuses/scheduled cycle times from the latest market-data update and actual paper trade; on-demand analytics and market scans are omitted.
 - The dashboard's Near Buy watchlist shows markets with a valid aligned BUY signal or a positive HOLD signal within five Market Strength points of the BUY boundary, only when the latest decision is at most 10 minutes old and the system portfolio has no open position for that market. It uses the existing dashboard API and decision index; no schema migration or new Vercel function is needed. This remains a local change pending operator-managed Pi rollout. See the [Near Buy report](docs/reports/NEAR_BUY_DASHBOARD_REPORT.md).
 - Infrastructure status and Raspberry Pi resource metrics are grouped in a collapsed strip beneath the live backend signal, without an extra nested card.
-- Phase 11: not started.
 - Shadow-exit scenario records remain available for historical export, but the paper-trading cycle does not evaluate the experimental rule grid and the dashboard no longer displays its monitoring panel. Earlier Phase 8 migration notes describe a separate experimental activation and should not be read as current runtime behavior.
 - Dashboard sessions are persisted in the Pi systemd state directory; rollout of the updated unit is required to preserve logins across runtime restarts.
 
 Production status is operator-reported unless a specific live check is recorded. Do not infer deployment, database, or runtime verification from local tests.
 
-> **Historical project record:** Phase checklists below describe earlier feature development, much of which ran on the retired Supabase/Vercel backend. They are retained for history and do not describe the current runtime or deployment process.
+> **Historical project record:** Phase checklists below describe earlier feature development, much of which ran on the retired Supabase/Vercel backend. Their dates, pending items, and phase statuses are point-in-time records, not the current runtime or deployment state. Use the migration status at the top of this file and the current operational docs instead.
 
 ## Phase 01 - Project Setup
 
@@ -285,7 +284,7 @@ Status: A subsequent `416/PGRST103` range now terminates pagination for every An
 - [ ] Complete the full Lighthouse and production release checklist
 - [ ] Verify on physical iPhone, Android, and desktop devices and validate Chrome, Edge, and Safari
 
-Status: Local interface refinements, responsive viewport checks, accessibility fixes, 240 automated tests, and static/database build validation pass. Phase 14 remains in progress pending Lighthouse, hosted production smoke tests, supported-browser checks, and physical-device verification. See [the final release report](docs/reports/FINAL_RELEASE_REPORT.md). Phase 15 AI Recommendations follows this phase; no Phase 16 work has started.
+Status: Historical pre-migration checkpoint. The remaining checklist includes old hosted-delivery and device-verification items; it does not describe the current Pi runtime's release status. See [the final release report](docs/reports/FINAL_RELEASE_REPORT.md) as historical evidence.
 
 ---
 
@@ -302,7 +301,7 @@ Status: Local interface refinements, responsive viewport checks, accessibility f
 - [x] Update project instructions and documentation; verify the existing 12-function limit
 - [ ] Complete hosted production smoke testing
 
-Status: Implementation is complete. `npm.cmd test` passed 227 tests, `npm.cmd run build` passed static/database validation, and the API remains at 12 functions. Production deployment and hosted Supabase/Realtime checks remain unverified. Phase 16 has not started. See [the Phase 15 AI Recommendations report](docs/reports/PHASE_15_AI_RECOMMENDATIONS_REPORT.md).
+Status: Historical pre-migration checkpoint. The implementation remains part of the project, but the pending hosted Supabase/Realtime checks belonged to the former backend and do not describe current Pi production validation. See [the Phase 15 AI Recommendations report](docs/reports/PHASE_15_AI_RECOMMENDATIONS_REPORT.md) as historical evidence.
 
 ---
 

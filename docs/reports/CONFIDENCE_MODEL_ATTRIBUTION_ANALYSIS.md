@@ -14,7 +14,7 @@
 
 ## 1. Current confidence formula
 
-For decisions with sufficient data, [lib/ai-engine.mjs](../../lib/ai-engine.mjs) calculates:
+For decisions with sufficient data, `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) calculates:
 
 ```text
 confidence =
@@ -131,7 +131,7 @@ The direction of the association is consistent across this split, but the later 
 
 ## 5. Volume-score interpretation
 
-The engine's existing `calculateVolume` logic in [lib/ai-engine.mjs](../../lib/ai-engine.mjs) multiplies the volume-ratio branch by the last candle's direction:
+The engine's existing `calculateVolume` logic in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) multiplies the volume-ratio branch by the last candle's direction:
 
 ```text
 ratio >= 1.5: sign(lastChange) * clamp((ratio - 1) * 25, 0, 60)

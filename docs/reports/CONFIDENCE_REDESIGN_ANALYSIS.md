@@ -21,7 +21,7 @@
 
 ## 1. Current confidence formula and actual influence
 
-For decisions with sufficient data, [the AI Engine](../../lib/ai-engine.mjs#L366-L380) calculates:
+For decisions with sufficient data, the AI Engine (retired source path: `../../lib/ai-engine.mjs#L366-L380`) calculates:
 
 ```text
 confidence =
@@ -36,7 +36,7 @@ confidence =
   )
 ```
 
-In the BUY population, Market Strength is positive. Coverage is the share of the six supported intervals that are valid; depth is the average capped candle-count fraction. Volatility contributes a penalty of 0, 4, or 12 points for each low-, medium-, or high-volatility interval, averaged across valid intervals. See [the confidence formula](../../lib/ai-engine.mjs#L361-L380) and [the volatility penalty](../../lib/ai-engine.mjs#L733-L749).
+In the BUY population, Market Strength is positive. Coverage is the share of the six supported intervals that are valid; depth is the average capped candle-count fraction. Volatility contributes a penalty of 0, 4, or 12 points for each low-, medium-, or high-volatility interval, averaged across valid intervals. See the confidence formula (retired source path: `../../lib/ai-engine.mjs#L361-L380`) and the volatility penalty (retired source path: `../../lib/ai-engine.mjs#L733-L749`).
 
 The formula was reconstructed from production decision records. There were **zero mismatches greater than 0.011 points** across 3,745 BUY decisions; mean absolute difference was 0.00250 points.
 

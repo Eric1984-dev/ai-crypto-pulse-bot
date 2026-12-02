@@ -297,4 +297,4 @@ and versioned decision reasons. The Risk Manager remains authoritative;
 - [Post-fix trade-generation audit](./POST_FIX_TRADE_GENERATION_AUDIT.md)
 - [Post-scheduler opportunity analysis](./POST_SCHEDULER_OPPORTUNITY_ANALYSIS.md)
 
-Current implementation reference: [AI Engine](../../lib/ai-engine.mjs).
+Current implementation reference: AI Engine (retired source path: `../../lib/ai-engine.mjs`).

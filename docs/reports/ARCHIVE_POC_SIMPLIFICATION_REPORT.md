@@ -56,7 +56,7 @@ The minimum market seed is every distinct symbol in the selected decision cohort
 
 This expands the prior decisions-only POC scope to include the minimum parent rows. If the requirement remains strictly “copy AI decisions only,” the market row must be pre-seeded separately before the agent runs. Do not disable or defer the foreign key.
 
-The generated [archive schema DDL](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql) contains table definitions, not seed data. The five-market seed migration runs against Supabase and does not populate the Raspberry Pi. No live archive query was made, so current target market rows are **NOT VERIFIABLE**.
+The generated archive schema DDL (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`) contains table definitions, not seed data. The five-market seed migration runs against Supabase and does not populate the Raspberry Pi. No live archive query was made, so current target market rows are **NOT VERIFIABLE**.
 
 ## A. Required Now
 
@@ -118,4 +118,4 @@ No step above was executed in this assessment.
 - [Database documentation](../DATABASE.md)
 - [Source schema migration](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql)
 - [Initial market seed migration](../../PostgreSQL/migrations/20261031190100_seed_initial_data.sql)
-- [Archive schema DDL](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive schema DDL (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)

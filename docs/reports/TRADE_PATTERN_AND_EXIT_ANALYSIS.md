@@ -127,5 +127,5 @@ The shadow framework's **fixed TP +5%** is the strongest exit candidate observed
 ## Evidence sources
 
 - Live production Supabase rows: `AI_Crypto_Bot_AI_Decisions`, `AI_Crypto_Bot_Trades`, `AI_Crypto_Bot_Positions`, `AI_Crypto_Bot_Shadow_Exit_Scenarios`, and `AI_Crypto_Bot_Shadow_Exit_Events`; queried read-only on 9 November 2026 UTC.
-- Indicator definitions and decision-timeframe scoring: [lib/ai-engine.mjs](../../lib/ai-engine.mjs).
-- Paper-trading and shadow-evaluation call flow: [lib/paper-trading.mjs](../../lib/paper-trading.mjs) and [lib/shadow-exits.mjs](../../lib/shadow-exits.mjs).
+- Indicator definitions and decision-timeframe scoring: `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`).
+- Paper-trading and shadow-evaluation call flow: [lib/paper-trading.mjs](../../lib/paper-trading.mjs) and `lib/shadow-exits.mjs` (retired source path: `../../lib/shadow-exits.mjs`).

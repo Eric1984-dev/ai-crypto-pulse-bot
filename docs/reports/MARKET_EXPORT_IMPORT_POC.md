@@ -10,8 +10,8 @@ The expected source is 102 rows and the archive table is empty. The scripts stop
 
 ## Files
 
-- [`market_export.sql`](../../market_export.sql) — psql client script that exports the six explicit columns to a local CSV.
-- [`market_import.sql`](../../market_import.sql) — psql client script that checks the target, imports the CSV in one transaction, verifies row counts, then exports a target verification CSV.
+- `market_export.sql` (retired source path: `../../market_export.sql`) — psql client script that exports the six explicit columns to a local CSV.
+- `market_import.sql` (retired source path: `../../market_import.sql`) — psql client script that checks the target, imports the CSV in one transaction, verifies row counts, then exports a target verification CSV.
 
 Both scripts use psql meta-command `\copy`. Run them with the `psql` command-line client, not the Supabase Dashboard SQL Editor. `\copy` reads/writes files on the machine running `psql`, not on the database server.
 
@@ -54,7 +54,7 @@ From the empty working directory that contains or can reference `market_export.s
 psql -X -v ON_ERROR_STOP=1 "service=cryptopulse_source" -f .\market_export.sql
 ```
 
-The existing `cryptopulse_source` alias is the one referenced by [`archive_market_anchor_precheck.sql`](../../archive_market_anchor_precheck.sql). Do not create a new role or put a password into the command. If the existing profile has a different name, use that existing profile name.
+The existing `cryptopulse_source` alias is the one referenced by `archive_market_anchor_precheck.sql` (retired source path: `../../archive_market_anchor_precheck.sql`). Do not create a new role or put a password into the command. If the existing profile has a different name, use that existing profile name.
 
 The script opens a repeatable-read, read-only transaction; verifies the database is `postgres` and the table has exactly 102 rows; prints the source count and timestamp range; and writes `market_export.csv` on the psql client machine. Expected psql output is `COPY 102`.
 
@@ -138,6 +138,6 @@ Expected source results: `postgres`, 102 rows, 102 distinct IDs, and 102 distinc
 - [Market seed implementation and field contract](./ARCHIVE_MARKET_SEED_IMPLEMENTATION.md)
 - [Market seed execution guide](./MARKET_SEED_EXECUTION_GUIDE.md)
 - [Archive schema validation](./AI_CRYPTO_BOT_ARCHIVE_SCHEMA_VALIDATION.md)
-- [Archive market-anchor precheck](../../archive_market_anchor_precheck.sql)
-- [Archive schema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive market-anchor precheck (retired source path: `../../archive_market_anchor_precheck.sql`)
+- Archive schema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)
 - [Database documentation](../DATABASE.md)

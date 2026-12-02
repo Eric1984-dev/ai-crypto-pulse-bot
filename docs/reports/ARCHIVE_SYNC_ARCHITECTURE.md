@@ -165,5 +165,5 @@ An agent failure must not change the live bot, AI analysis, risk controls, or sc
 - [Deployment guide](../DEPLOYMENT.md)
 - [Scheduling guide](../SCHEDULING.md)
 - [API documentation](../API.md)
-- [Archive health service](../../archive-server/src/server.mjs), [health handler](../../archive-server/src/health.mjs), [dashboard proxy](../../lib/archive-server-health.mjs)
-- [Archive schema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive health service (retired source path: `../../archive-server/src/server.mjs`), health handler (retired source path: `../../archive-server/src/health.mjs`), dashboard proxy (retired source path: `../../lib/archive-server-health.mjs`)
+- Archive schema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)

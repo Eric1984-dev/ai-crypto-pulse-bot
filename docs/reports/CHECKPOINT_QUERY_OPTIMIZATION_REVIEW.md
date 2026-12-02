@@ -196,9 +196,9 @@ Before deploying an implementation, add/execute focused tests that:
 
 ## Sources
 
-- [Checkpoint and batch implementation](../../lib/market-data.mjs#L386), [checkpoint lookup](../../lib/market-data.mjs#L599), [incremental refresh and overlap](../../lib/market-data.mjs#L519), and [merge-duplicates upsert](../../lib/market-data.mjs#L689).
-- [Existing candle-refresh API caller](../../api/candle-refresh.mjs#L67).
-- [AI candle fetch and freshness rules](../../lib/ai-engine.mjs#L18), [freshness predicate](../../lib/ai-engine.mjs#L432), and [separate candle reader](../../lib/ai-engine.mjs#L698).
+- Checkpoint and batch implementation (retired source path: `../../lib/market-data.mjs#L386`), checkpoint lookup (retired source path: `../../lib/market-data.mjs#L599`), incremental refresh and overlap (retired source path: `../../lib/market-data.mjs#L519`), and merge-duplicates upsert (retired source path: `../../lib/market-data.mjs#L689`).
+- Existing candle-refresh API caller (retired source path: `../../api/candle-refresh.mjs#L67`).
+- AI candle fetch and freshness rules (retired source path: `../../lib/ai-engine.mjs#L18`), freshness predicate (retired source path: `../../lib/ai-engine.mjs#L432`), and separate candle reader (retired source path: `../../lib/ai-engine.mjs#L698`).
 - [Candle uniqueness constraint](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql#L86).
-- [Incremental-range test](../../tests/market-data.test.mjs#L987) and [too-recent checkpoint skip test](../../tests/market-data.test.mjs#L1031).
+- Incremental-range test (retired source path: `../../tests/market-data.test.mjs#L987`) and too-recent checkpoint skip test (retired source path: `../../tests/market-data.test.mjs#L1031`).
 - [Candle Refresh Efficiency Audit](./CANDLE_REFRESH_EFFICIENCY_AUDIT.md) for the scheduler-derived daily row-volume estimate.

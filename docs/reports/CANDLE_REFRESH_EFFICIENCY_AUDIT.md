@@ -173,8 +173,8 @@ Request reductions are schedule arithmetic, not measured reductions in CPU, prov
 
 - Live Supabase `AI_Crypto_Bot_Candles`, `AI_Crypto_Bot_Watched_Markets`, `AI_Crypto_Bot_AI_Decisions`, `AI_Crypto_Bot_Trades`, and `AI_Crypto_Bot_Scanner_Events` read-only aggregates, observed 2026-11-04 around 08:17 UTC.
 - Last verified scheduler inventory and cadence update from 2026-11-03; not reverified during this audit. See [Scheduler Cadence Verification](./SCHEDULER_CADENCE_VERIFICATION.md) for the earlier inventory and [Refresh Frequency Impact Analysis](./REFRESH_FREQUENCY_IMPACT_REPORT.md) for the later recommended cadence.
-- [Candle refresh implementation](../../lib/market-data.mjs): batch sizing, checkpoint query, elapsed-interval skip, overlap start timestamp, and merge-duplicates upsert.
-- [Candle refresh endpoint](../../api/candle-refresh.mjs): per-invocation metrics are logged to function logs and are not persisted as a refresh-history table.
+- Candle refresh implementation (retired source path: `../../lib/market-data.mjs`): batch sizing, checkpoint query, elapsed-interval skip, overlap start timestamp, and merge-duplicates upsert.
+- Candle refresh endpoint (retired source path: `../../api/candle-refresh.mjs`): per-invocation metrics are logged to function logs and are not persisted as a refresh-history table.
 - [Scheduling documentation](../SCHEDULING.md): interval/batch endpoint contract and staggered scheduling proposal.
 - [Bitvavo Get candlestick data documentation](https://docs.bitvavo.com/docs/rest-api/get-candlestick-data/): supported interval values and behavior when no trades occur.
 - No code, database, or scheduler settings were modified. No tests were run because this is a read-only analysis report.

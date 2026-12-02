@@ -227,6 +227,6 @@ The following observability gap limits this investigation: per-decision paper-tr
 ## Source notes
 
 - Production evidence: read-only Supabase queries against AI decisions, paper trades, positions, portfolio snapshots, shadow scenarios/events, strategy records, and 15-minute candles, queried on 9 November 2026 UTC.
-- Implementation context for thresholds, scoring, freshness, and shadow rules: [lib/ai-engine.mjs](../../lib/ai-engine.mjs), [lib/shadow-exits.mjs](../../lib/shadow-exits.mjs), and [lib/paper-trading.mjs](../../lib/paper-trading.mjs).
+- Implementation context for thresholds, scoring, freshness, and shadow rules: `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`), `lib/shadow-exits.mjs` (retired source path: `../../lib/shadow-exits.mjs`), and [lib/paper-trading.mjs](../../lib/paper-trading.mjs).
 - Production risk-control documentation: [RISK_MANAGEMENT.md](../RISK_MANAGEMENT.md).
 - No deployment or migration was performed as part of this evidence-only investigation.

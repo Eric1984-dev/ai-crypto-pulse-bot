@@ -27,7 +27,7 @@ Do not use `SUPABASE_SERVICE_ROLE_KEY`, an authenticated browser key, or the hea
    - is not the table owner and has only Supabase's platform-managed membership edge: the reader is the granted role, `postgres` is its member, `supabase_admin` is the grantor, with `ADMIN=true`, `INHERIT=false`, and `SET=false`; and
    - has the additive decision-table `SELECT` RLS policy.
 4. Acceptance of the documented Supabase `PUBLIC` residual for direct logins: temporary-object access on the `postgres` database and execution of granted large-object routines may remain available. These shared privileges are not revoked. `default_transaction_read_only=on` is a default only; the agent itself uses a read-only source transaction, but this is not an absolute restriction against a credential holder deliberately overriding the default.
-5. A separate archive writer role prepared by [the Pi-local SQL script](../../archive-server/sql/prepare-archive-decision-writer.sql). It must have only database `CONNECT`, `public` schema `USAGE`, decision-table `SELECT`/`INSERT`/`UPDATE`, and watched-market `SELECT`; it must not be a superuser, owner, role member, or have grant options, delete, truncate, references, trigger, schema/database creation, or role-administration privileges. The user reports that writer readiness checks passed and the writer connection was used successfully by the first sync.
+5. A separate archive writer role prepared by the Pi-local SQL script (retired source path: `../../archive-server/sql/prepare-archive-decision-writer.sql`). It must have only database `CONNECT`, `public` schema `USAGE`, decision-table `SELECT`/`INSERT`/`UPDATE`, and watched-market `SELECT`; it must not be a superuser, owner, role member, or have grant options, delete, truncate, references, trigger, schema/database creation, or role-administration privileges. The user reports that writer readiness checks passed and the writer connection was used successfully by the first sync.
 6. The archive schema deployed and the required market anchors present. Existing source and target access must be verified before an operational run.
 7. Sufficient Raspberry Pi disk space for logs and the small checkpoint file; decision payloads are streamed in bounded batches.
 
@@ -127,4 +127,4 @@ The agent is a copy-only synchronization utility, not an archive backup or resto
 - [Archive sync architecture](./ARCHIVE_SYNC_ARCHITECTURE.md)
 - [Decision archive validation guide](./AI_DECISION_ARCHIVE_AGENT_VALIDATION.md)
 - [Decision archive POC readiness](./AI_DECISION_ARCHIVE_POC_READINESS.md)
-- [Archive schema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive schema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)

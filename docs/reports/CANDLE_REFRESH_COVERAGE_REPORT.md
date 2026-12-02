@@ -92,7 +92,7 @@ The AI Engine likewise validates candle timestamps for parseability and validate
 
 - Live Supabase: watched markets, latest candle timestamps by market/interval, latest market snapshot, and scanner error events. Snapshot query time: **2026-11-03 12:15:10 UTC**.
 - [Scheduling requirements](../SCHEDULING.md#phase-06-candle-refresh) and [Phase 06 batching report](./PHASE_06_CANDLE_BATCHING_REPORT.md#scheduler-setup).
-- [Batch ordering and selection](../../lib/market-data.mjs#L386), [batch count/slicing](../../lib/market-data.mjs#L455), and [candle fetch/upsert status](../../lib/market-data.mjs#L660).
-- [Candle refresh HTTP response](../../api/candle-refresh.mjs#L65) and [success logging](../../api/candle-refresh.mjs#L102).
-- [AI candle normalization and snapshot freshness](../../lib/ai-engine.mjs#L382).
+- Batch ordering and selection (retired source path: `../../lib/market-data.mjs#L386`), batch count/slicing (retired source path: `../../lib/market-data.mjs#L455`), and candle fetch/upsert status (retired source path: `../../lib/market-data.mjs#L660`).
+- Candle refresh HTTP response (retired source path: `../../api/candle-refresh.mjs#L65`) and success logging (retired source path: `../../api/candle-refresh.mjs#L102`).
+- AI candle normalization and snapshot freshness (retired source path: `../../lib/ai-engine.mjs#L382`).
 - [Vercel configuration](../../vercel.json) contains no Cron declaration.

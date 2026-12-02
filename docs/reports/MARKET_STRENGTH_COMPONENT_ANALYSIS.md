@@ -16,7 +16,7 @@
 
 ## 1. Engine scoring and method
 
-The AI Engine weights six intervals: 1m 0.05, 5m 0.10, 15m 0.15, 1h 0.25, 4h 0.30, and 1d 0.15. Within each valid interval, the feature weights are EMA trend 0.30, momentum 0.25, RSI 0.15, MACD 0.15, and volume 0.15. Available feature weights and valid interval weights are normalized before aggregation. Market Strength then combines 90% timeframe score with 10% market context. See [the feature scoring and aggregation code](../../lib/ai-engine.mjs#L351-L461) and [timeframe weights](../../lib/ai-engine.mjs#L47-L54).
+The AI Engine weights six intervals: 1m 0.05, 5m 0.10, 15m 0.15, 1h 0.25, 4h 0.30, and 1d 0.15. Within each valid interval, the feature weights are EMA trend 0.30, momentum 0.25, RSI 0.15, MACD 0.15, and volume 0.15. Available feature weights and valid interval weights are normalized before aggregation. Market Strength then combines 90% timeframe score with 10% market context. See the feature scoring and aggregation code (retired source path: `../../lib/ai-engine.mjs#L351-L461`) and timeframe weights (retired source path: `../../lib/ai-engine.mjs#L47-L54`).
 
 The source calculations are:
 
@@ -81,7 +81,7 @@ The daily EMA gap is notably separated between 24-hour winners and non-winners. 
 
 ## 4. Volume confirmation
 
-The engine's volume score combines ratio with the most recent candle's price direction: at ratio `<= 0.5`, it returns `-sign(lastChange) * 10`; at ratio `>= 1.5`, it multiplies the ratio score by `sign(lastChange)`. Thus, low-volume falling candles receive a **positive +10** score. In the 3,745 BUY records, 1,978 1-hour ratios were `<= 0.5`; 930 of those had a positive volume score and 1,031 a negative score. The remaining 17 were neutral, consistent with no last-candle change. The score therefore does not mean “volume confirmation” by itself. See [the volume scoring implementation](../../lib/ai-engine.mjs#L680-L705).
+The engine's volume score combines ratio with the most recent candle's price direction: at ratio `<= 0.5`, it returns `-sign(lastChange) * 10`; at ratio `>= 1.5`, it multiplies the ratio score by `sign(lastChange)`. Thus, low-volume falling candles receive a **positive +10** score. In the 3,745 BUY records, 1,978 1-hour ratios were `<= 0.5`; 930 of those had a positive volume score and 1,031 a negative score. The remaining 17 were neutral, consistent with no last-candle change. The score therefore does not mean “volume confirmation” by itself. See the volume scoring implementation (retired source path: `../../lib/ai-engine.mjs#L680-L705`).
 
 The raw 1-hour volume ratio had a positive 24-hour rank association, but results by ratio bucket were not monotonic:
 
@@ -96,7 +96,7 @@ All buckets had negative average net returns. The lowest ratio bucket performed 
 
 ## 5. MACD precision
 
-`calculateMacd` rounds the line, signal, and histogram to two decimal places before the histogram is normalized into a feature score. This means sub-cent histogram differences can be lost before scoring. See [MACD calculation and rounding](../../lib/ai-engine.mjs#L635-L656).
+`calculateMacd` rounds the line, signal, and histogram to two decimal places before the histogram is normalized into a feature score. This means sub-cent histogram differences can be lost before scoring. See MACD calculation and rounding (retired source path: `../../lib/ai-engine.mjs#L635-L656`).
 
 Among BUY decisions, the stored histogram was exactly zero in:
 

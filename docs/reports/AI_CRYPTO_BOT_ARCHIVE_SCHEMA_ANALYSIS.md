@@ -2,7 +2,7 @@
 
 ## Scope and source
 
-This analysis and [AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql) are derived from the production schema migrations:
+This analysis and `AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql` (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`) are derived from the production schema migrations:
 
 - [`20261031190000_create_agent_tables.sql`](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql)
 - [`20261101154600_phase08_paper_trading.sql`](../../PostgreSQL/migrations/20261101154600_phase08_paper_trading.sql)

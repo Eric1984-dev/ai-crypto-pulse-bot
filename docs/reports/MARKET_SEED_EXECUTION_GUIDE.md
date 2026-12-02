@@ -10,8 +10,8 @@ The archive target's current contents, credentials, and deployment state have no
 
 ## Files and requirements
 
-- Utility: [`archive-market-seed.mjs`](../../archive-server/src/archive-market-seed.mjs)
-- Automated tests: [`archive-market-seed.test.mjs`](../../tests/archive-market-seed.test.mjs)
+- Utility: `archive-market-seed.mjs` (retired source path: `../../archive-server/src/archive-market-seed.mjs`)
+- Automated tests: `archive-market-seed.test.mjs` (retired source path: `../../tests/archive-market-seed.test.mjs`)
 - Node.js: 20.6 or newer
 - Existing dependency: `pg` in `archive-server/package.json`
 - PostgreSQL: direct TLS-verified Supabase connection and TLS-verified PostgreSQL 17 archive server

@@ -46,17 +46,17 @@ the Vercel Hobby function limit remains unchanged.
 
 ## Current implementation relevant to V2
 
-- [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs) implements the deterministic
+- `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) implements the deterministic
   V1 algorithm, currently tagged `Deterministic Technical Analysis` /
   `1.0.0`. It already calculates per-timeframe EMA, RSI, volume, and other
   indicators. It currently has no `AI_ENGINE_VERSION` dispatch.
-- [`api/ai-analysis.mjs`](../../api/ai-analysis.mjs) passes
+- `api/ai-analysis.mjs` (retired source path: `../../api/ai-analysis.mjs`) passes
   `AI_ANALYSIS_MODE` to the AI service, but no engine version.
 - The database mode calls
   `AI_Crypto_Bot_Run_Database_AI_Analysis(p_analysis_time)`, whose current SQL
   implementation stores the V1 strategy identity. It must not be allowed to
   generate V1 decisions while the executor is configured for V2.
-- [`api/paper-trading.mjs`](../../api/paper-trading.mjs) and
+- `api/paper-trading.mjs` (retired source path: `../../api/paper-trading.mjs`) and
   [`lib/paper-trading.mjs`](../../lib/paper-trading.mjs) call the current
   no-argument paper-trading RPC.
 - `AI_Crypto_Bot_Run_Paper_Trading()` selects the newest stored decision per
@@ -89,13 +89,13 @@ and the current database-mode notes in
 
 | File | Minimum change |
 |---|---|
-| [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs) | Accept a validated engine version; preserve V1 output exactly; implement the V2 formula from the proposal in the JavaScript path; tag decisions with a distinct version; pass the selected version to database analysis. Keep current data validation, stale-candle protection, signal floor, and error behavior. |
-| [`api/ai-analysis.mjs`](../../api/ai-analysis.mjs) | Validate server-only `AI_ENGINE_VERSION` (`V1` when unset; reject invalid values) and pass it to the service. Invalid configuration must fail closed before creating decisions. |
-| [`api/paper-trading.mjs`](../../api/paper-trading.mjs) | Validate and pass the same engine selection to the existing paper-trading service. |
+| `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) | Accept a validated engine version; preserve V1 output exactly; implement the V2 formula from the proposal in the JavaScript path; tag decisions with a distinct version; pass the selected version to database analysis. Keep current data validation, stale-candle protection, signal floor, and error behavior. |
+| `api/ai-analysis.mjs` (retired source path: `../../api/ai-analysis.mjs`) | Validate server-only `AI_ENGINE_VERSION` (`V1` when unset; reject invalid values) and pass it to the service. Invalid configuration must fail closed before creating decisions. |
+| `api/paper-trading.mjs` (retired source path: `../../api/paper-trading.mjs`) | Validate and pass the same engine selection to the existing paper-trading service. |
 | [`lib/paper-trading.mjs`](../../lib/paper-trading.mjs) | Send the selected version to the existing version-aware RPC, validate the response, and preserve the current sequential execution and shadow-exit isolation. |
 | [`PostgreSQL/migrations/`](../../PostgreSQL/migrations) | Add one timestamped migration for version-aware database analysis and paper execution. Do not edit already-applied migrations. Details are in the next section. |
-| [`tests/ai-engine.test.mjs`](../../tests/ai-engine.test.mjs) | Add V2 formula/input tests, exact V1 regression checks, invalid/missing-input fail-closed cases, and JS/database payload parity. |
-| [`tests/paper-trading.test.mjs`](../../tests/paper-trading.test.mjs) | Assert the RPC receives the selected version, rejects mismatches, and never falls back to another engine. |
+| `tests/ai-engine.test.mjs` (retired source path: `../../tests/ai-engine.test.mjs`) | Add V2 formula/input tests, exact V1 regression checks, invalid/missing-input fail-closed cases, and JS/database payload parity. |
+| `tests/paper-trading.test.mjs` (retired source path: `../../tests/paper-trading.test.mjs`) | Assert the RPC receives the selected version, rejects mismatches, and never falls back to another engine. |
 | [`tests/database-migrations.test.js`](../../tests/database-migrations.test.js) | Exercise the new SQL entrypoints, version filtering, service-role-only grants, no-argument compatibility behavior, and unchanged risk/idempotency regressions in PGlite. |
 | [`.env.example`](../../.env.example) | Document `AI_ENGINE_VERSION=V1` as the safe default. Do not add a client-visible setting. |
 

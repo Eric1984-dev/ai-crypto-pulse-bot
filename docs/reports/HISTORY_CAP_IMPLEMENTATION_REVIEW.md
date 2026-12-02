@@ -19,7 +19,7 @@ The simulation used current counts for 102 enabled markets, groups of four marke
 
 ## Current implementation and proposed change
 
-In [lib/ai-engine.mjs](../../lib/ai-engine.mjs), `MAX_CANDLES_PER_INTERVAL` is 1,000. It currently controls:
+In `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`), `MAX_CANDLES_PER_INTERVAL` is 1,000. It currently controls:
 
 - The PostgREST `limit` for each grouped candle request.
 - The maximum number of rows retained per market and interval.
@@ -33,11 +33,11 @@ No trading rules, indicator formulas, confidence thresholds, freshness limits, s
 
 | Area | Location | Review action |
 |---|---|---|
-| Cap and page-size constants | [lib/ai-engine.mjs](../../lib/ai-engine.mjs) | Separate per-market cap from REST page size; retain the REST page size at 1,000. |
-| Grouped history fetch and pagination | [lib/ai-engine.mjs](../../lib/ai-engine.mjs) | Use the correct limit for page retrieval and the 150 cap for per-symbol retention/completion. Confirm offsets continue to produce the newest rows without gaps or duplicates. |
-| Pagination regression tests | [tests/ai-engine.test.mjs](../../tests/ai-engine.test.mjs) | Preserve tests for grouped paging, mixed per-market row counts, and row ordering. Update assertions to distinguish request page size from per-market cap. |
-| History-cap regression test | [tests/ai-engine.test.mjs](../../tests/ai-engine.test.mjs) | Verify no more than 150 latest rows per market/interval reach analysis, and that newest-row selection remains correct. |
-| Freshness and decision behavior | [tests/ai-engine.test.mjs](../../tests/ai-engine.test.mjs) | Verify freshness still uses the latest candle timestamp and stale/fresh classification does not depend on the older rows being excluded. |
+| Cap and page-size constants | `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) | Separate per-market cap from REST page size; retain the REST page size at 1,000. |
+| Grouped history fetch and pagination | `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) | Use the correct limit for page retrieval and the 150 cap for per-symbol retention/completion. Confirm offsets continue to produce the newest rows without gaps or duplicates. |
+| Pagination regression tests | `tests/ai-engine.test.mjs` (retired source path: `../../tests/ai-engine.test.mjs`) | Preserve tests for grouped paging, mixed per-market row counts, and row ordering. Update assertions to distinguish request page size from per-market cap. |
+| History-cap regression test | `tests/ai-engine.test.mjs` (retired source path: `../../tests/ai-engine.test.mjs`) | Verify no more than 150 latest rows per market/interval reach analysis, and that newest-row selection remains correct. |
+| Freshness and decision behavior | `tests/ai-engine.test.mjs` (retired source path: `../../tests/ai-engine.test.mjs`) | Verify freshness still uses the latest candle timestamp and stale/fresh classification does not depend on the older rows being excluded. |
 
 ## Behavioral invariants to preserve
 

@@ -48,7 +48,7 @@ All six intervals retained at least 26 candles per market in this run, so the ca
 
 ## Replay method and confidence limits
 
-The replay used the latest stored decision batch's market snapshots and fresh-interval lists, and selected each market's newest candle rows at or before the batch timestamp. A read-only SQL calculation implemented the indicator, timeframe scoring, confidence, and decision formulas in [lib/ai-engine.mjs](../../lib/ai-engine.mjs) for both 1,000- and 150-candle inputs. The reconstructed 1,000-cap row counts matched the counts recorded in the decision batch for every market and interval.
+The replay used the latest stored decision batch's market snapshots and fresh-interval lists, and selected each market's newest candle rows at or before the batch timestamp. A read-only SQL calculation implemented the indicator, timeframe scoring, confidence, and decision formulas in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs`) for both 1,000- and 150-candle inputs. The reconstructed 1,000-cap row counts matched the counts recorded in the decision batch for every market and interval.
 
 As a baseline check, the 1,000-cap replay reproduced the stored `BUY`/`SELL`/`HOLD`/`WAIT` decision for **all 102 markets**. Its numerical outputs were not an exact match to the stored JavaScript results: maximum differences were **0.19 confidence points** and **0.49 Market Strength points**. This may reflect calculation/rounding differences between the SQL replay and JavaScript implementation; therefore, the 150-vs-1,000 numeric deltas should be treated as rounded replay estimates, not bit-for-bit engine output. The decision comparison itself matched the production batch.
 

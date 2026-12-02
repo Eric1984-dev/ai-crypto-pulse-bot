@@ -12,7 +12,7 @@ For a first page limited to 1,000 rows, the index scan emitted **1,001–1,501 t
 
 ## Query examined
 
-The query mirrors [the AI Analysis candle read](../../lib/ai-engine.mjs#L728): selected OHLCV fields, a set of up to four symbols, one interval, `symbol ASC, timestamp DESC`, and a 1,000-row page. For example:
+The query mirrors the AI Analysis candle read (retired source path: `../../lib/ai-engine.mjs#L728`): selected OHLCV fields, a set of up to four symbols, one interval, `symbol ASC, timestamp DESC`, and a 1,000-row page. For example:
 
 ```sql
 SELECT symbol, interval, open, high, low, close, volume, timestamp

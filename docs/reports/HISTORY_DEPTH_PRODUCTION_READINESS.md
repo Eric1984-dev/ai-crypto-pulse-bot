@@ -20,7 +20,7 @@ Reviewed:
 - [Post-Fix Trade Generation Audit](./POST_FIX_TRADE_GENERATION_AUDIT.md)
 - [Post-Fix Confidence Cluster Analysis](./POST_FIX_CONFIDENCE_CLUSTER_ANALYSIS.md)
 - [AI Analysis Profiling Plan](./AI_ANALYSIS_PROFILING_PLAN.md)
-- [AI Engine source](../../lib/ai-engine.mjs), [Phase 07 prompt](../../prompts/07_AI_ENGINE.md), [README](../../README.md), [ROADMAP](../../ROADMAP.md), and [AGENTS.md](../../AGENTS.md)
+- AI Engine source (retired source path: `../../lib/ai-engine.mjs`), [Phase 07 prompt](../../prompts/07_AI_ENGINE.md), [README](../../README.md), [ROADMAP](../../ROADMAP.md), and [AGENTS.md](../../AGENTS.md)
 - The requested `CRYPTO_BOT_MASTER_DOCUMENT.md` was not present in the workspace. The available [00_MASTER_SPEC.md](../../prompts/00_MASTER_SPEC.md) was reviewed as the closest project master specification; it is not treated as a substitute document with identical contents.
 
 The latest candle-row and decision-input counts below were queried read-only from Supabase. They are derived from the latest complete 102-market decision batch, not from Vercel CPU telemetry.

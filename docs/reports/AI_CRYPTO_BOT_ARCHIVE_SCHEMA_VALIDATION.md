@@ -32,7 +32,7 @@ This conclusion is about the SQL's static compatibility with PostgreSQL 17. Runt
 
 ### Tables
 
-The source migrations create 16 prefixed tables in [`20261031190000_create_agent_tables.sql`](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql#L3) and two more in [`20261105104400_shadow_exit_scenarios.sql`](../../PostgreSQL/migrations/20261105104400_shadow_exit_scenarios.sql#L3). All 18 are present in [`AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql#L10). The later `Trades.ai_decision_id` addition is included at the end of the trade columns, with its restrictive foreign key and index, as added by [`20261101154600_phase08_paper_trading.sql`](../../PostgreSQL/migrations/20261101154600_phase08_paper_trading.sql#L3).
+The source migrations create 16 prefixed tables in [`20261031190000_create_agent_tables.sql`](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql#L3) and two more in [`20261105104400_shadow_exit_scenarios.sql`](../../PostgreSQL/migrations/20261105104400_shadow_exit_scenarios.sql#L3). All 18 are present in `AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql` (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql#L10`). The later `Trades.ai_decision_id` addition is included at the end of the trade columns, with its restrictive foreign key and index, as added by [`20261101154600_phase08_paper_trading.sql`](../../PostgreSQL/migrations/20261101154600_phase08_paper_trading.sql#L3).
 
 No project table, column, primary key, foreign key, unique constraint, or explicit index required by those table migrations was found missing in the generated archive DDL.
 
@@ -106,7 +106,7 @@ Until these checks are complete, the deployment status is **not verified**. No d
 
 ## Evidence
 
-- [`AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- `AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql` (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)
 - [`AI_CRYPTO_BOT_ARCHIVE_SCHEMA_ANALYSIS.md`](./AI_CRYPTO_BOT_ARCHIVE_SCHEMA_ANALYSIS.md)
 - [`20261031190000_create_agent_tables.sql`](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql)
 - [`20261031190100_seed_initial_data.sql`](../../PostgreSQL/migrations/20261031190100_seed_initial_data.sql)

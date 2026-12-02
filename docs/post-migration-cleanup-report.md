@@ -22,7 +22,7 @@ The Vercel bridge is part of the checked-in dashboard contract; removing it woul
 | Legacy API routes | The remaining nine function files provide Supabase Auth/database access, Vercel-triggered ingestion/AI/trading, or obsolete market/status endpoints. The active browser uses the Pi API through the bridge, and the Pi runtime owns scheduled work. | Remove from `api/` so they are no longer deployed as Vercel functions. |
 | Dashboard data handler | The active path is the `path`-parameter proxy. The old default Supabase dashboard, analytics, export, recommendation, shadow-exit, and archive-health handlers are not called by current dashboard code. | Keep the function as a proxy only; remove the inactive Supabase fallback. |
 | Supabase application code | Root auth, admin, scheduler, market-data, analytics data-fetching, Supabase export services, shadow-exit, and paper-trading modules are tied to the retired Vercel runtime. The Pi API still imports shared market-scanner, analytics-export formatting, and recommendation helpers from root `lib/`. | Remove retired data-fetching services; retain only the shared domain/CSV helpers and their tests because active Pi routes depend on them. |
-| PostgreSQL migration history | `PostgreSQL/migrations/`, `config/markets.js`, and `scripts/validate-database.js` are used by local migration/contract tests and preserve historical schema and seed provenance. They do not connect to or modify a live Supabase project. | Retain only as local test evidence; do not apply these historical migrations to production. The legacy `PostgreSQL/config.toml` is not used by the runtime, validator, or tests. |
+| PostgreSQL migration history | `PostgreSQL/migrations/`, `config/markets.js`, and `scripts/validate-database.js` are used by local migration/contract tests and preserve historical schema and seed provenance. They do not connect to or modify a live Supabase project. | Retain only as local test evidence; do not apply these historical migrations to production. The unused legacy `PostgreSQL/config.toml` was removed during the 2026-12-02 repository cleanup. |
 | Supabase runtime | Supabase Auth, PostgREST, hosted database access, and Supabase project configuration are not used by the current application. | Retire Supabase runtime configuration and keep any Supabase-era SQL only as labeled historical test material. |
 | Archive service | The operator's `CleanUp` commit removed the separate archive CLI and health service. Current monitoring is provided by the Pi runtime API. | Do not require or document a separate archive service in current setup or validation. |
 | Runtime configuration | Root `.env.example` contained legacy Supabase, Vercel scheduler, administrator-ID, and archive-proxy settings. | Keep current root configuration limited to dashboard routing and the paper-mode safeguard; Pi-only credentials stay in the Pi environment. |
@@ -81,6 +81,14 @@ The operator moved the historical migration files from `supabase/` to `PostgreSQ
 - `npm.cmd test` — passed: 345 tests, 0 failures.
 - `node --check` on the changed scripts/tests and `git diff --check` — passed.
 - These follow-up local changes have not been pushed or deployed.
+
+## Repository cleanup follow-up (2026-12-02)
+
+- Removed the unused `PostgreSQL/config.toml` left from the retired Supabase setup.
+- Removed `raspberry-pi/src/monitoring/health-handler.mjs`; repository-wide reference checks found no consumers, and the active API uses `src/api/health-routes.mjs`.
+- Retained Near Buy because it is still rendered by the dashboard and supplied by the Pi dashboard-data API, with active tests.
+- Kept historical phase and investigation reports as evidence. References to source files retired by the migration are descriptive paths rather than live links.
+- No production deployment, migration, or database operation was performed.
 
 ## Remaining risks and limitations
 

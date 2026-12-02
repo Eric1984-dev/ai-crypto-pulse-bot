@@ -76,7 +76,7 @@ This short interval is historical and workload-dependent; it is not a growth for
 
 ## Foreign keys and archive import order
 
-The generated [archive schema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql) contains the 18 project tables and the core keys/constraints. The schema analysis documents 21 foreign-key relationships, including the minimal `auth.users(id)` compatibility anchor. For an import, load parent/reference rows before children:
+The generated archive schema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`) contains the 18 project tables and the core keys/constraints. The schema analysis documents 21 foreign-key relationships, including the minimal `auth.users(id)` compatibility anchor. For an import, load parent/reference rows before children:
 
 1. `auth.users` UUID anchors, then `AI_Crypto_Bot_Profiles` if profile rows are included.
 2. `AI_Crypto_Bot_Watched_Markets` and `AI_Crypto_Bot_Strategies`.
@@ -164,5 +164,5 @@ For a copy-only stage, stop using the archive and leave Supabase unchanged. Afte
 - [Archive schema validation](./AI_CRYPTO_BOT_ARCHIVE_SCHEMA_VALIDATION.md)
 - [Archive Server connectivity report](./ARCHIVE_SERVER_CONNECTIVITY.md)
 - [Archive Server monitoring report](./ARCHIVE_SERVER_MONITORING.md)
-- [AI Engine](../../lib/ai-engine.mjs), [market data](../../lib/market-data.mjs), [market scanner](../../lib/market-scanner.mjs), [Analytics](../../lib/analytics.mjs), [exports](../../lib/exports.mjs), [dashboard API](../../api/dashboard-data.mjs)
+- AI Engine (retired source path: `../../lib/ai-engine.mjs`), market data (retired source path: `../../lib/market-data.mjs`), [market scanner](../../lib/market-scanner.mjs), Analytics (retired source path: `../../lib/analytics.mjs`), exports (retired source path: `../../lib/exports.mjs`), [dashboard API](../../api/dashboard-data.mjs)
 - [Base database migration](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql), [paper-trading migration](../../PostgreSQL/migrations/20261101154600_phase08_paper_trading.sql), [database AI-analysis migration](../../PostgreSQL/migrations/20261106120000_ai_analysis_database_mode.sql)

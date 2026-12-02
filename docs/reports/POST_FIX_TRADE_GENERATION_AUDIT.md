@@ -145,8 +145,8 @@ Low trade volume in the audited post-fix period is explained primarily by the **
 - [Checkpoint RPC 24-hour validation](./CHECKPOINT_RPC_24H_VALIDATION.md)
 - [Risk management rules](../RISK_MANAGEMENT.md)
 - [Scheduler and paper-trading operations](../SCHEDULING.md)
-- [AI signal-generation logic](../../lib/ai-engine.mjs)
-- [Paper-trading API aggregate logging](../../api/paper-trading.mjs)
+- AI signal-generation logic (retired source path: `../../lib/ai-engine.mjs`)
+- Paper-trading API aggregate logging (retired source path: `../../api/paper-trading.mjs`)
 - [Execution-audit backlog](../../ROADMAP.md)
 - [Confidence-threshold experiment migration](../../PostgreSQL/migrations/20261102140000_paper_trading_confidence_experiment.sql)
 

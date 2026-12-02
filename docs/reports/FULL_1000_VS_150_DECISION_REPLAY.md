@@ -104,7 +104,7 @@ No code or production settings were changed. The replay used the existing analys
 
 ## Sources
 
-- [AI Engine](../../lib/ai-engine.mjs)
+- AI Engine (retired source path: `../../lib/ai-engine.mjs`)
 - [History Depth Production Readiness Audit](./HISTORY_DEPTH_PRODUCTION_READINESS.md)
 - [AI History Depth Audit](./AI_HISTORY_DEPTH_AUDIT.md)
 - Read-only Supabase decision and candle rows for the production batch at 2026-11-04 13:31:17.573 UTC

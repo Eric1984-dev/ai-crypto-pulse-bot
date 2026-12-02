@@ -68,7 +68,7 @@ The calculation should use Vercel Observability/Query access that exposes those 
 
 - Vercel production request logs for the observation window above.
 - Vercel runtime logs: six successful `/api/ai-analysis` completion records in the most recent 30-minute retained window.
-- [AI Engine](../../lib/ai-engine.mjs), [market-data service](../../lib/market-data.mjs), and the [paper-trading API](../../api/paper-trading.mjs), which identify where successful duration metrics are returned or logged.
+- AI Engine (retired source path: `../../lib/ai-engine.mjs`), market-data service (retired source path: `../../lib/market-data.mjs`), and the paper-trading API (retired source path: `../../api/paper-trading.mjs`), which identify where successful duration metrics are returned or logged.
 - [Scheduling documentation](../SCHEDULING.md), [Scheduler Simplification Report](./SCHEDULER_SIMPLIFICATION_REPORT.md), [Disk IO Analysis Report](./DISK_IO_ANALYSIS_REPORT.md), and [AI Analysis Production Verification Report](./AI_ANALYSIS_PRODUCTION_VERIFICATION_REPORT.md).
 - [Vercel Active CPU troubleshooting guide](https://vercel.com/kb/guide/optimize-active-cpu-on-fluid-compute), which distinguishes Active CPU from invocation duration and recommends route-level Function CPU Time and invocation comparisons.
 - [Vercel Metrics CLI documentation](https://vercel.com/docs/cli/metrics), which documents route-grouped function CPU, invocation, and duration metrics.

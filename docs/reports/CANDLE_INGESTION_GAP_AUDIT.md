@@ -69,7 +69,7 @@ These checks do not compare stored OHLCV values with the provider's historical v
 
 ## Refresh behavior and older-gap recovery
 
-The current scheduled refresh path in [market-data.mjs](../../lib/market-data.mjs):
+The current scheduled refresh path in `market-data.mjs` (retired source path: `../../lib/market-data.mjs`):
 
 1. Reads the latest stored timestamp for each selected market/interval.
 2. Uses that timestamp as the provider `start`; if no checkpoint exists, it requests a bounded bootstrap.

@@ -7,7 +7,7 @@
 
 The archive decision table has a foreign key from `AI_Crypto_Bot_AI_Decisions.symbol` to `AI_Crypto_Bot_Watched_Markets.symbol`. Before a decision copy can begin, the archive must have a market row for every distinct symbol in the selected decision cohort.
 
-The generated [precheck script](../../archive_market_anchor_precheck.sql) is a `psql` client script. It connects to the source and archive separately using local libpq service aliases, exports symbol sets, compares them, and exports source market rows for missing archive anchors. It does not create temporary tables, install extensions, seed rows, or perform any database writes.
+The generated precheck script (retired source path: `../../archive_market_anchor_precheck.sql`) is a `psql` client script. It connects to the source and archive separately using local libpq service aliases, exports symbol sets, compares them, and exports source market rows for missing archive anchors. It does not create temporary tables, install extensions, seed rows, or perform any database writes.
 
 ## What the script checks and exports
 
@@ -77,8 +77,8 @@ The generated SQL deliberately contains no seed `INSERT`, `UPDATE`, `DELETE`, DD
 
 ## Files generated
 
-- [Precheck script](../../archive_market_anchor_precheck.sql)
+- Precheck script (retired source path: `../../archive_market_anchor_precheck.sql`)
 - [Archive agent POC plan](./ARCHIVE_AGENT_POC.md)
 - [Deployment readiness assessment](./ARCHIVE_AGENT_DEPLOYMENT_READINESS.md)
 - [POC simplification assessment](./ARCHIVE_POC_SIMPLIFICATION_REPORT.md)
-- [Archive schema DDL](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive schema DDL (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)

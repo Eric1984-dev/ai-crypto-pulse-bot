@@ -13,9 +13,9 @@ A single request cannot currently sweep 102 markets or advance through remaining
 
 ## What the current implementation does
 
-- The API requires both `interval` and a non-negative `batch` query parameter; it forwards exactly those values to the refresh service. See [`api/candle-refresh.mjs`](../../api/candle-refresh.mjs#L24).
-- The service validates the interval, loads enabled Bitvavo-valid markets in priority/symbol order, calculates `batchCount`, and slices exactly five markets for the requested batch. It then creates jobs for that slice and that interval only. See [`lib/market-data.mjs`](../../lib/market-data.mjs#L386).
-- The service uses at most four workers and an 8-second timeout for individual fetches. On certain provider/storage failures it stops assigning remaining jobs in that invocation. See [`lib/market-data.mjs`](../../lib/market-data.mjs#L13).
+- The API requires both `interval` and a non-negative `batch` query parameter; it forwards exactly those values to the refresh service. See `api/candle-refresh.mjs` (retired source path: `../../api/candle-refresh.mjs#L24`).
+- The service validates the interval, loads enabled Bitvavo-valid markets in priority/symbol order, calculates `batchCount`, and slices exactly five markets for the requested batch. It then creates jobs for that slice and that interval only. See `lib/market-data.mjs` (retired source path: `../../lib/market-data.mjs#L386`).
+- The service uses at most four workers and an 8-second timeout for individual fetches. On certain provider/storage failures it stops assigning remaining jobs in that invocation. See `lib/market-data.mjs` (retired source path: `../../lib/market-data.mjs#L13`).
 - The repository's scheduler documentation explicitly says to schedule every returned batch index for every desired interval and recommends a 90-second external HTTP timeout. See [`docs/SCHEDULING.md`](../SCHEDULING.md#L18).
 - `vercel.json` declares no Vercel Cron jobs; candle refresh is externally scheduled.
 
@@ -43,7 +43,7 @@ This matches the observed coverage pattern: only the first 25 priority-ordered m
 
 ## Recommended cron-job.org configuration
 
-Create one recurring job per interval/batch pair (21 jobs per interval), using the existing endpoint and protected authorization header. These are recommended operating cadences, not hard-coded application requirements. They are comfortably inside the AI Engine's per-interval maximum ages in [`lib/ai-engine.mjs`](../../lib/ai-engine.mjs#L18).
+Create one recurring job per interval/batch pair (21 jobs per interval), using the existing endpoint and protected authorization header. These are recommended operating cadences, not hard-coded application requirements. They are comfortably inside the AI Engine's per-interval maximum ages in `lib/ai-engine.mjs` (retired source path: `../../lib/ai-engine.mjs#L18`).
 
 | Interval | Jobs | Recommended cadence per batch | Maximum age used by AI Engine | Invocations per hour, all batches |
 |---|---:|---:|---:|---:|

@@ -406,9 +406,9 @@ Het volledige afhankelijkhedenoverzicht staat in [migratiearchitectuur](architec
 
 - [Projectinstructies](../../AGENTS.md), [README](../../README.md), [roadmap](../../ROADMAP.md)
 - [Architectuur](../ARCHITECTURE.md), [database](../DATABASE.md), [API](../API.md), [scheduling](../SCHEDULING.md), [deployment](../DEPLOYMENT.md), [risk management](../RISK_MANAGEMENT.md)
-- [AI-engine](../../lib/ai-engine.mjs), [market scanner](../../lib/market-scanner.mjs), [market-data service](../../lib/market-data.mjs), [paper-trading service](../../lib/paper-trading.mjs)
-- [Vercel-configuratie](../../vercel.json), [API-handlers](../../api), [Pi archive-service](../../archive-server)
-- [Archiefschema](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql), [market export](../../market_export.sql), [market import](../../market_import.sql), [market-seedstatus](../reports/ARCHIVE_MARKET_SEED_IMPLEMENTATION.md), [archiefsync-architectuur](../reports/ARCHIVE_SYNC_ARCHITECTURE.md)
+- AI-engine (retired source path: `../../lib/ai-engine.mjs`), [market scanner](../../lib/market-scanner.mjs), market-data service (retired source path: `../../lib/market-data.mjs`), [paper-trading service](../../lib/paper-trading.mjs)
+- [Vercel-configuratie](../../vercel.json), [API-handlers](../../api), Pi archive-service (retired source path: `../../archive-server`)
+- Archiefschema (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`), market export (retired source path: `../../market_export.sql`), market import (retired source path: `../../market_import.sql`), [market-seedstatus](../reports/ARCHIVE_MARKET_SEED_IMPLEMENTATION.md), [archiefsync-architectuur](../reports/ARCHIVE_SYNC_ARCHITECTURE.md)
 
 ## Historical Analysis Preservation
 Historical decision data is a strategic asset.

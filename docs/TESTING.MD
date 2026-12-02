@@ -1,5 +1,7 @@
 # Testing
 
+Choose the smallest existing test command that covers the code changed and its affected integration boundary. Do not run unrelated tests or full suites by default; broaden testing only for cross-cutting changes, evidence of wider regressions, or an explicit user request. Documentation-only changes need no tests unless a documentation check applies.
+
 ## Repository
 
 The root project uses Node's built-in test runner and local PGlite for migration/schema checks. These tests do not connect to a production database.

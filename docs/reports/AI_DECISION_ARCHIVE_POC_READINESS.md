@@ -11,7 +11,7 @@
 
 **Structurally ready; operational copy readiness is not yet verified.**
 
-The source migration and archive DDL define compatible decision tables. The only direct parent dependency for inserting an AI decision is its watched-market symbol. The user reports that `AI_Crypto_Bot_Watched_Markets` has now been copied successfully, so the parent table is present by report. Before copying decisions, a read-only symbol-set precheck must still confirm that every source decision symbol has an archive market anchor. The previously generated [`archive_market_anchor_precheck.sql`](../../archive_market_anchor_precheck.sql) performs that cross-database comparison.
+The source migration and archive DDL define compatible decision tables. The only direct parent dependency for inserting an AI decision is its watched-market symbol. The user reports that `AI_Crypto_Bot_Watched_Markets` has now been copied successfully, so the parent table is present by report. Before copying decisions, a read-only symbol-set precheck must still confirm that every source decision symbol has an archive market anchor. The previously generated `archive_market_anchor_precheck.sql` (retired source path: `../../archive_market_anchor_precheck.sql`) performs that cross-database comparison.
 
 Actual production source/target schemas, row counts, source access to all decision rows, target write access, current archive decision contents, and symbol coverage were not independently checked. The archive health monitor is not evidence of any of these. Do not start a copy until the validation gates below pass.
 
@@ -62,7 +62,7 @@ The source decision table's FK should already prevent source decisions from refe
 
 ## Remaining blockers
 
-1. **Cross-database market-anchor verification:** run [`archive_market_anchor_precheck.sql`](../../archive_market_anchor_precheck.sql) and require `missing_in_archive_count = 0`. Its source symbol set is derived from all source decision rows, including disabled markets.
+1. **Cross-database market-anchor verification:** run `archive_market_anchor_precheck.sql` (retired source path: `../../archive_market_anchor_precheck.sql`) and require `missing_in_archive_count = 0`. Its source symbol set is derived from all source decision rows, including disabled markets.
 2. **Live schema and constraint verification:** compare the source and archive decision columns, primary key, check constraints, the decision-to-market FK, and the archive trade-to-decision FK against the expected contract below.
 3. **Source read authorization:** verify an already-authorized source connection can read the complete `AI_Crypto_Bot_AI_Decisions` table. Prior market-copy access does not prove decision-table access or complete visibility.
 4. **Archive write authorization:** verify an already-authorized archive connection has the required decision-table access. The health-check profile is documented as read-only and must not be used for writes unless its existing effective permission is independently verified.
@@ -175,7 +175,7 @@ GROUP BY decision.symbol
 ORDER BY decision.symbol;
 ```
 
-Expected: zero rows. For the required **source-to-archive** check, use [`archive_market_anchor_precheck.sql`](../../archive_market_anchor_precheck.sql); it compares distinct source decision symbols with archive watched-market symbols and reports missing anchors. Expected `missing_in_archive_count = 0`.
+Expected: zero rows. For the required **source-to-archive** check, use `archive_market_anchor_precheck.sql` (retired source path: `../../archive_market_anchor_precheck.sql`); it compares distinct source decision symbols with archive watched-market symbols and reports missing anchors. Expected `missing_in_archive_count = 0`.
 
 ### 4. Capture source and target counts
 
@@ -307,9 +307,9 @@ The full source table has a substantial historical footprint (prior report measu
 - [Archive schema validation](./AI_CRYPTO_BOT_ARCHIVE_SCHEMA_VALIDATION.md)
 - [Archive market-seed implementation](./ARCHIVE_MARKET_SEED_IMPLEMENTATION.md)
 - [Manual market CSV POC](./MARKET_EXPORT_IMPORT_POC.md)
-- [Archive market-anchor precheck](../../archive_market_anchor_precheck.sql)
-- [Archive schema DDL](../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql)
+- Archive market-anchor precheck (retired source path: `../../archive_market_anchor_precheck.sql`)
+- Archive schema DDL (retired source path: `../../AI_CRYPTO_BOT_ARCHIVE_SCHEMA.sql`)
 - [Source schema migration](../../PostgreSQL/migrations/20261031190000_create_agent_tables.sql)
 - [Paper-trading migration adding the trade-to-decision FK](../../PostgreSQL/migrations/20261101154600_phase08_paper_trading.sql)
 - [Database documentation](../DATABASE.md)
-- [AI decision writer and current append-oriented behavior](../../lib/ai-engine.mjs)
+- AI decision writer and current append-oriented behavior (retired source path: `../../lib/ai-engine.mjs`)

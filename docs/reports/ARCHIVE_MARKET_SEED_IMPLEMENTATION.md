@@ -19,7 +19,7 @@ The requested copy cannot be performed under this task's restrictions: it requir
 - Earlier archive readiness reports found no locally confirmed table-scoped Supabase reader or separate archive writer. Remote secret stores were not checked. Do not use the service-role key or the read-only health-check account for this copy.
 - The source service must allow read-only access to `AI_Crypto_Bot_Watched_Markets`; the target writer needs only the target-table access required for `SELECT`, `INSERT`, and `UPDATE`.
 - Before copying, verify the source project identity, target database name, target schema/constraints, credentials, TLS, and target backup/restore readiness.
-- The existing [market-anchor precheck](../../archive_market_anchor_precheck.sql) compares decision symbols with archive market symbols. It does **not** prove that every source watched-market row and all six field values match the archive, nor does it detect conflicting IDs. A full table seed needs the additional preflight and validation below.
+- The existing market-anchor precheck (retired source path: `../../archive_market_anchor_precheck.sql`) compares decision symbols with archive market symbols. It does **not** prove that every source watched-market row and all six field values match the archive, nor does it detect conflicting IDs. A full table seed needs the additional preflight and validation below.
 
 Until the credential and identity checks pass, and the target conflict preflight is clean, do not start a copy.
 

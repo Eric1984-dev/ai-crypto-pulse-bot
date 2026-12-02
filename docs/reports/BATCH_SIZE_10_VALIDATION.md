@@ -13,7 +13,7 @@ The current four-worker pool and 8-second network timeouts make ordinary request
 
 ## Current implementation and coverage
 
-The existing service in [market-data.mjs](../../lib/market-data.mjs) uses a five-market batch size and four concurrent workers. For each request, it orders enabled, Bitvavo-valid watched markets by priority and symbol, computes `batchCount` from the eligible set, slices the requested batch, and handles one interval.
+The existing service in `market-data.mjs` (retired source path: `../../lib/market-data.mjs`) uses a five-market batch size and four concurrent workers. For each request, it orders enabled, Bitvavo-valid watched markets by priority and symbol, computes `batchCount` from the eligible set, slices the requested batch, and handles one interval.
 
 For 102 markets:
 

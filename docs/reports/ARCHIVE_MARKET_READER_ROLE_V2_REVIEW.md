@@ -26,7 +26,7 @@ If `pg_net` is enabled and its documented `PUBLIC` grants expose the `net` schem
 
 ## Security controls in V2
 
-[`ARCHIVE_MARKET_READER_ROLE_V2.sql`](../../ARCHIVE_MARKET_READER_ROLE_V2.sql):
+`ARCHIVE_MARKET_READER_ROLE_V2.sql` (retired source path: `../../ARCHIVE_MARKET_READER_ROLE_V2.sql`):
 
 - Preserves the non-login, non-inheriting, non-admin, non-replication, non-`BYPASSRLS` role profile and `CONNECTION LIMIT 1`.
 - Grants only `CONNECT` to `postgres`, `USAGE` on `public`, and `SELECT` on the watched-market table.
@@ -45,7 +45,7 @@ The superseded `ARCHIVE_MARKET_READER_ROLE.sql` draft and standalone RLS migrati
 
 ## References reviewed
 
-- [`ARCHIVE_MARKET_READER_ROLE_V2.sql`](../../ARCHIVE_MARKET_READER_ROLE_V2.sql)
+- `ARCHIVE_MARKET_READER_ROLE_V2.sql` (retired source path: `../../ARCHIVE_MARKET_READER_ROLE_V2.sql`)
 - Removed superseded drafts: `ARCHIVE_MARKET_READER_ROLE.sql` and `ARCHIVE_MARKET_READER_RLS_MIGRATION.sql`
 - [`ARCHIVE_MARKET_READER_SETUP.md`](./ARCHIVE_MARKET_READER_SETUP.md)
 - [`ARCHIVE_MARKET_READER_FINAL_REVIEW.md`](./ARCHIVE_MARKET_READER_FINAL_REVIEW.md)

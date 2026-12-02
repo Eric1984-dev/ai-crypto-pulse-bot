@@ -284,6 +284,8 @@ required.
 
 Testing is mandatory.
 
+After a code change, run only the smallest existing test set that directly covers the changed behavior and any affected integration boundary. Do not run unrelated tests or full repository/package suites by default; broaden testing only when the change is cross-cutting, focused tests expose wider risk, or the user explicitly requests it. Documentation-only changes do not require tests unless a documentation validator covers them.
+
 Required when applicable:
 
 - Unit Tests

@@ -35,7 +35,7 @@ Archive health service on 127.0.0.1:3001
 Archive PostgreSQL
 ```
 
-The existing service already binds to loopback by default, accepts only `GET /api/health`, validates `ARCHIVE_HEALTH_TOKEN`, and performs its PostgreSQL connection with certificate verification enabled. See [`archive-server/src/server.mjs`](../../archive-server/src/server.mjs), [`archive-server/src/config.mjs`](../../archive-server/src/config.mjs), and the [connectivity report](./ARCHIVE_SERVER_CONNECTIVITY.md). The current Vercel route reuses `/api/dashboard-data`; do not add another `/api` file.
+The existing service already binds to loopback by default, accepts only `GET /api/health`, validates `ARCHIVE_HEALTH_TOKEN`, and performs its PostgreSQL connection with certificate verification enabled. See `archive-server/src/server.mjs` (retired source path: `../../archive-server/src/server.mjs`), `archive-server/src/config.mjs` (retired source path: `../../archive-server/src/config.mjs`), and the [connectivity report](./ARCHIVE_SERVER_CONNECTIVITY.md). The current Vercel route reuses `/api/dashboard-data`; do not add another `/api` file.
 
 ## Raspberry Pi and NGINX design
 
