@@ -2,27 +2,48 @@
 
 ## Phase 08 status
 
-The limits below are enforced by the Raspberry Pi paper-trading service before any simulated entry. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only.
+The limits below describe the locally implemented v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The v3 runtime, Phase 8.18 migration, and reset have not been deployed or run on the Pi; the production V2.1 baseline remains untouched.
 
-### Paper Trading Research Update
+### V3 shared-portfolio forward-paper experiment
 
-Date: 2026-11-16
+The three local decision streams are `3.0.0-ema-4h` (4h EMA 12/26 cross,
+volume confirmation, daily close above EMA50), `3.0.0-donchian-regime` (4h
+Donchian-55 breakout with BTC/ETH daily-EMA50 regime), and
+`3.0.0-xsmom-slow` (positive 7d/14d cross-sectional momentum, top-five entries,
+top-ten hysteresis, at least three days between executed rebalances). They use
+one portfolio and shared cash; no strategy-specific portfolio, ledger, or cash
+balance is created.
 
-The AI analysis engine now subtracts 20 points from both Market Strength and confidence when the 1h and 1d trends do not establish the same non-sideways direction. Alignment is a scoring/confidence component, not a hard gate for generating an AI BUY label. The paper executor has a separate explicit alignment gate before opening a simulated position. Confidence measures model signal strength, not bullish direction or a calibrated probability; a high-confidence bearish SELL is possible. The existing ATR-based average volatility penalty is capped at five confidence points.
+Stablecoin bases, stale/incomplete 4h or daily histories, and markets whose
+median 20-day daily turnover is below €100,000 are excluded from entries.
+Execution order is EMA, Donchian, XSMOM, with at most nine positions total,
+three per strategy, one position per market, and a one-hour cooldown. The V2.1
+confidence >=70 and daily/hourly-alignment execution gates are removed.
+Confidence is informational and is not a calibrated probability.
 
-The AI confidence floor remains 65 and the paper executor BUY threshold remains 70. Position sizing, the nine-position limit, cooldown, drawdown controls, emergency stop, fees, slippage, and exit rules are unchanged. No live-trading code or setting is changed.
+The 10%-of-portfolio position-notional cap, five-percent daily drawdown block,
+15% portfolio drawdown block, 20% emergency stop, 0.25% fee, and 0.10%
+slippage per side remain. The hard position stop targets a 5% modeled net loss.
+EMA/Donchian positions additionally use a 2.5 × closed 4h ATR trailing stop;
+EMA cross-down and Donchian 20-bar-low/regime exits are decision-driven. Closed
+1m-candle lows are checked during the existing five-minute runtime cycle.
+Paper fills remain simulated and cannot guarantee stop execution.
 
-The preceding user-provided ~24-hour replay reported 5 BUY/3 SELL executions across two markets, realized P&L of -€2.65 and maximum drawdown of 0.887%, compared with 2 BUY/1 SELL across one market, -€10.48 realized P&L and 1.017% maximum drawdown under the prior configuration. This short replay is not independently reproduced here and is not evidence of future profitability. A fresh stateful replay and monitored paper-only evaluation are required before drawing conclusions.
+The first evaluation is after four weeks and at least 30 closed trades per
+strategy. Below 30 is “te weinig frequentie,” not success or failure. A
+strategy succeeds only with net expectancy >0 and profit factor >1.2; the
+shared portfolio must have maximum drawdown <15%. Cash during a bearish market
+is valid behavior. Shared cash, slots, and drawdown controls make strategy
+attribution imperfect. If a candidate fails, change the hypothesis instead
+of tuning it against the same observations.
 
-### Experiment: Volume + Positive Momentum Entry Filter
+No v3 candidate has demonstrated positive out-of-sample expectancy. The
+[strategy search report](reports/strategy_search_2026-12-02.md) is a limited
+public-data screen, not proof of edge. Forward paper is required.
 
-The paper AI engine applies two additional BUY-selection conditions after its directional score/confidence gate: 1d momentum must be > 0, and the existing 1h volume confirmation score `clamp(hourlyVolumeRatio - 0.5, 0, 1)` must be >= 0.25. A failed candidate is persisted as HOLD with `LOW_DAILY_MOMENTUM` and/or `LOW_VOLUME_SCORE` in its AI-decision reason. This uses the existing decision history; it does not add execution-audit reason codes or change the paper executor, schema, confidence model, alignment calculation, or risk controls. See the [strategy architecture findings](reports/STRATEGY_ARCHITECTURE_FINDINGS_2026-11.md) for the observed historical evidence and limits.
-
-The hypothesis is that BUY signals with positive daily momentum and sufficient hourly volume have better trade quality than the previous selection. It is based on an in-sample set of 14 closed trades: the combined filter retained six (five wins, one loss), with 83.3% winrate, +€2.07 expectancy and +€12.43 net P&L, versus 50.0% and -€2.95 expectancy for the full set. This tiny, concentrated sample may reflect chance and does not establish future performance.
-
-Monitor executed BUY count, filtered candidate count by reason, winrate, expectancy, profit factor, average win/loss, and maximum drawdown. Success criteria are higher winrate than 50%, expectancy better than -€2.95, higher profit factor, and no material drawdown deterioration, assessed on new paper-trading observations. Do not treat the historical filtered subset as validation; the two currently open positions and subsequent trades must be tracked separately.
-
-Implementation details and validation status are recorded in the [experiment report](reports/VOLUME_POSITIVE_MOMENTUM_ENTRY_FILTER_EXPERIMENT.md). The operator reports the strategy is deployed on the Pi; production decisions tagged `2.1.0` were observed, but the current running build was not independently verified for this report.
+Prior V2.0/V2.1 research below and in the linked reports is historical evidence
+only; its confidence, alignment, and BUY-filter rules are not current v3 entry
+gates.
 
 ## Trading Mode
 
@@ -42,17 +63,18 @@ Maximum Open Positions:
 
 ---
 
-## Confidence Threshold
+## Confidence Value (informational)
 
-Minimum entry confidence in the Raspberry Pi paper executor: 70. Values below 70 are rejected; 70 is accepted. A valid SELL may reduce exposure without the entry threshold.
-
-The 67-confidence experiment migration applies to the historical SQL paper executor, not the current Raspberry Pi service. It does not change the active Pi threshold or its AI decision generation, Analytics, or other risk controls.
+There is no minimum confidence entry gate in the v3 paper executor. Strategy
+decisions carry a rule-match value for traceability; it is not a calibrated
+probability of profit. The historical V2.1 confidence floor of 70 is
+superseded for this local experiment.
 
 ---
 
 ## Cooldown
 
-Minimum per-market entry cooldown: 15 minutes after any paper trade for that market. SELL exits are not blocked by the entry cooldown.
+Minimum per-market entry cooldown: one hour after any paper trade for that market. SELL exits are not blocked by the entry cooldown.
 
 ---
 
@@ -95,7 +117,9 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 - Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened.
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete legacy candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
-- A portfolio cannot exceed nine open positions or hold multiple open positions for the same market through the executor.
+- A portfolio cannot exceed nine open positions, three per strategy, or hold multiple open positions for the same market through the executor.
+- Simultaneous strategy signals are evaluated in fixed EMA → Donchian → XSMOM order. A market already owned by another strategy is rejected with a reason-coded audit outcome.
+- V2.1 confidence and daily/hourly-alignment BUY gates are not applied. Position size, freshness, cooldown, portfolio/emergency limits, and funds checks still apply.
 - Buys are rejected when any open position lacks a fresh market snapshot, when the available balance cannot cover notional plus fees, or when an emergency/pause is active.
 - Trades are linked to the source AI decision and use a unique deterministic idempotency key. A retried decision cannot create another trade.
 - HOLD and WAIT decisions never create trades. SELL closes existing positions only; it cannot open a short position.
@@ -104,16 +128,31 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 
 ## Position Exits
 
-The paper executor retains fresh AI-SELL exits and applies two position-aware stop rules:
+- Every open position has a hard stop targeting a maximum modeled net loss of
+  5% of its fee/slippage-inclusive entry cost basis. It is a simulated trigger,
+  not a guaranteed realized-loss ceiling.
+- EMA and Donchian positions maintain a monotonic high-water mark and a
+  2.5 × ATR trail from 15 consecutive, closed 4h candles. XSMOM uses the hard
+  loss stop and its scheduled rank/hysteresis SELL decision.
+- Closed 1m candle lows are checked from the saved exit cursor during each
+  existing five-minute paper cycle. A low crossing exits at the stop price;
+  if the candle opens below the stop, the simulated fill uses the open to model
+  a gap. This improves the simulation but is not a one-minute scheduler or
+  exchange order-book execution.
+- EMA cross-down, Donchian regime-off/20-bar-low, and XSMOM outside-top-10
+  decisions are stored as strategy-specific SELL signals. Automatic hard/ATR
+  exits are stored as SELL trades with no AI-decision link and retain the
+  opening strategy version.
+- No fixed take-profit is used. Missing/stale/gapped candles cannot advance
+  the trail; the hard stop remains active and a fresh market mark is still
+  checked.
 
-- Every open position has a stop that targets a maximum modeled net loss of 5% of its fee/slippage-inclusive entry cost basis. The threshold accounts for the modeled 0.10% exit slippage and 0.25% exit fee.
-- The rule arms once the observed high-water mark could realize at least €3 net after the fee-inclusive entry cost basis, 0.10% exit slippage, and 0.25% exit fee.
-- The stop is the greater of that +€3 net floor and the high-water mark minus 1.5 × ATR from 15 consecutive, closed 5-minute candles. The stop only ratchets upward.
-- A fresh stored market mark at or below the active stop closes the position as a paper SELL. The trade uses `execution_reason = MAX_POSITION_LOSS_EXIT` or `ATR_TRAILING_EXIT` and has no AI-decision link, so it remains visible in actual trade P&L without being counted as an AI SELL decision.
-- High-water is the highest fresh market mark observed during paper cycles, not a tick-level or intrabar candle high. Missing, stale, incomplete, misaligned, gapped, or zero-range candles cannot create or advance the ATR trail; the maximum-loss stop remains active independently.
-- There is no fixed take-profit. The 5% loss threshold is a modeled trigger, not a guaranteed realized-loss ceiling: the executor checks fresh stored marks on paper cycles, and market gaps or execution beyond the modeled slippage/fee assumptions can result in a larger loss. Existing positions already beyond the threshold can close on their first evaluation under the new policy.
-
-The 1.5 × ATR multiplier, €3 net floor, and 5% modeled net-loss threshold are a PAPER risk configuration, not statistically validated profitability settings. The previous shadow rule grid is no longer evaluated during paper-trading cycles; its stored records remain historical/read-only. Before starting a runtime that uses the updated exit and entry rules, the operator must review and apply the additive [Phase 8.14 migration](../raspberry-pi/migrations/phase-8.14-position-aware-trailing-exits.sql) and [Phase 8.17 migration](../raspberry-pi/migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql), after the audit-table migrations. Existing high-water values are seeded from stored entry/current prices; prior unrecorded peaks cannot be reconstructed. This workspace has not applied these migrations to the Pi database.
+The 2.5 × ATR and 5% stop are experimental PAPER risk settings, not validated
+profitability parameters. Phase 8.18 is a local migration proposal only. The
+Pi runtime must not use this code until the operator stops the service,
+creates a backup, applies the required ordered migrations, resets to €2,000,
+refreshes candle history, and verifies the single portfolio and labels. No Pi
+database change or deployment has been performed here.
 
 ---
 

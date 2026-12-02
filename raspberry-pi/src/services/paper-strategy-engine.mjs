@@ -1,0 +1,537 @@
+export const PAPER_STRATEGIES = Object.freeze([
+  Object.freeze({
+    name: "CryptoPulse EMA 4h",
+    version: "3.0.0-ema-4h",
+    priority: 1
+  }),
+  Object.freeze({
+    name: "CryptoPulse Donchian Regime",
+    version: "3.0.0-donchian-regime",
+    priority: 2
+  }),
+  Object.freeze({
+    name: "CryptoPulse Cross-Sectional Momentum",
+    version: "3.0.0-xsmom-slow",
+    priority: 3
+  })
+]);
+
+export const PAPER_STRATEGY_INTERVALS = Object.freeze(["4h", "1d"]);
+export const MIN_DAILY_TURNOVER_EUR = 100_000;
+export const XSMOM_REBALANCE_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
+
+const STABLECOIN_BASES = new Set([
+  "AEUR",
+  "DAI",
+  "EURS",
+  "EURC",
+  "EURCV",
+  "EURT",
+  "FDUSD",
+  "PYUSD",
+  "USDC",
+  "USDE",
+  "USDP",
+  "USDT",
+  "TUSD",
+  "XEUR"
+]);
+const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
+const DAILY_MS = 24 * 60 * 60 * 1000;
+const MARKET_DATA_MAX_AGE_MS = 15 * 60 * 1000;
+const FOUR_HOUR_MAX_AGE_MS = 8 * 60 * 60 * 1000;
+const DAILY_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+const MIN_FOUR_HOUR_CANDLES = 56;
+const MIN_DAILY_CANDLES = 50;
+const MIN_TURNOVER_CANDLES = 20;
+const EMA_STRATEGY = PAPER_STRATEGIES[0];
+const DONCHIAN_STRATEGY = PAPER_STRATEGIES[1];
+const XSMOM_STRATEGY = PAPER_STRATEGIES[2];
+
+export function analyzePaperStrategies({
+  markets,
+  candlesBySymbol,
+  snapshotsBySymbol,
+  openPositions = [],
+  latestXsmomTradeAt = null,
+  now = new Date()
+}) {
+  const analysisTime = readTime(now);
+  if (!Array.isArray(markets) || !(candlesBySymbol instanceof Map)
+    || !(snapshotsBySymbol instanceof Map) || !Array.isArray(openPositions)) {
+    throw new TypeError("Paper strategy inputs are invalid.");
+  }
+
+  const openPositionByStrategy = new Map(openPositions.map((position) => [
+    `${position.strategy_version}:${position.symbol}`,
+    position
+  ]));
+  const contexts = markets.map(({ symbol }) => createMarketContext({
+    symbol,
+    candles: candlesBySymbol.get(symbol) || [],
+    snapshot: snapshotsBySymbol.get(symbol) || null,
+    now: analysisTime
+  }));
+  const marketContexts = new Map(contexts.map((context) => [context.symbol, context]));
+  const eligible = contexts.filter(({ eligible: isEligible }) => isEligible);
+  const decisions = [];
+  const strategyErrors = [];
+  let xsmomRebalanceDue = false;
+
+  for (const strategy of PAPER_STRATEGIES) {
+    const strategyDecisions = [];
+    try {
+      let strategyState = Object.freeze({ marketContexts });
+      if (strategy.version === XSMOM_STRATEGY.version) {
+        xsmomRebalanceDue = isXsmomRebalanceDue(latestXsmomTradeAt, analysisTime);
+        strategyState = Object.freeze({
+          ranks: rankXsmomMarkets(eligible),
+          rebalanceDue: xsmomRebalanceDue,
+          marketContexts
+        });
+      }
+      for (const context of contexts) {
+        const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
+        strategyDecisions.push(createStrategyDecision(
+          strategy,
+          context,
+          heldPosition,
+          strategyState
+        ));
+      }
+      decisions.push(...strategyDecisions);
+    } catch (error) {
+      strategyErrors.push(Object.freeze({
+        strategyVersion: strategy.version,
+        code: safeErrorCode(error)
+      }));
+      for (const context of contexts) {
+        decisions.push(createDecision(strategy, context, "WAIT", "STRATEGY_ERROR", {
+          errorCode: safeErrorCode(error)
+        }));
+      }
+    }
+  }
+
+  return Object.freeze({
+    decisions: Object.freeze(decisions),
+    eligibleMarketCount: eligible.length,
+    staleMarkets: Object.freeze(contexts
+      .filter(({ exclusionReason }) => exclusionReason
+        && !["STABLECOIN_MARKET", "LOW_DAILY_TURNOVER"].includes(exclusionReason))
+      .map(({ symbol, exclusionReason }) => Object.freeze({
+        symbol,
+        reason: exclusionReason
+      }))),
+    excludedMarkets: Object.freeze(contexts
+      .filter(({ exclusionReason }) => exclusionReason)
+      .map(({ symbol, exclusionReason }) => Object.freeze({
+        symbol,
+        reason: exclusionReason
+      }))),
+    strategyErrors: Object.freeze(strategyErrors),
+    xsmomRebalanceDue
+  });
+}
+
+function createMarketContext({ symbol, candles, snapshot, now }) {
+  const normalized = normalizeCandles(candles, symbol, now);
+  const marketData = validateSnapshot(snapshot, now);
+  const fourHour = normalized.get("4h");
+  const daily = normalized.get("1d");
+  let exclusionReason = null;
+  const base = symbol.split("-")[0];
+
+  if (STABLECOIN_BASES.has(base)) {
+    exclusionReason = "STABLECOIN_MARKET";
+  } else if (!marketData.available) {
+    exclusionReason = marketData.reason;
+  } else if (fourHour.candles.length < MIN_FOUR_HOUR_CANDLES
+    || daily.candles.length < MIN_DAILY_CANDLES) {
+    exclusionReason = "INSUFFICIENT_CLOSED_CANDLES";
+  } else if (!isFresh(fourHour.candles.at(-1), FOUR_HOUR_MS, FOUR_HOUR_MAX_AGE_MS, now)) {
+    exclusionReason = "STALE_4H_CANDLES";
+  } else if (!isFresh(daily.candles.at(-1), DAILY_MS, DAILY_MAX_AGE_MS, now)) {
+    exclusionReason = "STALE_1D_CANDLES";
+  } else if (fourHour.invalidCount + daily.invalidCount > 0) {
+    exclusionReason = "INVALID_CANDLES";
+  } else if (medianDailyTurnover(daily.candles) < MIN_DAILY_TURNOVER_EUR) {
+    exclusionReason = "LOW_DAILY_TURNOVER";
+  }
+
+  return Object.freeze({
+    symbol,
+    candles: normalized,
+    marketData,
+    eligible: exclusionReason === null,
+    exclusionReason,
+    dailyEma50: calculateEma(daily.candles.map(({ close }) => close), 50)
+  });
+}
+
+function createStrategyDecision(strategy, context, heldPosition, strategyState) {
+  if (!context.eligible) {
+    return createDecision(strategy, context, "WAIT", context.exclusionReason, {
+      universeEligible: false,
+      dailyTurnoverEur: medianDailyTurnover(context.candles.get("1d").candles)
+    });
+  }
+
+  if (strategy.version === EMA_STRATEGY.version) {
+    return analyzeEmaStrategy(context, heldPosition);
+  }
+  if (strategy.version === DONCHIAN_STRATEGY.version) {
+    return analyzeDonchianStrategy(context, heldPosition, strategyState.marketContexts);
+  }
+  return analyzeXsmomStrategy(context, heldPosition, strategyState);
+}
+
+function analyzeEmaStrategy(context, heldPosition) {
+  const candles = context.candles.get("4h").candles;
+  const closes = candles.map(({ close }) => close);
+  const fast = calculateEmaSeries(closes, 12);
+  const slow = calculateEmaSeries(closes, 26);
+  const current = candles.at(-1);
+  const crossUp = fast.at(-2) <= slow.at(-2) && fast.at(-1) > slow.at(-1);
+  const crossDown = fast.at(-2) >= slow.at(-2) && fast.at(-1) < slow.at(-1);
+  const daily = context.candles.get("1d").candles;
+  const dailyTrendPositive = daily.at(-1).close > context.dailyEma50;
+  const priorVolumes = candles.slice(-21, -1).map(({ volume }) => volume);
+  const averageVolume = priorVolumes.reduce((sum, value) => sum + value, 0)
+    / priorVolumes.length;
+  const volumeConfirmed = averageVolume > 0 && current.volume >= averageVolume;
+  const indicators = {
+    ema12: round(fast.at(-1)),
+    ema26: round(slow.at(-1)),
+    dailyClose: round(daily.at(-1).close),
+    dailyEma50: round(context.dailyEma50),
+    volumeRatio: averageVolume > 0 ? round(current.volume / averageVolume) : null,
+    entryChecks: {
+      crossUp,
+      volumeConfirmed,
+      dailyTrendPositive
+    }
+  };
+
+  if (heldPosition && crossDown) {
+    return createDecision(EMA_STRATEGY, context, "SELL", "EMA_CROSS_DOWN_4H", indicators);
+  }
+  if (heldPosition) {
+    return createDecision(EMA_STRATEGY, context, "HOLD", "EMA_POSITION_HELD", indicators);
+  }
+  if (crossUp && volumeConfirmed && dailyTrendPositive) {
+    return createDecision(EMA_STRATEGY, context, "BUY", "EMA_CROSS_UP_4H", indicators);
+  }
+  return createDecision(EMA_STRATEGY, context, "HOLD", "EMA_ENTRY_NOT_CONFIRMED", indicators);
+}
+
+function analyzeDonchianStrategy(context, heldPosition, marketContexts) {
+  const candles = context.candles.get("4h").candles;
+  const previous = candles.slice(0, -1);
+  const current = candles.at(-1);
+  const high55 = Math.max(...previous.slice(-55).map(({ high }) => high));
+  const low20 = Math.min(...previous.slice(-20).map(({ low }) => low));
+  const btc = contextLookup(marketContexts, "BTC-EUR");
+  const eth = contextLookup(marketContexts, "ETH-EUR");
+  const regimeAvailable = Boolean(btc?.eligible && eth?.eligible);
+  const regimeBullish = regimeAvailable
+    && btc.candles.get("1d").candles.at(-1).close > btc.dailyEma50
+    && eth.candles.get("1d").candles.at(-1).close > eth.dailyEma50;
+  const indicators = {
+    close4h: round(current.close),
+    prior55High: round(high55),
+    prior20Low: round(low20),
+    btcAboveDailyEma50: btc
+      ? btc.candles.get("1d").candles.at(-1).close > btc.dailyEma50
+      : null,
+    ethAboveDailyEma50: eth
+      ? eth.candles.get("1d").candles.at(-1).close > eth.dailyEma50
+      : null,
+    regimeAvailable,
+    regimeBullish
+  };
+
+  if (heldPosition && !regimeBullish) {
+    return createDecision(
+      DONCHIAN_STRATEGY,
+      context,
+      "SELL",
+      "BTC_ETH_REGIME_OFF",
+      indicators
+    );
+  }
+  if (heldPosition && current.close < low20) {
+    return createDecision(
+      DONCHIAN_STRATEGY,
+      context,
+      "SELL",
+      "DONCHIAN_CLOSE_BELOW_20_BAR_LOW",
+      indicators
+    );
+  }
+  if (heldPosition) {
+    return createDecision(DONCHIAN_STRATEGY, context, "HOLD", "DONCHIAN_POSITION_HELD", indicators);
+  }
+  if (!regimeBullish) {
+    return createDecision(
+      DONCHIAN_STRATEGY,
+      context,
+      "HOLD",
+      regimeAvailable ? "BTC_ETH_REGIME_OFF" : "BTC_ETH_REGIME_DATA_UNAVAILABLE",
+      indicators
+    );
+  }
+  if (current.close > high55) {
+    return createDecision(
+      DONCHIAN_STRATEGY,
+      context,
+      "BUY",
+      "DONCHIAN_BREAKOUT_55",
+      indicators
+    );
+  }
+  return createDecision(
+    DONCHIAN_STRATEGY,
+    context,
+    "HOLD",
+    "DONCHIAN_BREAKOUT_NOT_CONFIRMED",
+    indicators
+  );
+}
+
+function analyzeXsmomStrategy(context, heldPosition, state) {
+  const rank = state.ranks.get(context.symbol) || null;
+  const daily = context.candles.get("1d").candles;
+  const return7d = percentageChange(daily.at(-8).close, daily.at(-1).close);
+  const return14d = percentageChange(daily.at(-15).close, daily.at(-1).close);
+  const indicators = {
+    return7dPct: round(return7d),
+    return14dPct: round(return14d),
+    rank,
+    rebalanceDue: state.rebalanceDue,
+    positiveAbsoluteMomentum: return7d > 0 && return14d > 0
+  };
+
+  if (!state.rebalanceDue) {
+    return createDecision(
+      XSMOM_STRATEGY,
+      context,
+      "HOLD",
+      "XSMOM_REBALANCE_NOT_DUE",
+      indicators
+    );
+  }
+  if (heldPosition) {
+    if (rank === null || rank > 10) {
+      return createDecision(
+        XSMOM_STRATEGY,
+        context,
+        "SELL",
+        "XSMOM_OUTSIDE_TOP_10",
+        indicators
+      );
+    }
+    return createDecision(XSMOM_STRATEGY, context, "HOLD", "XSMOM_HYSTERESIS_HOLD", indicators);
+  }
+  if (rank !== null && rank <= 5) {
+    return createDecision(XSMOM_STRATEGY, context, "BUY", "XSMOM_TOP_5", indicators);
+  }
+  return createDecision(XSMOM_STRATEGY, context, "HOLD", "XSMOM_OUTSIDE_TOP_5", indicators);
+}
+
+function rankXsmomMarkets(contexts) {
+  const ranked = contexts.map((context) => {
+    const candles = context.candles.get("1d").candles;
+    const return7d = percentageChange(candles.at(-8).close, candles.at(-1).close);
+    const return14d = percentageChange(candles.at(-15).close, candles.at(-1).close);
+    return {
+      symbol: context.symbol,
+      score: (return7d + return14d) / 2,
+      eligible: return7d > 0 && return14d > 0
+    };
+  }).filter(({ eligible }) => eligible)
+    .sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol));
+  return new Map(ranked.map(({ symbol }, index) => [symbol, index + 1]));
+}
+
+function createDecision(strategy, context, decision, reason, details) {
+  return Object.freeze({
+    symbol: context.symbol,
+    decision,
+    confidence: decision === "BUY" || decision === "SELL" ? 100 : 0,
+    reason: `${reason}: ${strategy.name} (${strategy.version}).`,
+    indicators: Object.freeze({
+      strategyVersion: strategy.version,
+      universeEligible: context.eligible,
+      exclusionReason: context.exclusionReason,
+      marketData: Object.freeze({
+        available: context.marketData.available,
+        reason: context.marketData.reason,
+        capturedAt: context.marketData.capturedAt
+      }),
+      ...(details || {})
+    }),
+    strategy_name: strategy.name,
+    strategy_version: strategy.version
+  });
+}
+
+function normalizeCandles(rows, symbol, now) {
+  const grouped = new Map(PAPER_STRATEGY_INTERVALS.map((interval) => [interval, {
+    candles: [],
+    invalidCount: 0
+  }]));
+  if (!Array.isArray(rows)) {
+    return grouped;
+  }
+  for (const row of rows) {
+    const group = row && grouped.get(row.interval);
+    if (!group || row.symbol !== symbol) {
+      continue;
+    }
+    const candle = normalizeCandle(row, now);
+    if (!candle) {
+      group.invalidCount += 1;
+      continue;
+    }
+    group.candles.push(candle);
+  }
+  for (const group of grouped.values()) {
+    const unique = new Map(group.candles.map((candle) => [candle.timestamp, candle]));
+    group.candles = [...unique.values()].sort((left, right) =>
+      Date.parse(left.timestamp) - Date.parse(right.timestamp)
+    );
+  }
+  return grouped;
+}
+
+function normalizeCandle(row, now) {
+  const intervalMs = row.interval === "4h" ? FOUR_HOUR_MS : DAILY_MS;
+  const timestamp = row.timestamp instanceof Date
+    ? row.timestamp.toISOString()
+    : typeof row.timestamp === "string" && Number.isFinite(Date.parse(row.timestamp))
+      ? new Date(row.timestamp).toISOString()
+      : null;
+  const open = finiteNumber(row.open);
+  const high = finiteNumber(row.high);
+  const low = finiteNumber(row.low);
+  const close = finiteNumber(row.close);
+  const volume = finiteNumber(row.volume);
+  if (!timestamp || open === null || high === null || low === null || close === null
+    || volume === null || open <= 0 || close <= 0 || volume < 0
+    || high < Math.max(open, close, low) || low > Math.min(open, close)
+    || Date.parse(timestamp) % intervalMs !== 0
+    || Date.parse(timestamp) + intervalMs > now.getTime()) {
+    return null;
+  }
+  return { open, high, low, close, volume, timestamp };
+}
+
+function validateSnapshot(snapshot, now) {
+  if (!snapshot) {
+    return { available: false, reason: "MISSING_MARKET_DATA", capturedAt: null };
+  }
+  const price = finiteNumber(snapshot.price);
+  const timestamp = snapshot.captured_at instanceof Date
+    ? snapshot.captured_at.getTime()
+    : Date.parse(snapshot.captured_at);
+  if (price === null || price <= 0 || !Number.isFinite(timestamp)) {
+    return { available: false, reason: "INVALID_MARKET_DATA", capturedAt: null };
+  }
+  if (now.getTime() < timestamp || now.getTime() - timestamp > MARKET_DATA_MAX_AGE_MS) {
+    return {
+      available: false,
+      reason: "STALE_MARKET_DATA",
+      capturedAt: new Date(timestamp).toISOString()
+    };
+  }
+  return {
+    available: true,
+    reason: null,
+    price,
+    capturedAt: new Date(timestamp).toISOString()
+  };
+}
+
+function isFresh(candle, intervalMs, maxAgeMs, now) {
+  const closeTime = Date.parse(candle.timestamp) + intervalMs;
+  const age = now.getTime() - closeTime;
+  return age >= 0 && age <= maxAgeMs;
+}
+
+function medianDailyTurnover(candles) {
+  const turnover = candles.slice(-MIN_TURNOVER_CANDLES)
+    .map(({ close, volume }) => close * volume)
+    .filter(Number.isFinite)
+    .sort((left, right) => left - right);
+  if (turnover.length < MIN_TURNOVER_CANDLES) {
+    return 0;
+  }
+  return (turnover[9] + turnover[10]) / 2;
+}
+
+function calculateEma(values, period) {
+  return calculateEmaSeries(values, period).at(-1) ?? null;
+}
+
+function calculateEmaSeries(values, period) {
+  const result = Array(values.length).fill(null);
+  if (values.length < period) {
+    return result;
+  }
+  const multiplier = 2 / (period + 1);
+  let ema = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
+  result[period - 1] = ema;
+  for (let index = period; index < values.length; index += 1) {
+    ema = values[index] * multiplier + ema * (1 - multiplier);
+    result[index] = ema;
+  }
+  return result;
+}
+
+function isXsmomRebalanceDue(lastTradeAt, now) {
+  if (lastTradeAt === null) {
+    return true;
+  }
+  const timestamp = lastTradeAt instanceof Date
+    ? lastTradeAt.getTime()
+    : Date.parse(lastTradeAt);
+  if (!Number.isFinite(timestamp) || timestamp > now.getTime()) {
+    throw new TypeError("The latest cross-sectional momentum trade timestamp is invalid.");
+  }
+  return now.getTime() - timestamp >= XSMOM_REBALANCE_INTERVAL_MS;
+}
+
+function contextLookup(contexts, symbol) {
+  return contexts.get(symbol) || null;
+}
+
+function percentageChange(start, end) {
+  return start > 0 ? (end / start - 1) * 100 : 0;
+}
+
+function finiteNumber(value) {
+  if (typeof value !== "number" && typeof value !== "string") {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function round(value) {
+  return Number.isFinite(value) ? Number(value.toFixed(4)) : null;
+}
+
+function safeErrorCode(error) {
+  return typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
+    ? error.code
+    : "STRATEGY_SIGNAL_FAILED";
+}
+
+function readTime(value) {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (!Number.isFinite(date.getTime())) {
+    throw new TypeError("The paper-strategy clock returned an invalid timestamp.");
+  }
+  return date;
+}

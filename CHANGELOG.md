@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replace the local Pi paper signal engine with three versioned v3 experiments sharing one portfolio; add turnover/staleness filters, strategy attribution, per-strategy slot limits, 1m-candle stop checks, 2.5× 4h ATR trails, and the Phase 8.18 metrics/schema migration. Local tests only; no Pi migration, reset, deployment, or profitability claim.
 - Clarify that timeframe alignment affects AI BUY scoring/confidence but is enforced separately by the paper executor; document V2.0.0/V2.1.0 EMA dominance, confidence semantics, observed regime, and evidence limitations in `docs/reports/STRATEGY_ARCHITECTURE_FINDINGS_2026-11.md`.
 - Add the paper-only Volume + Positive Momentum Entry Filter: existing BUY conditions remain, plus positive 1d momentum and 1h volume confirmation >= 0.25; persist filtered signal codes in the AI decision reason without changing the executor or database schema.
 - Remove the Agent Brain's added rectangular chip frame in every status and brighten only the clipped brain artwork during `ANALYZING`.

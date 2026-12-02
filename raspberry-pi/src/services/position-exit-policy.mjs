@@ -1,119 +1,184 @@
 const SCALE = 1_000_000_000_000n;
-const CANDLE_INTERVAL_MS = 5 * 60 * 1000;
-const CANDLE_FRESHNESS_MS = 15 * 60 * 1000;
-const FUTURE_TIMESTAMP_TOLERANCE_MS = 60 * 1000;
-const MINIMUM_ATR_CANDLES = 15;
+const ONE_MINUTE_MS = 60 * 1000;
+const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
+const FOUR_HOUR_FRESHNESS_MS = 8 * 60 * 60 * 1000;
 const EXIT_NET_FACTOR_NUMERATOR = 9_965_025n;
 const EXIT_NET_FACTOR_DENOMINATOR = 10_000_000n;
+const ATR_STRATEGIES = new Set(["3.0.0-ema-4h", "3.0.0-donchian-regime"]);
+const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
-  version: "POSITION_EXIT_POLICY_V2",
-  minimumNetProfit: "3",
+  version: "POSITION_EXIT_POLICY_V3_0_0",
   maximumLossBasisPoints: 500,
-  atrMultipleNumerator: 3,
+  atrMultipleNumerator: 5,
   atrMultipleDenominator: 2,
-  interval: "5m",
+  stopInterval: "1m",
+  atrInterval: "4h",
   minimumAtrCandles: MINIMUM_ATR_CANDLES
 });
 
-export function assessPositionExit(position, marketPrice, candles, now) {
+export function assessPositionExit(position, marketPrice, oneMinuteCandles, fourHourCandles, now) {
   const mark = decimalToScaled(marketPrice);
-  const highWater = maxScaled(
-    decimalToScaled(position.high_water_price ?? position.current_price),
-    mark
-  );
-  const existingStop = position.trailing_stop_price === null
+  const nowMs = timestampMilliseconds(now);
+  const hardStop = maximumLossPrice(position);
+  let highWater = decimalToScaled(position.high_water_price ?? position.current_price);
+  let existingStop = position.trailing_stop_price === null
     || position.trailing_stop_price === undefined
     ? null
     : decimalToScaled(position.trailing_stop_price);
-  const maximumLossStop = maximumLossPrice(position);
-  const quality = validateAtrCandles(candles, now);
-  let dataQuality = quality.reason;
-  let stop = existingStop;
-  let exitReason = existingStop !== null && existingStop > maximumLossStop
-    ? "ATR_TRAILING_EXIT"
-    : "MAX_POSITION_LOSS_EXIT";
-  let atr = null;
-  if (stop === null || maximumLossStop > stop) {
-    stop = maximumLossStop;
-    exitReason = "MAX_POSITION_LOSS_EXIT";
+  const atrQuality = validateFourHourCandles(fourHourCandles, nowMs);
+  const atr = atrQuality.valid ? calculateAtr(fourHourCandles) : null;
+  const useAtr = ATR_STRATEGIES.has(position.strategy_version);
+  let dataQuality = atrQuality.reason;
+  let lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
+  let stop = maxNullable(existingStop, hardStop);
+  let stopReason = stop === hardStop ? "MAX_POSITION_LOSS_EXIT" : "ATR_TRAILING_EXIT";
+
+  if (useAtr && atr !== null && atr > 0n) {
+    const candidateStop = highWater - atr * 5n / 2n;
+    if (candidateStop > stop) {
+      stop = candidateStop;
+      stopReason = "ATR_TRAILING_EXIT";
+    }
+  } else if (useAtr && atrQuality.valid) {
+    dataQuality = "ZERO_ATR";
   }
 
-  if (quality.valid) {
-    atr = calculateAtr(candles);
-    if (atr > 0n) {
-      const minimumProfitPrice = minimumPriceForNetProfit(position);
-      if (highWater >= minimumProfitPrice) {
-        const trailDistance = atr
-          * BigInt(POSITION_EXIT_POLICY.atrMultipleNumerator)
-          / BigInt(POSITION_EXIT_POLICY.atrMultipleDenominator);
-        const atrStop = highWater - trailDistance;
-        const candidateStop = maxScaled(minimumProfitPrice, atrStop);
-        if (candidateStop > stop) {
-          stop = candidateStop;
-          exitReason = "ATR_TRAILING_EXIT";
-        }
+  const minuteQuality = validateOneMinuteCandles(
+    oneMinuteCandles,
+    lastExitCheckedAt,
+    nowMs
+  );
+  if (minuteQuality.reason !== "VALID" && minuteQuality.reason !== "NO_NEW_1M_CANDLES") {
+    dataQuality = minuteQuality.reason;
+  } else if (minuteQuality.reason === "NO_NEW_1M_CANDLES"
+    && atrQuality.valid && dataQuality === "VALID") {
+    dataQuality = minuteQuality.reason;
+  }
+  for (const candle of minuteQuality.candles) {
+    const low = decimalToScaled(candle.low);
+    if (low <= stop) {
+      const open = decimalToScaled(candle.open);
+      return assessment({
+        highWater,
+        stop,
+        atr,
+        stopReason,
+        dataQuality,
+        shouldExit: true,
+        exitPrice: scaledToDecimal(open < stop ? open : stop),
+        lastExitCheckedAt: candle.timestamp,
+        triggerSource: "1M_CANDLE"
+      });
+    }
+    const high = decimalToScaled(candle.high);
+    highWater = maxScaled(highWater, high);
+    if (useAtr && atr !== null && atr > 0n) {
+      const candidateStop = highWater - atr * 5n / 2n;
+      if (candidateStop > stop) {
+        stop = candidateStop;
+        stopReason = "ATR_TRAILING_EXIT";
       }
-    } else {
-      dataQuality = "ZERO_ATR";
+    }
+    lastExitCheckedAt = candle.timestamp;
+  }
+
+  highWater = maxScaled(highWater, mark);
+  if (useAtr && atr !== null && atr > 0n) {
+    const candidateStop = highWater - atr * 5n / 2n;
+    if (candidateStop > stop) {
+      stop = candidateStop;
+      stopReason = "ATR_TRAILING_EXIT";
     }
   }
-
-  return Object.freeze({
-    highWaterPrice: scaledToDecimal(highWater),
-    trailingStopPrice: stop === null ? null : scaledToDecimal(stop),
-    atr: atr === null ? null : scaledToDecimal(atr),
-    exitReason,
+  return assessment({
+    highWater,
+    stop,
+    atr,
+    stopReason,
     dataQuality,
-    shouldExit: stop !== null && mark <= stop
+    shouldExit: mark <= stop,
+    exitPrice: mark <= stop ? scaledToDecimal(mark) : null,
+    lastExitCheckedAt,
+    triggerSource: mark <= stop ? "MARK_PRICE" : null
   });
 }
 
-function validateAtrCandles(candles, now) {
-  if (!Array.isArray(candles) || candles.length < MINIMUM_ATR_CANDLES) {
-    return { valid: false, reason: "INSUFFICIENT_CANDLES" };
-  }
-  const ordered = [...candles].sort((left, right) =>
-    timestampMilliseconds(left.timestamp) - timestampMilliseconds(right.timestamp));
-  const selected = ordered.slice(-MINIMUM_ATR_CANDLES);
-  const nowMs = timestampMilliseconds(now);
+function assessment({
+  highWater,
+  stop,
+  atr,
+  stopReason,
+  dataQuality,
+  shouldExit,
+  exitPrice,
+  lastExitCheckedAt,
+  triggerSource = null
+}) {
+  return Object.freeze({
+    highWaterPrice: scaledToDecimal(highWater),
+    trailingStopPrice: scaledToDecimal(stop),
+    atr: atr === null ? null : scaledToDecimal(atr),
+    exitReason: stopReason,
+    dataQuality,
+    shouldExit,
+    exitPrice,
+    lastExitCheckedAt,
+    triggerSource
+  });
+}
 
+function validateFourHourCandles(candles, nowMs) {
+  if (!Array.isArray(candles) || candles.length < MINIMUM_ATR_CANDLES) {
+    return { valid: false, reason: "INSUFFICIENT_4H_CANDLES" };
+  }
+  const selected = normalizeAndSort(candles).slice(-MINIMUM_ATR_CANDLES);
   for (let index = 0; index < selected.length; index += 1) {
     const candle = selected[index];
     const timestamp = timestampMilliseconds(candle.timestamp);
-    if (timestamp + CANDLE_INTERVAL_MS > nowMs + FUTURE_TIMESTAMP_TOLERANCE_MS) {
-      return { valid: false, reason: "INCOMPLETE_CANDLE" };
-    }
-    if (timestamp % CANDLE_INTERVAL_MS !== 0) {
-      return { valid: false, reason: "INVALID_CANDLE" };
-    }
-    const high = decimalToScaled(candle.high);
-    const low = decimalToScaled(candle.low);
-    const close = decimalToScaled(candle.close);
-    if (low <= 0n || high < low || close < low || close > high) {
-      return { valid: false, reason: "INVALID_CANDLE" };
+    if (timestamp + FOUR_HOUR_MS > nowMs || timestamp % FOUR_HOUR_MS !== 0
+      || !validOhlc(candle)) {
+      return { valid: false, reason: "INVALID_4H_CANDLE" };
     }
     if (index > 0
-      && timestamp - timestampMilliseconds(selected[index - 1].timestamp)
-        !== CANDLE_INTERVAL_MS) {
-      return { valid: false, reason: "CANDLE_GAP" };
+      && timestamp - timestampMilliseconds(selected[index - 1].timestamp) !== FOUR_HOUR_MS) {
+      return { valid: false, reason: "GAPPED_4H_CANDLES" };
     }
   }
-
-  const latestCloseTime = timestampMilliseconds(selected.at(-1).timestamp)
-    + CANDLE_INTERVAL_MS;
-  if (nowMs - latestCloseTime > CANDLE_FRESHNESS_MS) {
-    return { valid: false, reason: "STALE_CANDLES" };
+  const latestCloseTime = timestampMilliseconds(selected.at(-1).timestamp) + FOUR_HOUR_MS;
+  if (nowMs - latestCloseTime > FOUR_HOUR_FRESHNESS_MS) {
+    return { valid: false, reason: "STALE_4H_CANDLES" };
   }
   return { valid: true, reason: "VALID" };
 }
 
-function calculateAtr(candles) {
-  const ordered = [...candles].sort((left, right) =>
-    timestampMilliseconds(left.timestamp) - timestampMilliseconds(right.timestamp));
-  const recent = ordered.slice(-MINIMUM_ATR_CANDLES);
-  let total = 0n;
+function validateOneMinuteCandles(candles, checkedAt, nowMs) {
+  if (!Array.isArray(candles)) {
+    return { candles: [], reason: "INVALID_1M_CANDLES" };
+  }
+  const checkedAtMs = checkedAt ? timestampMilliseconds(checkedAt) : 0;
+  const ordered = normalizeAndSort(candles)
+    .filter(({ timestamp }) => timestampMilliseconds(timestamp) > checkedAtMs);
+  const valid = [];
+  let previousTimestamp = null;
+  for (const candle of ordered) {
+    const timestamp = timestampMilliseconds(candle.timestamp);
+    if (timestamp % ONE_MINUTE_MS !== 0 || timestamp + ONE_MINUTE_MS > nowMs
+      || !validOhlc(candle)) {
+      return { candles: valid, reason: "INVALID_1M_CANDLE" };
+    }
+    if (previousTimestamp !== null && timestamp - previousTimestamp !== ONE_MINUTE_MS) {
+      return { candles: valid, reason: "GAPPED_1M_CANDLES" };
+    }
+    valid.push(candle);
+    previousTimestamp = timestamp;
+  }
+  return { candles: valid, reason: valid.length ? "VALID" : "NO_NEW_1M_CANDLES" };
+}
 
+function calculateAtr(candles) {
+  const recent = normalizeAndSort(candles).slice(-MINIMUM_ATR_CANDLES);
+  let total = 0n;
   for (let index = 1; index < recent.length; index += 1) {
     const previousClose = decimalToScaled(recent[index - 1].close);
     const high = decimalToScaled(recent[index].high);
@@ -124,21 +189,6 @@ function calculateAtr(candles) {
     );
   }
   return total / BigInt(recent.length - 1);
-}
-
-function minimumPriceForNetProfit(position) {
-  const amount = decimalToScaled(position.amount);
-  const entryCostBasis = position.entry_cost_basis === undefined
-    ? amount * decimalToScaled(position.entry_price) / SCALE
-    : decimalToScaled(position.entry_cost_basis);
-  const requiredProceeds = entryCostBasis
-    + decimalToScaled(POSITION_EXIT_POLICY.minimumNetProfit);
-  const amountAfterExitCosts = amount * EXIT_NET_FACTOR_NUMERATOR
-    / EXIT_NET_FACTOR_DENOMINATOR;
-  if (amount <= 0n || amountAfterExitCosts <= 0n) {
-    throw new TypeError("An open paper position must have a positive amount.");
-  }
-  return ceilDivide(requiredProceeds * SCALE, amountAfterExitCosts) + 1n;
 }
 
 function maximumLossPrice(position) {
@@ -156,6 +206,24 @@ function maximumLossPrice(position) {
     throw new TypeError("An open paper position must have a positive cost basis and amount.");
   }
   return ceilDivide(minimumNetProceeds * SCALE, amountAfterExitCosts) + 1n;
+}
+
+function validOhlc(candle) {
+  const open = decimalToScaled(candle.open);
+  const high = decimalToScaled(candle.high);
+  const low = decimalToScaled(candle.low);
+  const close = decimalToScaled(candle.close);
+  return low > 0n && open > 0n && high >= maxScaled(open, close)
+    && low <= open && low <= close;
+}
+
+function normalizeAndSort(candles) {
+  return [...new Map(candles.map((candle) => [
+    new Date(timestampMilliseconds(candle.timestamp)).toISOString(),
+    { ...candle, timestamp: new Date(timestampMilliseconds(candle.timestamp)).toISOString() }
+  ])).values()].sort((left, right) =>
+    timestampMilliseconds(left.timestamp) - timestampMilliseconds(right.timestamp)
+  );
 }
 
 function decimalToScaled(value) {
@@ -185,6 +253,10 @@ function timestampMilliseconds(value) {
     throw new TypeError("A valid candle timestamp is required by the position exit policy.");
   }
   return timestamp;
+}
+
+function maxNullable(left, right) {
+  return left === null || right > left ? right : left;
 }
 
 function maxScaled(left, right) {

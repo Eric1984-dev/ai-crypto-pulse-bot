@@ -94,6 +94,14 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     last_run: "timestamp with time zone",
     updated_at: "timestamp with time zone"
   }),
+  AI_Crypto_Bot_Positions: Object.freeze({
+    strategy_version: "text",
+    last_exit_checked_at: "timestamp with time zone"
+  }),
+  AI_Crypto_Bot_Trades: Object.freeze({
+    position_id: "uuid",
+    strategy_version: "text"
+  }),
   AI_Crypto_Bot_Portfolio_Snapshots: Object.freeze({
     id: "uuid",
     portfolio_id: "uuid",
@@ -191,6 +199,8 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     unrealized_pnl: "numeric",
     high_water_price: "numeric",
     trailing_stop_price: "numeric",
+    strategy_version: "text",
+    last_exit_checked_at: "timestamp with time zone",
     status: "text",
     created_at: "timestamp with time zone"
   }),
@@ -207,6 +217,8 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     slippage: "numeric",
     realized_pnl: "numeric",
     execution_reason: "text",
+    position_id: "uuid",
+    strategy_version: "text",
     created_at: "timestamp with time zone"
   }),
   AI_Crypto_Bot_Portfolio_Snapshots: Object.freeze({
@@ -434,6 +446,16 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
 
   if (!decisionPrivileges?.can_insert) {
     errors.push(`MISSING_AI_DECISION_INSERT_PRIVILEGE:${decisionTable}`);
+  }
+  for (const tableName of [
+    "AI_Crypto_Bot_Portfolios",
+    "AI_Crypto_Bot_Positions",
+    "AI_Crypto_Bot_Trades"
+  ]) {
+    if (!snapshot.tablePrivileges.find(({ relation_name }) => relation_name === tableName)
+      ?.can_select) {
+      errors.push(`MISSING_AI_STRATEGY_CONTEXT_SELECT_PRIVILEGE:${tableName}`);
+    }
   }
   for (const table of snapshot.tablePrivileges) {
     if (table.is_owner) {

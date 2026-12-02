@@ -6,11 +6,28 @@ import {
   createTradeIdempotencyKey,
   createPositionExitIdempotencyKey
 } from "../src/services/paper-trading-service.mjs";
+import { PAPER_STRATEGIES } from "../src/services/paper-strategy-engine.mjs";
+import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
 
 const NOW = new Date("2026-01-01T12:00:00.000Z");
 const PORTFOLIO_ID = "00000000-0000-4000-8000-000000000001";
 const DECISION_ID = "00000000-0000-4000-8000-000000000002";
 const SYMBOL = "BTC-EUR";
+const EMA_VERSION = PAPER_STRATEGIES[0].version;
+
+function makeDecision(overrides = {}) {
+  return {
+    id: DECISION_ID,
+    symbol: SYMBOL,
+    decision: "BUY",
+    confidence: "90",
+    indicators: {},
+    created_at: NOW,
+    strategy_name: PAPER_STRATEGIES[0].name,
+    strategy_version: EMA_VERSION,
+    ...overrides
+  };
+}
 
 function makeRepository(overrides = {}) {
   const calls = [];
@@ -44,18 +61,21 @@ function makeRepository(overrides = {}) {
       symbol: SYMBOL,
       decision: "BUY",
       confidence: "90",
-      indicators: { directionalAlignment: true },
-      created_at: NOW
+      indicators: {},
+      created_at: NOW,
+      strategy_name: PAPER_STRATEGIES[0].name,
+      strategy_version: EMA_VERSION
     }],
     recordPaperExecutionAttempt: async (_client, attempt) => {
       auditAttempts.push(attempt);
       return true;
     },
-    listOpenPositions: async () => positions,
-    listTrailingExitCandles: async () => [],
+    listOpenPositions: async () => positions.map((position) => ({ ...position })),
+    listPositionExitCandles: async () => [],
     updatePositionExitState: async (_client, exitState) => ({
       highWaterPrice: exitState.highWaterPrice,
-      trailingStopPrice: exitState.trailingStopPrice
+      trailingStopPrice: exitState.trailingStopPrice,
+      lastExitCheckedAt: exitState.lastExitCheckedAt
     }),
     listMarketData: async () => [{
       symbol: SYMBOL,
@@ -73,17 +93,33 @@ function makeRepository(overrides = {}) {
       cash_required: "100.35025",
       affordable: true
     }),
-    insertBuy: async () => {
+    insertBuy: async (_client, buyInput) => {
       calls.push("buy");
+      const positionId = `00000000-0000-4000-8000-${String(20 + positions.length).padStart(12, "0")}`;
       const tradeState = {
         availableBalance: "9899.64975",
         portfolioValue: "9999.64975",
-        openPositions: 1
+        openPositions: positions.length + 1
       };
       state = { ...state, ...tradeState };
+      positions.push({
+        id: positionId,
+        symbol: buyInput.symbol,
+        amount: buyInput.quote.amount,
+        entry_price: buyInput.quote.execution_price,
+        entry_cost_basis: buyInput.quote.cash_required,
+        current_price: buyInput.marketPrice,
+        unrealized_pnl: "0",
+        high_water_price: buyInput.marketPrice,
+        trailing_stop_price: null,
+        strategy_version: buyInput.strategyVersion,
+        created_at: NOW,
+        last_exit_checked_at: NOW
+      });
       return Object.freeze({
         ...tradeState,
-        tradeId: "00000000-0000-4000-8000-000000000010"
+        tradeId: "00000000-0000-4000-8000-000000000010",
+        positionId
       });
     },
     getOpenPositionTotals: async () => ({
@@ -118,6 +154,26 @@ function makeRepository(overrides = {}) {
     updateAgentStatus: async ({ status }) => status
   };
   Object.assign(repository, overrides);
+  if (overrides.listLatestDecisions) {
+    const listLatestDecisions = repository.listLatestDecisions;
+    repository.listLatestDecisions = async (...args) => (await listLatestDecisions(...args))
+      .map((decision) => ({
+        strategy_name: PAPER_STRATEGIES[0].name,
+        strategy_version: EMA_VERSION,
+        indicators: {},
+        ...decision
+      }));
+  }
+  if (overrides.listOpenPositions) {
+    const listOpenPositions = repository.listOpenPositions;
+    repository.listOpenPositions = async (...args) => (await listOpenPositions(...args))
+      .map((position) => ({
+        strategy_version: EMA_VERSION,
+        last_exit_checked_at: new Date(NOW.getTime() - 5 * 60 * 1000),
+        created_at: new Date(NOW.getTime() - 60 * 60 * 1000),
+        ...position
+      }));
+  }
   return repository;
 }
 
@@ -128,19 +184,23 @@ function makeService(repository, logs = [], tradeNotifier = null) {
     now: () => NOW,
     logger: {
       error: (message) => logs.push(JSON.parse(message)),
-      warn: (message) => logs.push(JSON.parse(message))
+      warn: (message) => logs.push(JSON.parse(message)),
+      info: (message) => logs.push(JSON.parse(message))
     }
   });
 }
 
 function makeExitCandles() {
-  const firstTimestamp = NOW.getTime() - 75 * 60 * 1000;
+  const intervalMs = CANDLE_INTERVAL_MS["4h"];
+  const latestStart = Math.floor(NOW.getTime() / intervalMs) * intervalMs - intervalMs;
   return Array.from({ length: 15 }, (_, index) => ({
     symbol: SYMBOL,
+    interval: "4h",
+    open: "100",
     high: "101",
     low: "99",
     close: "100",
-    timestamp: new Date(firstTimestamp + index * 5 * 60 * 1000)
+    timestamp: new Date(latestStart - (14 - index) * intervalMs)
   }));
 }
 
@@ -165,8 +225,18 @@ test("paper trading config requires a distinct writer identity", () => {
   }), { code: "PAPER_TRADING_CONFIGURATION_INVALID" });
 });
 
-test("BUY decisions pass through confidence, freshness, portfolio, and duplicate checks", async () => {
+test("BUY decisions execute without confidence or timeframe-alignment gates", async () => {
   const repository = makeRepository();
+  repository.listLatestDecisions = async () => [{
+    id: DECISION_ID,
+    symbol: SYMBOL,
+    decision: "BUY",
+    confidence: "1",
+    indicators: { directionalAlignment: false },
+    created_at: NOW,
+    strategy_name: PAPER_STRATEGIES[0].name,
+    strategy_version: EMA_VERSION
+  }];
   const service = makeService(repository);
 
   const result = await service.run();
@@ -205,6 +275,7 @@ test("executed BUY notifications are sent after the paper-trading transaction co
         tradeId: "00000000-0000-4000-8000-000000000010",
         side: "BUY",
         symbol: SYMBOL,
+        strategyVersion: EMA_VERSION,
         executionPrice: "100.1",
         quantity: "1",
         executionReason: "AI_DECISION"
@@ -276,12 +347,8 @@ test("non-directional decisions do not create execution-audit records", async ()
   }
 });
 
-test("paper BUY confidence gate accepts 70 and rejects values below it", async () => {
-  for (const [confidence, expectedTrades] of [
-    ["69.99", 0],
-    ["70", 1],
-    ["70.01", 1]
-  ]) {
+test("paper trading treats confidence as informational rather than an entry gate", async () => {
+  for (const confidence of ["0", "69.99", "100"]) {
     const repository = makeRepository({
       listLatestDecisions: async () => [{
         id: DECISION_ID,
@@ -295,10 +362,10 @@ test("paper BUY confidence gate accepts 70 and rejects values below it", async (
 
     const result = await makeService(repository).run();
 
-    assert.equal(result.tradesExecuted, expectedTrades, `confidence ${confidence}`);
+    assert.equal(result.tradesExecuted, 1, `confidence ${confidence}`);
     assert.equal(
       repository.auditAttempts[0]?.reasonCode,
-      confidence === "69.99" ? "LOW_CONFIDENCE" : "TRADE_EXECUTED",
+      "TRADE_EXECUTED",
       `confidence ${confidence} is attributed`
     );
   }
@@ -343,10 +410,10 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     listOpenPositions: async () => [position],
     listMarketData: async () => [{
       symbol: SYMBOL,
-      price: "106",
+      price: "104",
       captured_at: NOW
     }],
-    listTrailingExitCandles: async () => makeExitCandles(),
+    listPositionExitCandles: async () => makeExitCandles(),
     insertSell: async (_client, input) => {
       sellInput = input;
       repository.calls.push("sell");
@@ -382,6 +449,7 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     tradeId: "00000000-0000-4000-8000-000000000012",
     side: "SELL",
     symbol: SYMBOL,
+    strategyVersion: EMA_VERSION,
     executionPrice: "99.9",
     quantity: "2",
     executionReason: "ATR_TRAILING_EXIT"
@@ -456,7 +524,7 @@ test("missing ATR history does not create a new exit, but an existing stop remai
     assert.equal(repository.calls.includes("sell"), false);
     assert.ok(logs.some(({ event, reason }) =>
       event === "paper_position_exit_atr_data_quality"
-        && reason === "INSUFFICIENT_CANDLES"));
+        && reason === "INSUFFICIENT_4H_CANDLES"));
   });
 
   await t.test("a previously persisted stop triggers without fresh ATR", async () => {
@@ -622,13 +690,13 @@ test("SELL without an open position and BUY without funds retain directional out
   });
 });
 
-test("repeated decision evaluations retain separate run identities", async () => {
+test("repeated decision evaluations retain separate run identities without a confidence gate", async () => {
   const repository = makeRepository({
     listLatestDecisions: async () => [{
       id: DECISION_ID,
       symbol: SYMBOL,
       decision: "BUY",
-      confidence: "69",
+      confidence: "1",
       created_at: NOW
     }]
   });
@@ -643,8 +711,8 @@ test("repeated decision evaluations retain separate run identities", async () =>
     repository.auditAttempts[1].evaluationRunId
   );
   assert.deepEqual(repository.auditAttempts.map(({ reasonCode }) => reasonCode), [
-    "LOW_CONFIDENCE",
-    "LOW_CONFIDENCE"
+    "TRADE_EXECUTED",
+    "POSITION_ALREADY_OPEN"
   ]);
 });
 
@@ -669,15 +737,6 @@ test("stale and duplicate decisions are skipped without writing trades", async (
 
 test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
   const cases = [
-    ["low confidence", "LOW_CONFIDENCE", {
-      listLatestDecisions: async () => [{
-        id: DECISION_ID,
-        symbol: SYMBOL,
-        decision: "BUY",
-        confidence: "69",
-        created_at: NOW
-      }]
-    }],
     ["stale decision", "STALE_DECISION", {
       listLatestDecisions: async () => [{
         id: DECISION_ID,
@@ -696,25 +755,6 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
     }],
     ["missing market data", "MISSING_MARKET_DATA", {
       listMarketData: async () => []
-    }],
-    ["misaligned timeframes", "TIMEFRAME_MISALIGNMENT", {
-      listLatestDecisions: async () => [{
-        id: DECISION_ID,
-        symbol: SYMBOL,
-        decision: "BUY",
-        confidence: "90",
-        indicators: { directionalAlignment: false },
-        created_at: NOW
-      }]
-    }],
-    ["missing timeframe alignment", "TIMEFRAME_ALIGNMENT_UNAVAILABLE", {
-      listLatestDecisions: async () => [{
-        id: DECISION_ID,
-        symbol: SYMBOL,
-        decision: "BUY",
-        confidence: "90",
-        created_at: NOW
-      }]
     }],
     ["cooldown", "COOLDOWN_ACTIVE", {
       listCooldowns: async () => new Map([
@@ -739,6 +779,39 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
         high_water_price: "100",
         trailing_stop_price: null
       }]
+    }],
+    ["market held by another strategy", "MARKET_OCCUPIED_BY_OTHER_STRATEGY", {
+      listOpenPositions: async () => [{
+        id: "00000000-0000-4000-8000-000000000003",
+        symbol: SYMBOL,
+        amount: "1",
+        entry_price: "100",
+        entry_cost_basis: "100",
+        current_price: "100",
+        unrealized_pnl: "0",
+        high_water_price: "100",
+        trailing_stop_price: null,
+        strategy_version: PAPER_STRATEGIES[1].version
+      }]
+    }],
+    ["three-position strategy cap", "STRATEGY_POSITION_LIMIT", {
+      listLatestDecisions: async () => [makeDecision({
+        symbol: "ZZZ-EUR"
+      })],
+      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR"].map((symbol, index) => ({
+        id: `00000000-0000-4000-8000-${String(index + 30).padStart(12, "0")}`,
+        symbol,
+        amount: "1",
+        entry_price: "10",
+        entry_cost_basis: "10",
+        current_price: "10",
+        unrealized_pnl: "0",
+        high_water_price: "10",
+        trailing_stop_price: null,
+        strategy_version: EMA_VERSION
+      })),
+      listMarketData: async (_client, symbols) =>
+        symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }))
     }],
     ["daily drawdown", "DAILY_DRAWDOWN_LIMIT", {
       refreshPortfolioState: async () => ({
@@ -775,7 +848,7 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
   }
 });
 
-test("maximum open positions prevents a tenth virtual position", async () => {
+test("maximum open positions prevents a tenth virtual position across all strategies", async () => {
   const symbols = [
     "AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR",
     "FFF-EUR", "GGG-EUR", "HHH-EUR", "III-EUR"
@@ -789,7 +862,7 @@ test("maximum open positions prevents a tenth virtual position", async () => {
       indicators: { directionalAlignment: true },
       created_at: NOW
     }],
-    listOpenPositions: async () => symbols.map((symbol) => ({
+    listOpenPositions: async () => symbols.map((symbol, index) => ({
       id: "00000000-0000-4000-8000-000000000003",
       symbol,
       amount: "1",
@@ -798,7 +871,8 @@ test("maximum open positions prevents a tenth virtual position", async () => {
       current_price: "10",
       unrealized_pnl: "0",
       high_water_price: "10",
-      trailing_stop_price: null
+      trailing_stop_price: null,
+      strategy_version: PAPER_STRATEGIES[Math.floor(index / 3)].version
     })),
     listMarketData: async (_client, marketSymbols) =>
       marketSymbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }))

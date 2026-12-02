@@ -4,6 +4,68 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Experiment: Shared-Portfolio Strategy Search (v3)
+
+### Strategy / Versions
+
+- `3.0.0-ema-4h`
+- `3.0.0-donchian-regime`
+- `3.0.0-xsmom-slow`
+
+### Change Date
+
+2026-12-02
+
+### Changes
+
+- Generate 4h EMA(12/26), BTC/ETH-regime-filtered Donchian-55, and slow 7d/14d
+  cross-sectional momentum decisions independently for the same enabled
+  watched-market universe.
+- Exclude stablecoin bases, stale/incomplete data, and markets whose median
+  20-day daily turnover is below €100,000.
+- Execute in EMA → Donchian → XSMOM order using the existing single portfolio;
+  limit to nine total positions, three per strategy, one per market, and a
+  one-hour market cooldown.
+- Remove the V2.1 confidence and daily/hourly-alignment execution gates while
+  retaining position sizing, drawdown and emergency controls.
+- Use a 5% modeled net-loss stop, 1m closed-candle-low evaluation during the
+  existing cycle, and 2.5 × closed 4h ATR trailing exits for EMA/Donchian.
+- Persist strategy version on decisions, positions and trades; expose shared
+  portfolio drawdown and per-strategy trade metrics through the Phase 8.18
+  view.
+
+### Reason and Hypothesis
+
+The prior public-data screen did not show a robust edge: the expanded
+cross-sectional test result was negative, Donchian lost across the tested
+segments, and EMA's positive nominal test segment had only three trades.
+These candidates are therefore experiments for prospective shared-portfolio
+paper observation, not validated or expected profitable strategies. The
+frequency objective is a measured outcome, not a reason to weaken risk limits.
+
+### Monitoring and Success Criteria
+
+First review after four weeks and at least 30 closed trades per strategy. Below
+30 trades is “too little frequency,” not success/failure. Each strategy must
+show net expectancy > 0 and PF > 1.2; the shared portfolio must remain below
+15% maximum drawdown. Record costs, gross return versus modeled 0.70%
+round-trip costs, trades/day, market/time-block distribution, and trade count.
+Bear-market cash is valid behavior. Shared cash, slots and drawdown controls
+make strategy attribution imperfect. If a candidate fails, replace its
+hypothesis rather than tuning it on the same observations.
+
+### Results
+
+Not validated. The local strategy implementation and tests do not constitute a
+Pi deployment, live database reset, forward paper run, or profitability
+evidence. The Pi database and V2.1 portfolio remain unchanged pending the
+operator-managed migration/reset/deployment procedure.
+
+See the [implementation report](reports/new_strategy_2026-12-02.md) and
+[limited public-data screen](reports/strategy_search_2026-12-02.md).
+
+---
+
 ### Experiment: Volume + Positive Momentum Entry Filter
 
 ### Strategy / Version

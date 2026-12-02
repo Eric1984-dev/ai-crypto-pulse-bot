@@ -3,6 +3,7 @@ import {
   AI_DECISION_INTERVAL,
   MAX_CANDLES_PER_INTERVAL
 } from "../services/ai-engine.mjs";
+import { PAPER_STRATEGIES } from "../services/paper-strategy-engine.mjs";
 import { canonicalJson } from "../services/ai-decision-identity.mjs";
 import { withWriteTransaction } from "../database/write-transaction.mjs";
 import {
@@ -12,10 +13,13 @@ import {
 } from "./postgres-read.mjs";
 
 export const MAX_AI_ANALYSIS_MARKETS = 500;
+export const MAX_AI_ANALYSIS_DECISIONS = MAX_AI_ANALYSIS_MARKETS * PAPER_STRATEGIES.length;
 export const AI_DECISION_WRITE_BATCH_SIZE = 50;
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const DECISIONS = new Set(["BUY", "SELL", "HOLD", "WAIT"]);
+const STRATEGY_VERSIONS = new Set(PAPER_STRATEGIES.map(({ version }) => version));
+const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
 
 const MARKET_SNAPSHOTS_SQL = `
   SELECT market_data.symbol,
@@ -72,6 +76,26 @@ const EXISTING_DECISIONS_SQL = `
   WHERE id = ANY($1::uuid[])
 `;
 
+const PAPER_STRATEGY_POSITIONS_SQL = `
+  SELECT portfolio.id AS portfolio_id,
+         position.symbol,
+         position.strategy_version
+  FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
+  LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+    ON position.portfolio_id = portfolio.id
+   AND position.status = 'OPEN'
+  WHERE portfolio.user_id = $1::uuid
+  ORDER BY portfolio.id ASC, position.created_at ASC, position.id ASC
+  LIMIT 12
+`;
+
+const LATEST_XSMOM_TRADE_SQL = `
+  SELECT MAX(trade.created_at) AS latest_trade_at
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  WHERE trade.portfolio_id = $1::uuid
+    AND trade.strategy_version = $2::text
+`;
+
 export class AiAnalysisRepositoryError extends Error {
   constructor(code, message, cause) {
     super(message, { cause });
@@ -99,6 +123,62 @@ export class AiAnalysisRepository {
       { logger: this.logger }
     );
     return result.rows;
+  }
+
+  async listPaperStrategyContext() {
+    const portfolioResult = await queryReadOnly(
+      this.pool,
+      PAPER_STRATEGY_POSITIONS_SQL,
+      [SYSTEM_PROFILE_ID],
+      { logger: this.logger }
+    );
+    const portfolioIds = new Set(portfolioResult.rows.map(({ portfolio_id }) => portfolio_id));
+    if (portfolioIds.size > 1) {
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_SYSTEM_PORTFOLIO_INVALID",
+        "Paper strategy analysis requires exactly one system portfolio."
+      );
+    }
+    const openPositions = portfolioResult.rows
+      .filter(({ symbol }) => symbol !== null)
+      .map(({ symbol, strategy_version }) => {
+        if (typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol)
+          || !STRATEGY_VERSIONS.has(strategy_version)) {
+          throw new AiAnalysisRepositoryError(
+            "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
+            "The paper strategy context contains an unsupported open position."
+          );
+        }
+        return Object.freeze({ symbol, strategy_version });
+      });
+    if (openPositions.length > 9) {
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
+        "The paper strategy context exceeds the shared position limit."
+      );
+    }
+    const portfolioId = portfolioIds.values().next().value;
+    if (!portfolioId) {
+      return Object.freeze({ openPositions: Object.freeze([]), latestXsmomTradeAt: null });
+    }
+
+    const tradeResult = await queryReadOnly(
+      this.pool,
+      LATEST_XSMOM_TRADE_SQL,
+      [portfolioId, "3.0.0-xsmom-slow"],
+      { logger: this.logger }
+    );
+    const latestXsmomTradeAt = tradeResult.rows[0]?.latest_trade_at ?? null;
+    if (latestXsmomTradeAt !== null && !Number.isFinite(new Date(latestXsmomTradeAt).getTime())) {
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
+        "The latest cross-sectional momentum trade timestamp is invalid."
+      );
+    }
+    return Object.freeze({
+      openPositions: Object.freeze(openPositions),
+      latestXsmomTradeAt
+    });
   }
 
   async listLatestCandles(symbols, interval, { limit = MAX_CANDLES_PER_INTERVAL } = {}) {
@@ -203,18 +283,20 @@ function validateSymbols(symbols) {
 }
 
 function validateDecisions(decisions) {
-  if (!Array.isArray(decisions) || decisions.length > MAX_AI_ANALYSIS_MARKETS) {
+  if (!Array.isArray(decisions) || decisions.length > MAX_AI_ANALYSIS_DECISIONS) {
     throw new TypeError("A bounded AI decision batch is required.");
   }
   const ids = new Set();
-  const symbols = new Set();
+  const strategyMarkets = new Set();
   for (const decision of decisions) {
     const timestamp = decision && new Date(decision.timestamp);
+    const strategyMarket = decision && `${decision.strategy_version}:${decision.symbol}`;
     if (!decision || typeof decision.id !== "string"
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(decision.id)
       || ids.has(decision.id)
       || typeof decision.symbol !== "string" || !SYMBOL_PATTERN.test(decision.symbol)
-      || symbols.has(decision.symbol)
+      || strategyMarkets.has(strategyMarket)
+      || !STRATEGY_VERSIONS.has(decision.strategy_version)
       || !AI_ANALYSIS_INTERVALS.includes(decision.interval)
       || decision.interval !== AI_DECISION_INTERVAL
       || !DECISIONS.has(decision.decision)
@@ -230,7 +312,7 @@ function validateDecisions(decisions) {
       throw new RepositoryDataError("invalid AI decision input");
     }
     ids.add(decision.id);
-    symbols.add(decision.symbol);
+    strategyMarkets.add(strategyMarket);
     canonicalJson(decision.indicators);
   }
 }

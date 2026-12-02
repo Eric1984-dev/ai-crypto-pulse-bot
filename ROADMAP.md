@@ -2,6 +2,8 @@
 
 ## Current migration status
 
+- The local Pi runtime now has a v3 shared-portfolio signal experiment (`3.0.0-ema-4h`, `3.0.0-donchian-regime`, `3.0.0-xsmom-slow`) and a required additive Phase 8.18 migration. The existing V2.1 production baseline has not been reset or changed; no migration/deployment/forward validation is claimed. Read the [strategy report](docs/reports/new_strategy_2026-12-02.md) and [implementation/runbook notes](raspberry-pi/docs/database-migrations-on-pi.md).
+- No candidate has a proven edge. First paper evaluation is predefined as four weeks and at least 30 closed trades per strategy; below 30 is insufficient frequency. The selected thresholds are not backtest-optimized, and the shared portfolio makes attribution imperfect.
 - Phases 1–9: the operator reports the Raspberry Pi runtime, database, scheduler, trading services, dashboard, single-admin authentication, and tunnel operational. See the [Phase 7.7 validation](raspberry-pi/docs/phase-7.7-operational-validation.md), [Phase 8 cutover](raspberry-pi/docs/phase-8-dashboard-cutover.md), and [Phase 9 authentication](raspberry-pi/docs/phase-9-dashboard-authentication.md).
 - Phase 10: conservative post-migration cleanup is being validated. See the [cleanup report](docs/post-migration-cleanup-report.md).
 - Local paper-trading hardening now excludes incomplete candles, reports stale/missing candle intervals, and uses an explicit snapshot sequence for equal timestamps. The snapshot migration remains unapplied and no live Pi validation or deployment is claimed.

@@ -9,8 +9,8 @@ import {
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.10,
   maxOpenPositions: 9,
-  minimumConfidence: 70,
-  cooldownMs: 15 * 60 * 1000,
+  maxOpenPositionsPerStrategy: 3,
+  cooldownMs: 60 * 60 * 1000,
   marketDataFreshnessMs: 15 * 60 * 1000,
   futureTimestampToleranceMs: 60 * 1000,
   feeRate: 0.0025,
@@ -79,7 +79,7 @@ export function createPaperTradingService({
     || typeof repository.getSystemPortfolio !== "function"
     || typeof repository.listLatestDecisions !== "function"
     || typeof repository.recordPaperExecutionAttempt !== "function"
-    || typeof repository.listTrailingExitCandles !== "function"
+    || typeof repository.listPositionExitCandles !== "function"
     || typeof repository.updatePositionExitState !== "function"
     || (tradeNotifier !== null && typeof tradeNotifier !== "function")
     || typeof now !== "function") {
@@ -153,7 +153,21 @@ export function createPaperTradingService({
             tradesExecuted: 0,
             automaticExits: 0,
             duplicates: 0,
-            skipped: 0
+            skipped: 0,
+            signalsByStrategy: summarizeSignals(decisions),
+            blockedOrdersByReason: {},
+            staleMarkets: [],
+            openPositions: [],
+            availableBalance: "0",
+            investedValue: "0",
+            portfolioValue: "0"
+          };
+          const recordAttempt = async (attempt) => {
+            await recordExecutionAttempt(repository, client, attempt);
+            if (attempt.outcome === "SKIPPED") {
+              result.blockedOrdersByReason[attempt.reasonCode] =
+                (result.blockedOrdersByReason[attempt.reasonCode] || 0) + 1;
+            }
           };
 
           for (const portfolio of portfolios) {
@@ -203,44 +217,45 @@ export function createPaperTradingService({
             );
 
             const exitCandles = openPositions.length > 0
-              ? await repository.listTrailingExitCandles(
-                client,
-                [...new Set(openPositions.map(({ symbol }) => symbol))].sort(),
-                currentTime
-              )
+              ? await repository.listPositionExitCandles(client, openPositions, currentTime)
               : [];
-            const candlesBySymbol = groupCandlesBySymbol(exitCandles);
+            const candlesBySymbol = groupExitCandles(exitCandles);
             for (const position of [...openPositions]) {
               const market = marketData.get(position.symbol);
-              if (!market || !isFresh(market.captured_at, currentTime)) {
-                logPositionExitDataQuality(
-                  logger,
-                  position,
-                  market ? "STALE_MARKET_DATA" : "MISSING_MARKET_DATA"
-                );
-                continue;
-              }
+              const marketFresh = Boolean(market && isFresh(market.captured_at, currentTime));
+              const positionCandles = candlesBySymbol.get(position.symbol)
+                || { oneMinute: [], fourHour: [] };
               const assessment = assessPositionExit(
                 position,
-                market.price,
-                candlesBySymbol.get(position.symbol) || [],
+                marketFresh ? market.price : position.current_price,
+                positionCandles.oneMinute,
+                positionCandles.fourHour,
                 currentTime
               );
               const savedExitState = await repository.updatePositionExitState(client, {
                 positionId: position.id,
                 highWaterPrice: assessment.highWaterPrice,
-                trailingStopPrice: assessment.trailingStopPrice
+                trailingStopPrice: assessment.trailingStopPrice,
+                lastExitCheckedAt: assessment.lastExitCheckedAt
               });
+              if (!marketFresh) {
+                logPositionExitDataQuality(
+                  logger,
+                  position,
+                  market ? "STALE_MARKET_DATA" : "MISSING_MARKET_DATA"
+                );
+              }
               if (assessment.dataQuality !== "VALID") {
                 logPositionExitDataQuality(logger, position, assessment.dataQuality);
               }
-              if (savedExitState.trailingStopPrice === null
-                || decimalCompare(market.price, savedExitState.trailingStopPrice) > 0) {
+              if (!assessment.shouldExit
+                || !marketFresh && assessment.triggerSource !== "1M_CANDLE") {
                 continue;
               }
 
+              const exitPrice = assessment.exitPrice || market.price;
               const quote = await repository.quoteSell(client, {
-                marketPrice: market.price,
+                marketPrice: exitPrice,
                 amount: position.amount,
                 entryCostBasis: position.entry_cost_basis
               });
@@ -252,15 +267,17 @@ export function createPaperTradingService({
                   position.id
                 ),
                 symbol: position.symbol,
-                marketPrice: market.price,
+                marketPrice: exitPrice,
                 quote,
                 positionId: position.id,
+                strategyVersion: position.strategy_version,
                 executionReason: assessment.exitReason
               });
               executedTrades.push({
                 tradeId: tradeState.tradeId,
                 side: "SELL",
                 symbol: position.symbol,
+                strategyVersion: position.strategy_version,
                 executionPrice: quote.execution_price,
                 quantity: quote.amount,
                 executionReason: assessment.exitReason
@@ -271,7 +288,14 @@ export function createPaperTradingService({
               state = updatePeak(state);
               result.tradesExecuted += 1;
               result.automaticExits += 1;
-              logPositionExitExecuted(logger, position, market.price, savedExitState, quote);
+              logPositionExitExecuted(
+                logger,
+                position,
+                exitPrice,
+                savedExitState,
+                quote,
+                assessment.triggerSource
+              );
             }
 
             for (const decision of decisions) {
@@ -280,7 +304,7 @@ export function createPaperTradingService({
               if (existingKeys.has(idempotencyKey)) {
                 result.duplicates += 1;
                 if (TRADE_DECISIONS.has(decision.decision)) {
-                  await recordExecutionAttempt(repository, client, {
+                  await recordAttempt({
                     evaluationRunId,
                     portfolioId: portfolio.id,
                     decision,
@@ -298,7 +322,7 @@ export function createPaperTradingService({
               }
               if (isStale(decision.created_at, currentTime)) {
                 result.skipped += 1;
-                await recordExecutionAttempt(repository, client, {
+                await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
                   decision,
@@ -311,7 +335,7 @@ export function createPaperTradingService({
               const market = marketData.get(decision.symbol);
               if (!market) {
                 result.skipped += 1;
-                await recordExecutionAttempt(repository, client, {
+                await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
                   decision,
@@ -323,7 +347,7 @@ export function createPaperTradingService({
               }
               if (!isFresh(market.captured_at, currentTime)) {
                 result.skipped += 1;
-                await recordExecutionAttempt(repository, client, {
+                await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
                   decision,
@@ -348,7 +372,7 @@ export function createPaperTradingService({
                 });
                 if (skipReason) {
                   result.skipped += 1;
-                  await recordExecutionAttempt(repository, client, {
+                  await recordAttempt({
                     evaluationRunId,
                     portfolioId: portfolio.id,
                     decision,
@@ -366,7 +390,7 @@ export function createPaperTradingService({
                 });
                 if (decimalCompare(quote.amount, "0") <= 0 || !quote.affordable) {
                   result.skipped += 1;
-                  await recordExecutionAttempt(repository, client, {
+                  await recordAttempt({
                     evaluationRunId,
                     portfolioId: portfolio.id,
                     decision,
@@ -381,24 +405,31 @@ export function createPaperTradingService({
                   decisionId: decision.id,
                   idempotencyKey,
                   symbol: decision.symbol,
+                  strategyVersion: decision.strategy_version,
                   quote,
                   marketPrice: market.price
                 });
-                const { tradeId, ...tradeState } = buyResult;
+                const { tradeId, positionId, ...tradeState } = buyResult;
                 executedTrades.push({
                   tradeId,
                   side: "BUY",
                   symbol: decision.symbol,
+                  strategyVersion: decision.strategy_version,
                   executionPrice: quote.execution_price,
                   quantity: quote.amount,
                   executionReason: "AI_DECISION"
                 });
                 state = Object.freeze({ ...state, ...tradeState });
                 openPositions.push({
+                  id: positionId,
                   symbol: decision.symbol,
-                  amount: quote.amount
+                  amount: quote.amount,
+                  current_price: market.price,
+                  strategy_version: decision.strategy_version,
+                  last_exit_checked_at: currentTime,
+                  created_at: currentTime
                 });
-                await recordExecutionAttempt(repository, client, {
+                await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
                   decision,
@@ -410,11 +441,12 @@ export function createPaperTradingService({
                 existingKeys.set(idempotencyKey, tradeId);
               } else {
                 const matchingPositions = openPositions.filter(
-                  ({ symbol }) => symbol === decision.symbol
+                  ({ symbol, strategy_version: strategyVersion }) =>
+                    symbol === decision.symbol && strategyVersion === decision.strategy_version
                 );
                 if (matchingPositions.length === 0) {
                   result.skipped += 1;
-                  await recordExecutionAttempt(repository, client, {
+                  await recordAttempt({
                     evaluationRunId,
                     portfolioId: portfolio.id,
                     decision,
@@ -424,6 +456,7 @@ export function createPaperTradingService({
                   });
                   continue;
                 }
+                const position = matchingPositions[0];
                 const positionTotals = await repository.getOpenPositionTotals(
                   client,
                   portfolio.id,
@@ -440,19 +473,22 @@ export function createPaperTradingService({
                   idempotencyKey,
                   symbol: decision.symbol,
                   marketPrice: market.price,
-                  quote
+                  quote,
+                  positionId: position.id,
+                  strategyVersion: decision.strategy_version
                 });
                 const { tradeId, ...tradeState } = sellResult;
                 executedTrades.push({
                   tradeId,
                   side: "SELL",
                   symbol: decision.symbol,
+                  strategyVersion: decision.strategy_version,
                   executionPrice: quote.execution_price,
                   quantity: quote.amount,
                   executionReason: "AI_DECISION"
                 });
                 state = Object.freeze({ ...state, ...tradeState });
-                await recordExecutionAttempt(repository, client, {
+                await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
                   decision,
@@ -462,16 +498,41 @@ export function createPaperTradingService({
                   tradeId
                 });
                 existingKeys.set(idempotencyKey, tradeId);
-                openPositions = openPositions.filter(
-                  ({ symbol }) => symbol !== decision.symbol
-                );
+                openPositions = openPositions.filter(({ id }) => id !== position.id);
               }
               cooldowns.set(decision.symbol, currentTime);
               state = updatePeak(state);
               result.tradesExecuted += 1;
             }
+
+            const positionMarketValue = openPositions.reduce((sum, position) => {
+              const price = marketData.get(position.symbol)?.price || position.current_price;
+              return sum + Number(position.amount) * Number(price);
+            }, 0);
+            result.openPositions = openPositions.map(({ id, symbol, strategy_version }) => ({
+              id,
+              symbol,
+              strategyVersion: strategy_version
+            }));
+            result.availableBalance = state.availableBalance;
+            result.investedValue = positionMarketValue.toFixed(12);
+            result.portfolioValue = state.portfolioValue;
+            result.staleMarkets = [...new Set([
+              ...decisions.map(({ symbol }) => symbol),
+              ...openPositions.map(({ symbol }) => symbol)
+            ])].filter((symbol) => {
+              const market = marketData.get(symbol);
+              return !market || !isFresh(market.captured_at, currentTime);
+            }).sort();
           }
-          return Object.freeze(result);
+          return Object.freeze({
+            ...result,
+            blockedOrdersByReason: Object.freeze({ ...result.blockedOrdersByReason }),
+            openPositions: Object.freeze(result.openPositions.map((position) =>
+              Object.freeze(position)
+            )),
+            staleMarkets: Object.freeze(result.staleMarkets)
+          });
         });
         if (tradeNotifier) {
           await Promise.all(executedTrades.map(async (trade) => {
@@ -487,6 +548,24 @@ export function createPaperTradingService({
               }));
             }
           }));
+        }
+        if (tradingResult.status === "COMPLETED") {
+          const log = typeof logger.info === "function" ? logger.info : logger.log;
+          if (typeof log === "function") {
+            log.call(logger, JSON.stringify({
+              event: "paper_trading_cycle_summary",
+              component: "paper-trading-service",
+              strategySignals: tradingResult.signalsByStrategy,
+              blockedOrdersByReason: tradingResult.blockedOrdersByReason,
+              staleMarkets: tradingResult.staleMarkets,
+              openPositions: tradingResult.openPositions,
+              cash: tradingResult.availableBalance,
+              investedValue: tradingResult.investedValue,
+              portfolioValue: tradingResult.portfolioValue,
+              tradesExecuted: tradingResult.tradesExecuted,
+              automaticExits: tradingResult.automaticExits
+            }));
+          }
         }
         return tradingResult;
       } catch (error) {
@@ -550,9 +629,6 @@ function getBuySkipReason({
   cooldownAt,
   state
 }) {
-  if (Number(decision.confidence) < PAPER_TRADING_RULES.minimumConfidence) {
-    return "LOW_CONFIDENCE";
-  }
   if (emergencyStatus !== "NORMAL") {
     return emergencyReasonCode
       || (emergencyStatus === "PAUSED" ? "TRADING_PAUSED" : "EMERGENCY_STOP_ACTIVE");
@@ -566,16 +642,19 @@ function getBuySkipReason({
   })) {
     return "STALE_OPEN_POSITION_DATA";
   }
-  if (openPositions.some(({ symbol }) => symbol === decision.symbol)) {
-    return "POSITION_ALREADY_OPEN";
-  }
-  if (decision.indicators?.directionalAlignment !== true) {
-    return decision.indicators?.directionalAlignment === false
-      ? "TIMEFRAME_MISALIGNMENT"
-      : "TIMEFRAME_ALIGNMENT_UNAVAILABLE";
+  const occupiedPosition = openPositions.find(({ symbol }) => symbol === decision.symbol);
+  if (occupiedPosition) {
+    return occupiedPosition.strategy_version === decision.strategy_version
+      ? "POSITION_ALREADY_OPEN"
+      : "MARKET_OCCUPIED_BY_OTHER_STRATEGY";
   }
   if (openPositions.length >= PAPER_TRADING_RULES.maxOpenPositions) {
     return "MAX_OPEN_POSITIONS";
+  }
+  if (openPositions.filter(({ strategy_version: strategyVersion }) =>
+    strategyVersion === decision.strategy_version
+  ).length >= PAPER_TRADING_RULES.maxOpenPositionsPerStrategy) {
+    return "STRATEGY_POSITION_LIMIT";
   }
   if (isInCooldown(cooldownAt, currentTime)) {
     return "COOLDOWN_ACTIVE";
@@ -617,7 +696,7 @@ export function createPositionExitIdempotencyKey(portfolioId, positionId) {
     + `${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
 }
 
-function groupCandlesBySymbol(candles) {
+function groupExitCandles(candles) {
   if (!Array.isArray(candles)) {
     throw new PaperTradingServiceError(
       "PAPER_TRADING_EXIT_CANDLES_INVALID",
@@ -632,9 +711,15 @@ function groupCandlesBySymbol(candles) {
         "The trailing-exit repository returned a candle with an invalid market."
       );
     }
-    const rows = grouped.get(candle.symbol) || [];
-    rows.push(candle);
-    grouped.set(candle.symbol, rows);
+    if (!["1m", "4h"].includes(candle.interval)) {
+      throw new PaperTradingServiceError(
+        "PAPER_TRADING_EXIT_CANDLES_INVALID",
+        "The position-exit repository returned an unsupported interval."
+      );
+    }
+    const groups = grouped.get(candle.symbol) || { oneMinute: [], fourHour: [] };
+    groups[candle.interval === "1m" ? "oneMinute" : "fourHour"].push(candle);
+    grouped.set(candle.symbol, groups);
   }
   return grouped;
 }
@@ -657,7 +742,7 @@ function logPositionExitDataQuality(logger, position, reason) {
   }));
 }
 
-function logPositionExitExecuted(logger, position, marketPrice, exitState, quote) {
+function logPositionExitExecuted(logger, position, marketPrice, exitState, quote, triggerSource) {
   const log = typeof logger.info === "function" ? logger.info : logger.log;
   if (typeof log !== "function") {
     return;
@@ -668,7 +753,9 @@ function logPositionExitExecuted(logger, position, marketPrice, exitState, quote
     policy: POSITION_EXIT_POLICY.version,
     positionId: position.id,
     symbol: position.symbol,
+    strategyVersion: position.strategy_version,
     marketPrice,
+    triggerSource,
     highWaterPrice: exitState.highWaterPrice,
     trailingStopPrice: exitState.trailingStopPrice,
     exitReason: exitState.exitReason,
@@ -712,8 +799,29 @@ function isFresh(value, now) {
 }
 
 function isInCooldown(value, now) {
-  return value instanceof Date
-    && value.getTime() >= now.getTime() - PAPER_TRADING_RULES.cooldownMs;
+  const timestamp = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(timestamp)
+    && timestamp >= now.getTime() - PAPER_TRADING_RULES.cooldownMs;
+}
+
+function summarizeSignals(decisions) {
+  const summary = {};
+  for (const decision of decisions) {
+    const counts = summary[decision.strategy_version] || {
+      BUY: 0,
+      SELL: 0,
+      HOLD: 0,
+      WAIT: 0
+    };
+    counts[decision.decision] += 1;
+    summary[decision.strategy_version] = counts;
+  }
+  return Object.freeze(Object.fromEntries(
+    Object.entries(summary).map(([strategyVersion, counts]) => [
+      strategyVersion,
+      Object.freeze(counts)
+    ])
+  ));
 }
 
 function updatePeak(state) {

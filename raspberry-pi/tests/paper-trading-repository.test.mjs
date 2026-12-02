@@ -113,6 +113,8 @@ test("paper repository reads only the newest decision for each enabled market", 
         decision text NOT NULL,
         confidence numeric NOT NULL,
         indicators jsonb NOT NULL,
+        strategy_name text NOT NULL,
+        strategy_version text NOT NULL,
         created_at timestamptz NOT NULL
       );
       CREATE INDEX "AI_Crypto_Bot_AI_Decisions_symbol_created_id_idx"
@@ -124,17 +126,24 @@ test("paper repository reads only the newest decision for each enabled market", 
         ('DOGE-EUR', FALSE),
         ('XRP-EUR', TRUE);
       INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
-        (id, symbol, decision, confidence, indicators, created_at)
+        (id, symbol, decision, confidence, indicators, strategy_name, strategy_version, created_at)
       VALUES
-        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', 'BUY', 70, '{}',
+        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', 'BUY', 70, '{}', 'EMA', '3.0.0-ema-4h',
           '2026-11-16T12:00:00Z'),
-        ('00000000-0000-4000-8000-000000000002', 'BTC-EUR', 'BUY', 80, '{}',
+        ('00000000-0000-4000-8000-000000000002', 'BTC-EUR', 'BUY', 80, '{}', 'EMA', '3.0.0-ema-4h',
           '2026-11-16T12:05:00Z'),
-        ('00000000-0000-4000-8000-000000000003', 'BTC-EUR', 'SELL', 85, '{}',
+        ('00000000-0000-4000-8000-000000000003', 'BTC-EUR', 'SELL', 85, '{}', 'EMA', '3.0.0-ema-4h',
           '2026-11-16T12:05:00Z'),
-        ('00000000-0000-4000-8000-000000000004', 'ETH-EUR', 'HOLD', 55, '{}',
+        ('00000000-0000-4000-8000-000000000004', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA', '3.0.0-ema-4h',
           '2026-11-16T12:04:00Z'),
-        ('00000000-0000-4000-8000-000000000005', 'DOGE-EUR', 'BUY', 90, '{}',
+        ('00000000-0000-4000-8000-000000000005', 'DOGE-EUR', 'BUY', 90, '{}', 'EMA', '3.0.0-ema-4h',
+          '2026-11-16T12:06:00Z'),
+        ('00000000-0000-4000-8000-000000000006', 'BTC-EUR', 'BUY', 91, '{}', 'Donchian',
+          '3.0.0-donchian-regime', '2026-11-16T12:07:00Z'),
+        ('00000000-0000-4000-8000-000000000007', 'BTC-EUR', 'WAIT', 88, '{}', 'XSMOM',
+          '3.0.0-xsmom-slow', '2026-11-16T12:08:00Z'),
+        ('00000000-0000-4000-8000-000000000008', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA',
+          '3.0.0-ema-4h',
           '2026-11-16T12:06:00Z');
     `);
     const repository = new PaperTradingRepository({
@@ -146,20 +155,35 @@ test("paper repository reads only the newest decision for each enabled market", 
 
     const decisions = await repository.listLatestDecisions(database);
 
-    assert.deepEqual(decisions.map(({ id, symbol, decision }) => ({
+    assert.deepEqual(decisions.map(({ id, symbol, decision, strategy_version }) => ({
       id,
       symbol,
-      decision
+      decision,
+      strategy_version
     })), [
       {
         id: "00000000-0000-4000-8000-000000000003",
         symbol: "BTC-EUR",
-        decision: "SELL"
+        decision: "SELL",
+        strategy_version: "3.0.0-ema-4h"
       },
       {
-        id: "00000000-0000-4000-8000-000000000004",
+        id: "00000000-0000-4000-8000-000000000008",
         symbol: "ETH-EUR",
-        decision: "HOLD"
+        decision: "HOLD",
+        strategy_version: "3.0.0-ema-4h"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000006",
+        symbol: "BTC-EUR",
+        decision: "BUY",
+        strategy_version: "3.0.0-donchian-regime"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000007",
+        symbol: "BTC-EUR",
+        decision: "WAIT",
+        strategy_version: "3.0.0-xsmom-slow"
       }
     ]);
   } finally {
@@ -296,11 +320,12 @@ test("paper repository ratchets exit state without lowering the stop", async () 
         id uuid PRIMARY KEY,
         high_water_price numeric NOT NULL,
         trailing_stop_price numeric,
+        last_exit_checked_at timestamptz NOT NULL,
         status text NOT NULL
       );
       INSERT INTO public."AI_Crypto_Bot_Positions"
-        (id, high_water_price, trailing_stop_price, status)
-      VALUES ('${positionId}', 110, 107, 'OPEN');
+        (id, high_water_price, trailing_stop_price, last_exit_checked_at, status)
+      VALUES ('${positionId}', 110, 107, '2026-11-16T12:00:00Z', 'OPEN');
     `);
     const repository = new PaperTradingRepository({
       connect: async () => ({
@@ -312,21 +337,25 @@ test("paper repository ratchets exit state without lowering the stop", async () 
     const updated = await repository.updatePositionExitState(database, {
       positionId,
       highWaterPrice: "120",
-      trailingStopPrice: "103"
+      trailingStopPrice: "103",
+      lastExitCheckedAt: new Date("2026-11-16T12:05:00Z")
     });
     const unchangedStop = await repository.updatePositionExitState(database, {
       positionId,
       highWaterPrice: "119",
-      trailingStopPrice: null
+      trailingStopPrice: null,
+      lastExitCheckedAt: new Date("2026-11-16T12:10:00Z")
     });
 
     assert.deepEqual(updated, {
       highWaterPrice: "120",
-      trailingStopPrice: "107"
+      trailingStopPrice: "107",
+      lastExitCheckedAt: new Date("2026-11-16T12:05:00Z")
     });
     assert.deepEqual(unchangedStop, {
       highWaterPrice: "120",
-      trailingStopPrice: "107"
+      trailingStopPrice: "107",
+      lastExitCheckedAt: new Date("2026-11-16T12:10:00Z")
     });
   } finally {
     await database.close();
@@ -413,6 +442,117 @@ test("Phase 8.14 migration backfills exit state and constrains automatic SELL at
   }
 });
 
+test("Phase 8.18 migration attributes shared positions and exposes strategy metrics", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE ROLE paper_writer LOGIN;
+      CREATE ROLE ai_reader LOGIN;
+      CREATE ROLE dashboard_reader LOGIN;
+      CREATE TABLE public."AI_Crypto_Bot_Positions" (
+        id uuid PRIMARY KEY,
+        portfolio_id uuid NOT NULL,
+        symbol text NOT NULL,
+        amount numeric NOT NULL,
+        entry_price numeric NOT NULL,
+        status text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        closed_at timestamptz
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (
+        id uuid PRIMARY KEY,
+        portfolio_id uuid NOT NULL,
+        ai_decision_id uuid,
+        side text NOT NULL,
+        price numeric NOT NULL DEFAULT 0,
+        quantity numeric NOT NULL DEFAULT 0,
+        fees numeric NOT NULL DEFAULT 0,
+        slippage numeric NOT NULL DEFAULT 0,
+        realized_pnl numeric NOT NULL DEFAULT 0,
+        execution_reason text NOT NULL DEFAULT 'AI_DECISION',
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE public."AI_Crypto_Bot_AI_Decisions" (
+        id uuid PRIMARY KEY,
+        symbol text NOT NULL,
+        strategy_version text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Portfolios" (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL,
+        starting_balance numeric NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Portfolio_Snapshots" (
+        portfolio_id uuid NOT NULL,
+        captured_at timestamptz NOT NULL,
+        snapshot_order bigint NOT NULL,
+        portfolio_value numeric NOT NULL
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Paper_Execution_Audit" (
+        evaluation_run_id uuid,
+        portfolio_id uuid,
+        decision_id uuid,
+        symbol text,
+        action text,
+        decision_at timestamptz,
+        evaluated_at timestamptz,
+        outcome text,
+        reason_code text NOT NULL,
+        CONSTRAINT "AI_Crypto_Bot_Paper_Execution_Audit_reason_valid"
+          CHECK (reason_code IN ('LOW_CONFIDENCE'))
+      );
+    `);
+    await database.query(
+      "SELECT pg_catalog.set_config('cryptopulse.paper_database_user', $1, false)",
+      ["paper_writer"]
+    );
+    await database.query(
+      "SELECT pg_catalog.set_config('cryptopulse.ai_database_user', $1, false)",
+      ["ai_reader"]
+    );
+    await database.query(
+      "SELECT pg_catalog.set_config('cryptopulse.dashboard_database_user', $1, false)",
+      ["dashboard_reader"]
+    );
+    const migration = await readFile(
+      new URL("../migrations/phase-8.18-shared-portfolio-strategy-experiment.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(migration);
+
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (reason_code)
+      VALUES ('MARKET_OCCUPIED_BY_OTHER_STRATEGY'), ('STRATEGY_POSITION_LIMIT')
+    `);
+    const metrics = await database.query(`
+      SELECT strategy_version, closed_trades, max_portfolio_drawdown_pct
+      FROM public."AI_Crypto_Bot_Strategy_Forward_Metrics"
+      ORDER BY strategy_version
+    `);
+    assert.deepEqual(metrics.rows, [
+      {
+        strategy_version: "3.0.0-donchian-regime",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.0.0-ema-4h",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.0.0-xsmom-slow",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      }
+    ]);
+  } finally {
+    await database.close();
+  }
+});
+
 test("automatic position exits create auditable SELL trades without AI-decision attribution", async () => {
   const statements = [];
   const repository = new PaperTradingRepository({
@@ -453,6 +593,7 @@ test("automatic position exits create auditable SELL trades without AI-decision 
     marketPrice: "110",
     positionId,
     executionReason: "ATR_TRAILING_EXIT",
+    strategyVersion: "3.0.0-ema-4h",
     quote: {
       execution_price: "109.89",
       amount: "1",

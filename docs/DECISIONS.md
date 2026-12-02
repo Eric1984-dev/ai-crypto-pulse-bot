@@ -4,6 +4,62 @@ Dit document bevat belangrijke architecturale beslissingen.
 
 ---
 
+## 2026-12-02
+
+### Eén gedeelde portefeuille voor drie v3 paper-experimenten
+
+Besluit:
+
+Vervang lokaal de V2.1-signaalgenerator door drie afzonderlijk gelabelde
+signaalbronnen die één en dezelfde paper-portefeuille gebruiken:
+
+- `3.0.0-ema-4h`: 4h EMA(12/26)-cross omhoog, volumeconfirmatie en daily close
+  boven EMA50; exit bij cross omlaag, 2,5 × 4h ATR-trail of 5%-nettoverliesstop.
+- `3.0.0-donchian-regime`: 4h Donchian-55-breakout alleen als BTC-EUR en
+  ETH-EUR boven hun daily EMA50 staan; exit bij regime-uitval, close onder
+  voorafgaande 20-bar-low, ATR-trail of verlieslimiet.
+- `3.0.0-xsmom-slow`: positieve 7d/14d cross-sectionele momentumranking,
+  top vijf voor entries, top tien voor hysterese-exits, met minimaal drie
+  dagen tussen uitgevoerde herwegingen.
+
+Gedeelde cash en risicoregels:
+
+- Eén portfolio van €2.000 na de handmatige reset; geen aparte cash-ledgers.
+- Maximaal negen open posities totaal, drie per strategie en één per markt.
+- Eén uur markt-cooldown; uitvoering in de vaste volgorde EMA, Donchian,
+  XSMOM.
+- Sluit stablecoins uit; vereis mediane 20-daagse turnover van minstens
+  €100.000 en verse, gesloten 4h/1d-candles.
+- Behoud 10%-positiegrootte, daily/portfolio drawdown-rem,
+  emergency-controls, 0,25% fee en 0,10% slippage per kant.
+- Verwijder de V2.1 confidence- en timeframe-alignment-entrygates. Confidence
+  blijft alleen een opgeslagen informatieve waarde en is geen gekalibreerde
+  winstkans.
+- Gebruik voor exits 1m-candle-low-controle binnen de bestaande vijfminutencyclus,
+  de fee/slippage-gemodelleerde 5%-nettoverliesstop en de strategie-specifieke
+  regels hierboven. Er is geen vaste take-profit.
+
+Evaluatie vooraf vastgelegd:
+
+- Eerste oordeel na minimaal vier weken én 30 gesloten trades per strategie.
+  Onder 30 trades betekent “te weinig frequentie”, niet succes of falen.
+- Per strategie: netto expectancy > 0 en profit factor > 1,2.
+- Gehele gedeelde portefeuille: maximale drawdown < 15%.
+- Cash blijven tijdens een bearish regime is een geldig resultaat, geen bug.
+- Attributie per strategie blijft onzuiver door gedeelde cash, positieslots en
+  portfolio drawdown-rem. Bij falen wordt een nieuwe hypothese getest; geen
+  parameter-tuning op dezelfde observaties.
+
+Status:
+
+De code, tests en Phase 8.18-migratie zijn alleen lokaal voorbereid. De Pi,
+productiedatabase, V2.1-baseline en portefeuille zijn niet gewijzigd. De
+productie-run start pas na operator-runbook, backup, migratie, reset,
+dataverversing en verificatie; `ENABLE_LIVE_TRADING=false` blijft verplicht.
+Geen van de drie hypotheses heeft bewezen positieve netto-expectancy.
+
+---
+
 ## 2026-10-31
 
 ### Phase 02 Authentication

@@ -27,7 +27,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.14-position-aware-trailing-exits.sql \
   migrations/phase-8.15-paper-execution-audit.sql \
   migrations/phase-8.16-paper-execution-audit-conflict-key-select.sql \
-  migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql
+  migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql \
+  migrations/phase-8.18-shared-portfolio-strategy-experiment.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -274,6 +275,89 @@ ORDER BY relation.relname, constraint_row.conname;"
 Confirm the definitions include the three new reason codes. Do not deploy or
 restart the Pi runtime as part of this local code change; the operator must
 review and apply the migration and separately manage runtime updates.
+
+## Phase 8.18 shared strategy attribution
+
+Phase 8.18 is required before starting the local v3 runtime. It adds
+`strategy_version` to positions and trades, a last-checked exit timestamp,
+trade-to-position linkage, one-open-position-per-market enforcement, strategy
+indexes, the `AI_Crypto_Bot_Strategy_Forward_Metrics` view, and the two new
+strategy-cap/market-ownership audit reasons. It also grants the configured AI
+role read access to portfolios/positions/trades and the dashboard role access
+to the metrics view. The migration fails closed if any configured role is
+missing or if the AI role has write access to positions or trades.
+
+The migration's partial unique index rejects duplicate currently open
+positions for a market within a portfolio. If starting a new v3 experiment,
+stop the runtime, make the required backup, and run the documented full paper
+reset before applying Phase 8.18; do not silently delete conflicting rows to
+make the migration succeed. The reset retains the single system portfolio and
+sets its three balance fields to €2,000. Do not create per-strategy
+portfolios.
+
+Set all three GUCs to the exact login role names already configured in
+`PAPER_DATABASE_USER`, `AI_DATABASE_USER`, and `DATABASE_USER`; these are role
+names, not passwords:
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store <<'SQL'
+SELECT pg_catalog.set_config(
+  'cryptopulse.paper_database_user',
+  'ai_crypto_bot_paper_writer',
+  false
+);
+SELECT pg_catalog.set_config(
+  'cryptopulse.ai_database_user',
+  'ai_crypto_bot_ai_reader',
+  false
+);
+SELECT pg_catalog.set_config(
+  'cryptopulse.dashboard_database_user',
+  'ai_crypto_bot_dashboard_reader',
+  false
+);
+\i migrations/phase-8.18-shared-portfolio-strategy-experiment.sql
+SQL
+```
+
+Replace the example roles with the exact existing configured values. Apply
+only after Phases 8.14–8.17 and a successful full reset. Confirm that the
+columns, unique index and view exist, that there is exactly one system
+portfolio, and that the view reports the three expected strategy versions:
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --command="
+SELECT table_name, column_name
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name IN ('AI_Crypto_Bot_Positions', 'AI_Crypto_Bot_Trades')
+  AND column_name IN (
+    'strategy_version', 'last_exit_checked_at', 'position_id'
+  )
+ORDER BY table_name, column_name;
+SELECT indexname
+FROM pg_catalog.pg_indexes
+WHERE schemaname = 'public'
+  AND indexname = 'AI_Crypto_Bot_Positions_one_open_market_per_portfolio_key';
+SELECT strategy_version, closed_trades, trades_per_day, net_pnl,
+       net_expectancy, profit_factor, win_rate_pct,
+       avg_gross_return_pct, avg_round_trip_cost_pct,
+       max_portfolio_drawdown_pct
+FROM public.\"AI_Crypto_Bot_Strategy_Forward_Metrics\"
+ORDER BY strategy_version;
+SELECT count(*) AS system_portfolios
+FROM public.\"AI_Crypto_Bot_Portfolios\"
+WHERE user_id = '00000000-0000-4000-8000-000000000100';
+"
+```
+
+Expected view labels are exactly `3.0.0-ema-4h`,
+`3.0.0-donchian-regime`, and `3.0.0-xsmom-slow`; there must be exactly one
+system portfolio and zero open positions immediately after reset. Re-ingest
+fresh market/candle data and verify the analysis has enough closed 4h/1d
+history before starting the updated runtime. Confirm `ENABLE_LIVE_TRADING=false`.
+Never treat a local migration test as evidence that the Pi migration or reset
+has run.
 
 ## Volgende migraties en fouten
 

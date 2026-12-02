@@ -3,18 +3,45 @@ import test from "node:test";
 import { assessPositionExit } from "../src/services/position-exit-policy.mjs";
 
 const NOW = new Date("2026-01-01T12:00:00.000Z");
-const SYMBOL = "BTC-EUR";
+const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
+const ONE_MINUTE_MS = 60 * 1000;
+const EMA_VERSION = "3.0.0-ema-4h";
 
-function candles({ high = "101", low = "99", close = "100", stale = false } = {}) {
-  const latestStart = NOW.getTime() - (stale ? 125 : 5) * 60 * 1000;
-  const firstStart = latestStart - 14 * 5 * 60 * 1000;
-  return Array.from({ length: 15 }, (_, index) => ({
-    symbol: SYMBOL,
+function fourHourCandles({
+  high = "101",
+  low = "99",
+  close = "100",
+  stale = false,
+  gap = false,
+  invalid = false
+} = {}) {
+  const latestStart = Math.floor(NOW.getTime() / FOUR_HOUR_MS) * FOUR_HOUR_MS
+    - (stale ? 4 * FOUR_HOUR_MS : FOUR_HOUR_MS);
+  return Array.from({ length: 15 }, (_, index) => {
+    const candleIndex = gap && index >= 10 ? index + 1 : index;
+    return {
+      open: "100",
+      high: invalid ? "98" : high,
+      low,
+      close,
+      timestamp: new Date(latestStart - (14 - candleIndex) * FOUR_HOUR_MS)
+    };
+  });
+}
+
+function oneMinuteCandle({
+  open = "100",
+  high = "101",
+  low = "99",
+  close = "100"
+} = {}) {
+  return [{
+    open,
     high,
     low,
     close,
-    timestamp: new Date(firstStart + index * 5 * 60 * 1000)
-  }));
+    timestamp: new Date(NOW.getTime() - ONE_MINUTE_MS)
+  }];
 }
 
 function position(overrides = {}) {
@@ -25,106 +52,126 @@ function position(overrides = {}) {
     high_water_price: "110",
     trailing_stop_price: null,
     current_price: "110",
+    strategy_version: EMA_VERSION,
+    last_exit_checked_at: new Date(NOW.getTime() - 2 * ONE_MINUTE_MS),
+    created_at: new Date(NOW.getTime() - 60 * ONE_MINUTE_MS),
     ...overrides
   };
 }
 
-test("ATR ratchet uses 1.5 ATR and waits for a pullback through the persisted stop", () => {
-  const risingMark = assessPositionExit(position(), "110", candles(), NOW);
+test("ATR ratchet uses 2.5 ATR and exits only after a pullback through the stop", () => {
+  const candles = oneMinuteCandle({
+    open: "110",
+    high: "111",
+    low: "109",
+    close: "110"
+  });
+  const risingMark = assessPositionExit(position(), "110", candles, fourHourCandles(), NOW);
   assert.equal(risingMark.dataQuality, "VALID");
   assert.equal(risingMark.atr, "2.000000000000");
-  assert.equal(risingMark.trailingStopPrice, "107.000000000000");
+  assert.equal(risingMark.trailingStopPrice, "106.000000000000");
   assert.equal(risingMark.exitReason, "ATR_TRAILING_EXIT");
   assert.equal(risingMark.shouldExit, false);
 
-  const pullback = assessPositionExit(position(), "106", candles(), NOW);
-  assert.equal(pullback.trailingStopPrice, "107.000000000000");
+  const pullback = assessPositionExit(position(), "104", candles, fourHourCandles(), NOW);
+  assert.equal(pullback.trailingStopPrice, "106.000000000000");
   assert.equal(pullback.exitReason, "ATR_TRAILING_EXIT");
   assert.equal(pullback.shouldExit, true);
 });
 
 test("the initial stop caps modeled net loss at five percent of entry cost basis", () => {
-  const assessment = assessPositionExit(position(), "100", [], NOW);
+  const assessment = assessPositionExit(position(), "100", [], [], NOW);
   const stop = Number(assessment.trailingStopPrice);
   const netProceeds = stop * 0.999 * 0.9975;
 
   assert.equal(assessment.exitReason, "MAX_POSITION_LOSS_EXIT");
-  assert.equal(assessment.dataQuality, "INSUFFICIENT_CANDLES");
+  assert.equal(assessment.dataQuality, "INSUFFICIENT_4H_CANDLES");
   assert.equal(assessment.shouldExit, false);
   assert.ok(netProceeds - 100 >= -5);
   assert.ok(netProceeds - 100 < -4.999999);
 
-  const triggered = assessPositionExit(position(), assessment.trailingStopPrice, [], NOW);
+  const triggered = assessPositionExit(
+    position(),
+    assessment.trailingStopPrice,
+    [],
+    [],
+    NOW
+  );
   assert.equal(triggered.shouldExit, true);
   assert.equal(triggered.exitReason, "MAX_POSITION_LOSS_EXIT");
 });
 
-test("the profit floor includes entry basis, exit fee, and exit slippage", () => {
-  const result = assessPositionExit(
-    position({ high_water_price: "104" }),
-    "104",
-    candles({ high: "150", low: "50" }),
+test("a closed one-minute candle low triggers a stop using the stop or gap-open price", () => {
+  const positionState = position({ trailing_stop_price: "105" });
+  const intraminuteStop = assessPositionExit(
+    positionState,
+    "108",
+    oneMinuteCandle({ open: "108", high: "110", low: "104", close: "108" }),
+    [],
     NOW
   );
-  const stop = Number(result.trailingStopPrice);
-  const round12 = (value) => Math.round(value * 1e12) / 1e12;
-  const executionPrice = round12(stop * 0.999);
-  const grossProceeds = round12(executionPrice);
-  const exitFee = round12(grossProceeds * 0.0025);
-  const estimatedNetProfit = grossProceeds - exitFee - 100;
+  assert.equal(intraminuteStop.shouldExit, true);
+  assert.equal(intraminuteStop.triggerSource, "1M_CANDLE");
+  assert.equal(intraminuteStop.exitPrice, "105.000000000000");
 
-  assert.ok(estimatedNetProfit >= 3);
-  assert.ok(estimatedNetProfit < 3.000001);
-  assert.equal(result.shouldExit, false);
+  const gapStop = assessPositionExit(
+    positionState,
+    "98",
+    oneMinuteCandle({ open: "98", high: "100", low: "97", close: "98" }),
+    [],
+    NOW
+  );
+  assert.equal(gapStop.shouldExit, true);
+  assert.equal(gapStop.exitPrice, "98.000000000000");
 });
 
-test("stale, incomplete, sparse, and invalid candle histories cannot arm a trail", () => {
-  const stale = assessPositionExit(position(), "110", candles({ stale: true }), NOW);
-  assert.equal(stale.dataQuality, "STALE_CANDLES");
+test("stale, sparse, and invalid four-hour histories cannot arm a trail", () => {
+  const stale = assessPositionExit(
+    position(),
+    "110",
+    [],
+    fourHourCandles({ stale: true }),
+    NOW
+  );
+  assert.equal(stale.dataQuality, "STALE_4H_CANDLES");
   assert.ok(Number(stale.trailingStopPrice) > 0);
 
-  const incompleteCandles = candles();
+  const incompleteCandles = fourHourCandles();
   incompleteCandles[14] = {
     ...incompleteCandles[14],
-    timestamp: new Date(NOW.getTime() - 2 * 60 * 1000)
+    timestamp: new Date(incompleteCandles[14].timestamp.getTime() + ONE_MINUTE_MS)
   };
-  const incomplete = assessPositionExit(position(), "110", incompleteCandles, NOW);
-  assert.equal(incomplete.dataQuality, "INCOMPLETE_CANDLE");
-  assert.ok(Number(incomplete.trailingStopPrice) > 0);
+  const incomplete = assessPositionExit(position(), "110", [], incompleteCandles, NOW);
+  assert.equal(incomplete.dataQuality, "INVALID_4H_CANDLE");
 
-  const gapCandles = candles();
-  gapCandles[10] = {
-    ...gapCandles[10],
-    timestamp: new Date(gapCandles[10].timestamp.getTime() + 5 * 60 * 1000)
-  };
-  const gap = assessPositionExit(position(), "110", gapCandles, NOW);
-  assert.equal(gap.dataQuality, "CANDLE_GAP");
-  assert.ok(Number(gap.trailingStopPrice) > 0);
+  const gap = assessPositionExit(position(), "110", [], fourHourCandles({ gap: true }), NOW);
+  assert.equal(gap.dataQuality, "GAPPED_4H_CANDLES");
 
   const invalid = assessPositionExit(
     position(),
     "110",
-    candles({ high: "98", low: "99" }),
+    [],
+    fourHourCandles({ invalid: true }),
     NOW
   );
-  assert.equal(invalid.dataQuality, "INVALID_CANDLE");
-  assert.ok(Number(invalid.trailingStopPrice) > 0);
+  assert.equal(invalid.dataQuality, "INVALID_4H_CANDLE");
 
   const zeroAtr = assessPositionExit(
     position(),
     "110",
-    candles({ high: "100", low: "100" }),
+    [],
+    fourHourCandles({ high: "100", low: "100" }),
     NOW
   );
   assert.equal(zeroAtr.dataQuality, "ZERO_ATR");
-  assert.ok(Number(zeroAtr.trailingStopPrice) > 0);
 });
 
 test("a persisted stop never loosens when volatility expands or ATR data is unavailable", () => {
   const widenedAtr = assessPositionExit(
     position({ trailing_stop_price: "108" }),
     "109",
-    candles({ high: "104", low: "96" }),
+    oneMinuteCandle({ open: "109", high: "110", low: "109", close: "109" }),
+    fourHourCandles({ high: "104", low: "96" }),
     NOW
   );
   assert.equal(widenedAtr.trailingStopPrice, "108.000000000000");
@@ -133,6 +180,7 @@ test("a persisted stop never loosens when volatility expands or ATR data is unav
   const noCandles = assessPositionExit(
     position({ trailing_stop_price: "108" }),
     "107",
+    [],
     [],
     NOW
   );

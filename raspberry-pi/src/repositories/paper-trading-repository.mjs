@@ -1,13 +1,16 @@
 import { withWriteTransaction } from "../database/write-transaction.mjs";
 import { queryReadOnly } from "./postgres-read.mjs";
+import { PAPER_STRATEGIES } from "../services/paper-strategy-engine.mjs";
 
 export const MAX_PAPER_TRADING_MARKETS = 500;
+export const MAX_PAPER_STRATEGY_DECISIONS = MAX_PAPER_TRADING_MARKETS * PAPER_STRATEGIES.length;
 export const MAX_PAPER_TRADING_POSITIONS = 500;
 export const PAPER_TRADING_RUN_LOCK_ID = 882018081;
 export const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STRATEGY_VERSIONS = new Set(PAPER_STRATEGIES.map(({ version }) => version));
 const STATUS_VALUES = new Set(["ACTIVE", "ANALYZING", "IDLE", "STOPPED", "ERROR"]);
 const EMERGENCY_VALUES = new Set(["NORMAL", "PAUSED", "EMERGENCY_STOP"]);
 const PAPER_EXECUTION_OUTCOMES = new Set(["EXECUTED", "SKIPPED", "DUPLICATE"]);
@@ -26,6 +29,8 @@ const PAPER_EXECUTION_REASONS = new Set([
   "POSITION_ALREADY_OPEN",
   "TIMEFRAME_MISALIGNMENT",
   "TIMEFRAME_ALIGNMENT_UNAVAILABLE",
+  "MARKET_OCCUPIED_BY_OTHER_STRATEGY",
+  "STRATEGY_POSITION_LIMIT",
   "MAX_OPEN_POSITIONS",
   "COOLDOWN_ACTIVE",
   "DAILY_DRAWDOWN_LIMIT",
@@ -90,22 +95,35 @@ const LATEST_DECISIONS_SQL = `
          latest_decision.decision,
          latest_decision.confidence,
          latest_decision.indicators,
-         latest_decision.created_at
+         latest_decision.created_at,
+         latest_decision.strategy_name,
+         latest_decision.strategy_version
   FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market
+  CROSS JOIN (
+    VALUES
+      ('3.0.0-ema-4h'::text, 1),
+      ('3.0.0-donchian-regime'::text, 2),
+      ('3.0.0-xsmom-slow'::text, 3)
+  ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
            decision.symbol,
            decision.decision,
            decision.confidence,
            decision.indicators,
-           decision.created_at
+           decision.created_at,
+           decision.strategy_name,
+           decision.strategy_version
     FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
     WHERE decision.symbol = watched_market.symbol
+      AND decision.strategy_version = strategy.strategy_version
     ORDER BY decision.created_at DESC, decision.id DESC
     LIMIT 1
   ) AS latest_decision
   WHERE watched_market.enabled IS TRUE
-  ORDER BY watched_market.symbol ASC
+  ORDER BY strategy.priority ASC,
+           CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
+           watched_market.symbol ASC
   LIMIT $1
 `;
 
@@ -119,6 +137,8 @@ const OPEN_POSITIONS_SQL = `
          position.unrealized_pnl,
          position.high_water_price,
          position.trailing_stop_price,
+         position.strategy_version,
+         position.last_exit_checked_at,
          position.created_at
   FROM public."AI_Crypto_Bot_Positions" AS position
   WHERE position.portfolio_id = $1
@@ -128,26 +148,73 @@ const OPEN_POSITIONS_SQL = `
   FOR UPDATE
 `;
 
-const TRAILING_EXIT_CANDLES_SQL = `
-  WITH ranked_candles AS (
+const POSITION_EXIT_CANDLES_SQL = `
+  WITH requested AS (
+    SELECT entry.symbol,
+           entry.last_exit_checked_at
+    FROM pg_catalog.jsonb_to_recordset($1::jsonb) AS entry(
+      symbol text,
+      last_exit_checked_at timestamptz
+    )
+  ),
+  minute_candles AS (
     SELECT candle.symbol,
+           candle.interval,
+           candle.open,
            candle.high,
            candle.low,
            candle.close,
-           candle."timestamp",
-           ROW_NUMBER() OVER (
-             PARTITION BY candle.symbol
-             ORDER BY candle."timestamp" DESC
-           ) AS row_number
-    FROM public."AI_Crypto_Bot_Candles" AS candle
-    WHERE candle.interval = '5m'
-      AND candle.symbol = ANY($1::text[])
-      AND candle."timestamp" <= $2::timestamptz - INTERVAL '5 minutes'
+           candle."timestamp"
+    FROM requested
+    CROSS JOIN LATERAL (
+      SELECT stored.symbol,
+             stored.interval,
+             stored.open,
+             stored.high,
+             stored.low,
+             stored.close,
+             stored."timestamp"
+      FROM public."AI_Crypto_Bot_Candles" AS stored
+      WHERE stored.symbol = requested.symbol
+        AND stored.interval = '1m'
+        AND stored."timestamp" > requested.last_exit_checked_at
+        AND stored."timestamp" <= $2::timestamptz - INTERVAL '1 minute'
+      ORDER BY stored."timestamp" ASC
+      LIMIT 1500
+    ) AS candle
+  ),
+  four_hour_candles AS (
+    SELECT candle.symbol,
+           candle.interval,
+           candle.open,
+           candle.high,
+           candle.low,
+           candle.close,
+           candle."timestamp"
+    FROM (
+      SELECT DISTINCT requested.symbol
+      FROM requested
+    ) AS requested_symbols
+    CROSS JOIN LATERAL (
+      SELECT stored.symbol,
+             stored.interval,
+             stored.open,
+             stored.high,
+             stored.low,
+             stored.close,
+             stored."timestamp"
+      FROM public."AI_Crypto_Bot_Candles" AS stored
+      WHERE stored.symbol = requested_symbols.symbol
+        AND stored.interval = '4h'
+        AND stored."timestamp" <= $2::timestamptz - INTERVAL '4 hours'
+      ORDER BY stored."timestamp" DESC
+      LIMIT 16
+    ) AS candle
   )
-  SELECT symbol, high, low, close, "timestamp"
-  FROM ranked_candles
-  WHERE row_number <= 15
-  ORDER BY symbol ASC, "timestamp" ASC
+  SELECT * FROM minute_candles
+  UNION ALL
+  SELECT * FROM four_hour_candles
+  ORDER BY symbol ASC, interval ASC, "timestamp" ASC
 `;
 
 const UPDATE_POSITION_EXIT_STATE_SQL = `
@@ -157,10 +224,11 @@ const UPDATE_POSITION_EXIT_STATE_SQL = `
         WHEN $3::numeric IS NULL THEN trailing_stop_price
         WHEN trailing_stop_price IS NULL THEN $3::numeric
         ELSE GREATEST(trailing_stop_price, $3::numeric)
-      END
+      END,
+      last_exit_checked_at = GREATEST(last_exit_checked_at, $4::timestamptz)
   WHERE id = $1::uuid
     AND status = 'OPEN'
-  RETURNING high_water_price, trailing_stop_price
+  RETURNING high_water_price, trailing_stop_price, last_exit_checked_at
 `;
 
 const OPEN_POSITION_TOTALS_SQL = `
@@ -325,9 +393,11 @@ const BUY_QUOTE_SQL = `
 const INSERT_TRADE_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Trades"
     (portfolio_id, ai_decision_id, idempotency_key, symbol, side, price,
-     quantity, fees, slippage, realized_pnl, execution_reason)
+     quantity, fees, slippage, realized_pnl, execution_reason, position_id,
+     strategy_version)
   VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::numeric,
-          $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::text)
+          $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::text,
+          $12::uuid, $13::text)
   RETURNING id
 `;
 
@@ -343,9 +413,9 @@ const INSERT_PAPER_EXECUTION_AUDIT_SQL = `
 const INSERT_POSITION_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Positions"
     (portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl,
-     high_water_price)
+     high_water_price, strategy_version)
   VALUES ($1::uuid, $2::text, $3::numeric, $4::numeric, $5::numeric, $6::numeric,
-          $5::numeric)
+          $5::numeric, $7::text)
   RETURNING id
 `;
 
@@ -402,17 +472,6 @@ const SELL_QUOTE_SQL = `
          gross_proceeds - fee AS net_proceeds,
          pg_catalog.round(gross_proceeds - fee - entry_cost_basis, 12) AS realized_pnl
   FROM fees
-`;
-
-const CLOSE_POSITIONS_SQL = `
-  UPDATE public."AI_Crypto_Bot_Positions"
-  SET status = 'CLOSED',
-      current_price = $3::numeric,
-      unrealized_pnl = 0
-  WHERE portfolio_id = $1::uuid
-    AND symbol = $2::text
-    AND status = 'OPEN'
-  RETURNING id
 `;
 
 const CLOSE_POSITION_BY_ID_SQL = `
@@ -555,11 +614,11 @@ export class PaperTradingRepository {
 
   async listLatestDecisions(client) {
     const result = await client.query(LATEST_DECISIONS_SQL, [
-      MAX_PAPER_TRADING_MARKETS + 1
+      MAX_PAPER_STRATEGY_DECISIONS + 1
     ]);
-    if (result.rows.length > MAX_PAPER_TRADING_MARKETS) {
+    if (result.rows.length > MAX_PAPER_STRATEGY_DECISIONS) {
       throw new PaperTradingRepositoryError(
-        "The enabled-market decision count exceeds the bounded paper trading limit.",
+        "The enabled strategy-decision count exceeds the bounded paper trading limit.",
         "PAPER_TRADING_MARKET_LIMIT_EXCEEDED"
       );
     }
@@ -576,6 +635,13 @@ export class PaperTradingRepository {
       if (Number(decision.confidence) < 0 || Number(decision.confidence) > 100) {
         throw new PaperTradingRepositoryError(
           "An AI decision has an unsupported confidence value.",
+          "PAPER_TRADING_DECISION_INVALID"
+        );
+      }
+      if (!STRATEGY_VERSIONS.has(decision.strategy_version)
+        || typeof decision.strategy_name !== "string" || decision.strategy_name.trim() === "") {
+        throw new PaperTradingRepositoryError(
+          "An AI decision has an unsupported paper strategy version.",
           "PAPER_TRADING_DECISION_INVALID"
         );
       }
@@ -641,6 +707,13 @@ export class PaperTradingRepository {
       requireNumeric(position.current_price, "position current price");
       requireNumeric(position.unrealized_pnl, "position unrealized P&L");
       requireNumeric(position.high_water_price, "position high-water price");
+      if (!STRATEGY_VERSIONS.has(position.strategy_version)) {
+        throw new PaperTradingRepositoryError(
+          "An open paper position has an unsupported strategy version.",
+          "PAPER_TRADING_POSITION_INVALID"
+        );
+      }
+      requireTimestamp(position.last_exit_checked_at, "position exit-check timestamp");
       if (position.trailing_stop_price !== null) {
         requireNumeric(position.trailing_stop_price, "position trailing stop price");
       }
@@ -648,27 +721,47 @@ export class PaperTradingRepository {
     return result.rows;
   }
 
-  async listTrailingExitCandles(client, symbols, now) {
-    validateSymbols(symbols);
+  async listPositionExitCandles(client, positions, now) {
+    if (!Array.isArray(positions) || positions.length > MAX_PAPER_TRADING_POSITIONS
+      || positions.some((position) => !position || !SYMBOL_PATTERN.test(position.symbol))) {
+      throw new TypeError("A bounded open-position set is required for exit-candle reads.");
+    }
     requireTimestamp(now, "position-exit evaluation timestamp");
-    if (symbols.length === 0) {
+    if (positions.length === 0) {
       return [];
     }
-    const result = await client.query(TRAILING_EXIT_CANDLES_SQL, [symbols, now]);
-    if (result.rows.length > symbols.length * 15) {
+    const requested = positions.map((position) => ({
+      symbol: requireSymbol(position.symbol),
+      last_exit_checked_at: requireTimestamp(
+        position.last_exit_checked_at,
+        "position exit-check timestamp"
+      )
+    }));
+    const result = await client.query(POSITION_EXIT_CANDLES_SQL, [
+      JSON.stringify(requested),
+      now
+    ]);
+    if (result.rows.length > positions.length * 1516) {
       throw new PaperTradingRepositoryError(
-        "The trailing-exit candle query exceeded its bounded result.",
+        "The position-exit candle query exceeded its bounded result.",
         "PAPER_TRADING_EXIT_CANDLES_INVALID"
       );
     }
     for (const candle of result.rows) {
       requireSymbol(candle.symbol);
+      if (!["1m", "4h"].includes(candle.interval)) {
+        throw new PaperTradingRepositoryError(
+          "The position-exit candle query returned an unsupported interval.",
+          "PAPER_TRADING_EXIT_CANDLES_INVALID"
+        );
+      }
+      requireNumeric(candle.open, "exit candle open");
       requireNumeric(candle.high, "exit candle high");
       requireNumeric(candle.low, "exit candle low");
       requireNumeric(candle.close, "exit candle close");
       requireTimestamp(candle.timestamp, "exit candle timestamp");
-      if (Number(candle.low) <= 0
-        || Number(candle.high) < Number(candle.low)
+      if (Number(candle.low) <= 0 || Number(candle.open) <= 0
+        || Number(candle.high) < Math.max(Number(candle.open), Number(candle.close), Number(candle.low))
         || Number(candle.close) < Number(candle.low)
         || Number(candle.close) > Number(candle.high)) {
         throw new PaperTradingRepositoryError(
@@ -683,14 +776,16 @@ export class PaperTradingRepository {
   async updatePositionExitState(client, {
     positionId,
     highWaterPrice,
-    trailingStopPrice
+    trailingStopPrice,
+    lastExitCheckedAt
   }) {
     const result = await client.query(UPDATE_POSITION_EXIT_STATE_SQL, [
       requireUuid(positionId, "position id"),
       requirePositiveNumeric(highWaterPrice, "position high-water price"),
       trailingStopPrice === null
         ? null
-        : requirePositiveNumeric(trailingStopPrice, "position trailing stop price")
+        : requirePositiveNumeric(trailingStopPrice, "position trailing stop price"),
+      requireTimestamp(lastExitCheckedAt, "position exit-check timestamp")
     ]);
     const row = result.rows[0];
     if (!row) {
@@ -703,7 +798,11 @@ export class PaperTradingRepository {
       highWaterPrice: requireNumeric(row.high_water_price, "position high-water price"),
       trailingStopPrice: row.trailing_stop_price === null
         ? null
-        : requireNumeric(row.trailing_stop_price, "position trailing stop price")
+        : requireNumeric(row.trailing_stop_price, "position trailing stop price"),
+      lastExitCheckedAt: requireTimestamp(
+        row.last_exit_checked_at,
+        "position exit-check timestamp"
+      )
     });
   }
 
@@ -883,9 +982,26 @@ export class PaperTradingRepository {
     decisionId,
     idempotencyKey,
     symbol,
+    strategyVersion,
     quote,
     marketPrice
   }) {
+    const position = await client.query(INSERT_POSITION_SQL, [
+      portfolioId,
+      symbol,
+      quote.amount,
+      quote.entry_price,
+      marketPrice,
+      quote.unrealized_pnl,
+      strategyVersion
+    ]);
+    if (position.rowCount !== 1) {
+      throw new PaperTradingRepositoryError(
+        "The paper position could not be persisted.",
+        "PAPER_TRADING_POSITION_WRITE_FAILED"
+      );
+    }
+    const positionId = requireUuid(position.rows[0]?.id, "paper position id");
     const tradeId = await this.insertTrade(client, {
       portfolioId,
       decisionId,
@@ -896,29 +1012,17 @@ export class PaperTradingRepository {
       quantity: quote.amount,
       fees: quote.fee,
       slippage: quote.slippage,
-      realizedPnl: "0"
+      realizedPnl: "0",
+      positionId,
+      strategyVersion
     });
-    const position = await client.query(INSERT_POSITION_SQL, [
-      portfolioId,
-      symbol,
-      quote.amount,
-      quote.entry_price,
-      marketPrice,
-      quote.unrealized_pnl
-    ]);
-    if (position.rowCount !== 1) {
-      throw new PaperTradingRepositoryError(
-        "The paper position could not be persisted.",
-        "PAPER_TRADING_POSITION_WRITE_FAILED"
-      );
-    }
     const state = await this.updatePortfolioAfterTrade(
       client,
       portfolioId,
       `-${quote.cash_required}`
     );
     await this.insertSnapshot(client, portfolioId, state);
-    return Object.freeze({ ...state, tradeId });
+    return Object.freeze({ ...state, tradeId, positionId });
   }
 
   async insertSell(client, {
@@ -928,20 +1032,15 @@ export class PaperTradingRepository {
     symbol,
     marketPrice,
     quote,
-    positionId = null,
+    positionId,
+    strategyVersion,
     executionReason = "AI_DECISION"
   }) {
-    const closed = positionId
-      ? await client.query(CLOSE_POSITION_BY_ID_SQL, [
-        portfolioId,
-        requireUuid(positionId, "position id"),
-        marketPrice
-      ])
-      : await client.query(CLOSE_POSITIONS_SQL, [
-        portfolioId,
-        symbol,
-        marketPrice
-      ]);
+    const closed = await client.query(CLOSE_POSITION_BY_ID_SQL, [
+      portfolioId,
+      requireUuid(positionId, "position id"),
+      marketPrice
+    ]);
     if (closed.rowCount === 0) {
       throw new PaperTradingRepositoryError(
         "The open paper position changed before its exit could be recorded.",
@@ -959,6 +1058,8 @@ export class PaperTradingRepository {
       fees: quote.fee,
       slippage: quote.slippage,
       realizedPnl: quote.realized_pnl,
+      positionId,
+      strategyVersion,
       executionReason
     });
     const state = await this.updatePortfolioAfterTrade(
@@ -981,12 +1082,15 @@ export class PaperTradingRepository {
     fees,
     slippage,
     realizedPnl,
+    positionId,
+    strategyVersion,
     executionReason = "AI_DECISION"
   }) {
     if (!["AI_DECISION", "ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
       || (["ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
         && (side !== "SELL" || decisionId !== null))
-      || (executionReason === "AI_DECISION" && decisionId === null)) {
+      || (executionReason === "AI_DECISION" && decisionId === null)
+      || !STRATEGY_VERSIONS.has(strategyVersion)) {
       throw new TypeError("The paper trade source and decision reference are inconsistent.");
     }
     const result = await client.query(INSERT_TRADE_SQL, [
@@ -1000,7 +1104,9 @@ export class PaperTradingRepository {
       fees,
       slippage,
       realizedPnl,
-      executionReason
+      executionReason,
+      requireUuid(positionId, "paper position id"),
+      strategyVersion
     ]);
     if (result.rowCount !== 1) {
       throw new PaperTradingRepositoryError(
@@ -1217,7 +1323,7 @@ function validateShadowExitEvaluation(value) {
 
 function validateUuidList(values) {
   if (!Array.isArray(values)
-    || values.length > MAX_PAPER_TRADING_MARKETS
+    || values.length > MAX_PAPER_STRATEGY_DECISIONS
     || values.some((value) => typeof value !== "string" || !UUID_PATTERN.test(value))
     || new Set(values).size !== values.length) {
     throw new TypeError("A bounded, unique UUID list is required.");

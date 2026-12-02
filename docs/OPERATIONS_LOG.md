@@ -87,6 +87,36 @@ Monitoring. Further investigation may require execution-level audit data or sche
 
 ### Date
 
+2026-12-02
+
+### Event Type
+
+Strategy Change
+
+### Description
+
+Prepared a local-only v3 paper-strategy experiment with three versioned
+signal sources sharing the existing single system portfolio. Added strategy
+attribution, per-strategy execution caps, market uniqueness, 1m candle-low
+stop simulation, and a forward-metrics view in Phase 8.18. Updated the
+operator migration/reset runbooks and predeclared evaluation criteria.
+
+### Result
+
+Local implementation and test validation completed; production rollout is
+blocked pending Pi access and operator-run migration/reset procedures.
+
+### Notes
+
+No production database query, reset, migration, or deployment was performed.
+The public-data screen did not establish an edge; the v3 strategies are
+experiments, not profitable-strategy claims. `ENABLE_LIVE_TRADING=false`
+remains required. Full Pi test suite: 278 passed, 0 failed, 0 skipped.
+Root database migration test: 27 passed, 0 failed, 2 skipped (legacy V2 SQL
+analysis tests).
+
+### Date
+
 2026-11-02
 
 ### Event Type

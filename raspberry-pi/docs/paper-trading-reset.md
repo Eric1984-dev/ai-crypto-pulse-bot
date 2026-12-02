@@ -5,6 +5,15 @@ Het SQL-script is nooit automatisch onderdeel van de runtime en wordt niet
 uitgevoerd tijdens installatie of deployment. Maak eerst een databasebackup en
 voer het alleen uit wanneer je de beschreven historie bewust wilt wissen.
 
+Voor de lokale v3-strategie-experimenten blijft er exact één system
+paper-portefeuille. De reset is bedoeld om die bestaande portefeuille op €2.000
+te zetten; maak geen strategie-specifieke portefeuilles of cash-ledgers.
+Runtimecode die `strategy_version` op posities/trades en 1m-exitcursors
+verwacht, mag pas starten nadat Phase 8.18 is toegepast en de reset is
+geverifieerd. Volg voor productie de migratievolgorde in
+[database-migrations-on-pi.md](database-migrations-on-pi.md); dit lokale werk
+heeft geen Pi-reset uitgevoerd.
+
 ## Wat wordt verwijderd en behouden
 
 `sql/reset-system-paper-data.sql` wist in één transactie:
@@ -127,9 +136,10 @@ Trades, positions, decisions, execution audit, market data, candles en scanner
 events horen `0` te zijn; de watched-market-, profile- en strategy-definition
 rijen horen behouden te zijn. Controleer dat de meest recente emergency-state
 en agentstatus kloppen en dat `ENABLE_LIVE_TRADING=false`. Start de runtime pas
-opnieuw wanneer de reset en deze controles succesvol zijn. Candlehistorie moet
-opnieuw worden opgebouwd voordat AI-analyse weer voldoende verse intervallen
-heeft. Voer bij een SQL-fout geen volgende stap uit.
+opnieuw wanneer de reset en deze controles succesvol zijn, Phase 8.18 is
+toegepast en de strategie-metrics-view exact drie v3-labels toont.
+Candlehistorie moet opnieuw worden opgebouwd voordat AI-analyse weer voldoende
+verse intervallen heeft. Voer bij een SQL-fout geen volgende stap uit.
 
 ## Verwachte positiegrootte
 

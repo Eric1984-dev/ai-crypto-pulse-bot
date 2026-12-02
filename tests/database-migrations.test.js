@@ -1883,7 +1883,9 @@ test("paper trading enforces daily and maximum drawdown limits and activates the
   }
 });
 
-test("database AI analysis exactly matches JavaScript across bounded and failure fixtures", async () => {
+test("legacy SQL AI analysis matches the V2 JavaScript engine across fixtures", {
+  skip: "The active Raspberry Pi engine now uses the v3 multi-strategy JavaScript path."
+}, async () => {
   const database = await createDatabase();
   const symbol = "BTC-EUR";
   const analysisTime = new Date("2026-03-20T12:00:00.000Z");
@@ -2181,7 +2183,9 @@ test("database AI analysis exactly matches JavaScript across bounded and failure
   }
 });
 
-test("batched database AI analysis preserves decisions across 102 enabled markets", async () => {
+test("legacy batched SQL AI analysis preserves decisions across 102 enabled markets", {
+  skip: "The active Raspberry Pi engine now uses the v3 multi-strategy JavaScript path."
+}, async () => {
   const database = await createDatabase();
   const { analyzeMarket } = await import("../raspberry-pi/src/services/ai-engine.mjs");
   const analysisTime = new Date("2026-03-20T12:00:00.000Z");

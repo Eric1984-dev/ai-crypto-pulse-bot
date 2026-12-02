@@ -33,17 +33,17 @@ function decision(index = 1) {
   return {
     id: `00000000-0000-8000-8000-${String(index).padStart(12, "0")}`,
     symbol: "BTC-EUR",
-    interval: "1d",
+    interval: "4h",
     decision: "BUY",
     confidence: 75.25,
     indicators: {
-      interval: "1d",
+      interval: "4h",
       timeframes: { "1d": { trend: { direction: "bullish" } } }
     },
     reason: "Daily trend and confirmation are positive.",
     timestamp: "2026-03-20T12:00:00.000Z",
-    strategy_name: "Deterministic Technical Analysis V2",
-    strategy_version: "2.1.0"
+    strategy_name: "CryptoPulse EMA 4h",
+    strategy_version: "3.0.0-ema-4h"
   };
 }
 

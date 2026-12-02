@@ -13,3 +13,4 @@ dist/
 .vscode/mcp.json
 archive-server/.env
 /AI-Analysis Exports/
+/.local-postgresql-auth.txt
