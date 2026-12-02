@@ -96,10 +96,12 @@ Dit voorkomt een portfolio-reset of herschrijven van historische trades.
 
 Status:
 
-Lokaal geïmplementeerd als paper-experiment; tests en Phase 8.20-viewmigratie
-zijn vereist vóór operator-beheerde uitrol. Niet gebacktest en niet uitgerold
-door deze workspace. De vierweken/30-gesloten-posities-evaluatie blijft een
-meetdoel, geen gegarandeerde tradefrequentie of winstverwachting.
+De operator meldt dat het paper-experiment op de Pi is uitgerold en Phase 8.20
+is toegepast. De operator-gedeelde metricsquery bevatte alle drie v3.1-versies,
+met op dat controlemoment nul gesloten posities per versie. Het exacte
+runtime-build is niet onafhankelijk gefingerprint. Niet gebacktest; de
+vierweken/30-gesloten-posities-evaluatie blijft een meetdoel, geen
+gegarandeerde tradefrequentie of winstverwachting.
 
 ### Eenmalige gedeeltelijke winstneming
 

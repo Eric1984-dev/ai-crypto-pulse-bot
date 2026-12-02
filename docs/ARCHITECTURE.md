@@ -19,7 +19,7 @@ The former standalone archive server is retired and is no longer used. The dashb
 
 The operator's live-state report is not an independent production check. See [deployment](./DEPLOYMENT.md), [API contracts](./API.md), the [Phase 9 authentication report](../raspberry-pi/docs/phase-9-dashboard-authentication.md), and the [Phase 10 cleanup report](./post-migration-cleanup-report.md).
 
-### Local v3.1 faster paper-strategy experiment
+### V3.1 faster paper-strategy experiment
 
 The local code replaces new v3.0 entries with three strategy-versioned
 streams: `3.1.0-ema-1h` uses a 1h EMA(12/26) cross, volume confirmation, and a
@@ -38,10 +38,23 @@ daily/portfolio drawdown brakes, emergency controls, and 4h-ATR-based
 position-exit policy remain. Existing v3.0 positions remain eligible for
 automatic loss-stop, trailing-stop, and partial-profit exits, but receive no
 new v3.0 AI signal decisions. Phase 8.20 updates only the metrics view to
-include both historical v3.0 and local v3.1 versions. The v3.1 code and
-migration are not deployed/applied to the Pi; the latest operator-reported
-production state remains the earlier v3.0 rollout described in the
-[first-cycle analysis](reports/new_strategy_2026-12-02.md).
+include both historical v3.0 and v3.1 versions. The operator reports the v3.1
+runtime deployed and the migration applied on the Pi; the exact runtime build
+has not been independently fingerprinted. The shared metrics query showed no
+closed v3.1 positions at that check. The frequency increase remains a
+hypothesis, not a measured result or profitability claim. See the
+[strategy report](reports/new_strategy_2026-12-02.md).
+
+The existing Analytics API/page now combines versioned BUY decisions,
+reason-coded execution attempts, executed entries, current open positions, and
+distinct positions closed in the selected period into a strategy funnel. It
+distinguishes global/per-strategy position caps from one-position-per-market
+blocks.
+uses the existing decision, audit, position, and trade tables; no endpoint or
+migration is added. Decision, audit, and close counts use their respective
+event timestamps, while open positions are a current snapshot. Global skips
+before per-decision evaluation remain outside the audit data. The local update
+has not yet been rolled out.
 
 EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
 modeled 5% net-loss stop. XSMOM adds a +0.25% minimum modeled net-profit

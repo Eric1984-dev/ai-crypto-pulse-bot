@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a per-strategy-version Analytics signal-to-trade funnel using existing decision, execution-audit, position, and trade data, distinguishing position caps from occupied-market blocks; no new API route or migration. Deployment remains operator-managed.
 - Preserve fractional asset quantities in the dashboard and trade history instead of rounding amounts of one unit or more to whole numbers.
 - Replace the local v3.0 new-entry signals with versioned 1h EMA/Donchian strategies and daily 3d/7d XSMOM to pursue higher paper-trade frequency. Keep existing risk controls and legacy-position family caps; add Phase 8.20 for v3.0/v3.1 forward metrics. No backtest or production rollout is claimed.
 - Clarify Open Position AI Status with the latest strategy/version, strategy-specific context and rationale, and explicit distinction between missing Market Strength and unavailable market data. The operator reports the dashboard update deployed; latest market signal is not necessarily the position-entry signal and paper execution remains risk-checked.

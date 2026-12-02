@@ -67,6 +67,7 @@
     if (!data || typeof data !== "object"
       || !data.tradePerformance || !data.aiPerformance || !data.portfolio
       || !Array.isArray(data.aiPerformance.confidenceBuckets)
+      || (data.strategyFunnel !== undefined && !Array.isArray(data.strategyFunnel))
       || !Array.isArray(data.portfolio.equityCurve)) {
       throw new Error("The analytics response is invalid.");
     }
@@ -112,6 +113,7 @@
     renderConfidenceTable(documentRef, data.aiPerformance.confidenceBuckets);
     renderActionTable(documentRef, data.aiPerformance.actions);
     renderStrategyTable(documentRef, data.aiPerformance.strategies);
+    renderStrategyFunnel(documentRef, data.strategyFunnel, data.strategyFunnel === undefined);
     renderSymbolTable(documentRef, trade.bestSymbols, trade.worstSymbols);
     renderPerformanceTable(documentRef, "daily", portfolio.dailyPerformance || [], 7);
     renderPerformanceTable(documentRef, "weekly", portfolio.weeklyPerformance || [], 4);
@@ -177,6 +179,29 @@
     ]);
     renderTable(documentRef, "[data-analytics-strategies]", rows);
     setHidden(documentRef, "[data-analytics-strategies-empty]", rows.length > 0);
+  }
+
+  function renderStrategyFunnel(documentRef, strategies = [], notProvided = false) {
+    const rows = strategies.map((strategy) => [
+      strategy.strategyVersion,
+      formatCount(strategy.buyDecisions),
+      formatCount(strategy.buyAttempts),
+      formatCount(strategy.executedEntries),
+      formatCount(strategy.positionLimitBlocks),
+      formatCount(strategy.marketOccupancyBlocks),
+      formatCount(strategy.otherSkippedEntries),
+      formatCount(strategy.duplicateAttempts),
+      formatCount(strategy.openPositions),
+      formatCount(strategy.closedPositions)
+    ]);
+    renderTable(documentRef, "[data-analytics-strategy-funnel]", rows);
+    setHidden(documentRef, "[data-analytics-strategy-funnel-empty]", rows.length > 0);
+    const emptyState = documentRef.querySelector("[data-analytics-strategy-funnel-empty]");
+    if (emptyState) {
+      emptyState.textContent = notProvided
+        ? "Strategy funnel data is not available from this runtime yet."
+        : "No strategy funnel data is available for this period.";
+    }
   }
 
   function renderSymbolTable(documentRef, bestSymbols, worstSymbols) {

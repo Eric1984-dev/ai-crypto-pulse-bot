@@ -29,6 +29,7 @@ export function buildDashboardAnalytics({
   trades,
   decisions,
   decisionSummary = null,
+  strategyActivity = [],
   snapshots,
   sourceCounts = null,
   shadowExitAnalytics = null,
@@ -49,6 +50,7 @@ export function buildDashboardAnalytics({
     decisions,
     sellTrades
   );
+  const strategyFunnel = createStrategyExecutionFunnel(decisionSummary, strategyActivity);
   const indicatorAssociations = createIndicatorAssociations(decisions, sellTrades, period);
   const portfolioAnalytics = createPortfolioAnalytics(portfolio, snapshots, periodStart);
 
@@ -60,6 +62,7 @@ export function buildDashboardAnalytics({
     tradePerformance,
     aiPerformance,
     strategyVersionPerformance,
+    strategyFunnel,
     indicatorAssociations,
     shadowExitAnalytics,
     portfolio: portfolioAnalytics,
@@ -574,6 +577,43 @@ function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades
     versions,
     comparisons
   };
+}
+
+function createStrategyExecutionFunnel(decisionSummary, strategyActivity) {
+  const groups = new Map();
+  for (const strategy of decisionSummary?.strategyVersions || []) {
+    groups.set(strategy.strategyVersion, {
+      strategyVersion: strategy.strategyVersion,
+      buyDecisions: strategy.buyDecisionCount,
+      buyAttempts: 0,
+      executedEntries: 0,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 0,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 0,
+      openPositions: 0,
+      closedPositions: 0
+    });
+  }
+  for (const activity of strategyActivity) {
+    const group = groups.get(activity.strategyVersion) || {
+      strategyVersion: activity.strategyVersion,
+      buyDecisions: 0,
+      buyAttempts: 0,
+      executedEntries: 0,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 0,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 0,
+      openPositions: 0,
+      closedPositions: 0
+    };
+    Object.assign(group, activity);
+    groups.set(activity.strategyVersion, group);
+  }
+  return [...groups.values()].sort((left, right) =>
+    left.strategyVersion.localeCompare(right.strategyVersion)
+  );
 }
 
 function summarizeStrategyTrades(trades) {

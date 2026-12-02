@@ -46,11 +46,26 @@ count, trades/day, net expectancy and profit factor after costs, drawdown, and
 average holding time. Do not count individual partial SELL ledger rows as
 separate closed-position observations.
 
+The Analytics page now presents these funnel stages by strategy version using
+the existing decision and execution-audit history. BUY decisions are stored
+signals, not unique opportunities; attempts and decisions use their respective
+event timestamps. Closed positions are deduplicated by position ID using SELL
+trade time, and open positions show the current count. Global/per-strategy
+position-cap blocks are separated from one-position-per-market blocks. Global
+skips before decision-level evaluation are not available in the audit funnel.
+The code change is local and is not yet a production measurement.
+
 ### Results
 
-Not yet measured. The implementation and Phase 8.20 migration are local;
-runtime deployment and migration application remain operator-managed. No
-backtest or profitability claim was made.
+The operator reports v3.1 deployed on the Pi and Phase 8.20 applied. The
+operator-shared `AI_Crypto_Bot_Strategy_Forward_Metrics` query returned all
+three v3.1 versions, each with zero closed positions at that check; the
+v3.0 XSMOM row had two. The displayed 11.79 trades/day for those two v3.0
+closures is based on too little history to represent a stable rate. The
+operator reports V2.1 generated almost no trades in the preceding week, which
+motivated this frequency experiment; no comparable v3.1 rate has yet been
+measured. No backtest or profitability claim is made, and the exact running
+Pi build has not been independently fingerprinted.
 
 ---
 

@@ -28,11 +28,13 @@ async function createDatabase() {
       current_price numeric NOT NULL,
       unrealized_pnl numeric NOT NULL,
       status text NOT NULL,
+      strategy_version text,
       created_at timestamptz NOT NULL
     );
     CREATE TABLE public."AI_Crypto_Bot_Trades" (
       id uuid PRIMARY KEY,
       portfolio_id uuid NOT NULL,
+      position_id uuid,
       ai_decision_id uuid,
       symbol text NOT NULL,
       side text NOT NULL,
@@ -151,9 +153,11 @@ async function createDatabase() {
       (id, user_id, starting_balance, available_balance, portfolio_value, created_at)
     VALUES ('00000000-0000-4000-8000-000000000200', '${SYSTEM_PROFILE_ID}', 10000, 8000, 10100, NOW());
     INSERT INTO public."AI_Crypto_Bot_Positions"
-      (id, portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl, status, created_at)
+      (id, portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl,
+       status, strategy_version, created_at)
     VALUES ('00000000-0000-4000-8000-000000000300',
-      '00000000-0000-4000-8000-000000000200', 'BTC-EUR', 0.02, 50000, 50500, 10, 'OPEN', NOW());
+      '00000000-0000-4000-8000-000000000200', 'BTC-EUR', 0.02, 50000, 50500, 10,
+      'OPEN', 'test-1', NOW());
     INSERT INTO public."AI_Crypto_Bot_Trades"
       (id, portfolio_id, ai_decision_id, symbol, side, price, quantity, fees, realized_pnl, created_at)
     VALUES ('00000000-0000-4000-8000-000000000400',
@@ -1186,6 +1190,92 @@ test("full-history paper execution attempts are as-of bounded and keyset paginat
     );
     assert.equal(firstPage.items[0].reason_code, "COOLDOWN_ACTIVE");
     assert.equal(firstPage.items[0].trade_id, null);
+  } finally {
+    await database.close();
+  }
+});
+
+test("analytics strategy funnel attributes BUY audits and deduplicates closed positions", async () => {
+  const database = await createDatabase();
+  try {
+    await database.exec(`
+      INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+        (id, symbol, decision, confidence, reason, indicators,
+         strategy_name, strategy_version, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000001000', 'BTC-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001001', 'ETH-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001002', 'SOL-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001003', 'ADA-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001004', 'XRP-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001006', 'LTC-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001005', 'DOT-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v2', NOW());
+      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (
+        id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
+        confidence, decision_at, evaluated_at, outcome, reason_code, trade_id
+      )
+      VALUES
+        ('00000000-0000-4000-8000-000000001100', '00000000-0000-4000-8000-000000001200', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001000', 'BTC-EUR', 'BUY', 80, NOW(), NOW(), 'EXECUTED', 'TRADE_EXECUTED', NULL),
+        ('00000000-0000-4000-8000-000000001101', '00000000-0000-4000-8000-000000001201', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001001', 'ETH-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'STRATEGY_POSITION_LIMIT', NULL),
+        ('00000000-0000-4000-8000-000000001102', '00000000-0000-4000-8000-000000001202', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001002', 'SOL-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'COOLDOWN_ACTIVE', NULL),
+        ('00000000-0000-4000-8000-000000001103', '00000000-0000-4000-8000-000000001203', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001003', 'ADA-EUR', 'BUY', 80, NOW(), NOW(), 'DUPLICATE', 'DUPLICATE_TRADE', NULL),
+        ('00000000-0000-4000-8000-000000001104', '00000000-0000-4000-8000-000000001204', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001004', 'XRP-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY', NULL);
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, current_price,
+         unrealized_pnl, status, strategy_version, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000001300', '00000000-0000-4000-8000-000000000200',
+         'ETH-EUR', 1, 100, 105, 5, 'OPEN', 'funnel-v1', NOW()),
+        ('00000000-0000-4000-8000-000000001301', '00000000-0000-4000-8000-000000000200',
+         'SOL-EUR', 1, 100, 105, 5, 'CLOSED', 'funnel-v1', NOW());
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, portfolio_id, position_id, ai_decision_id, symbol, side, price,
+         quantity, fees, slippage, realized_pnl, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000001400', '00000000-0000-4000-8000-000000000200',
+         '00000000-0000-4000-8000-000000001301', NULL, 'SOL-EUR', 'SELL', 105, 0.5, 0.1, 0, 2, NOW()),
+        ('00000000-0000-4000-8000-000000001401', '00000000-0000-4000-8000-000000000200',
+         '00000000-0000-4000-8000-000000001301', NULL, 'SOL-EUR', 'SELL', 105, 0.5, 0.1, 0, 2, NOW());
+    `);
+    const repository = new DashboardRepository({
+      async connect() {
+        return {
+          query: database.query.bind(database),
+          release() {}
+        };
+      }
+    }, { logger: { error() {} } });
+
+    const analytics = await repository.getAnalytics({ period: "30d", now: new Date() });
+    const v1 = analytics.strategyFunnel.find(({ strategyVersion }) =>
+      strategyVersion === "funnel-v1");
+    const v2 = analytics.strategyFunnel.find(({ strategyVersion }) =>
+      strategyVersion === "funnel-v2");
+
+    assert.deepEqual(v1, {
+      strategyVersion: "funnel-v1",
+      buyDecisions: 6,
+      buyAttempts: 5,
+      executedEntries: 1,
+      duplicateAttempts: 1,
+      positionLimitBlocks: 1,
+      marketOccupancyBlocks: 1,
+      otherSkippedEntries: 1,
+      openPositions: 1,
+      closedPositions: 1
+    });
+    assert.deepEqual(v2, {
+      strategyVersion: "funnel-v2",
+      buyDecisions: 1,
+      buyAttempts: 0,
+      executedEntries: 0,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 0,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 0,
+      openPositions: 0,
+      closedPositions: 0
+    });
   } finally {
     await database.close();
   }

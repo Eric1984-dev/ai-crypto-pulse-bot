@@ -216,6 +216,7 @@ test("empty analytics returns null rates and only compares adequately sampled st
     decisions: [],
     snapshots: []
   });
+
   assert.equal(empty.tradePerformance.winRate, null);
   assert.equal(empty.tradePerformance.expectancy, null);
   assert.equal(empty.tradePerformance.riskReward, null);
@@ -256,4 +257,66 @@ test("empty analytics returns null rates and only compares adequately sampled st
   assert.equal(analytics.strategyVersionPerformance.comparisons.length, 1);
   assert.ok(analytics.strategyVersionPerformance.comparisons.every(({ left, right }) =>
     !left.endsWith("v2") && !right.endsWith("v2")));
+});
+
+test("strategy funnel combines versioned BUY signals with audit and position counts", () => {
+  const analytics = buildDashboardAnalytics({
+    period: "30d",
+    now,
+    portfolio: null,
+    positions: [],
+    trades: [],
+    decisions: [],
+    decisionSummary: {
+      actions: [],
+      confidenceBuckets: [],
+      confidenceBands: [],
+      confidenceBandsByAction: [],
+      strategies: [],
+      strategyVersions: [
+        { strategyName: "Trend", strategyVersion: "v2", decisionCount: 2, buyDecisionCount: 2 },
+        { strategyName: "Trend", strategyVersion: "v1", decisionCount: 5, buyDecisionCount: 5 }
+      ],
+      bySymbol: []
+    },
+    strategyActivity: [{
+      strategyVersion: "v1",
+      buyAttempts: 4,
+      executedEntries: 2,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 1,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 1,
+      openPositions: 2,
+      closedPositions: 3
+    }],
+    snapshots: []
+  });
+
+  assert.deepEqual(analytics.strategyFunnel, [
+    {
+      strategyVersion: "v1",
+      buyDecisions: 5,
+      buyAttempts: 4,
+      executedEntries: 2,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 1,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 1,
+      openPositions: 2,
+      closedPositions: 3
+    },
+    {
+      strategyVersion: "v2",
+      buyDecisions: 2,
+      buyAttempts: 0,
+      executedEntries: 0,
+      duplicateAttempts: 0,
+      positionLimitBlocks: 0,
+      marketOccupancyBlocks: 0,
+      otherSkippedEntries: 0,
+      openPositions: 0,
+      closedPositions: 0
+    }
+  ]);
 });

@@ -404,12 +404,13 @@ recognized and automatically risk-managed, but no new v3.0 AI decisions,
 including their old signal-driven exits, are produced.
 
 Phase 8.20 updates only `AI_Crypto_Bot_Strategy_Forward_Metrics` to expose
-historical v3.0 and local v3.1 results while retaining Phase 8.19's aggregation
-of multiple SELL legs into one closed-position outcome. The migration is
-included in the Raspberry Pi runbook and has not been applied to production.
-The operator manages runtime deployment; this workspace did not deploy or
-write to production. No historical backtest was run, so the frequency change
-is a paper hypothesis, not a claim that the strategies will meet the 30-close
+historical v3.0 and v3.1 results while retaining Phase 8.19's aggregation of
+multiple SELL legs into one closed-position outcome. At the time this
+implementation section was written, the migration had not yet been applied to
+production; the operator manages runtime deployment, and this workspace did
+not deploy or write to production. The later operator-reported rollout status
+is recorded below. No historical backtest was run, so the frequency change is
+a paper hypothesis, not a claim that the strategies will meet the 30-close
 target or be profitable.
 
 Executed local validation:
@@ -422,3 +423,23 @@ Executed local validation:
 
 These checks do not verify Pi deployment, apply Phase 8.20, or establish
 production trade frequency or strategy performance.
+
+## Latest operator-reported v3.1 rollout update — 2026-12-02 21:08 CET
+
+The operator reports that the v3.1 runtime is now deployed on the Pi and
+Phase 8.20 is applied. The operator-shared migration output showed `CREATE
+VIEW` and `COMMIT`; the subsequent metrics query returned all six v3.0/v3.1
+strategy versions. At that query, the three v3.1 versions each had zero
+closed positions, while `3.0.0-xsmom-slow` had two. Its displayed 11.79
+trades/day is based on only two closures and a very short observation window,
+so it must not be treated as a stable trade-frequency estimate.
+
+The operator reports that V2.1 generated almost no trades in the preceding
+week and hopes v3.1 will improve activity. The faster 1h signals and daily
+XSMOM rebalance were designed to create more opportunities, but signal
+frequency is not the same as executed entries or closed positions. Shared
+cash, position-family caps, one-position-per-market, cooldowns, data/liquidity
+filters, and risk controls can still limit executions. No comparable v3.1
+frequency result or profitability conclusion is available yet. The runtime
+build and ongoing behavior have not been independently verified by this
+workspace.

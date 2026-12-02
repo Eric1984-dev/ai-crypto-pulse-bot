@@ -12,6 +12,14 @@ ssh -N -L 5433:localhost:5432 eric@192.168.0.121
 
 While that tunnel is open, connect to the existing PostgreSQL database at `localhost:5433` using the configured PostgreSQL client and the existing local database name and credentials. The SSH tunnel forwards the connection; it does not supply database credentials. The operator starts and stops the tunnel. Copilot must not manage the tunnel, and should ask the operator to open it if database access is unavailable.
 
+For operator-run schema migrations, the preferred workflow is Windows
+PowerShell invoking SSH to `eric@192.168.0.121`; run the checked-in migration
+from the Pi checkout with `sudo -u postgres psql --file=...`. This avoids
+Windows-side PostgreSQL credentials and copying migration files when the
+operator has already pulled the repository on the Pi. See the
+[Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md) for
+the stop, backup, apply, verify, and start sequence.
+
 Use read-only SQL by default for diagnostics. Production data writes and schema changes require explicit user authorization and must follow the [Raspberry Pi migration procedure](../raspberry-pi/docs/database-migrations-on-pi.md). Never place database credentials in source files or logs.
 
 ## Historical Phase 03 schema and Phase 08 runtime usage
@@ -169,7 +177,7 @@ The additive Phase 8.17 Pi migration expands the trade-execution reason constrai
 
 The additive Phase 8.19 Pi migration enables `PARTIAL_PROFIT_TAKE`, replaces the unique trade position/side index with a non-unique lookup plus a unique BUY-per-position index, and updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to aggregate every SELL leg into one completed-position result. It adds no tables or columns and must be applied after Phase 8.18 before deploying the partial-exit runtime. The operator reports it deployed; a read-only production catalog check confirms the expected constraint, indexes, and view definition. No partial-profit trade has yet been recorded, so live trigger behavior remains unobserved. Do not apply it automatically or reset the paper portfolio for this migration.
 
-The local Phase 8.20 migration replaces only `AI_Crypto_Bot_Strategy_Forward_Metrics` so it reports both legacy v3.0 and faster v3.1 strategy versions. It retains Phase 8.19's aggregation of every SELL leg per closed position and changes no portfolio rows or risk controls. It must be manually applied after Phase 8.19 and before deploying runtime code that emits v3.1 decisions; it has not been applied to production by this workspace.
+The Phase 8.20 migration replaces only `AI_Crypto_Bot_Strategy_Forward_Metrics` so it reports both legacy v3.0 and faster v3.1 strategy versions. It retains Phase 8.19's aggregation of every SELL leg per closed position and changes no portfolio rows or risk controls. The operator reports applying it on the Pi before deploying the v3.1 runtime; the shared terminal output showed `CREATE VIEW` and `COMMIT`, and a subsequent query returned all six v3.0/v3.1 versions. This workspace did not independently connect to production.
 
 Historical migration files are stored in `PostgreSQL/migrations/` and run in timestamp order:
 

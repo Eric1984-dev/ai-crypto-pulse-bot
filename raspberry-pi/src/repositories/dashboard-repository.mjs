@@ -282,9 +282,98 @@ const ANALYTICS_DECISION_SUMMARY_SQL = `
   WHERE strategy_name IS NOT NULL AND strategy_version IS NOT NULL
   GROUP BY strategy_name, strategy_version
   UNION ALL
+  SELECT
+    'strategy-version-buy',
+    strategy_name || ' · ' || strategy_version,
+    COUNT(*)::text
+  FROM decisions
+  WHERE strategy_name IS NOT NULL
+    AND strategy_version IS NOT NULL
+    AND decision = 'BUY'
+  GROUP BY strategy_name, strategy_version
+  UNION ALL
   SELECT 'symbol', symbol, COUNT(*)::text
   FROM decisions
   GROUP BY symbol
+`;
+const ANALYTICS_STRATEGY_ACTIVITY_SQL = `
+  WITH evaluated_buys AS (
+    SELECT decision.strategy_version,
+           COUNT(*)::text AS buy_attempts,
+           COUNT(*) FILTER (WHERE audit.outcome = 'EXECUTED')::text AS executed_entries,
+           COUNT(*) FILTER (WHERE audit.outcome = 'DUPLICATE')::text AS duplicate_attempts,
+           COUNT(*) FILTER (
+             WHERE audit.outcome = 'SKIPPED'
+               AND audit.reason_code IN ('STRATEGY_POSITION_LIMIT', 'MAX_OPEN_POSITIONS')
+           )::text AS position_limit_blocks,
+           COUNT(*) FILTER (
+             WHERE audit.outcome = 'SKIPPED'
+               AND audit.reason_code IN ('POSITION_ALREADY_OPEN', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY')
+           )::text AS market_occupancy_blocks,
+           COUNT(*) FILTER (
+             WHERE audit.outcome = 'SKIPPED'
+               AND audit.reason_code NOT IN (
+                 'STRATEGY_POSITION_LIMIT', 'MAX_OPEN_POSITIONS',
+                 'POSITION_ALREADY_OPEN', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY'
+               )
+           )::text AS other_skipped_entries
+    FROM public."AI_Crypto_Bot_Paper_Execution_Audit" AS audit
+    JOIN public."AI_Crypto_Bot_AI_Decisions" AS decision
+      ON decision.id = audit.decision_id
+    WHERE audit.portfolio_id = $1::uuid
+      AND audit.action = 'BUY'
+      AND audit.evaluated_at >= $2::timestamptz
+      AND audit.evaluated_at <= $3::timestamptz
+      AND decision.strategy_version IS NOT NULL
+    GROUP BY decision.strategy_version
+  ),
+  open_positions AS (
+    SELECT strategy_version,
+           COUNT(*)::text AS open_positions
+    FROM public."AI_Crypto_Bot_Positions"
+    WHERE portfolio_id = $1::uuid
+      AND status = 'OPEN'
+      AND strategy_version IS NOT NULL
+    GROUP BY strategy_version
+  ),
+  closed_positions AS (
+    SELECT position.strategy_version,
+           COUNT(DISTINCT position.id)::text AS closed_positions
+    FROM public."AI_Crypto_Bot_Positions" AS position
+    JOIN public."AI_Crypto_Bot_Trades" AS sell
+      ON sell.position_id = position.id
+     AND sell.side = 'SELL'
+     AND sell.created_at >= $2::timestamptz
+     AND sell.created_at <= $3::timestamptz
+    WHERE position.portfolio_id = $1::uuid
+      AND position.status = 'CLOSED'
+      AND position.strategy_version IS NOT NULL
+    GROUP BY position.strategy_version
+  ),
+  strategy_versions AS (
+    SELECT strategy_version FROM evaluated_buys
+    UNION
+    SELECT strategy_version FROM open_positions
+    UNION
+    SELECT strategy_version FROM closed_positions
+  )
+  SELECT version.strategy_version,
+         COALESCE(attempts.buy_attempts, '0') AS buy_attempts,
+         COALESCE(attempts.executed_entries, '0') AS executed_entries,
+         COALESCE(attempts.duplicate_attempts, '0') AS duplicate_attempts,
+         COALESCE(attempts.position_limit_blocks, '0') AS position_limit_blocks,
+         COALESCE(attempts.market_occupancy_blocks, '0') AS market_occupancy_blocks,
+         COALESCE(attempts.other_skipped_entries, '0') AS other_skipped_entries,
+         COALESCE(open_positions.open_positions, '0') AS open_positions,
+         COALESCE(closed_positions.closed_positions, '0') AS closed_positions
+  FROM strategy_versions AS version
+  LEFT JOIN evaluated_buys AS attempts
+    ON attempts.strategy_version = version.strategy_version
+  LEFT JOIN open_positions
+    ON open_positions.strategy_version = version.strategy_version
+  LEFT JOIN closed_positions
+    ON closed_positions.strategy_version = version.strategy_version
+  ORDER BY version.strategy_version
 `;
 const ANALYTICS_LINKED_DECISIONS_SQL = `
   SELECT id, symbol, decision, confidence, indicators,
@@ -1176,13 +1265,14 @@ export class DashboardRepository {
     }
 
     const periodEnd = now.toISOString();
-    // Keep this endpoint within the small PostgreSQL pool. Running six reads in
+    // Keep this endpoint within the small PostgreSQL pool. Running seven reads in
     // parallel queues two behind the default four connections and can exceed
     // PG_CONNECTION_TIMEOUT_MS before those queries begin.
     const analyticsQueries = [
       [ANALYTICS_POSITIONS_SQL, [portfolioRow.id, MAX_ANALYTICS_ROWS + 1]],
       [ANALYTICS_TRADES_SQL, [portfolioRow.id, periodStart, periodEnd, MAX_ANALYTICS_ROWS + 1]],
       [ANALYTICS_DECISION_SUMMARY_SQL, [periodStart, periodEnd]],
+      [ANALYTICS_STRATEGY_ACTIVITY_SQL, [portfolioRow.id, periodStart, periodEnd]],
       [ANALYTICS_SNAPSHOTS_SQL, [portfolioRow.id, periodStart, periodEnd,
         MAX_ANALYTICS_ROWS + 1, MAX_ANALYTICS_ROWS + 1]],
       [ANALYTICS_SOURCE_COUNTS_SQL, [portfolioRow.id, periodStart, periodEnd]],
@@ -1198,8 +1288,8 @@ export class DashboardRepository {
         { logger: this.logger }
       ));
     }
-    const [positionsResult, tradesResult, decisionSummaryResult, snapshotsResult,
-      sourceCountsResult, shadowExitResult] = analyticsResults;
+    const [positionsResult, tradesResult, decisionSummaryResult, strategyActivityResult,
+      snapshotsResult, sourceCountsResult, shadowExitResult] = analyticsResults;
     for (const [name, result] of [
       ["positions", positionsResult],
       ["trades", tradesResult],
@@ -1232,6 +1322,7 @@ export class DashboardRepository {
     if (decisionSummary.invalidCount !== 0) {
       throw new RepositoryDataError("analytics decision summary contains invalid source rows");
     }
+    const strategyActivity = normalizeAnalyticsStrategyActivity(strategyActivityResult.rows);
     const decisionIds = [...new Set(trades
       .map(({ ai_decision_id }) => ai_decision_id)
       .filter((id) => typeof id === "string" && UUID_PATTERN.test(id)))];
@@ -1258,6 +1349,7 @@ export class DashboardRepository {
       trades,
       decisions,
       decisionSummary,
+      strategyActivity,
       snapshots,
       sourceCounts: Object.freeze({
         positions: readCount(sourceRow.positions, "analytics position source count"),
@@ -2126,6 +2218,7 @@ function normalizeAnalyticsDecisionSummary(rows) {
     confidenceBandsByAction: [],
     strategies: [],
     strategyVersions: [],
+    strategyVersionBuyCounts: [],
     bySymbol: []
   };
   const allowedActions = new Set(["BUY", "SELL", "HOLD", "WAIT"]);
@@ -2186,14 +2279,24 @@ function normalizeAnalyticsDecisionSummary(rows) {
         label,
         strategyName: label.slice(0, separatorIndex),
         strategyVersion: label.slice(separatorIndex + 3),
-        decisionCount: count
+        decisionCount: count,
+        buyDecisionCount: 0
       });
+    } else if (dimension === "strategy-version-buy"
+      && typeof label === "string" && label.length > 0) {
+      summary.strategyVersionBuyCounts.push({ label, decisionCount: count });
     } else if (dimension === "symbol" && typeof label === "string" && label.length > 0) {
       summary.bySymbol.push({ label, decisionCount: count });
     } else {
       throw new RepositoryDataError("invalid analytics decision summary");
     }
   }
+  const buyDecisionCounts = new Map(summary.strategyVersionBuyCounts.map((row) =>
+    [row.label, row.decisionCount]));
+  summary.strategyVersions = summary.strategyVersions.map((row) => ({
+    ...row,
+    buyDecisionCount: buyDecisionCounts.get(row.label) ?? 0
+  }));
   if (summary.decisionCount === null || summary.below50Count === null
     || summary.below70Count === null || invalidCount === null
     || summary.actions.reduce((total, row) => total + row.decisionCount, 0)
@@ -2211,6 +2314,8 @@ function normalizeAnalyticsDecisionSummary(rows) {
     })
     || summary.bySymbol.reduce((total, row) => total + row.decisionCount, 0)
       !== summary.decisionCount
+    || summary.strategyVersions.reduce((total, row) => total + row.buyDecisionCount, 0)
+      > (summary.actions.find((row) => row.label === "BUY")?.decisionCount ?? 0)
     || invalidCount !== 0) {
     throw new RepositoryDataError("inconsistent analytics decision summary");
   }
@@ -2225,8 +2330,36 @@ function normalizeAnalyticsDecisionSummary(rows) {
     ),
     strategies: Object.freeze(summary.strategies.map(Object.freeze)),
     strategyVersions: Object.freeze(summary.strategyVersions.map(Object.freeze)),
+    strategyVersionBuyCounts: Object.freeze(
+      summary.strategyVersionBuyCounts.map(Object.freeze)
+    ),
     bySymbol: Object.freeze(summary.bySymbol.map(Object.freeze))
   });
+}
+
+function normalizeAnalyticsStrategyActivity(rows) {
+  const seenVersions = new Set();
+  return Object.freeze(rows.map((row) => {
+    if (typeof row.strategy_version !== "string" || row.strategy_version.length === 0
+      || seenVersions.has(row.strategy_version)) {
+      throw new RepositoryDataError("invalid analytics strategy activity version");
+    }
+    seenVersions.add(row.strategy_version);
+    return Object.freeze({
+      strategyVersion: row.strategy_version,
+      buyAttempts: readCount(row.buy_attempts, "strategy BUY attempts"),
+      executedEntries: readCount(row.executed_entries, "strategy executed entries"),
+      duplicateAttempts: readCount(row.duplicate_attempts, "strategy duplicate attempts"),
+      positionLimitBlocks: readCount(row.position_limit_blocks, "strategy position-limit blocks"),
+      marketOccupancyBlocks: readCount(
+        row.market_occupancy_blocks,
+        "strategy market-occupancy blocks"
+      ),
+      otherSkippedEntries: readCount(row.other_skipped_entries, "other skipped strategy entries"),
+      openPositions: readCount(row.open_positions, "strategy open positions"),
+      closedPositions: readCount(row.closed_positions, "strategy closed positions")
+    });
+  }));
 }
 
 function normalizeAnalyticsShadowRows(rows) {

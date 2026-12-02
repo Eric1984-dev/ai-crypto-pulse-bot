@@ -6,13 +6,83 @@ nooit migraties uit. Gebruik deze instructies ook als basis voor latere
 Pi-migraties: controleer altijd eerst de juiste versie, backup en volgorde en
 voer ieder bestand afzonderlijk uit.
 
+## Voorkeursworkflow vanaf Windows PowerShell
+
+De operator start de opdrachten lokaal in Windows PowerShell en gebruikt SSH
+om ze op de Pi uit te voeren. Na `ssh eric@192.168.0.121` zonder remote
+opdracht zit de terminal in de Linux-shell van de Pi; typ daar geen
+PowerShell-syntaxis zoals `$Repo`, `Join-Path` of `Test-Path`. Gebruik voor
+remote opdrachten de vorm `ssh eric@192.168.0.121 '...'`. De PowerShell-shell
+blijft dan lokaal; de geciteerde opdracht wordt op de Pi uitgevoerd.
+
+De voorkeur is de migratie na de operator-beheerde `git pull` vanaf de
+Pi-checkout uit te voeren. Daardoor zijn geen lokale Windows-`psql`-installatie,
+databasewachtwoord of `scp`-kopie nodig. De SSH-gebruiker moet de
+gedocumenteerde `sudo -u postgres`-toegang hebben.
+
+Controleer vanuit Windows PowerShell dat het bestand in de Pi-checkout staat:
+
+```powershell
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && test -f raspberry-pi/migrations/phase-8.20-faster-paper-strategy-metrics.sql && echo MIGRATION_FILE_OK'
+```
+
+Stop de runtime en controleer de status. De uitvoer hoort `inactive` te zijn:
+
+```powershell
+ssh eric@192.168.0.121 'sudo systemctl stop cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+```
+
+Maak daarna een beveiligde databasebackup op de Pi. Ga alleen verder als
+`BACKUP_OK` verschijnt:
+
+```powershell
+ssh eric@192.168.0.121 'umask 077; backup="$HOME/ai_crypto_bot_store-before-migration-$(date -u +%Y%m%dT%H%M%SZ).dump"; sudo -u postgres pg_dump -Fc --dbname=ai_crypto_bot_store > "$backup" && test -s "$backup" && pg_restore --list "$backup" >/dev/null && echo "BACKUP_OK:$backup"'
+```
+
+Voer vervolgens één migratiebestand per keer uit. `ON_ERROR_STOP` laat `psql`
+falen zodra een SQL-statement een fout geeft:
+
+```powershell
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.20-faster-paper-strategy-metrics.sql'
+```
+
+Gebruik voor latere migraties hetzelfde commando en vervang alleen de
+migratiebestandsnaam. Voer de verificatiequery's bij voorkeur in een
+interactieve `psql`-sessie uit, zodat PowerShell en SSH geen aanhalingstekens
+uit mixed-case PostgreSQL-identifiers kunnen verwijderen:
+
+```powershell
+ssh eric@192.168.0.121
+```
+
+Voer daarna op de Pi uit:
+
+```bash
+sudo -u postgres psql --dbname=ai_crypto_bot_store
+```
+
+Plak SQL-query's bij de `ai_crypto_bot_store=#`-prompt en sluit `psql` af met
+`\q`. De hoofdlettergevoelige projectobjecten moeten met dubbele
+aanhalingstekens worden geschreven, bijvoorbeeld
+`public."AI_Crypto_Bot_Strategy_Forward_Metrics"`.
+
+Start de runtime pas na een geslaagde migratie en verificatie en wanneer de
+bijbehorende runtimecode is geïnstalleerd:
+
+```powershell
+ssh eric@192.168.0.121 'sudo systemctl start cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+```
+
+Verwacht `active`. Controleer daarna de runtime-status/logs volgens de
+operatorprocedure. Een succesvolle migratie voert geen code-deployment uit.
+
 ## Voorbereiden
 
-Voer commando's in de **Linux-shell** op de Pi uit. Als je in `psql` zit, sluit
-die sessie eerst met `\q`. Een shellcommando zoals `psql --file=...` werkt niet
-als SQL-invoer in de `psql`-prompt. De rol `postgres` wordt hieronder gebruikt
-als schema-owner; gebruik de bestaande geautoriseerde schema-owner als die op
-de Pi anders heet.
+Wanneer je de interactieve Pi-shell gebruikt, voer commando's uit in de
+**Linux-shell**. Als je in `psql` zit, sluit die sessie eerst met `\q`. Een
+shellcommando zoals `psql --file=...` werkt niet als SQL-invoer in de
+`psql`-prompt. De rol `postgres` wordt hieronder gebruikt als schema-owner;
+gebruik de bestaande geautoriseerde schema-owner als die op de Pi anders heet.
 
 ```bash
 cd ~/ai-crypto-pulse-bot/raspberry-pi

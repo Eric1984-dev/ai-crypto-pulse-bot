@@ -34,6 +34,36 @@ Extra informatie.
 
 ### Date
 
+2026-12-02 21:08 CET
+
+### Event Type
+
+V3.1 Strategy Rollout / Phase 8.20 Migration
+
+### Description
+
+The operator reports that the v3.1 runtime is now deployed on the Pi and
+Phase 8.20 has been applied. Shared terminal output showed the metrics-view
+migration complete (`CREATE VIEW`, `COMMIT`); a subsequent query returned the
+six v3.0/v3.1 strategy versions.
+
+### Result
+
+Success (operator-reported runtime rollout; migration output and metrics query
+shared by the operator; runtime build not independently fingerprinted)
+
+### Notes
+
+At the shared metrics-query check, all three v3.1 versions had zero closed
+positions; the v3.0 XSMOM row had two. The displayed 11.79 trades/day from
+those two closures is not a reliable frequency estimate. The operator reports
+that V2.1 produced almost no trades in the preceding week; v3.1 is intended
+to address opportunity frequency, but no comparable v3.1 rate or profitability
+result is established. Paper trading only. No deployment, database write, or
+runtime restart was performed by this workspace.
+
+### Date
+
 2026-12-02 20:20 CET
 
 ### Event Type

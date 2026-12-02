@@ -116,6 +116,18 @@ function buildAnalyticsData() {
         netPnl: 10
       }]
     },
+    strategyFunnel: [{
+      strategyVersion: "3.1.0-xsmom-daily",
+      buyDecisions: 8,
+      buyAttempts: 6,
+      executedEntries: 3,
+      positionLimitBlocks: 2,
+      marketOccupancyBlocks: 1,
+      otherSkippedEntries: 1,
+      duplicateAttempts: 0,
+      openPositions: 2,
+      closedPositions: 4
+    }],
     portfolio: {
       growthPercent: 4.5,
       equityCurve: [{ period: "2026-03-20", portfolioValue: 1045, growthPercent: 4.5 }],
@@ -163,6 +175,13 @@ test("analytics page renders EUR metrics, outcome tables, portfolio periods, and
   );
   assert.equal(documentRef.querySelector("[data-analytics-actions]").children[1].children[5].dataset.valueTone, "negative");
   assert.equal(documentRef.querySelector("[data-analytics-strategies]").children.length, 1);
+  const funnel = documentRef.querySelector("[data-analytics-strategy-funnel]");
+  assert.equal(funnel.children.length, 1);
+  assert.equal(funnel.children[0].children.length, 10);
+  assert.equal(funnel.children[0].children[1].textContent, "8");
+  assert.equal(funnel.children[0].children[3].textContent, "3");
+  assert.equal(funnel.children[0].children[4].textContent, "2");
+  assert.equal(funnel.children[0].children[5].textContent, "1");
   assert.equal(
     documentRef.querySelector("[data-analytics-symbols]").children[0].children[0].children[0].className,
     "market-symbol"
@@ -175,6 +194,26 @@ test("analytics page renders EUR metrics, outcome tables, portfolio periods, and
   assert.equal(documentRef.querySelector('[data-analytics-period-empty="weekly"]').hidden, false);
   assert.equal(documentRef.querySelector('[data-analytics-chart-empty="equity"]').hidden, false);
   assert.match(documentRef.querySelector("[data-analytics-updated]").textContent, /Last 30 days/);
+});
+
+test("analytics page remains usable with an older runtime response without the funnel", async () => {
+  const documentRef = createDocument();
+  const data = buildAnalyticsData();
+  delete data.strategyFunnel;
+  const result = await analytics.requestAnalytics(async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { data }; }
+  }));
+  analytics.renderAnalytics(result, documentRef, null);
+
+  assert.equal(documentRef.querySelector('[data-analytics-value="winRate"]').textContent, "75%");
+  assert.equal(documentRef.querySelector("[data-analytics-strategy-funnel]").children.length, 0);
+  assert.equal(documentRef.querySelector("[data-analytics-strategy-funnel-empty]").hidden, false);
+  assert.match(
+    documentRef.querySelector("[data-analytics-strategy-funnel-empty]").textContent,
+    /not available from this runtime yet/
+  );
 });
 
 test("analytics range changes request only the selected supported period", async () => {
@@ -214,7 +253,7 @@ test("analytics tables have accessible captions and scoped column headers", () =
   const html = fs.readFileSync(path.join(__dirname, "..", "analytics.html"), "utf8");
   const tables = [...html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/g)];
 
-  assert.equal(tables.length, 7);
+  assert.equal(tables.length, 8);
   for (const [table] of tables) {
     assert.match(table, /<caption class="visually-hidden">[^<]+<\/caption>/);
     const headers = [...table.matchAll(/<th\b[^>]*>/g)];

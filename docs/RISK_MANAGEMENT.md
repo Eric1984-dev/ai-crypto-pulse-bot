@@ -6,13 +6,15 @@ The limits below describe the v3 paper experiment. Browser clients cannot write 
 
 ### V3.1 faster shared-portfolio paper experiment
 
-The local active decision streams are `3.1.0-ema-1h` (1h EMA 12/26 cross,
+The operator reports the active decision streams are `3.1.0-ema-1h` (1h EMA 12/26 cross,
 volume confirmation, daily close above EMA50), `3.1.0-donchian-1h` (1h
 Donchian-55 breakout with BTC/ETH daily-EMA50 regime), and
 `3.1.0-xsmom-daily` (positive 3d/7d cross-sectional momentum, top-five entries,
 rank-eight exits, daily rebalance). They use one portfolio and shared cash.
-The operator-reported Pi runtime remains on v3.0 until the v3.1 code and Phase
-8.20 metrics-view migration are deployed by the operator.
+The operator reports the v3.1 runtime and Phase 8.20 metrics-view migration
+deployed/applied on the Pi; the exact runtime build has not been independently
+fingerprinted. The shared metrics query showed zero closed v3.1 positions at
+that check, so actual trade frequency and performance remain unmeasured.
 
 The previous `3.0.0-*` versions remain recognized for existing positions but
 receive no new AI signal decisions. Those positions continue to use their
@@ -39,8 +41,9 @@ and cannot guarantee stop execution.
 
 The first evaluation is after four weeks and at least 30 closed positions per
 strategy. Below 30 is “te weinig frequentie,” not success or failure. V3.1 is
-intended to increase the opportunity rate, but actual frequency is not yet
-measured and the change does not guarantee 30 closures. A
+intended to increase the opportunity rate after the operator-reported low
+V2.1 activity, but actual frequency is not yet measured and the change does
+not guarantee 30 closures. A
 strategy succeeds only with net expectancy >0 and profit factor >1.2; the
 shared portfolio must have maximum drawdown <15%. Cash during a bearish market
 is valid behavior. Shared cash, slots, and drawdown controls make strategy

@@ -151,6 +151,18 @@
             </div>
             <p class="dashboard-empty" data-analytics-strategies-empty hidden>No versioned strategy decisions are available.</p>
           </article>
+          <article class="dashboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">Strategy Evaluation</p><h2>Signal-to-Trade Funnel</h2></div></div>
+            <div class="history-table-wrap">
+              <table class="history-table analytics-table">
+                <caption class="visually-hidden">Strategy BUY decisions, paper execution attempts, position and market constraints, and outcomes</caption>
+                <thead><tr><th scope="col">Strategy Version</th><th scope="col">BUY Decisions</th><th scope="col">Evaluated Attempts</th><th scope="col">Entries Executed</th><th scope="col">Position-Limit Blocks</th><th scope="col">Market-Occupied Blocks</th><th scope="col">Other Skips</th><th scope="col">Duplicates</th><th scope="col">Open Now</th><th scope="col">Closed in Period</th></tr></thead>
+                <tbody data-analytics-strategy-funnel></tbody>
+              </table>
+            </div>
+            <p class="dashboard-empty" data-analytics-strategy-funnel-empty hidden>No strategy funnel data is available for this period.</p>
+            <p class="dashboard-muted">BUY decisions are recorded strategy signals; evaluated attempts have an execution-audit row. Position-limit blocks are global or per-strategy caps; market-occupied blocks are the one-position-per-market guard. Decision, audit, and closed-position counts use the selected period; open positions are the current count. Global cycle skips before per-decision evaluation are not included.</p>
+          </article>
         </div>
       </section>
 
