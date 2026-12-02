@@ -56,10 +56,19 @@ hypothesis rather than tuning it on the same observations.
 
 ### Results
 
-Not validated. The local strategy implementation and tests do not constitute a
-Pi deployment, live database reset, forward paper run, or profitability
-evidence. The Pi database and V2.1 portfolio remain unchanged pending the
-operator-managed migration/reset/deployment procedure.
+Not validated. The operator reports pulling the v3 code to the Pi, verifying
+the pre-reset backup, resetting the paper history, applying Phase 8.18, and
+starting the runtime. The 1d ingestion pass was partial (99/101 markets
+refreshed; 14,685 candles persisted; IQ-EUR and IKA-EUR lacked market data).
+A read-only query through the tunnel confirmed the first runtime cycle: four
+XSMOM BUY decisions, three executed and one XPL-EUR BUY skipped with
+`STRATEGY_POSITION_LIMIT`. XPL ranked 2 and ALGO ranked 4, but ALGO executed
+because same-priority decisions are ordered alphabetically rather than by
+momentum rank. The local latest-decision query has since been corrected to
+order XSMOM BUYs by ascending rank before the per-strategy position cap, and a
+focused regression test passes. The fix is not deployed to or verified on the
+Pi. The three open trades establish runtime execution only, not profitability;
+see the [first-cycle report](reports/new_strategy_2026-12-02.md).
 
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).

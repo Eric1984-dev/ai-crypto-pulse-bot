@@ -52,11 +52,17 @@ Evaluatie vooraf vastgelegd:
 
 Status:
 
-De code, tests en Phase 8.18-migratie zijn alleen lokaal voorbereid. De Pi,
-productiedatabase, V2.1-baseline en portefeuille zijn niet gewijzigd. De
-productie-run start pas na operator-runbook, backup, migratie, reset,
-dataverversing en verificatie; `ENABLE_LIVE_TRADING=false` blijft verplicht.
-Geen van de drie hypotheses heeft bewezen positieve netto-expectancy.
+De operator rapporteert dat de code naar de Pi is gehaald, de pre-reset-backup
+is gecontroleerd, de paperhistorie is gereset, Phase 8.18 is toegepast en de
+runtime is gestart. De gedeelde uitvoer toont een initiële analyse met 303
+opgeslagen beslissingen; een read-only tunnelquery bevestigde vervolgens dat
+vier XSMOM BUY-signalen drie uitgevoerde paper buys en één
+`STRATEGY_POSITION_LIMIT`-skip opleverden. De strategiecap werd bereikt voordat
+de sterkste ranking was uitgevoerd: rank 2 XPL-EUR werd overgeslagen en rank 4
+ALGO-EUR geopend, doordat de executor alfabetisch op symbool ordent. Dit moet
+worden beoordeeld voordat XSMOM-prestaties worden geïnterpreteerd. De actuele
+waarde van `ENABLE_LIVE_TRADING=false` is niet bevestigd. Geen hypothese heeft
+bewezen positieve netto-expectancy.
 
 ---
 

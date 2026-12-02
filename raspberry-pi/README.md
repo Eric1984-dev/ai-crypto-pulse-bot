@@ -23,7 +23,7 @@ Data routes require an authenticated identity from the Phase 3 middleware. The d
 
 The API and worker stages do not import Supabase data, run migrations, alter schema, seed or change markets, or invoke PostgreSQL runtime functions. The explicit ingestion CLI writes snapshots, candles, and best-effort scanner failure events. The explicit AI CLI writes AI decisions only. `npm start` runs the integrated Phase 7 pipeline; it is the only command that starts the scheduler and paper trading.
 
-## Phase 6 scope — current local strategy experiment
+## Phase 6 scope — current v3 strategy experiment
 
 Run the deterministic, three-strategy analysis once, explicitly, after configuring the separate AI database role:
 
@@ -31,9 +31,9 @@ Run the deterministic, three-strategy analysis once, explicitly, after configuri
 npm run ai:analyze
 ```
 
-The current local implementation reads enabled markets only from `AI_Crypto_Bot_Watched_Markets`, current snapshots, and closed 4h/1d candles in batches of four markets. It produces versioned EMA(12/26), BTC/ETH-regime Donchian-55, and 7d/14d cross-sectional momentum decisions, then persists up to three decisions per market in one transaction. Stablecoins, missing/stale history, and median daily turnover below €100,000 are excluded from entries. Duplicate decision IDs are idempotent; an existing deterministic ID with a different payload fails the run. The old six-interval V2 descriptions below are historical and do not describe the active local signal engine.
+The current implementation reads enabled markets only from `AI_Crypto_Bot_Watched_Markets`, current snapshots, and closed 4h/1d candles in batches of four markets. It produces versioned EMA(12/26), BTC/ETH-regime Donchian-55, and 7d/14d cross-sectional momentum decisions, then persists up to three decisions per market in one transaction. Stablecoins, missing/stale history, and median daily turnover below €100,000 are excluded from entries. Duplicate decision IDs are idempotent; an existing deterministic ID with a different payload fails the run. The operator reports pulling this code to the Pi and applying Phase 8.18 after the paper reset. The old six-interval V2 descriptions below are historical and do not describe the active v3 signal engine.
 
-Signals use existing AI-decision history with strategy labels; Phase 8.18 adds position/trade labels, per-market uniqueness, exit cursors, and the forward-metrics view. The repository query retrieves one latest decision per market and strategy in A→B→C priority order. This database migration remains operator-applied and is not run by the runtime.
+Signals use existing AI-decision history with strategy labels; Phase 8.18 adds position/trade labels, per-market uniqueness, exit cursors, and the forward-metrics view. The repository query retrieves one latest decision per market and strategy in A→B→C priority order. The operator reports applying this database migration; the runtime does not run migrations automatically.
 
 `AI_DATABASE_USER` and `AI_DATABASE_PASSWORD` are required for this command and must identify a dedicated, non-owner role distinct from the API, ingestion, and paper roles. The AI role needs read access to watched markets, snapshots, candles, portfolios, positions, and trades, plus INSERT on `AI_Crypto_Bot_AI_Decisions` only. It must not own tables, have other write privileges, or have elevated role attributes. Phase 8.18 grants the required position/trade reads and metrics-view access after role checks. Do not reuse the table-owner ingestion login for AI.
 

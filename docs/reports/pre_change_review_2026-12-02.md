@@ -117,3 +117,19 @@ available SSH path was also reported unavailable. The public-data screen
 remains preliminary research, not a validated strategy selection or a claim of
 profitability. The next production attempt must follow the operator runbooks
 for runtime stop, backup, reset, migration ordering, reload, and verification.
+
+## Operator-reported rollout update — 2026-12-02
+
+The preceding status records the state when this review and its addendum were
+written; it was superseded later the same day. The user subsequently reported
+that the backup was verified, the paper reset committed at €2,000, Phase 8.18
+committed, the v3 code was pulled to the Pi, and systemd started the runtime.
+The shared output also shows a partial 1d ingestion (99/101 markets refreshed,
+14,685 candles persisted) and a successful one-shot AI analysis (303 stored
+decisions, four XSMOM BUY signals). The IKA-EUR provider request returned HTTP
+400, and IQ-EUR/IKA-EUR were reported without market data.
+
+This later output is operator-provided, not an independent database/runtime
+check. It does not show a completed post-start cycle, an executed v3 trade,
+the live-trading environment value, or profitability. The public-data screen
+and its negative/inconclusive results above remain unchanged.

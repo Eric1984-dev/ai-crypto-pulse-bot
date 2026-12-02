@@ -99,7 +99,7 @@ test("paper repository resolves idempotency keys to their existing trade IDs", a
   assert.deepEqual(captured.values, [[key]]);
 });
 
-test("paper repository reads only the newest decision for each enabled market", async () => {
+test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -124,7 +124,11 @@ test("paper repository reads only the newest decision for each enabled market", 
         ('BTC-EUR', TRUE),
         ('ETH-EUR', TRUE),
         ('DOGE-EUR', FALSE),
-        ('XRP-EUR', TRUE);
+        ('XRP-EUR', TRUE),
+        ('ALGO-EUR', TRUE),
+        ('BCH-EUR', TRUE),
+        ('BILL-EUR', TRUE),
+        ('XPL-EUR', TRUE);
       INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
         (id, symbol, decision, confidence, indicators, strategy_name, strategy_version, created_at)
       VALUES
@@ -143,8 +147,15 @@ test("paper repository reads only the newest decision for each enabled market", 
         ('00000000-0000-4000-8000-000000000007', 'BTC-EUR', 'WAIT', 88, '{}', 'XSMOM',
           '3.0.0-xsmom-slow', '2026-11-16T12:08:00Z'),
         ('00000000-0000-4000-8000-000000000008', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA',
-          '3.0.0-ema-4h',
-          '2026-11-16T12:06:00Z');
+          '3.0.0-ema-4h', '2026-11-16T12:06:00Z'),
+        ('00000000-0000-4000-8000-000000000009', 'ALGO-EUR', 'BUY', 100, '{"rank": 4}', 'XSMOM',
+          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+        ('00000000-0000-4000-8000-000000000010', 'BCH-EUR', 'BUY', 100, '{"rank": 3}', 'XSMOM',
+          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+        ('00000000-0000-4000-8000-000000000011', 'BILL-EUR', 'BUY', 100, '{"rank": 1}', 'XSMOM',
+          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z'),
+        ('00000000-0000-4000-8000-000000000012', 'XPL-EUR', 'BUY', 100, '{"rank": 2}', 'XSMOM',
+          '3.0.0-xsmom-slow', '2026-11-16T12:09:00Z');
     `);
     const repository = new PaperTradingRepository({
       connect: async () => ({
@@ -178,6 +189,30 @@ test("paper repository reads only the newest decision for each enabled market", 
         symbol: "BTC-EUR",
         decision: "BUY",
         strategy_version: "3.0.0-donchian-regime"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000011",
+        symbol: "BILL-EUR",
+        decision: "BUY",
+        strategy_version: "3.0.0-xsmom-slow"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000012",
+        symbol: "XPL-EUR",
+        decision: "BUY",
+        strategy_version: "3.0.0-xsmom-slow"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000010",
+        symbol: "BCH-EUR",
+        decision: "BUY",
+        strategy_version: "3.0.0-xsmom-slow"
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000009",
+        symbol: "ALGO-EUR",
+        decision: "BUY",
+        strategy_version: "3.0.0-xsmom-slow"
       },
       {
         id: "00000000-0000-4000-8000-000000000007",

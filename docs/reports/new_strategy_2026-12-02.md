@@ -1,7 +1,7 @@
 # V3 shared paper-strategy experiment
 
 **Date:** 2026-12-02  
-**Status:** Implemented and tested locally; not applied to the Pi.  
+**Initial status when written:** Implemented and tested locally; Pi rollout had not yet been performed. See the operator-reported rollout update at the end of this report.
 **Trading mode:** Paper only. `ENABLE_LIVE_TRADING=false`.
 
 ## Executive summary
@@ -139,3 +139,111 @@ system portfolio to €2,000, apply the ordered migrations including Phase 8.18,
 reload sufficient fresh market/candle data, verify the single portfolio and
 metrics view, and confirm `ENABLE_LIVE_TRADING=false`. No production operation
 was attempted because the Pi access path was unavailable.
+
+## Operator-reported rollout update — 2026-12-02
+
+The production-status statements above describe the point when this report was
+initially written and are superseded by this update. The user-shared terminal
+output reports that:
+
+- The pre-reset PostgreSQL backup was validated with `pg_restore --list`.
+- The guarded paper reset committed, restoring the single system portfolio to
+  €2,000. It deleted 39 trades, 20 positions, 499,970 AI decisions,
+  1,096,003 candles, 5,036 snapshots, and 280,888 execution-audit rows, among
+  other listed history.
+- Phase 8.18 completed with `COMMIT`; the operator reports the v3 code was
+  pulled to the Pi and the systemd runtime was started.
+- The 1d ingestion pass was partial: 99/101 markets were refreshed and 14,685
+  candles persisted. IQ-EUR and IKA-EUR lacked market data; IKA-EUR returned
+  Bitvavo HTTP 400.
+- A one-shot analysis passed its database preflight and stored 303 decisions:
+  four BUY signals, all XSMOM, and none from EMA or Donchian.
+
+The four BUY signals are decisions, not executed trades. The shared output
+does not yet show a completed runtime cycle after the reported service start,
+any executed v3 trade, or the current production value of
+`ENABLE_LIVE_TRADING=false`. The operator did not share a `npm run validate`
+result here. No performance, profitability, or phase-completion claim follows
+from this initial rollout evidence.
+
+## First v3 execution verified through the tunnel — 2026-12-02 15:38 CET
+
+The earlier status above preceded the first completed scheduled cycle. A
+read-only connection using `CRYPTOPULSE_PG_URL` was confirmed to target
+`127.0.0.1:5433/ai_crypto_bot_store`; the database session reported role
+`copilot_ro` and `transaction_read_only = on`. The server-side PostgreSQL
+endpoint was loopback port 5432, consistent with the SSH tunnel. No DBeaver or
+local database connection was used for these queries.
+
+### Execution evidence
+
+At 15:31:04 CET, one analysis run produced four XSMOM `BUY` decisions. At
+15:31:12 CET, three were recorded as `AI_DECISION` BUY trades. For every
+executed trade, the trade and linked AI decision both carry
+`3.0.0-xsmom-slow`, and the paper-execution audit records
+`EXECUTED / TRADE_EXECUTED`:
+
+| Market | XSMOM rank | 7d return | 14d return | Result |
+|---|---:|---:|---:|---|
+| BILL-EUR | 1 | +12.0126% | +6.1396% | Executed |
+| BCH-EUR | 3 | +8.5077% | +1.3950% | Executed |
+| ALGO-EUR | 4 | +2.5894% | +1.2323% | Executed |
+| XPL-EUR | 2 | +8.3087% | +3.0978% | Skipped: `STRATEGY_POSITION_LIMIT` |
+
+All four signals were eligible XSMOM top-five decisions with positive 7d and
+14d returns and `rebalanceDue = true`. The three executed positions were still
+open at the verification query. At that moment the shared portfolio showed
+€1,398.71 available balance, €1,999.57 portfolio value, and approximately
+−€0.43 combined unrealized P&L. This is a brief mark-to-market observation,
+not a performance result.
+
+### Interpretation and code-level finding
+
+The count of three executions is expected under the configured maximum of
+three open positions per strategy. The *selection* of those three is not
+consistent with taking the strongest ranked signals: the rank-2 XPL-EUR
+candidate was skipped while rank-4 ALGO-EUR was executed. The repository's
+latest-decision query orders same-strategy BUY decisions by symbol
+alphabetically (`LATEST_DECISIONS_SQL` in
+[`paper-trading-repository.mjs`](../../raspberry-pi/src/repositories/paper-trading-repository.mjs)),
+and the executor then enforces the three-position cap in
+[`paper-trading-service.mjs`](../../raspberry-pi/src/services/paper-trading-service.mjs).
+Thus the first three eligible symbols alphabetically filled the slots; momentum
+rank was not used to break the tie. The local query now orders XSMOM BUYs by
+ascending `indicators.rank` before the executor applies the cap, with symbol as
+the tie-breaker. A focused PGlite regression passes. This local correction has
+not been deployed to or verified on the Pi, so it does not alter the production
+first-cycle evidence above. No production database or runtime change was made.
+
+### Reproducible read-only audit query
+
+```sql
+WITH latest_trade_run AS (
+  SELECT evaluation_run_id
+  FROM public."AI_Crypto_Bot_Paper_Execution_Audit"
+  WHERE trade_id IS NOT NULL
+  ORDER BY evaluated_at DESC, decision_id DESC
+  LIMIT 1
+)
+SELECT audit.symbol,
+       decision.strategy_version,
+       decision.decision,
+       decision.reason,
+       decision.indicators->>'rank' AS xsmom_rank,
+       decision.indicators->>'return7dPct' AS return_7d_pct,
+       decision.indicators->>'return14dPct' AS return_14d_pct,
+       audit.outcome,
+       audit.reason_code,
+       audit.trade_id
+FROM public."AI_Crypto_Bot_Paper_Execution_Audit" AS audit
+JOIN latest_trade_run AS run USING (evaluation_run_id)
+JOIN public."AI_Crypto_Bot_AI_Decisions" AS decision
+  ON decision.id = audit.decision_id
+WHERE audit.action = 'BUY'
+ORDER BY decision.strategy_version, audit.symbol;
+```
+
+The query returned the four rows above: three `EXECUTED / TRADE_EXECUTED`
+rows and one `SKIPPED / STRATEGY_POSITION_LIMIT` row. No profitability or
+live-trading conclusion follows; the current value of
+`ENABLE_LIVE_TRADING=false` was not checked in this query.

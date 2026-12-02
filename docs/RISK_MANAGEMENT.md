@@ -2,7 +2,7 @@
 
 ## Phase 08 status
 
-The limits below describe the locally implemented v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The v3 runtime, Phase 8.18 migration, and reset have not been deployed or run on the Pi; the production V2.1 baseline remains untouched.
+The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 code was pulled to the Pi, the paper history was reset, and Phase 8.18 was applied. A read-only query through the tunnel confirmed three XSMOM paper buys in the first completed cycle; this is operational evidence, not a profitability result.
 
 ### V3 shared-portfolio forward-paper experiment
 
@@ -139,20 +139,24 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   if the candle opens below the stop, the simulated fill uses the open to model
   a gap. This improves the simulation but is not a one-minute scheduler or
   exchange order-book execution.
-- EMA cross-down, Donchian regime-off/20-bar-low, and XSMOM outside-top-10
-  decisions are stored as strategy-specific SELL signals. Automatic hard/ATR
-  exits are stored as SELL trades with no AI-decision link and retain the
-  opening strategy version.
-- No fixed take-profit is used. Missing/stale/gapped candles cannot advance
-  the trail; the hard stop remains active and a fresh market mark is still
-  checked.
+- Strategy-generated SELL conditions are:
+  - **EMA 4h:** the closed-candle EMA(12) crosses below EMA(26).
+  - **Donchian:** either the BTC/ETH daily regime is off or unavailable (both
+    BTC and ETH daily closes must be above their EMA(50)), or the held market's
+    closed 4h candle closes below the lowest low of the preceding 20 bars.
+  - **XSMOM:** at a due rebalance (at least three days after the latest executed
+    XSMOM trade), an otherwise eligible held market is unranked or falls below
+    rank 10. An ineligible market produces WAIT before this rank-exit check.
+- Strategy SELL decisions are stored with their AI-decision attribution.
+  Automatic hard-stop/ATR exits are SELL trades without an AI-decision link
+  and retain the opening strategy version. There is no fixed take-profit.
+- Missing/stale/gapped candles cannot advance the trail; the hard stop remains
+  active and a fresh market mark is still checked.
 
 The 2.5 × ATR and 5% stop are experimental PAPER risk settings, not validated
-profitability parameters. Phase 8.18 is a local migration proposal only. The
-Pi runtime must not use this code until the operator stops the service,
-creates a backup, applies the required ordered migrations, resets to €2,000,
-refreshes candle history, and verifies the single portfolio and labels. No Pi
-database change or deployment has been performed here.
+profitability parameters. The operator reports that the required backup,
+reset, and Phase 8.18 migration were completed. The production value of
+`ENABLE_LIVE_TRADING=false` and any profitability result remain unverified.
 
 ---
 

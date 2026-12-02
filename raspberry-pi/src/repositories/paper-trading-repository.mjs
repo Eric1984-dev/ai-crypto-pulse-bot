@@ -123,6 +123,11 @@ const LATEST_DECISIONS_SQL = `
   WHERE watched_market.enabled IS TRUE
   ORDER BY strategy.priority ASC,
            CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
+           CASE
+             WHEN latest_decision.strategy_version = '3.0.0-xsmom-slow'
+               AND latest_decision.decision = 'BUY'
+             THEN (latest_decision.indicators->>'rank')::integer
+           END ASC NULLS LAST,
            watched_market.symbol ASC
   LIMIT $1
 `;

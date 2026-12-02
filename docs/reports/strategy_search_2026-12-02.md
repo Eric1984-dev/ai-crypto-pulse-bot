@@ -125,3 +125,18 @@ The Pi database/runtime have not been accessed for this implementation.
 Therefore there are no production trades, forward results, or reset/migration
 verification to report. Do not interpret implementation tests as trading
 performance results.
+
+### Operator-reported rollout update — 2026-12-02
+
+This implementation status was superseded later the same day. The user
+subsequently reported a verified pre-reset backup, a committed paper reset to
+€2,000, successful Phase 8.18 migration, v3 code pulled to the Pi, and systemd
+runtime start. A one-shot analysis stored 303 decisions, including four XSMOM
+BUY signals. The 1d ingestion pass was partial (99/101 markets refreshed;
+14,685 candles persisted; IQ-EUR and IKA-EUR lacked market data, and IKA-EUR
+returned HTTP 400).
+
+No completed post-start cycle, executed v3 trade, or forward-performance
+result is shown in the shared output. These rollout observations do not alter
+the public-data screen's negative/inconclusive findings or demonstrate an
+edge. Production state has not been independently queried by this workspace.

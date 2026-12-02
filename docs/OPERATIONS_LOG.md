@@ -190,3 +190,43 @@ opening a position. V2.1.0 additionally filters AI BUY candidates on positive
 No code, configuration, database, deployment, or strategy changes were made by
 this documentation reconciliation. The recorded analysis remains descriptive;
 V2.1.0 performance is not established by the small closed-trade sample.
+
+---
+
+### Date
+
+2026-12-02
+
+### Event Type
+
+V3 Paper Strategy Rollout
+
+### Description
+
+The operator reported a verified pre-reset database backup, committed paper
+reset to €2,000, successful Phase 8.18 migration, v3 code pulled to the Pi,
+and systemd runtime start. Initial 1d ingestion refreshed 99/101 markets and
+persisted 14,685 candles; IQ-EUR and IKA-EUR lacked market data, with an HTTP
+400 reported for IKA-EUR. A one-shot AI analysis passed preflight and stored
+303 decisions, including four XSMOM BUY signals.
+
+### Result
+
+Partial Success
+
+### Notes
+
+The reset deleted the pre-reset paper and market-data history after the backup
+was verified. A later read-only query through `CRYPTOPULSE_PG_URL` confirmed
+that the 15:31 CET cycle generated four XSMOM BUYs: BILL-EUR, BCH-EUR, and
+ALGO-EUR executed; XPL-EUR was skipped with `STRATEGY_POSITION_LIMIT`.
+Notably, XPL ranked 2 and ALGO ranked 4, but same-strategy execution is
+alphabetical by symbol rather than momentum rank. Review this ordering before
+interpreting XSMOM performance. No profitability result or live-trading
+environment-value check has been confirmed.
+
+The local paper-decision query has since been corrected to order XSMOM BUY
+decisions by ascending rank before the three-position strategy cap is applied.
+Its focused repository regression passes. This code change is local only; it
+has not been deployed to or verified on the Raspberry Pi, so the first-cycle
+production evidence above remains an accurate record of the old behavior.

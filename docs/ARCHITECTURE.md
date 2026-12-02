@@ -33,17 +33,23 @@ The paper executor processes signals EMA → Donchian → XSMOM, with nine total
 positions, three per strategy, one position per market, and a one-hour
 cooldown. Stablecoins, markets with median 20-day turnover below €100,000, and
 markets with stale/incomplete data are excluded. Existing position sizing,
-daily/portfolio drawdown brakes, and emergency controls remain. The local
-Phase 8.18 migration labels positions and trades, installs single-market
-uniqueness, provides the forward-metrics view, and adds exit cursors. It has
-not been applied to production and no reset/deployment has occurred.
+daily/portfolio drawdown brakes, and emergency controls remain. Phase 8.18
+labels positions and trades, installs single-market uniqueness, provides the
+forward-metrics view, and adds exit cursors. The operator reports that the Pi
+code was pulled, the paper data was reset, the migration was applied, and the
+runtime was started. A read-only tunnel query confirmed the first post-start
+cycle at 15:31 CET: three XSMOM BUY trades executed and one XSMOM BUY was
+skipped by the per-strategy position cap. The execution queue was alphabetical
+by symbol rather than momentum rank, so it opened rank-4 ALGO-EUR while
+skipping rank-2 XPL-EUR. See the [first-cycle analysis](reports/new_strategy_2026-12-02.md).
 
 EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
 modeled 5% net-loss stop. Closed 1m candle lows are evaluated during the
 existing five-minute cycle, not continuously. The simulated stop is not a
 real exchange order or fill guarantee. The public-data strategy screen did
 not show a robust edge; v3 is a prospectively evaluated paper experiment only.
-See the [implementation report](reports/new_strategy_2026-12-02.md).
+The verified trades establish runtime execution, not profitability. See the
+[implementation report](reports/new_strategy_2026-12-02.md).
 
 > **Historical material:** Sections below retain the pre-migration Supabase/Vercel design and phase history. Supabase is not part of the current project. These sections are not current deployment instructions or descriptions of the active runtime.
 
