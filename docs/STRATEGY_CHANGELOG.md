@@ -86,7 +86,7 @@ operator-managed rollout and does not guarantee profitability through gaps.
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).
 
-### Eenmalige gedeeltelijke winstneming (lokaal voorbereid)
+### Eenmalige gedeeltelijke winstneming (uitgerold volgens operator)
 
 De paper executor is uitgebreid voor alle drie de v3-strategieën: eenmaal 50%
 van de resterende hoeveelheid verkopen bij +1,0% geschatte netto-opbrengst na
@@ -95,8 +95,11 @@ voorrang; een vertraagde trigger wordt alleen uitgevoerd bij een verse huidige
 marktprijs die de target nog haalt. De overige hoeveelheid blijft open onder
 de bestaande strategie-exits. Phase 8.19 maakt meerdere SELL-legs per positie
 mogelijk en telt die samen als één gesloten positie in de forward-metrics-view.
-De wijziging is niet deployed en niet gevalideerd op marktresultaten. De
-bestaande vijfminutencyclus blijft ongewijzigd.
+De operator meldt runtime en migration uitgerold; een read-only productiecheck
+bevestigt de databaseconstraint, indexen en metrics-view. Er is nog geen
+`PARTIAL_PROFIT_TAKE`-trade waargenomen, dus de trigger is nog niet gevalideerd
+op productie-uitvoering of marktresultaten. De bestaande vijfminutencyclus
+blijft ongewijzigd.
 
 ---
 

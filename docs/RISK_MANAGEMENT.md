@@ -2,11 +2,11 @@
 
 ## Phase 08 status
 
-The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 code was pulled to the Pi, the paper history was reset, and Phase 8.18 was applied. A read-only query through the tunnel confirmed three XSMOM paper buys in the first completed cycle; this is operational evidence, not a profitability result.
+The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 runtime, Phase 8.18 and Phase 8.19 migrations, and the Phase 8.19 exit follow-up are deployed. Read-only production catalog checks confirm the Phase 8.19 execution-reason constraint, indexes, and multi-SELL metrics view; no `PARTIAL_PROFIT_TAKE` trade has yet exercised the new trigger. Earlier read-only queries confirmed XSMOM entries and an automatic ATR exit; this is operational evidence, not a profitability result.
 
 ### V3 shared-portfolio forward-paper experiment
 
-The three local decision streams are `3.0.0-ema-4h` (4h EMA 12/26 cross,
+The three decision streams are `3.0.0-ema-4h` (4h EMA 12/26 cross,
 volume confirmation, daily close above EMA50), `3.0.0-donchian-regime` (4h
 Donchian-55 breakout with BTC/ETH daily-EMA50 regime), and
 `3.0.0-xsmom-slow` (positive 7d/14d cross-sectional momentum, top-five entries,
@@ -180,10 +180,10 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   active and a fresh market mark is still checked.
 
 The 2.5 × ATR, XSMOM +0.5% activation/+0.25% minimum-profit floor/1.5 × ATR
-trail, and 5% stop are
-experimental PAPER risk settings, not validated profitability parameters.
-The new XSMOM rule is local and has not been verified on the Pi. The operator reports that the required backup,
-reset, and Phase 8.18 migration were completed. The production value of
+trail, +1.0% partial-profit trigger, and 5% stop are experimental PAPER risk
+settings, not validated profitability parameters. The operator reports the
+exit runtime deployed; production schema supports Phase 8.19, but no partial
+profit-take event has yet been observed. The production value of
 `ENABLE_LIVE_TRADING=false` and any profitability result remain unverified.
 
 ---

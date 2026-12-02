@@ -85,17 +85,17 @@ Randvoorwaarden:
 
 - De partial sale krijgt een eigen SELL-ledgerregel en vermindert de open
   positiehoeveelheid; een latere volledige sluiting maakt een tweede SELL aan.
-- Phase 8.19 moet vóór uitrol worden toegepast. Deze migration staat meerdere
-  SELL-legs per positie toe, behoudt maximaal één BUY per positie en aggregeert
-  de legs voor forward-statistieken.
+- Phase 8.19 is volgens de operator uitgerold. De read-only productiecontrole
+  bevestigt de nieuwe execution-reason constraint, indexen en forward-metrics
+  view; er is nog geen `PARTIAL_PROFIT_TAKE`-trade waargenomen.
 - De runtime blijft vijfminutencycli gebruiken. Er is geen aparte exit-scheduler
   of bewijs van Pi-headroom voor een volledige cyclus per minuut.
 
 Status:
 
-Code en migration zijn lokaal voorbereid; productiecode, productiedatabase en
-dashboard zijn hiermee niet aangepast. De regel is niet op prestaties
-gevalideerd.
+De operator meldt dat runtime en migration zijn uitgerold. De database-schema-
+contracten zijn read-only bevestigd; er is nog geen partial-profit-trigger
+waargenomen en de regel is niet op prestaties gevalideerd.
 
 ---
 

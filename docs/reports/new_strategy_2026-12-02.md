@@ -211,9 +211,10 @@ and the executor then enforces the three-position cap in
 Thus the first three eligible symbols alphabetically filled the slots; momentum
 rank was not used to break the tie. The local query now orders XSMOM BUYs by
 ascending `indicators.rank` before the executor applies the cap, with symbol as
-the tie-breaker. A focused PGlite regression passes. This local correction has
-not been deployed to or verified on the Pi, so it does not alter the production
-first-cycle evidence above. No production database or runtime change was made.
+the tie-breaker. A focused PGlite regression passes. At the time of this
+first-cycle review, the correction had not yet been deployed; the later
+operator-reported rollout update at the end of this report supersedes that
+deployment status. It does not alter the production first-cycle evidence above.
 
 ### Reproducible read-only audit query
 
@@ -361,3 +362,20 @@ changed as part of this trading task. The code and Phase 8.19 migration remain
 uncommitted and unapplied; no production database write, Pi deployment, or
 runtime restart was performed. The target is an experimental paper rule, not
 evidence of improved profitability or a guaranteed realized profit.
+
+## Subsequent rollout update — 2026-12-02
+
+The operator later confirmed that the v3 exit follow-ups, Phase 8.19 runtime
+and migration, rank-order correction, and dashboard status refinement were
+rolled out. Read-only production catalog checks confirmed that the trade
+execution-reason constraint includes `PARTIAL_PROFIT_TAKE`, the indexes permit
+multiple SELL legs while preserving one BUY per position, and the forward
+metrics view aggregates all SELL legs for a closed position. No
+`PARTIAL_PROFIT_TAKE` trade had been recorded at the check time; therefore,
+the new trigger had not yet been exercised in a production trade. The runtime
+build was not independently fingerprinted.
+
+The initial forward-paper window recorded three XSMOM BUYs and one
+`ATR_TRAILING_EXIT` SELL for BILL-EUR with -€0.43 realized net P&L; ALGO-EUR and
+BCH-EUR remained open. This is an early operational sample, not a daily-rate
+estimate or evidence of strategy profitability.

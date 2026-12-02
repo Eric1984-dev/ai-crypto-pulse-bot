@@ -34,6 +34,40 @@ Extra informatie.
 
 ### Date
 
+2026-12-02 20:20 CET
+
+### Event Type
+
+Deployment / Database Migration
+
+### Description
+
+The operator confirms that the v3 exit follow-ups, Phase 8.19 runtime and
+migration, rank-order correction, and Open Position AI Status dashboard update
+have been rolled out.
+
+Read-only production checks confirmed the Phase 8.19 execution-reason
+constraint includes `PARTIAL_PROFIT_TAKE`, the trade indexes allow multiple
+SELL legs while retaining one BUY per position, and
+`AI_Crypto_Bot_Strategy_Forward_Metrics` aggregates all SELL legs per closed
+position. No `PARTIAL_PROFIT_TAKE` rows had been recorded at the check time.
+The same initial forward-paper window contained three XSMOM BUYs and one
+`ATR_TRAILING_EXIT` SELL for BILL-EUR with -€0.43 realized net P&L; ALGO-EUR
+and BCH-EUR remained open.
+
+### Result
+
+Success (operator-reported rollout; database schema verified)
+
+### Notes
+
+The production runtime build was not independently fingerprinted, and the
+partial-profit trigger has not yet been observed in a production trade. These
+results are too early to establish daily trade frequency or profitability.
+No deployment or database write was performed by this workspace.
+
+### Date
+
 2026-11-02
 
 ### Event Type
