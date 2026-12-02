@@ -78,7 +78,8 @@ const OPEN_POSITIONS_SQL = `
 `;
 
 const RECENT_TRADES_SQL = `
-  SELECT id, symbol, side, price, quantity, fees, realized_pnl, created_at
+  SELECT id, symbol, side, price, quantity, fees, realized_pnl,
+         execution_reason, created_at
   FROM public."AI_Crypto_Bot_Trades"
   WHERE portfolio_id = $1::uuid
   ORDER BY created_at DESC, id DESC
@@ -1109,7 +1110,8 @@ export class DashboardRepository {
     const offset = (page - 1) * pageSize;
     const itemsResult = await queryReadOnly(
       this.pool,
-      `SELECT id, symbol, side, price, quantity, fees, realized_pnl, created_at
+      `SELECT id, symbol, side, price, quantity, fees, realized_pnl,
+              execution_reason, created_at
        FROM public."AI_Crypto_Bot_Trades"
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}

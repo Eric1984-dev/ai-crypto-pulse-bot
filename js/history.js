@@ -151,9 +151,11 @@
           `Entry Price: ${formatters.formatPrice(closedTradeMetrics ? closedTradeMetrics.entryPrice : null)}`,
           `Exit Price: ${formatters.formatPrice(trade.price)}`,
           ...(trade.execution_reason === "ATR_TRAILING_EXIT"
-            ? ["Exit Rule: 1.5 × 5m ATR trail, activated at +€3 net"]
+            ? ["Exit Rule: strategy-specific ATR trailing stop"]
             : trade.execution_reason === "MAX_POSITION_LOSS_EXIT"
               ? ["Exit Rule: 5% maximum modeled net loss from entry cost basis"]
+              : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
+                ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
               : []),
           `Realized P&L: ${formatPnlSummary(trade.realized_pnl, closedTradeMetrics ? closedTradeMetrics.realizedPnlPercent : null)}`
         ]
@@ -179,6 +181,8 @@
             ? "CLOSED · ATR Trailing Exit · Paper Trade"
             : trade.execution_reason === "MAX_POSITION_LOSS_EXIT"
               ? "CLOSED · 5% Net-Loss Stop · Paper Trade"
+              : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
+                ? "PARTIAL · +1.0% Net Profit Take · Paper Trade"
               : "CLOSED · Paper Trade"
           : "Executed · Paper Trade"
     ];

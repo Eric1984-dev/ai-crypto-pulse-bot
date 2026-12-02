@@ -144,7 +144,14 @@ const OPEN_POSITIONS_SQL = `
          position.trailing_stop_price,
          position.strategy_version,
          position.last_exit_checked_at,
-         position.created_at
+         position.created_at,
+         EXISTS (
+           SELECT 1
+           FROM public."AI_Crypto_Bot_Trades" AS trade
+           WHERE trade.position_id = position.id
+             AND trade.side = 'SELL'
+             AND trade.execution_reason = 'PARTIAL_PROFIT_TAKE'
+         ) AS profit_partial_taken
   FROM public."AI_Crypto_Bot_Positions" AS position
   WHERE position.portfolio_id = $1
     AND position.status = 'OPEN'
@@ -328,6 +335,19 @@ const LATEST_EMERGENCY_SQL = `
 const INSERT_EMERGENCY_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Emergency_State" (status, reason)
   VALUES ('EMERGENCY_STOP', $1)
+  RETURNING id
+`;
+
+const REDUCE_POSITION_AFTER_PARTIAL_SELL_SQL = `
+  UPDATE public."AI_Crypto_Bot_Positions"
+  SET amount = $3::numeric,
+      current_price = $4::numeric,
+      unrealized_pnl = pg_catalog.round(($4::numeric - entry_price) * $3::numeric, 12)
+  WHERE portfolio_id = $1::uuid
+    AND id = $2::uuid
+    AND status = 'OPEN'
+    AND amount > $3::numeric
+    AND amount - $3::numeric = $5::numeric
   RETURNING id
 `;
 
@@ -719,6 +739,12 @@ export class PaperTradingRepository {
         );
       }
       requireTimestamp(position.last_exit_checked_at, "position exit-check timestamp");
+      if (typeof position.profit_partial_taken !== "boolean") {
+        throw new PaperTradingRepositoryError(
+          "An open paper position has an invalid partial-profit state.",
+          "PAPER_TRADING_POSITION_INVALID"
+        );
+      }
       if (position.trailing_stop_price !== null) {
         requireNumeric(position.trailing_stop_price, "position trailing stop price");
       }
@@ -1076,6 +1102,53 @@ export class PaperTradingRepository {
     return Object.freeze({ ...state, tradeId });
   }
 
+  async insertPartialSell(client, {
+    portfolioId,
+    idempotencyKey,
+    symbol,
+    marketPrice,
+    quote,
+    positionId,
+    remainingAmount,
+    strategyVersion
+  }) {
+    const updated = await client.query(REDUCE_POSITION_AFTER_PARTIAL_SELL_SQL, [
+      requireUuid(portfolioId, "portfolio id"),
+      requireUuid(positionId, "position id"),
+      requirePositiveNumeric(remainingAmount, "remaining position amount"),
+      requirePositiveNumeric(marketPrice, "market price"),
+      requirePositiveNumeric(quote.amount, "partial sell amount")
+    ]);
+    if (updated.rowCount !== 1) {
+      throw new PaperTradingRepositoryError(
+        "The open paper position changed before its partial profit take could be recorded.",
+        "PAPER_TRADING_POSITION_CHANGED"
+      );
+    }
+    const tradeId = await this.insertTrade(client, {
+      portfolioId,
+      decisionId: null,
+      idempotencyKey,
+      symbol,
+      side: "SELL",
+      price: quote.execution_price,
+      quantity: quote.amount,
+      fees: quote.fee,
+      slippage: quote.slippage,
+      realizedPnl: quote.realized_pnl,
+      positionId,
+      strategyVersion,
+      executionReason: "PARTIAL_PROFIT_TAKE"
+    });
+    const state = await this.updatePortfolioAfterTrade(
+      client,
+      portfolioId,
+      quote.net_proceeds
+    );
+    await this.insertSnapshot(client, portfolioId, state);
+    return Object.freeze({ ...state, tradeId });
+  }
+
   async insertTrade(client, {
     portfolioId,
     decisionId,
@@ -1091,8 +1164,17 @@ export class PaperTradingRepository {
     strategyVersion,
     executionReason = "AI_DECISION"
   }) {
-    if (!["AI_DECISION", "ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
-      || (["ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
+    if (![
+      "AI_DECISION",
+      "ATR_TRAILING_EXIT",
+      "MAX_POSITION_LOSS_EXIT",
+      "PARTIAL_PROFIT_TAKE"
+    ].includes(executionReason)
+      || ([
+        "ATR_TRAILING_EXIT",
+        "MAX_POSITION_LOSS_EXIT",
+        "PARTIAL_PROFIT_TAKE"
+      ].includes(executionReason)
         && (side !== "SELL" || decisionId !== null))
       || (executionReason === "AI_DECISION" && decisionId === null)
       || !STRATEGY_VERSIONS.has(strategyVersion)) {

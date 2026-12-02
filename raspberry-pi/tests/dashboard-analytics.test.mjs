@@ -116,7 +116,11 @@ test("analytics attributes outcomes to BUY and SELL decisions, not HOLD or WAIT"
   });
 
   test("automatic position exits count as trade outcomes, not unmatched AI decisions", () => {
-    for (const executionReason of ["ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"]) {
+    for (const executionReason of [
+      "ATR_TRAILING_EXIT",
+      "MAX_POSITION_LOSS_EXIT",
+      "PARTIAL_PROFIT_TAKE"
+    ]) {
       const analytics = buildDashboardAnalytics({
         period: "30d",
         now,

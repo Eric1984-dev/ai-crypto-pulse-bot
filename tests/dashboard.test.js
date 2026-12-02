@@ -304,7 +304,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
       items: [{ symbol: "SOL-EUR" }]
     },
     recentTrades: {
-      count: 3,
+      count: 4,
       items: [
         {
           side: "SELL",
@@ -335,6 +335,16 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
           fees: 0.22,
           realized_pnl: -125.78,
           created_at: generatedAt.toISOString()
+        },
+        {
+          side: "SELL",
+          symbol: "BILL-EUR",
+          quantity: 50,
+          price: 0.005,
+          fees: 0.125,
+          realized_pnl: 0.1,
+          execution_reason: "PARTIAL_PROFIT_TAKE",
+          created_at: generatedAt.toISOString()
         }
       ]
     },
@@ -362,8 +372,8 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-value=\"totalPnl\"]")[0].dataset.valueTone, "negative");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[0].textContent, "2");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[1].textContent, "2");
-  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "3");
-  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[1].textContent, "3");
+  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "4");
+  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[1].textContent, "4");
   assert.equal(elements.get("[data-dashboard-status=\"agent\"]")[0].textContent, "ANALYZING");
   assert.equal(elements.get("[data-dashboard-activity-strip]")[0].dataset.agentState, "analyzing");
   assert.equal(elements.get("[data-dashboard-status=\"emergency\"]")[0].dataset.state, "paused");
@@ -425,6 +435,10 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1].children.find((child) => child && child.dataset && child.dataset.valueTone === "negative" && String(child.textContent).startsWith("Exit:" )).dataset.valueTone,
     "negative"
+  );
+  assert.match(
+    elements.get("[data-dashboard-list=\"trades\"]")[0].children[3].children[1].textContent,
+    /SELL · Quantity: 50.*Exit Rule: one-time 50% partial sale at \+1\.0% estimated net profit.*Status: PARTIAL · Position remains open/s
   );
   assert.equal(elements.get("[data-dashboard-value=\"openPositionAiStatus\"]")[0].textContent, "2");
   const statusCards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;

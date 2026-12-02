@@ -1035,12 +1035,17 @@
       details.push(
         `Entry: ${formatters.formatPrice(metrics ? metrics.entryPrice : null)}`,
         `Exit: ${formatters.formatPrice(trade.price)}`,
+        ...(trade.execution_reason === "PARTIAL_PROFIT_TAKE"
+          ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
+          : []),
         `P&L: ${formatPnlSummary(
           trade.realized_pnl,
           metrics ? metrics.realizedPnlPercent : null
         )}`,
         `Date: ${formatters.formatTimestamp(trade.created_at)}`,
-        "Status: CLOSED"
+        trade.execution_reason === "PARTIAL_PROFIT_TAKE"
+          ? "Status: PARTIAL · Position remains open"
+          : "Status: CLOSED"
       );
     } else {
       details.push(

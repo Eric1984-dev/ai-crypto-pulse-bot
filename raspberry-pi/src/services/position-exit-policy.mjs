@@ -9,13 +9,17 @@ const XSMOM_STRATEGY_VERSION = "3.0.0-xsmom-slow";
 const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
-  version: "POSITION_EXIT_POLICY_V3_1_0",
+  version: "POSITION_EXIT_POLICY_V3_2_0",
   maximumLossBasisPoints: 500,
   atrMultipleNumerator: 5,
   atrMultipleDenominator: 2,
   xsmomProfitActivationBasisPoints: 50,
+  xsmomMinimumProfitBasisPoints: 25,
   xsmomAtrMultipleNumerator: 3,
   xsmomAtrMultipleDenominator: 2,
+  partialProfitTakeBasisPoints: 100,
+  partialProfitTakeNumerator: 1,
+  partialProfitTakeDenominator: 2,
   stopInterval: "1m",
   atrInterval: "4h",
   minimumAtrCandles: MINIMUM_ATR_CANDLES
@@ -37,6 +41,24 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
   const breakEvenStop = isXsmom
     ? minimumNetExitPrice(economics, economics.entryCostBasis)
     : null;
+  const minimumProfitStop = isXsmom
+    ? minimumNetExitPrice(
+      economics,
+      economics.entryCostBasis
+        + economics.entryCostBasis
+          * BigInt(POSITION_EXIT_POLICY.xsmomMinimumProfitBasisPoints)
+          / 10_000n
+    )
+    : null;
+  const partialProfitTakePrice = position.profit_partial_taken === true
+    ? null
+    : minimumNetExitPrice(
+      economics,
+      economics.entryCostBasis
+        + economics.entryCostBasis
+          * BigInt(POSITION_EXIT_POLICY.partialProfitTakeBasisPoints)
+          / 10_000n
+    );
   let profitProtectionArmed = isXsmom && (
     (existingStop !== null && existingStop >= breakEvenStop)
     || hasReachedXsmomProfitActivation(economics, highWater)
@@ -48,8 +70,8 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
   let stop = maxNullable(existingStop, hardStop);
   let stopReason = stop === hardStop ? "MAX_POSITION_LOSS_EXIT" : "ATR_TRAILING_EXIT";
 
-  if (profitProtectionArmed && breakEvenStop > stop) {
-    stop = breakEvenStop;
+  if (profitProtectionArmed && minimumProfitStop > stop) {
+    stop = minimumProfitStop;
     stopReason = "ATR_TRAILING_EXIT";
   }
 
@@ -68,6 +90,7 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     lastExitCheckedAt,
     nowMs
   );
+  let partialProfitTrigger = null;
   if (minuteQuality.reason !== "VALID" && minuteQuality.reason !== "NO_NEW_1M_CANDLES") {
     dataQuality = minuteQuality.reason;
   } else if (minuteQuality.reason === "NO_NEW_1M_CANDLES"
@@ -96,8 +119,8 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
       && hasReachedXsmomProfitActivation(economics, highWater)) {
       profitProtectionArmed = true;
       useAtr = true;
-      if (breakEvenStop > stop) {
-        stop = breakEvenStop;
+      if (minimumProfitStop > stop) {
+        stop = minimumProfitStop;
         stopReason = "ATR_TRAILING_EXIT";
       }
     }
@@ -109,6 +132,10 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
       }
     }
     lastExitCheckedAt = candle.timestamp;
+    if (partialProfitTrigger === null && partialProfitTakePrice !== null
+      && high >= partialProfitTakePrice) {
+      partialProfitTrigger = candle.timestamp;
+    }
   }
 
   highWater = maxScaled(highWater, mark);
@@ -116,8 +143,8 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     && hasReachedXsmomProfitActivation(economics, highWater)) {
     profitProtectionArmed = true;
     useAtr = true;
-    if (breakEvenStop > stop) {
-      stop = breakEvenStop;
+    if (minimumProfitStop > stop) {
+      stop = minimumProfitStop;
       stopReason = "ATR_TRAILING_EXIT";
     }
   }
@@ -128,16 +155,33 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
       stopReason = "ATR_TRAILING_EXIT";
     }
   }
+  const shouldExit = mark <= stop;
+  const candlePartialProfit = !shouldExit && partialProfitTrigger !== null;
+  const markPartialProfit = !shouldExit && !candlePartialProfit
+    && partialProfitTakePrice !== null
+    && mark >= partialProfitTakePrice;
+  const shouldTakePartialProfit = candlePartialProfit || markPartialProfit;
   return assessment({
     highWater,
     stop,
     atr,
     stopReason,
     dataQuality,
-    shouldExit: mark <= stop,
-    exitPrice: mark <= stop ? scaledToDecimal(mark) : null,
+    shouldExit,
+    shouldTakePartialProfit,
+    exitPrice: shouldExit
+      ? scaledToDecimal(mark)
+      : candlePartialProfit
+        ? scaledToDecimal(partialProfitTakePrice)
+        : markPartialProfit ? scaledToDecimal(mark) : null,
+    partialProfitTakePrice: partialProfitTakePrice === null
+      ? null
+      : scaledToDecimal(partialProfitTakePrice),
+    triggerCandleAt: candlePartialProfit ? partialProfitTrigger : null,
     lastExitCheckedAt,
-    triggerSource: mark <= stop ? "MARK_PRICE" : null
+    triggerSource: shouldExit ? "MARK_PRICE"
+      : candlePartialProfit ? "1M_CANDLE"
+        : markPartialProfit ? "MARK_PRICE" : null
   });
 }
 
@@ -148,7 +192,10 @@ function assessment({
   stopReason,
   dataQuality,
   shouldExit,
+  shouldTakePartialProfit = false,
   exitPrice,
+  partialProfitTakePrice = null,
+  triggerCandleAt = null,
   lastExitCheckedAt,
   triggerSource = null
 }) {
@@ -159,7 +206,10 @@ function assessment({
     exitReason: stopReason,
     dataQuality,
     shouldExit,
+    shouldTakePartialProfit,
     exitPrice,
+    partialProfitTakePrice,
+    triggerCandleAt,
     lastExitCheckedAt,
     triggerSource
   });
@@ -198,19 +248,27 @@ function validateOneMinuteCandles(candles, checkedAt, nowMs) {
     .filter(({ timestamp }) => timestampMilliseconds(timestamp) > checkedAtMs);
   const valid = [];
   let previousTimestamp = null;
+  let hasGap = false;
   for (const candle of ordered) {
     const timestamp = timestampMilliseconds(candle.timestamp);
     if (timestamp % ONE_MINUTE_MS !== 0 || timestamp + ONE_MINUTE_MS > nowMs
       || !validOhlc(candle)) {
       return { candles: valid, reason: "INVALID_1M_CANDLE" };
     }
-    if (previousTimestamp !== null && timestamp - previousTimestamp !== ONE_MINUTE_MS) {
-      return { candles: valid, reason: "GAPPED_1M_CANDLES" };
+    const gapAfterCursor = previousTimestamp === null
+      && timestamp - checkedAtMs > ONE_MINUTE_MS;
+    const gapBetweenCandles = previousTimestamp !== null
+      && timestamp - previousTimestamp !== ONE_MINUTE_MS;
+    if (gapAfterCursor || gapBetweenCandles) {
+      hasGap = true;
     }
     valid.push(candle);
     previousTimestamp = timestamp;
   }
-  return { candles: valid, reason: valid.length ? "VALID" : "NO_NEW_1M_CANDLES" };
+  return {
+    candles: valid,
+    reason: hasGap ? "GAPPED_1M_CANDLES" : valid.length ? "VALID" : "NO_NEW_1M_CANDLES"
+  };
 }
 
 function calculateAtr(candles) {

@@ -102,6 +102,66 @@ test("the initial stop caps modeled net loss at five percent of entry cost basis
   assert.equal(triggered.exitReason, "MAX_POSITION_LOSS_EXIT");
 });
 
+test("the one-time partial take-profit price covers modeled fees and slippage", () => {
+  const activePosition = position({
+    amount: "1",
+    entry_price: "100",
+    entry_cost_basis: "100",
+    high_water_price: "100",
+    trailing_stop_price: null,
+    profit_partial_taken: false
+  });
+  const triggered = assessPositionExit(activePosition, "102", [], [], NOW);
+  const netProceeds = Number(triggered.partialProfitTakePrice) * 0.999 * 0.9975;
+
+  assert.equal(triggered.shouldExit, false);
+  assert.equal(triggered.shouldTakePartialProfit, true);
+  assert.equal(triggered.triggerSource, "MARK_PRICE");
+  assert.ok(netProceeds >= 101);
+
+  const alreadyTaken = assessPositionExit(
+    { ...activePosition, profit_partial_taken: true },
+    "102",
+    [],
+    [],
+    NOW
+  );
+  assert.equal(alreadyTaken.shouldTakePartialProfit, false);
+});
+
+test("a closed one-minute high can trigger partial profit, but a stop wins within the same candle", () => {
+  const activePosition = position({
+    amount: "1",
+    entry_price: "100",
+    entry_cost_basis: "100",
+    high_water_price: "100",
+    trailing_stop_price: "99.5",
+    profit_partial_taken: false
+  });
+  const candle = oneMinuteCandle({
+    open: "100",
+    high: "102",
+    low: "99.75",
+    close: "101"
+  });
+  const partial = assessPositionExit(activePosition, "101", candle, [], NOW);
+
+  assert.equal(partial.shouldExit, false);
+  assert.equal(partial.shouldTakePartialProfit, true);
+  assert.equal(partial.triggerSource, "1M_CANDLE");
+  assert.equal(partial.exitPrice, partial.partialProfitTakePrice);
+
+  const stopped = assessPositionExit(
+    { ...activePosition, trailing_stop_price: "100" },
+    "101",
+    [{ ...candle[0], low: "99" }],
+    [],
+    NOW
+  );
+  assert.equal(stopped.shouldExit, true);
+  assert.equal(stopped.shouldTakePartialProfit, false);
+});
+
 test("XSMOM retains its loss stop until net profit clears the activation threshold", () => {
   const hardStop = assessPositionExit(
     position({ strategy_version: XSMOM_VERSION, high_water_price: "100" }),
@@ -123,7 +183,26 @@ test("XSMOM retains its loss stop until net profit clears the activation thresho
   assert.equal(belowActivation.shouldExit, false);
 });
 
-test("XSMOM applies break-even protection to an existing position and trails at 1.5 ATR", () => {
+test("XSMOM activation from a fresh mark sets the minimum net-profit floor", () => {
+  const activated = assessPositionExit(
+    position({
+      strategy_version: XSMOM_VERSION,
+      high_water_price: "100",
+      trailing_stop_price: null
+    }),
+    "101",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+  const netProceeds = Number(activated.trailingStopPrice) * 0.999 * 0.9975;
+
+  assert.equal(activated.exitReason, "ATR_TRAILING_EXIT");
+  assert.equal(activated.shouldExit, false);
+  assert.ok(netProceeds >= 100.25);
+});
+
+test("XSMOM locks net profit on an existing position and trails at 1.5 ATR", () => {
   const hardStop = assessPositionExit(
     position({ strategy_version: XSMOM_VERSION, high_water_price: "100" }),
     "100",
@@ -139,15 +218,16 @@ test("XSMOM applies break-even protection to an existing position and trails at 
   });
   const breakEven = assessPositionExit(
     existingPosition,
-    "100.5",
+    "101",
     [],
     fourHourCandles({ high: "102", low: "98" }),
     NOW
   );
-  assert.ok(Number(breakEven.trailingStopPrice) > 100);
-  assert.ok(Number(breakEven.trailingStopPrice) < 100.5);
+  assert.ok(Number(breakEven.trailingStopPrice) > 100.5);
+  assert.ok(Number(breakEven.trailingStopPrice) < 104);
   assert.equal(breakEven.exitReason, "ATR_TRAILING_EXIT");
   assert.equal(breakEven.shouldExit, false);
+  assert.ok(Number(breakEven.trailingStopPrice) * 0.999 * 0.9975 >= 100.25);
 
   const risingMark = assessPositionExit(
     position({
@@ -219,6 +299,40 @@ test("a closed one-minute candle low triggers a stop using the stop or gap-open 
   );
   assert.equal(gapStop.shouldExit, true);
   assert.equal(gapStop.exitPrice, "98.000000000000");
+});
+
+test("valid one-minute candles after a data gap are still checked for stop triggers", () => {
+  const candles = [
+    {
+      open: "109",
+      high: "110",
+      low: "108",
+      close: "109",
+      timestamp: new Date(NOW.getTime() - 3 * ONE_MINUTE_MS)
+    },
+    {
+      open: "104",
+      high: "104",
+      low: "103",
+      close: "103",
+      timestamp: new Date(NOW.getTime() - ONE_MINUTE_MS)
+    }
+  ];
+  const result = assessPositionExit(
+    position({
+      trailing_stop_price: "105",
+      last_exit_checked_at: new Date(NOW.getTime() - 4 * ONE_MINUTE_MS)
+    }),
+    "103",
+    candles,
+    [],
+    NOW
+  );
+
+  assert.equal(result.dataQuality, "GAPPED_1M_CANDLES");
+  assert.equal(result.shouldExit, true);
+  assert.equal(result.exitPrice, "104.000000000000");
+  assert.equal(result.lastExitCheckedAt, candles[1].timestamp.toISOString());
 });
 
 test("stale, sparse, and invalid four-hour histories cannot arm a trail", () => {

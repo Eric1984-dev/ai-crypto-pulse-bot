@@ -273,3 +273,91 @@ high-water/stop state. The policy tests pass locally. No production database
 write, Pi deployment, or runtime verification was performed. The rule is a
 paper experiment, not evidence that the bot will achieve frequent or
 profitable exits.
+
+## BILL-EUR automatic exit audit — 2026-12-02 16:35 CET
+
+A read-only query through the Pi PostgreSQL tunnel confirmed the session was
+connected to `ai_crypto_bot_store` with `transaction_read_only = on`. The
+`BILL-EUR` SELL at 16:31:05 CET was recorded as `ATR_TRAILING_EXIT`, with a
+NULL `ai_decision_id` and strategy version `3.0.0-xsmom-slow`; it was an
+automatic position exit, not an XSMOM rank-based AI SELL.
+
+The position's high-water mark was €0.004183. Its estimated net high-water
+return was +0.7231%, above the +0.5% activation. The persisted stop
+(€0.004152969322) matched the fee/slippage-adjusted net break-even price
+(€0.004152969320) to rounding. The 1m trigger candle at 16:08 CET opened and
+traded at €0.004144, below that stop. The gap-aware simulator therefore used
+the candle open, then modeled 0.1% sell slippage, producing an execution price
+of €0.004139856. The trigger candle timestamp preceded the SELL record by 23
+minutes; the database alone does not establish why detection/processing was
+that late.
+
+The raw market move from the €0.004124 buy mark to the €0.004144 trigger open
+was about +€0.9683 on the position. Recorded round-trip fees were €1.000720
+and slippage €0.400289, resulting in the recorded net P&L of -€0.432724.
+Dashboard prices round both entry and exit to €0.00414, obscuring the small
+price difference. The database held 27 BILL-EUR one-minute candles in the
+roughly one-hour entry-to-exit window, with missing minute timestamps.
+
+This confirms the automatic exit path ran for an XSMOM position, but does not
+identify the exact Pi runtime build. It also demonstrates that a modeled
+break-even stop cannot guarantee a positive realized result through a gap.
+The local follow-up raises the post-activation floor to +0.25% estimated net,
+checks valid candles across missing-minute gaps, and avoids backdated fills:
+triggers more than one five-minute cycle old use a fresh current market mark;
+if that mark is stale, the exit is deferred and the exit cursor is retained.
+These changes require operator-managed code rollout; no production writes,
+migration, or deployment were performed.
+
+Reproducible read-only checks:
+
+```sql
+SELECT side, created_at, price, quantity, fees, slippage, realized_pnl,
+       execution_reason, strategy_version, ai_decision_id
+FROM public."AI_Crypto_Bot_Trades"
+WHERE position_id = '5bbac5b9-e044-488f-9dc7-09030884ec71'
+ORDER BY created_at;
+
+SELECT timestamp, open, low, close
+FROM public."AI_Crypto_Bot_Candles"
+WHERE symbol = 'BILL-EUR'
+  AND interval = '1m'
+  AND timestamp >= TIMESTAMPTZ '2026-12-02 15:06:00+00'
+  AND timestamp <= TIMESTAMPTZ '2026-12-02 15:10:00+00'
+ORDER BY timestamp;
+```
+
+## Local partial-profit scale-out follow-up — 2026-12-02
+
+The approved local paper-exit change adds a one-time sale of 50% of the
+remaining position when the modeled net return, after the configured 0.25% fee
+and 0.10% slippage per side, reaches +1.0%. It applies to EMA, Donchian, and
+XSMOM; it does not depend on BTC/ETH regime filters. The remaining half stays
+open under the original strategy exits and stops. A stop trigger takes priority
+over a partial-profit trigger within the same checked candle. If processing is
+delayed, a fresh market mark must still meet the target; otherwise the old
+trigger is not filled below target.
+
+The implementation adds `PARTIAL_PROFIT_TAKE` SELL attribution and reduces the
+existing open position rather than creating a second position. Phase 8.19
+replaces the unique `(position_id, side)` index with a non-unique lookup index,
+retains a filtered unique BUY-per-position index, and updates the strategy
+forward-metrics view to combine all SELL legs into one completed-position
+result. It does not require clearing existing paper history. The full runtime
+remains at five minutes because each cycle bundles ingestion, AI analysis, and
+paper trading; no Pi headroom measurement or separate lightweight exit
+scheduler justified a faster cadence.
+
+Focused local regression tests passed: 102 tests across exit policy,
+paper-trading service/repository, analytics, notifications, dashboard
+repository, and trade-history UI. `git diff --check` passed. These checks use
+local fixtures and do not establish production behavior. The newly added
+dashboard partial-sale rendering assertion also passed in isolation. An
+additional broad dashboard/portfolio/history run had one unrelated existing
+failure: the refresh test expects `Offline` after a monitoring request fails,
+while the current dashboard behavior is `Unknown` (the behavior expected by
+other tests and documented as intentional). That stale assertion was not
+changed as part of this trading task. The code and Phase 8.19 migration remain
+uncommitted and unapplied; no production database write, Pi deployment, or
+runtime restart was performed. The target is an experimental paper rule, not
+evidence of improved profitability or a guaranteed realized profit.

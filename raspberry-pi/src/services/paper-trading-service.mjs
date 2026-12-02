@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { MAX_PAPER_TRADING_MARKETS } from "../repositories/paper-trading-repository.mjs";
 import { createPaperTradingFailureDiagnostic } from "./paper-trading-diagnostics.mjs";
+import { CANDLE_INTERVAL_MS } from "./candle-intervals.mjs";
+import { RUNTIME_CYCLE_INTERVAL_MS } from "./runtime-scheduler.mjs";
 import {
   assessPositionExit,
   POSITION_EXIT_POLICY
@@ -81,6 +83,7 @@ export function createPaperTradingService({
     || typeof repository.recordPaperExecutionAttempt !== "function"
     || typeof repository.listPositionExitCandles !== "function"
     || typeof repository.updatePositionExitState !== "function"
+    || typeof repository.insertPartialSell !== "function"
     || (tradeNotifier !== null && typeof tradeNotifier !== "function")
     || typeof now !== "function") {
     throw new TypeError("A paper-trading repository and clock are required.");
@@ -152,6 +155,7 @@ export function createPaperTradingService({
             decisionsProcessed: 0,
             tradesExecuted: 0,
             automaticExits: 0,
+            partialProfitTakes: 0,
             duplicates: 0,
             skipped: 0,
             signalsByStrategy: summarizeSignals(decisions),
@@ -232,6 +236,16 @@ export function createPaperTradingService({
                 positionCandles.fourHour,
                 currentTime
               );
+              const delayedCandleExit = assessment.shouldExit
+                && assessment.triggerSource === "1M_CANDLE"
+                && isExitCandleDelayed(assessment.lastExitCheckedAt, currentTime);
+              const delayedPartialProfitTake = assessment.shouldTakePartialProfit
+                && assessment.triggerSource === "1M_CANDLE"
+                && isExitCandleDelayed(assessment.triggerCandleAt, currentTime);
+              if ((delayedCandleExit || delayedPartialProfitTake) && !marketFresh) {
+                logPositionExitDeferred(logger, position, assessment);
+                continue;
+              }
               const savedExitState = await repository.updatePositionExitState(client, {
                 positionId: position.id,
                 highWaterPrice: assessment.highWaterPrice,
@@ -248,12 +262,93 @@ export function createPaperTradingService({
               if (assessment.dataQuality !== "VALID") {
                 logPositionExitDataQuality(logger, position, assessment.dataQuality);
               }
+              if (!assessment.shouldExit && assessment.shouldTakePartialProfit) {
+                if (!marketFresh && assessment.triggerSource !== "1M_CANDLE") {
+                  continue;
+                }
+                const exitPrice = delayedPartialProfitTake
+                  ? market.price
+                  : assessment.exitPrice || market.price;
+                if (delayedPartialProfitTake
+                  && decimalCompare(exitPrice, assessment.partialProfitTakePrice) < 0) {
+                  logPartialProfitTakeSkipped(logger, position, "FRESH_MARK_BELOW_TARGET");
+                  continue;
+                }
+                const partialAmount = getPartialCloseAmount(position.amount);
+                if (partialAmount === null) {
+                  logPartialProfitTakeSkipped(
+                    logger,
+                    position,
+                    "INSUFFICIENT_QUANTITY_PRECISION"
+                  );
+                  continue;
+                }
+                const remainingAmount = decimalSubtract(position.amount, partialAmount);
+                const entryCostBasis = decimalMultiply(position.entry_price, partialAmount);
+                const quote = await repository.quoteSell(client, {
+                  marketPrice: exitPrice,
+                  amount: partialAmount,
+                  entryCostBasis
+                });
+                const partialState = await repository.insertPartialSell(client, {
+                  portfolioId: portfolio.id,
+                  idempotencyKey: createPositionPartialProfitIdempotencyKey(
+                    portfolio.id,
+                    position.id
+                  ),
+                  symbol: position.symbol,
+                  marketPrice: exitPrice,
+                  quote,
+                  positionId: position.id,
+                  remainingAmount,
+                  strategyVersion: position.strategy_version
+                });
+                executedTrades.push({
+                  tradeId: partialState.tradeId,
+                  side: "SELL",
+                  symbol: position.symbol,
+                  strategyVersion: position.strategy_version,
+                  executionPrice: quote.execution_price,
+                  quantity: quote.amount,
+                  executionReason: "PARTIAL_PROFIT_TAKE"
+                });
+                state = Object.freeze({ ...state, ...partialState });
+                openPositions = openPositions.map((openPosition) => openPosition.id === position.id
+                  ? {
+                    ...openPosition,
+                    amount: remainingAmount,
+                    entry_cost_basis: decimalMultiply(
+                      openPosition.entry_price,
+                      remainingAmount
+                    ),
+                    current_price: marketFresh ? market.price : exitPrice,
+                    unrealized_pnl: decimalMultiply(
+                      decimalSubtract(
+                        marketFresh ? market.price : exitPrice,
+                        openPosition.entry_price
+                      ),
+                      remainingAmount
+                    ),
+                    profit_partial_taken: true
+                  }
+                  : openPosition);
+                state = updatePeak(state);
+                result.tradesExecuted += 1;
+                result.partialProfitTakes += 1;
+                logPartialProfitTakeExecuted(logger, position, exitPrice, quote);
+                continue;
+              }
               if (!assessment.shouldExit
                 || !marketFresh && assessment.triggerSource !== "1M_CANDLE") {
                 continue;
               }
 
-              const exitPrice = assessment.exitPrice || market.price;
+              const exitPrice = delayedCandleExit
+                ? market.price
+                : assessment.exitPrice || market.price;
+              const triggerSource = delayedCandleExit
+                ? "DELAYED_1M_CANDLE"
+                : assessment.triggerSource;
               const quote = await repository.quoteSell(client, {
                 marketPrice: exitPrice,
                 amount: position.amount,
@@ -294,7 +389,7 @@ export function createPaperTradingService({
                 exitPrice,
                 savedExitState,
                 quote,
-                assessment.triggerSource
+                triggerSource
               );
             }
 
@@ -696,6 +791,41 @@ export function createPositionExitIdempotencyKey(portfolioId, positionId) {
     + `${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
 }
 
+export function createPositionPartialProfitIdempotencyKey(portfolioId, positionId) {
+  if (typeof portfolioId !== "string" || typeof positionId !== "string") {
+    throw new TypeError("Portfolio and position UUIDs are required.");
+  }
+  const hash = createHash("md5")
+    .update(`${portfolioId}:${positionId}:${POSITION_EXIT_POLICY.version}:PARTIAL_PROFIT_TAKE`)
+    .digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-`
+    + `${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
+}
+
+function getPartialCloseAmount(amount) {
+  const total = decimalToScaled(amount);
+  const partial = total
+    * BigInt(POSITION_EXIT_POLICY.partialProfitTakeNumerator)
+    / BigInt(POSITION_EXIT_POLICY.partialProfitTakeDenominator);
+  return partial > 0n && partial < total ? scaledToDecimal(partial) : null;
+}
+
+function decimalSubtract(left, right) {
+  return scaledToDecimal(decimalToScaled(left) - decimalToScaled(right));
+}
+
+function decimalMultiply(left, right) {
+  return scaledToDecimal(decimalToScaled(left) * decimalToScaled(right) / SCALE);
+}
+
+function scaledToDecimal(value) {
+  const sign = value < 0n ? "-" : "";
+  const absoluteValue = value < 0n ? -value : value;
+  const whole = absoluteValue / SCALE;
+  const fraction = (absoluteValue % SCALE).toString().padStart(12, "0");
+  return `${sign}${whole}.${fraction}`;
+}
+
 function groupExitCandles(candles) {
   if (!Array.isArray(candles)) {
     throw new PaperTradingServiceError(
@@ -742,6 +872,18 @@ function logPositionExitDataQuality(logger, position, reason) {
   }));
 }
 
+function logPositionExitDeferred(logger, position, assessment) {
+  const log = typeof logger.warn === "function" ? logger.warn : logger.error;
+  log.call(logger, JSON.stringify({
+    event: "paper_position_exit_deferred",
+    component: "paper-trading-service",
+    reason: "STALE_MARKET_DATA",
+    positionId: position.id,
+    symbol: position.symbol,
+    triggerCandleAt: assessment.triggerCandleAt || assessment.lastExitCheckedAt
+  }));
+}
+
 function logPositionExitExecuted(logger, position, marketPrice, exitState, quote, triggerSource) {
   const log = typeof logger.info === "function" ? logger.info : logger.log;
   if (typeof log !== "function") {
@@ -759,6 +901,37 @@ function logPositionExitExecuted(logger, position, marketPrice, exitState, quote
     highWaterPrice: exitState.highWaterPrice,
     trailingStopPrice: exitState.trailingStopPrice,
     exitReason: exitState.exitReason,
+    realizedPnl: quote.realized_pnl
+  }));
+}
+
+function logPartialProfitTakeSkipped(logger, position, reason) {
+  const log = typeof logger.warn === "function" ? logger.warn : logger.error;
+  log.call(logger, JSON.stringify({
+    event: "paper_partial_profit_take_skipped",
+    component: "paper-trading-service",
+    policy: POSITION_EXIT_POLICY.version,
+    positionId: position.id,
+    symbol: position.symbol,
+    reason
+  }));
+}
+
+function logPartialProfitTakeExecuted(logger, position, marketPrice, quote) {
+  const log = typeof logger.info === "function" ? logger.info : logger.log;
+  if (typeof log !== "function") {
+    return;
+  }
+  log.call(logger, JSON.stringify({
+    event: "paper_position_partial_profit_taken",
+    component: "paper-trading-service",
+    policy: POSITION_EXIT_POLICY.version,
+    positionId: position.id,
+    symbol: position.symbol,
+    strategyVersion: position.strategy_version,
+    marketPrice,
+    quantity: quote.amount,
+    executionPrice: quote.execution_price,
     realizedPnl: quote.realized_pnl
   }));
 }
@@ -796,6 +969,11 @@ function isStale(value, now) {
 
 function isFresh(value, now) {
   return !isStale(value, now);
+}
+
+function isExitCandleDelayed(candleTimestamp, currentTime) {
+  const candleCloseTime = Date.parse(candleTimestamp) + CANDLE_INTERVAL_MS["1m"];
+  return currentTime.getTime() - candleCloseTime > RUNTIME_CYCLE_INTERVAL_MS;
 }
 
 function isInCooldown(value, now) {

@@ -42,13 +42,13 @@ node --test raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests
 
 The Phase 8.15/8.16 migration tests use local PGlite and do not apply migrations to the live Pi database.
 
-Position-exit regressions cover the single active 1.5 × 5-minute-ATR ratchet, the fee/slippage-adjusted €3 net floor, stale/incomplete/gapped candle rejection, persisted-stop behavior without ATR, idempotent trade attribution, and decision-analytics isolation:
+Position-exit regressions cover 4h ATR ratchets, XSMOM's +0.5% activation and +0.25% modeled net-profit floor, one-time half-position scale-out at +1.0% estimated net across all v3 strategies, stop precedence, delayed-trigger fills using a fresh mark only when the target still holds, deferral with a stale mark, persisted-stop behavior without ATR, idempotent trade attribution, multiple SELL legs, closed-position metric aggregation, and decision-analytics isolation:
 
 ```powershell
 node --test raspberry-pi/tests/position-exit-policy.test.mjs raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests/paper-trading-repository.test.mjs raspberry-pi/tests/dashboard-analytics.test.mjs raspberry-pi/tests/dashboard-repository.test.mjs raspberry-pi/tests/runtime-cycle.test.mjs raspberry-pi/tests/operational-health.test.mjs tests/trade-history.test.js
 ```
 
-The Phase 8.14, 8.15, and 8.16 migrations are exercised only inside isolated local PGlite fixtures; no test applies them to the live Pi database. Do not start the Pi runtime with this code until the operator has reviewed/applied the required migrations.
+The Phase 8.14, 8.15, 8.16, and 8.19 migrations are exercised only inside isolated local PGlite fixtures; no test applies them to the live Pi database. Do not start the Pi runtime with this code until the operator has reviewed/applied the required migrations.
 
 OneSignal push regressions cover public App ID injection, private server-key isolation, permission prompting from Settings, executed-trade targeting, automatic SELL alerts, post-commit delivery, backend `ERROR` alerts and episode deduplication, startup error notification, and provider-failure isolation:
 

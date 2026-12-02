@@ -6,6 +6,14 @@ The Raspberry Pi Node.js runtime is the sole owner of scheduled market ingestion
 
 The operator reports the runtime and scheduler are operational. This repository does not independently inspect the live Pi scheduler or any external scheduling provider.
 
+The full runtime remains on its five-minute cadence. Each cycle includes market
+ingestion, AI analysis, and paper trading; shortening it to one minute would run
+all three stages about five times as often. No measured Pi/provider headroom or
+separate lightweight exit scheduler justifies that increase, so the partial
+profit-taking change does not alter scheduling. Exit evaluation is still
+simulated at the existing cycle cadence and cannot guarantee a target through
+gaps or between checks.
+
 ## Retired scheduler paths
 
 Vercel Cron is not configured in `vercel.json`. The former Vercel functions for market refresh, candle refresh, AI analysis, and paper trading have been removed. The Pi runtime API does not expose those operations as scheduler endpoints.

@@ -27,7 +27,11 @@ slippage per side remain. The hard position stop targets a 5% modeled net loss.
 EMA/Donchian positions additionally use a 2.5 × closed 4h ATR trailing stop;
 EMA cross-down and Donchian 20-bar-low/regime exits are decision-driven. Closed
 1m-candle lows are checked during the existing five-minute runtime cycle.
-Paper fills remain simulated and cannot guarantee stop execution.
+Missing minute bars are reported but do not prevent checking other valid bars.
+A trigger discovered more than one runtime cycle after its candle is not filled
+at that historical candle's open: a fresh current mark is used, otherwise the
+exit is deferred without moving the candle cursor. Paper fills remain simulated
+and cannot guarantee stop execution.
 
 The first evaluation is after four weeks and at least 30 closed trades per
 strategy. Below 30 is “te weinig frequentie,” not success or failure. A
@@ -131,17 +135,30 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 - Every open position has a hard stop targeting a maximum modeled net loss of
   5% of its fee/slippage-inclusive entry cost basis. It is a simulated trigger,
   not a guaranteed realized-loss ceiling.
+- Every v3 position has one paper-only scale-out: when estimated net proceeds,
+  after modeled exit fee and slippage, reach 1.0% above the current remaining
+  entry cost basis, the executor sells 50% of the remaining amount. This applies
+  to EMA, Donchian, and XSMOM. It is recorded as `PARTIAL_PROFIT_TAKE`; the
+  remaining amount stays open and keeps its existing hard stop, trailing stop,
+  and strategy-specific SELL rules. It is not a fixed full-position take-profit.
 - EMA and Donchian positions maintain a monotonic high-water mark and a
   2.5 × ATR trail from 15 consecutive, closed 4h candles. XSMOM keeps its hard
   loss stop until estimated net profit reaches 0.5% of entry cost; it then
-  raises the stop to net break-even and trails the high-water mark by 1.5 ×
-  closed 4h ATR. The persisted high-water and stop values apply this rule to
-  existing open XSMOM positions when the updated runtime is deployed.
-- Closed 1m candle lows are checked from the saved exit cursor during each
-  existing five-minute paper cycle. A low crossing exits at the stop price;
-  if the candle opens below the stop, the simulated fill uses the open to model
-  a gap. This improves the simulation but is not a one-minute scheduler or
-  exchange order-book execution.
+  raises the stop to lock at least 0.25% modeled net profit and trails the
+  high-water mark by 1.5 × closed 4h ATR, whichever gives the higher stop. The
+  persisted high-water and stop values apply this rule to existing open XSMOM
+  positions.
+- Closed 1m candle lows/highs are checked from the saved exit cursor during
+  each existing five-minute paper cycle. Valid candles after missing-minute
+  gaps are still checked, and the gap is logged. A low crossing a stop takes
+  priority over a profit target within the same candle. A stop exits at its
+  modeled stop price, or at the candle open if the market opened below it.
+  The partial target is calculated to yield at least +1.0% modeled net P&L on
+  the half sold. If its trigger candle is more than one cycle old, the executor
+  uses a fresh market mark only if that mark still meets the target; otherwise
+  it records the checked candle and waits for a later trigger. When an old
+  trigger has stale market data, the exit is deferred and the cursor retained.
+  This is not a one-minute scheduler or exchange order-book execution.
 - Strategy-generated SELL conditions are:
   - **EMA 4h:** the closed-candle EMA(12) crosses below EMA(26).
   - **Donchian:** either the BTC/ETH daily regime is off or unavailable (both
@@ -151,15 +168,19 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
     XSMOM trade), an otherwise eligible held market is unranked or falls below
     rank 10. An ineligible market produces WAIT before this rank-exit check.
     Separately, the automatic net-profit stop activates at +0.5% of entry cost,
-    then protects break-even and follows the high-water mark at 1.5 × closed
-    4h ATR.
+    then protects at least 0.25% estimated net profit and follows the
+    high-water mark at 1.5 × closed 4h ATR.
 - Strategy SELL decisions are stored with their AI-decision attribution.
-  Automatic hard-stop/ATR exits are SELL trades without an AI-decision link
-  and retain the opening strategy version. There is no fixed take-profit.
+  Automatic hard-stop/ATR and partial-profit exits are SELL trades without an
+  AI-decision link and retain the opening strategy version. A partial exit
+  creates a second SELL for the same position if it later fully closes; the
+  Phase 8.19 metrics view combines all sell legs into one closed-position
+  outcome.
 - Missing/stale/gapped candles cannot advance the trail; the hard stop remains
   active and a fresh market mark is still checked.
 
-The 2.5 × ATR, XSMOM +0.5% activation/1.5 × ATR trail, and 5% stop are
+The 2.5 × ATR, XSMOM +0.5% activation/+0.25% minimum-profit floor/1.5 × ATR
+trail, and 5% stop are
 experimental PAPER risk settings, not validated profitability parameters.
 The new XSMOM rule is local and has not been verified on the Pi. The operator reports that the required backup,
 reset, and Phase 8.18 migration were completed. The production value of

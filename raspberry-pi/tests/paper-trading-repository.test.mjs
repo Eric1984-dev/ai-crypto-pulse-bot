@@ -477,7 +477,7 @@ test("Phase 8.14 migration backfills exit state and constrains automatic SELL at
   }
 });
 
-test("Phase 8.18 migration attributes shared positions and exposes strategy metrics", async () => {
+test("Phase 8.19 supports split position exits and aggregates metrics per closed position", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -505,7 +505,16 @@ test("Phase 8.18 migration attributes shared positions and exposes strategy metr
         slippage numeric NOT NULL DEFAULT 0,
         realized_pnl numeric NOT NULL DEFAULT 0,
         execution_reason text NOT NULL DEFAULT 'AI_DECISION',
-        created_at timestamptz NOT NULL DEFAULT now()
+        created_at timestamptz NOT NULL DEFAULT now(),
+        CONSTRAINT "AI_Crypto_Bot_Trades_execution_reason_valid"
+          CHECK (execution_reason IN (
+            'AI_DECISION', 'ATR_TRAILING_EXIT', 'MAX_POSITION_LOSS_EXIT'
+          )),
+        CONSTRAINT "AI_Crypto_Bot_Trades_automatic_exit_source_valid"
+          CHECK (
+            execution_reason = 'AI_DECISION'
+            OR (side = 'SELL' AND ai_decision_id IS NULL)
+          )
       );
       CREATE TABLE public."AI_Crypto_Bot_AI_Decisions" (
         id uuid PRIMARY KEY,
@@ -556,6 +565,11 @@ test("Phase 8.18 migration attributes shared positions and exposes strategy metr
       "utf8"
     );
     await database.exec(migration);
+    const partialProfitMigration = await readFile(
+      new URL("../migrations/phase-8.19-partial-profit-taking.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(partialProfitMigration);
 
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (reason_code)
@@ -583,6 +597,58 @@ test("Phase 8.18 migration attributes shared positions and exposes strategy metr
         max_portfolio_drawdown_pct: "0"
       }
     ]);
+
+    const portfolioId = "00000000-0000-4000-8000-000000000101";
+    const positionId = "00000000-0000-4000-8000-000000000102";
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Portfolios"
+        (id, user_id, starting_balance)
+      VALUES ($1, '00000000-0000-4000-8000-000000000100', 10000)
+    `, [portfolioId]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, status, strategy_version,
+         created_at, closed_at)
+      VALUES ($1, $2, 'BTC-EUR', 0.5, 100.35025, 'CLOSED', '3.0.0-ema-4h',
+              '2026-01-01T00:00:00Z', '2026-01-01T00:02:00Z')
+    `, [positionId, portfolioId]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, portfolio_id, side, price, quantity, fees, slippage, realized_pnl,
+         execution_reason, position_id, strategy_version, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000000103', $1, 'BUY', 100.1, 1, 0.25025,
+         0.1, 0, 'AI_DECISION', $2, '3.0.0-ema-4h', '2026-01-01T00:00:00Z'),
+        ('00000000-0000-4000-8000-000000000104', $1, 'SELL', 101.9, 0.5, 0.127375,
+         0.05, 0.5, 'PARTIAL_PROFIT_TAKE', $2, '3.0.0-ema-4h', '2026-01-01T00:01:00Z'),
+        ('00000000-0000-4000-8000-000000000105', $1, 'SELL', 101.9, 0.5, 0.127375,
+         0.05, 1.25, 'ATR_TRAILING_EXIT', $2, '3.0.0-ema-4h', '2026-01-01T00:02:00Z')
+    `, [portfolioId, positionId]);
+    const closedPositionMetrics = await database.query(`
+      SELECT closed_trades, net_pnl
+      FROM public."AI_Crypto_Bot_Strategy_Forward_Metrics"
+      WHERE strategy_version = '3.0.0-ema-4h'
+    `);
+    const sellIndex = await database.query(`
+      SELECT index_row.indisunique
+      FROM pg_catalog.pg_index AS index_row
+      JOIN pg_catalog.pg_class AS index_class
+        ON index_class.oid = index_row.indexrelid
+      WHERE index_class.relname = 'AI_Crypto_Bot_Trades_position_side_key'
+    `);
+    const buyIndex = await database.query(`
+      SELECT index_row.indisunique
+      FROM pg_catalog.pg_index AS index_row
+      JOIN pg_catalog.pg_class AS index_class
+        ON index_class.oid = index_row.indexrelid
+      WHERE index_class.relname = 'AI_Crypto_Bot_Trades_one_buy_per_position_key'
+    `);
+    assert.deepEqual(closedPositionMetrics.rows, [{
+      closed_trades: 1,
+      net_pnl: "1.75"
+    }]);
+    assert.equal(sellIndex.rows[0].indisunique, false);
+    assert.equal(buyIndex.rows[0].indisunique, true);
   } finally {
     await database.close();
   }
@@ -646,6 +712,72 @@ test("automatic position exits create auditable SELL trades without AI-decision 
   assert.deepEqual(closeStatement.values, [portfolioId, positionId, "110"]);
   assert.equal(insertStatement.values[1], null);
   assert.equal(insertStatement.values[10], "ATR_TRAILING_EXIT");
+});
+
+test("partial profit exits reduce the open position and persist an attributed SELL", async () => {
+  const statements = [];
+  const repository = new PaperTradingRepository({
+    connect: async () => ({
+      query: async () => ({ rows: [] }),
+      release() {}
+    })
+  });
+  const client = {
+    async query(sql, values) {
+      statements.push({ sql, values });
+      if (sql.includes('UPDATE public."AI_Crypto_Bot_Positions"')) {
+        return { rowCount: 1, rows: [{ id: values[1] }] };
+      }
+      if (sql.includes('INSERT INTO public."AI_Crypto_Bot_Trades"')) {
+        return { rowCount: 1, rows: [{ id: "00000000-0000-4000-8000-000000000114" }] };
+      }
+      if (sql.includes('UPDATE public."AI_Crypto_Bot_Portfolios"')) {
+        return {
+          rows: [{
+            available_balance: "1050",
+            portfolio_value: "1100",
+            open_positions: 1
+          }]
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    }
+  };
+  const portfolioId = "00000000-0000-4000-8000-000000000112";
+  const positionId = "00000000-0000-4000-8000-000000000113";
+
+  const result = await repository.insertPartialSell(client, {
+    portfolioId,
+    idempotencyKey: "00000000-0000-4000-8000-000000000115",
+    symbol: "BTC-EUR",
+    marketPrice: "102",
+    quote: {
+      amount: "0.5",
+      execution_price: "101.898",
+      fee: "0.1273725",
+      slippage: "0.051",
+      net_proceeds: "50.82",
+      realized_pnl: "0.644875"
+    },
+    positionId,
+    remainingAmount: "0.5",
+    strategyVersion: "3.0.0-ema-4h"
+  });
+
+  const reduceStatement = statements.find(({ sql }) =>
+    sql.includes('UPDATE public."AI_Crypto_Bot_Positions"'));
+  const insertStatement = statements.find(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Trades"'));
+  assert.deepEqual(reduceStatement.values, [
+    portfolioId,
+    positionId,
+    "0.5",
+    "102",
+    "0.5"
+  ]);
+  assert.equal(insertStatement.values[1], null);
+  assert.equal(insertStatement.values[10], "PARTIAL_PROFIT_TAKE");
+  assert.equal(result.tradeId, "00000000-0000-4000-8000-000000000114");
 });
 
 test("paper repository acquires its transaction lock and status updates use distinct helpers", async () => {

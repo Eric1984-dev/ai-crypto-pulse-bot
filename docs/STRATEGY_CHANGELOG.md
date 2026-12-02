@@ -73,14 +73,30 @@ see the [first-cycle report](reports/new_strategy_2026-12-02.md).
 ### XSMOM profit-protection follow-up
 
 A local paper-exit update keeps the existing 5% modeled net-loss stop until
-estimated net profit reaches 0.5% of entry cost. It then moves the stop to net
-break-even and ratchets it with the high-water price at 1.5 × closed 4h ATR.
-Persisted high-water and stop values include existing open XSMOM positions
-when the operator deploys the code. Focused policy tests pass; the change is
-not deployed to or verified on the Pi and is not a profitability claim.
+estimated net profit reaches 0.5% of entry cost. It then locks at least 0.25%
+estimated net profit and ratchets with the high-water price at 1.5 × closed 4h
+ATR. It checks valid 1m candles across missing bars and uses a fresh current
+mark instead of a historical candle fill when an exit trigger is more than one
+runtime cycle late. If the mark is stale, it defers and retains the exit
+cursor. Persisted high-water and stop values include existing open XSMOM
+positions. A later read-only Pi query recorded an automatic XSMOM ATR exit,
+but did not identify its exact runtime build. This local update still requires
+operator-managed rollout and does not guarantee profitability through gaps.
 
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).
+
+### Eenmalige gedeeltelijke winstneming (lokaal voorbereid)
+
+De paper executor is uitgebreid voor alle drie de v3-strategieën: eenmaal 50%
+van de resterende hoeveelheid verkopen bij +1,0% geschatte netto-opbrengst na
+gemodelleerde exitkosten. Binnen hetzelfde candlepad krijgen stop-exits
+voorrang; een vertraagde trigger wordt alleen uitgevoerd bij een verse huidige
+marktprijs die de target nog haalt. De overige hoeveelheid blijft open onder
+de bestaande strategie-exits. Phase 8.19 maakt meerdere SELL-legs per positie
+mogelijk en telt die samen als één gesloten positie in de forward-metrics-view.
+De wijziging is niet deployed en niet gevalideerd op marktresultaten. De
+bestaande vijfminutencyclus blijft ongewijzigd.
 
 ---
 

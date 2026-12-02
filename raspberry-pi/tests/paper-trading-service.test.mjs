@@ -4,7 +4,8 @@ import {
   createPaperTradingDatabaseConfig,
   createPaperTradingService,
   createTradeIdempotencyKey,
-  createPositionExitIdempotencyKey
+  createPositionExitIdempotencyKey,
+  createPositionPartialProfitIdempotencyKey
 } from "../src/services/paper-trading-service.mjs";
 import { PAPER_STRATEGIES } from "../src/services/paper-strategy-engine.mjs";
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
@@ -113,6 +114,7 @@ function makeRepository(overrides = {}) {
         high_water_price: buyInput.marketPrice,
         trailing_stop_price: null,
         strategy_version: buyInput.strategyVersion,
+        profit_partial_taken: false,
         created_at: NOW,
         last_exit_checked_at: NOW
       });
@@ -145,6 +147,16 @@ function makeRepository(overrides = {}) {
         tradeId: "00000000-0000-4000-8000-000000000011"
       });
     },
+    insertPartialSell: async (_client, partialInput) => {
+      calls.push("partial-sell");
+      return Object.freeze({
+        availableBalance: "10050",
+        portfolioValue: "10100",
+        openPositions: positions.length,
+        tradeId: "00000000-0000-4000-8000-000000000013",
+        partialInput
+      });
+    },
     setEmergencyStop: async () => calls.push("emergency-stop"),
     updateStatusInTransaction: async (_client, { status }) => {
       calls.push(`status:${status}`);
@@ -169,6 +181,7 @@ function makeRepository(overrides = {}) {
     repository.listOpenPositions = async (...args) => (await listOpenPositions(...args))
       .map((position) => ({
         strategy_version: EMA_VERSION,
+        profit_partial_taken: false,
         last_exit_checked_at: new Date(NOW.getTime() - 5 * 60 * 1000),
         created_at: new Date(NOW.getTime() - 60 * 60 * 1000),
         ...position
@@ -454,6 +467,286 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     quantity: "2",
     executionReason: "ATR_TRAILING_EXIT"
   }]);
+});
+
+test("a one-time 50% partial profit take closes half and records an automatic SELL", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "1",
+    entry_price: "100.35025",
+    entry_cost_basis: "100.35025",
+    current_price: "100.35025",
+    unrealized_pnl: "0",
+    high_water_price: "100.35025",
+    trailing_stop_price: null,
+    strategy_version: EMA_VERSION,
+    profit_partial_taken: false
+  };
+  let sellInput;
+  let quoteInput;
+  const notifications = [];
+  const repository = makeRepository({
+    listLatestDecisions: async () => [],
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "102",
+      captured_at: NOW
+    }],
+    quoteSell: async (_client, input) => {
+      quoteInput = input;
+      return {
+        amount: input.amount,
+        execution_price: "101.898",
+        fee: "0.1273725",
+        slippage: "0.051",
+        net_proceeds: "50.82",
+        realized_pnl: "0.644875"
+      };
+    },
+    insertPartialSell: async (_client, input) => {
+      sellInput = input;
+      return {
+        availableBalance: "10050",
+        portfolioValue: "10100",
+        openPositions: 1,
+        tradeId: "00000000-0000-4000-8000-000000000014"
+      };
+    }
+  });
+
+  const result = await makeService(repository, [], async (trade) => {
+    notifications.push(trade);
+  }).run();
+
+  assert.equal(result.partialProfitTakes, 1);
+  assert.equal(result.automaticExits, 0);
+  assert.equal(result.tradesExecuted, 1);
+  assert.equal(quoteInput.amount, "0.500000000000");
+  assert.equal(quoteInput.entryCostBasis, "50.175125000000");
+  assert.equal(sellInput.remainingAmount, "0.500000000000");
+  assert.equal(sellInput.idempotencyKey,
+    createPositionPartialProfitIdempotencyKey(PORTFOLIO_ID, position.id));
+  assert.deepEqual(result.openPositions, [{
+    id: position.id,
+    symbol: SYMBOL,
+    strategyVersion: EMA_VERSION
+  }]);
+  assert.equal(notifications[0].executionReason, "PARTIAL_PROFIT_TAKE");
+  assert.equal(notifications[0].quantity, "0.500000000000");
+});
+
+test("a delayed partial-profit candle waits for fresh market data without advancing its cursor", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "1",
+    entry_price: "100.35025",
+    entry_cost_basis: "100.35025",
+    current_price: "100.35025",
+    unrealized_pnl: "0",
+    high_water_price: "100.35025",
+    trailing_stop_price: null,
+    strategy_version: EMA_VERSION,
+    profit_partial_taken: false,
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
+  };
+  let exitStateUpdates = 0;
+  let partialSells = 0;
+  const repository = makeRepository({
+    listLatestDecisions: async () => [],
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "102",
+      captured_at: new Date(NOW.getTime() - 20 * 60 * 1000)
+    }],
+    listPositionExitCandles: async () => [{
+      symbol: SYMBOL,
+      interval: "1m",
+      open: "100",
+      high: "102",
+      low: "99",
+      close: "100",
+      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+    }],
+    updatePositionExitState: async () => {
+      exitStateUpdates += 1;
+    },
+    insertPartialSell: async () => {
+      partialSells += 1;
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.partialProfitTakes, 0);
+  assert.equal(exitStateUpdates, 0);
+  assert.equal(partialSells, 0);
+});
+
+test("a delayed partial-profit trigger is not filled below its target", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "1",
+    entry_price: "100.35025",
+    entry_cost_basis: "100.35025",
+    current_price: "100.35025",
+    unrealized_pnl: "0",
+    high_water_price: "100.35025",
+    trailing_stop_price: null,
+    strategy_version: EMA_VERSION,
+    profit_partial_taken: false,
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
+  };
+  let sellInput;
+  let savedExitState;
+  const repository = makeRepository({
+    listLatestDecisions: async () => [],
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "101",
+      captured_at: NOW
+    }],
+    listPositionExitCandles: async () => [{
+      symbol: SYMBOL,
+      interval: "1m",
+      open: "100",
+      high: "102",
+      low: "99",
+      close: "100",
+      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+    }],
+    updatePositionExitState: async (_client, exitState) => {
+      savedExitState = exitState;
+      return exitState;
+    },
+    insertPartialSell: async (_client, input) => {
+      sellInput = input;
+      return {};
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.partialProfitTakes, 0);
+  assert.equal(sellInput, undefined);
+  assert.equal(savedExitState.lastExitCheckedAt,
+    new Date(NOW.getTime() - 21 * 60 * 1000).toISOString());
+});
+
+test("a delayed one-minute stop uses the current fresh mark instead of its historical candle open", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "2",
+    entry_price: "100.35025",
+    entry_cost_basis: "200.7005",
+    current_price: "110",
+    unrealized_pnl: "19.2995",
+    high_water_price: "110",
+    trailing_stop_price: "105",
+    strategy_version: EMA_VERSION,
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000),
+    created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
+  };
+  const staleTriggerCandle = {
+    symbol: SYMBOL,
+    interval: "1m",
+    open: "104",
+    high: "104",
+    low: "104",
+    close: "104",
+    timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+  };
+  let sellInput;
+  let quotedMarketPrice;
+  const repository = makeRepository({
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "104.8",
+      captured_at: NOW
+    }],
+    listPositionExitCandles: async () => [
+      staleTriggerCandle,
+      ...makeExitCandles()
+    ],
+    quoteSell: async (_client, input) => {
+      quotedMarketPrice = input.marketPrice;
+      return {
+        amount: input.amount,
+        execution_price: input.marketPrice,
+        realized_pnl: "0"
+      };
+    },
+    insertSell: async (_client, input) => {
+      sellInput = input;
+      return {
+        availableBalance: "10100",
+        portfolioValue: "10100",
+        openPositions: 0,
+        tradeId: "00000000-0000-4000-8000-000000000012"
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.automaticExits, 1);
+  assert.equal(quotedMarketPrice, "104.8");
+  assert.equal(sellInput.marketPrice, "104.8");
+});
+
+test("a delayed one-minute stop waits without advancing its cursor when market data is stale", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "2",
+    entry_price: "100.35025",
+    entry_cost_basis: "200.7005",
+    current_price: "110",
+    unrealized_pnl: "19.2995",
+    high_water_price: "110",
+    trailing_stop_price: "105",
+    strategy_version: EMA_VERSION,
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000),
+    created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
+  };
+  const staleTriggerCandle = {
+    symbol: SYMBOL,
+    interval: "1m",
+    open: "104",
+    high: "104",
+    low: "104",
+    close: "104",
+    timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+  };
+  let exitStateUpdates = 0;
+  const repository = makeRepository({
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "104.8",
+      captured_at: new Date(NOW.getTime() - 20 * 60 * 1000)
+    }],
+    listPositionExitCandles: async () => [
+      staleTriggerCandle,
+      ...makeExitCandles()
+    ],
+    updatePositionExitState: async () => {
+      exitStateUpdates += 1;
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.automaticExits, 0);
+  assert.equal(exitStateUpdates, 0);
+  assert.equal(repository.calls.includes("sell"), false);
 });
 
 test("the five-percent net-loss stop closes a position without valid ATR candles", async () => {

@@ -244,6 +244,7 @@ net-loss stop, not a profit-locking trail.
 The local exit policy now activates XSMOM protection at +0.5% estimated net
 profit relative to entry cost, raises the stop to net break-even, and ratchets
 at 1.5 × closed 4h ATR. Existing positions are included using their persisted
-high-water/stop values. Focused policy tests pass. No database write, migration,
-runtime deployment, or production verification was performed; the operator
-must pull the code to activate it.
+high-water/stop values. Focused policy tests pass. At the time of this entry no
+database write, migration, or runtime deployment was performed. A later
+read-only Pi query recorded an automatic XSMOM ATR exit, but did not identify
+the exact runtime build or establish overall profitability.

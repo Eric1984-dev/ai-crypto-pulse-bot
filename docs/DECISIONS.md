@@ -35,9 +35,11 @@ Gedeelde cash en risicoregels:
 - Verwijder de V2.1 confidence- en timeframe-alignment-entrygates. Confidence
   blijft alleen een opgeslagen informatieve waarde en is geen gekalibreerde
   winstkans.
-- Gebruik voor exits 1m-candle-low-controle binnen de bestaande vijfminutencyclus,
-  de fee/slippage-gemodelleerde 5%-nettoverliesstop en de strategie-specifieke
-  regels hierboven. Er is geen vaste take-profit.
+- Gebruik voor exits 1m-candle high/low-controle binnen de bestaande
+  vijfminutencyclus, de fee/slippage-gemodelleerde 5%-nettoverliesstop, de
+  strategie-specifieke regels hierboven en één 50%-partial sale bij +1,0%
+  geschatte netto-winst per strategie. De resterende helft blijft onder de
+  bestaande exits; dit is geen volledige vaste take-profit.
 
 Evaluatie vooraf vastgelegd:
 
@@ -63,6 +65,37 @@ ALGO-EUR geopend, doordat de executor alfabetisch op symbool ordent. Dit moet
 worden beoordeeld voordat XSMOM-prestaties worden geïnterpreteerd. De actuele
 waarde van `ENABLE_LIVE_TRADING=false` is niet bevestigd. Geen hypothese heeft
 bewezen positieve netto-expectancy.
+
+### Eenmalige gedeeltelijke winstneming
+
+Besluit:
+
+Voor elk van de drie v3-strategieën verkoopt de paper executor eenmaal 50% van
+de resterende positie wanneer de geschatte netto-opbrengst, na gemodelleerde
+fee en slippage, minstens 1,0% boven de resterende kostbasis ligt. De andere
+helft blijft open en behoudt de bestaande stop- en strategie-exits.
+
+Reden:
+
+Dit is een begrensde paper-experimentregel om een deel van een open winst te
+realiseren zonder de gehele positie voortijdig te sluiten. Het beschermt niet
+tegen koersgaps, de vijfminutencyclus of fills die slechter zijn dan het model.
+
+Randvoorwaarden:
+
+- De partial sale krijgt een eigen SELL-ledgerregel en vermindert de open
+  positiehoeveelheid; een latere volledige sluiting maakt een tweede SELL aan.
+- Phase 8.19 moet vóór uitrol worden toegepast. Deze migration staat meerdere
+  SELL-legs per positie toe, behoudt maximaal één BUY per positie en aggregeert
+  de legs voor forward-statistieken.
+- De runtime blijft vijfminutencycli gebruiken. Er is geen aparte exit-scheduler
+  of bewijs van Pi-headroom voor een volledige cyclus per minuut.
+
+Status:
+
+Code en migration zijn lokaal voorbereid; productiecode, productiedatabase en
+dashboard zijn hiermee niet aangepast. De regel is niet op prestaties
+gevalideerd.
 
 ---
 

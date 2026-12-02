@@ -321,7 +321,11 @@ function createAiPerformance(decisions, trades, decisionSummary = null) {
   const buyOutcomes = matchBuyDecisionOutcomes(trades, decisionById);
   const sellTrades = trades.filter(({ side }) => side === "SELL");
   for (const trade of sellTrades) {
-    if (["ATR_TRAILING_EXIT", "MAX_POSITION_LOSS_EXIT"].includes(trade.execution_reason)
+    if ([
+      "ATR_TRAILING_EXIT",
+      "MAX_POSITION_LOSS_EXIT",
+      "PARTIAL_PROFIT_TAKE"
+    ].includes(trade.execution_reason)
       && !trade.ai_decision_id) {
       continue;
     }

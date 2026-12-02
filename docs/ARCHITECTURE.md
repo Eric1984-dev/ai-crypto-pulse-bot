@@ -44,8 +44,9 @@ by symbol rather than momentum rank, so it opened rank-4 ALGO-EUR while
 skipping rank-2 XPL-EUR. See the [first-cycle analysis](reports/new_strategy_2026-12-02.md).
 
 EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
-modeled 5% net-loss stop. XSMOM adds a net break-even/1.5 × 4h ATR trail after
-estimated net profit reaches 0.5% of entry cost. Persisted high-water and stop
+modeled 5% net-loss stop. XSMOM adds a +0.25% minimum modeled net-profit
+floor/1.5 × 4h ATR trail after estimated net profit reaches 0.5% of entry cost.
+Persisted high-water and stop
 values allow existing XSMOM positions to use the rule after runtime rollout.
 Closed 1m candle lows are evaluated during the existing five-minute cycle,
 not continuously. The simulated stop is not a real exchange order or fill
@@ -425,7 +426,7 @@ Each user profile without a portfolio is provisioned with a €10,000 simulated 
 
 ## Active Position Exit Policy
 
-The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to net break-even, and then trails the high-water price by 1.5 × closed 4h ATR. The loss threshold and break-even calculation include modeled exit fee and slippage, but are not guaranteed realized outcomes because the runtime evaluates stored marks and gaps can exceed the trigger. Missing, stale, incomplete, misaligned, or gapped candles cannot create or advance the ATR trail; existing stops remain active. The current schema already stores the needed high-water, stop, and exit-cursor values; this policy change requires no migration.
+The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to lock at least 0.25% modeled net profit, and then trails the high-water price by 1.5 × closed 4h ATR. In addition, each v3 position sells 50% once when estimated net profit reaches 1.0%; its remainder keeps the existing strategy exits and stops. Fees and slippage are included in the modeled target, but a gap can still cause lower proceeds. The runtime checks valid closed 1m candles across missing-minute gaps; a delayed partial-profit trigger uses a fresh mark only if it remains above the target, otherwise it advances the checked candle cursor and waits for a new trigger. A stale mark defers an old trigger without advancing the cursor. These checks run in the existing five-minute cycle, not continuously. Phase 8.19 enables the partial-trade reason, multiple SELLs per position, and closed-position metric aggregation; it must be applied before rollout.
 
 ## Shadow Exit Scenarios
 

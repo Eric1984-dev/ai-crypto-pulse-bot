@@ -28,7 +28,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.15-paper-execution-audit.sql \
   migrations/phase-8.16-paper-execution-audit-conflict-key-select.sql \
   migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql \
-  migrations/phase-8.18-shared-portfolio-strategy-experiment.sql
+  migrations/phase-8.18-shared-portfolio-strategy-experiment.sql \
+  migrations/phase-8.19-partial-profit-taking.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -275,6 +276,55 @@ ORDER BY relation.relname, constraint_row.conname;"
 Confirm the definitions include the three new reason codes. Do not deploy or
 restart the Pi runtime as part of this local code change; the operator must
 review and apply the migration and separately manage runtime updates.
+
+## Phase 8.19 partial profit-taking
+
+Phase 8.19 is additive and depends on Phase 8.18. It allows the new
+`PARTIAL_PROFIT_TAKE` trade reason, replaces the unique `(position_id, side)`
+trade index with a non-unique lookup index, preserves at most one BUY per
+position with a filtered unique index, and updates the strategy forward-metrics
+view to aggregate multiple SELL legs into one closed-position result. It does
+not reset or otherwise change the portfolio, positions, or trade rows. The
+runtime must remain stopped and a fresh backup must be made before applying.
+Record the portfolio's open-position and trade-row counts first, then compare
+them after the migration.
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.19-partial-profit-taking.sql
+```
+
+Verify the trade reason constraint and both index invariants:
+
+```bash
+sudo -u postgres psql --dbname=ai_crypto_bot_store --command="
+SELECT conname, pg_catalog.pg_get_constraintdef(oid) AS definition
+FROM pg_catalog.pg_constraint
+WHERE conrelid = 'public.\"AI_Crypto_Bot_Trades\"'::regclass
+  AND conname = 'AI_Crypto_Bot_Trades_execution_reason_valid';
+SELECT indexname, indexdef
+FROM pg_catalog.pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN (
+    'AI_Crypto_Bot_Trades_position_side_key',
+    'AI_Crypto_Bot_Trades_one_buy_per_position_key'
+  )
+ORDER BY indexname;
+SELECT strategy_version, closed_trades, net_pnl, net_expectancy,
+       profit_factor, win_rate_pct
+FROM public.\"AI_Crypto_Bot_Strategy_Forward_Metrics\"
+ORDER BY strategy_version;
+"
+```
+
+Confirm the constraint contains `PARTIAL_PROFIT_TAKE`, the side lookup index is
+non-unique, the BUY-per-position index is unique and filtered to BUY rows, and
+the view returns all three strategy versions. Confirm the pre/post position and
+trade counts match. Install the matching runtime code only after the migration
+is verified; restart it through the operator-managed procedure and confirm a
+healthy cycle. This repository change does not apply the migration, deploy
+code, or restart the Pi.
 
 ## Phase 8.18 shared strategy attribution
 

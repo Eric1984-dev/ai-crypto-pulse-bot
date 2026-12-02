@@ -130,6 +130,13 @@ test("trade history renders all required fields as text and treats buys as unrea
         price: "69421.22",
         realized_pnl: "-10",
         execution_reason: "MAX_POSITION_LOSS_EXIT"
+      }),
+      createTradeRow({
+        id: "trade-6",
+        quantity: "0.5",
+        price: "101.90",
+        realized_pnl: "0.50",
+        execution_reason: "PARTIAL_PROFIT_TAKE"
       })
     ],
     stats: {
@@ -145,7 +152,7 @@ test("trade history renders all required fields as text and treats buys as unrea
 
   assert.equal(table.hidden, false);
   assert.equal(empty.hidden, true);
-  assert.equal(rows.children.length, 5);
+  assert.equal(rows.children.length, 6);
   assert.equal(elements.get('[data-history-value="closedTrades"]').textContent, "1");
   assert.match(rows.children[0].children[0].textContent, /12:00/);
   assert.equal(rows.children[0].children[1].textContent, "<img src=x>");
@@ -201,13 +208,18 @@ test("trade history renders all required fields as text and treats buys as unrea
   );
   assert.equal(rows.children[4].children[9].textContent, "CLOSED · 5% Net-Loss Stop · Paper Trade");
   assert.match(rows.children[4].children[8].textContent, /5% maximum modeled net loss/);
+  assert.equal(
+    rows.children[5].children[9].textContent,
+    "PARTIAL · +1.0% Net Profit Take · Paper Trade"
+  );
+  assert.match(rows.children[5].children[8].textContent, /one-time 50% partial sale/);
   assert.equal(rows.children[1].children[7].textContent, "+€118.69 (+11.84%)");
   assert.deepEqual(
     rows.children[1].children[8].children[0].children.map((line) => line.textContent),
     [
       "Entry Price: €1,002.50",
       "Exit Price: €1,124.00",
-      "Exit Rule: 1.5 × 5m ATR trail, activated at +€3 net",
+      "Exit Rule: strategy-specific ATR trailing stop",
       "Realized P&L: +€118.69 (+11.84%)"
     ]
   );
