@@ -443,10 +443,10 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-value=\"openPositionAiStatus\"]")[0].textContent, "2");
   const statusCards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;
   assert.equal(statusCards.length, 2);
-  assert.match(statusCards[0].textContent, /BEAM-EUR.*DecisionHOLD.*Market ViewNeutral.*AI CommentaryNo strong bullish or bearish trend detected\..*Current Unrealized P&L-€125\.78 \(-12\.58%\).*Updated20\/03\/2026, 12:01/s);
-  assert.equal(statusCards[0].children[1].children[3].children[1].dataset.valueTone, "negative");
+  assert.match(statusCards[0].textContent, /BEAM-EUR.*DecisionHOLD.*StrategyNot recorded.*Strategy ContextMarket strength: Neutral\..*Decision RationaleNo strong bullish or bearish trend detected\..*Current Unrealized P&L-€125\.78 \(-12\.58%\).*Updated20\/03\/2026, 12:01/s);
+  assert.equal(statusCards[0].children[1].children[4].children[1].dataset.valueTone, "negative");
   assert.doesNotMatch(statusCards[0].textContent, /Confidence|55\.55|-7\.59/);
-  assert.match(statusCards[1].textContent, /WIN-EUR.*DecisionNo decision.*Market ViewUnavailable.*AI CommentaryNo recent AI decision is available for this market\..*Current Unrealized P&L\+€34\.52 \(\+3\.45%\).*Updated—/s);
+  assert.match(statusCards[1].textContent, /WIN-EUR.*DecisionNo decision.*StrategyNo recent signal.*Strategy ContextNo recent signal is available for this market\..*Decision RationaleNo recent AI decision is available for this market\..*Current Unrealized P&L\+€34\.52 \(\+3\.45%\).*Updated—/s);
   assert.equal(elements.get("[data-dashboard-list=\"positions\"]")[0].hidden, false);
   assert.equal(elements.get("[data-dashboard-empty=\"positions\"]")[0].hidden, true);
   assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "1");
@@ -477,7 +477,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-empty=\"near-buy-markets\"]")[0].hidden, false);
 });
 
-test("dashboard maps market-strength boundaries to the requested market views", () => {
+test("dashboard maps market-strength boundaries to readable strategy context", () => {
   const { dashboardDocument, elements } = createDashboardDocument();
   const strengths = [-40, -39.99, -20, -19.99, 19.99, 20, 39.99, 40];
   const expectedViews = [
@@ -512,8 +512,8 @@ test("dashboard maps market-strength boundaries to the requested market views", 
 
   const cards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;
   assert.deepEqual(cards.map((card) => (
-    card.children[1].children[1].children[1].textContent
-  )), expectedViews);
+    card.children[1].children[2].children[1].textContent
+  )), expectedViews.map((view) => `Market strength: ${view}.`));
 
   dashboard.renderDashboard({
     openPositionAiStatus: {
@@ -533,11 +533,11 @@ test("dashboard maps market-strength boundaries to the requested market views", 
     }
   }, dashboardDocument, null);
   const mixedCard = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children[0];
-  assert.match(mixedCard.textContent, /Market ViewMixed Timeframe Trends/);
+  assert.match(mixedCard.textContent, /Strategy ContextMixed timeframe trends\./);
   assert.match(mixedCard.textContent, /new entries are blocked/);
 });
 
-test("dashboard AI commentary is short, decision-aware, and adapts HOLD to market view", () => {
+test("dashboard rationale is short, decision-aware, and adapts HOLD to strategy context", () => {
   const { dashboardDocument, elements } = createDashboardDocument();
   const cases = [
     ["BUY", 40, "Bullish trend detected. AI currently favors upward continuation."],
@@ -546,7 +546,7 @@ test("dashboard AI commentary is short, decision-aware, and adapts HOLD to marke
     ["HOLD", 0, "No strong bullish or bearish trend detected."],
     ["HOLD", 20, "Bullish conditions are present, but the AI currently recommends holding."],
     ["HOLD", -20, "Bearish pressure is present, but the AI currently recommends holding."],
-    ["HOLD", null, "Market conditions are unavailable; the AI currently recommends holding."]
+    ["HOLD", null, "This strategy does not provide an aggregate market-strength score; see its context above."]
   ];
 
   dashboard.renderDashboard({
@@ -567,12 +567,65 @@ test("dashboard AI commentary is short, decision-aware, and adapts HOLD to marke
   }, dashboardDocument, null);
 
   const cards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;
-  assert.deepEqual(cards.map((card) => card.children[1].children[2].children[1].textContent), (
+  assert.deepEqual(cards.map((card) => card.children[1].children[3].children[1].textContent), (
     cases.map(([, , commentary]) => commentary)
   ));
   for (const card of cards) {
     assert.doesNotMatch(card.textContent, /Confidence|83\.25|Market Strength|(?:^|\s)(?:40|-40|20|-20)(?:\s|$)/);
   }
+});
+
+test("position AI status explains v3 Donchian context instead of reporting missing market data", () => {
+  const { dashboardDocument, elements } = createDashboardDocument();
+  dashboard.renderDashboard({
+    openPositionAiStatus: {
+      count: 1,
+      items: [{
+        symbol: "ALGO-EUR",
+        amount: 1,
+        entry_price: 1,
+        current_market_price: 1,
+        latestAiDecision: {
+          decision: "HOLD",
+          strategyName: "CryptoPulse Donchian Regime",
+          strategyVersion: "3.0.0-donchian-regime",
+          reason: "BTC_ETH_REGIME_OFF: CryptoPulse Donchian Regime (3.0.0-donchian-regime).",
+          marketStrength: null,
+          strategyIndicators: {
+            regimeAvailable: true,
+            regimeBullish: false,
+            btcAboveDailyEma50: false,
+            ethAboveDailyEma50: false,
+            marketData: { available: true }
+          }
+        }
+      }]
+    }
+  }, dashboardDocument, null);
+
+  const card = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children[0];
+  assert.match(card.textContent, /StrategyCryptoPulse Donchian Regime · 3\.0\.0-donchian-regime/);
+  assert.match(card.textContent, /Strategy ContextBTC and ETH are below their daily EMA50 \(regime off\)\./);
+  assert.match(card.textContent, /Decision RationaleThe Donchian BTC\/ETH daily EMA50 filter is off\./);
+  assert.doesNotMatch(card.textContent, /Unavailable|market conditions are unavailable/i);
+
+  dashboard.renderDashboard({
+    openPositionAiStatus: {
+      count: 1,
+      items: [{
+        symbol: "DATA-EUR",
+        amount: 1,
+        entry_price: 1,
+        latestAiDecision: {
+          decision: "WAIT",
+          strategyVersion: "legacy",
+          strategyIndicators: { marketData: { available: false } }
+        }
+      }]
+    }
+  }, dashboardDocument, null);
+  const unavailableCard = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children[0];
+  assert.match(unavailableCard.textContent, /Strategy ContextMarket data was unavailable for this signal\./);
 });
 
 test("dashboard omits all scanner content and uses only its watched-market summary", () => {

@@ -59,13 +59,16 @@ const OPEN_POSITIONS_SQL = `
          latest_decision.confidence AS latest_ai_confidence,
          latest_decision.reason AS latest_ai_reason,
          latest_decision.indicators AS latest_ai_indicators,
+         latest_decision.strategy_name AS latest_ai_strategy_name,
+         latest_decision.strategy_version AS latest_ai_strategy_version,
          latest_decision.created_at AS latest_ai_created_at
   FROM public."AI_Crypto_Bot_Positions" AS position
   LEFT JOIN public."AI_Crypto_Bot_Market_Data" AS market_data
     ON market_data.symbol = position.symbol
   LEFT JOIN LATERAL (
     SELECT decision.decision, decision.confidence, decision.reason,
-           decision.indicators, decision.created_at
+           decision.indicators, decision.strategy_name, decision.strategy_version,
+           decision.created_at
     FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
     WHERE decision.symbol = position.symbol
     ORDER BY decision.created_at DESC, decision.id DESC
@@ -997,6 +1000,9 @@ export class DashboardRepository {
               confidence: position.latest_ai_confidence,
               marketStrength: position.latest_ai_indicators?.marketStrength ?? null,
               directionalAlignment: readDirectionalAlignment(position.latest_ai_indicators),
+              strategyIndicators: position.latest_ai_indicators,
+              strategyName: position.latest_ai_strategy_name,
+              strategyVersion: position.latest_ai_strategy_version,
               reason: position.latest_ai_reason,
               created_at: position.latest_ai_created_at
             }

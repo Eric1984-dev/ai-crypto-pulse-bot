@@ -739,25 +739,28 @@
         symbol.textContent = item.symbol || "—";
         details.className = "position-ai-status-details";
 
-        const marketStrength = latestDecision && latestDecision.marketStrength;
-        const marketView = describeMarketView(
-          marketStrength,
-          latestDecision && latestDecision.directionalAlignment
-        );
+        const strategyContext = describeStrategyContext(latestDecision);
         appendPositionAiField(documentRef, details, "decision", "Decision", decision);
         appendPositionAiField(
           documentRef,
           details,
-          "marketView",
-          "Market View",
-          marketView
+          "strategy",
+          "Strategy",
+          describePositionStrategy(latestDecision)
+        );
+        appendPositionAiField(
+          documentRef,
+          details,
+          "strategyContext",
+          "Strategy Context",
+          strategyContext
         );
         appendPositionAiField(
           documentRef,
           details,
           "aiCommentary",
-          "AI Commentary",
-          describeAiCommentary(latestDecision && latestDecision.decision, marketView)
+          "Decision Rationale",
+          describeAiCommentary(latestDecision, strategyContext)
         );
         appendPositionAiField(
           documentRef,
@@ -848,15 +851,104 @@
     details.append(field);
   }
 
-  function describeMarketView(value, directionalAlignment) {
-    if (directionalAlignment === false) {
-      return "Mixed Timeframe Trends";
+  function describePositionStrategy(latestDecision) {
+    if (!latestDecision) {
+      return "No recent signal";
     }
+    const name = typeof latestDecision.strategyName === "string"
+      ? latestDecision.strategyName.trim()
+      : "";
+    const version = typeof latestDecision.strategyVersion === "string"
+      ? latestDecision.strategyVersion.trim()
+      : "";
+    return [name, version].filter(Boolean).join(" · ") || "Not recorded";
+  }
+
+  function describeStrategyContext(latestDecision) {
+    if (!latestDecision) {
+      return "No recent signal is available for this market.";
+    }
+    const indicators = latestDecision.strategyIndicators
+      && typeof latestDecision.strategyIndicators === "object"
+      ? latestDecision.strategyIndicators
+      : {};
+    const strategyVersion = latestDecision.strategyVersion || indicators.strategyVersion;
+    const reasonCode = getDecisionReasonCode(latestDecision.reason);
+
+    if (strategyVersion === "3.0.0-donchian-regime") {
+      if (indicators.regimeAvailable !== true) {
+        return "BTC/ETH regime data unavailable.";
+      }
+      if (indicators.regimeBullish === true) {
+        return "BTC and ETH are above their daily EMA50 (regime on).";
+      }
+      if (indicators.btcAboveDailyEma50 === false
+        && indicators.ethAboveDailyEma50 === false) {
+        return "BTC and ETH are below their daily EMA50 (regime off).";
+      }
+      return "The BTC/ETH daily EMA50 regime is off.";
+    }
+
+    if (strategyVersion === "3.0.0-ema-4h") {
+      if (reasonCode === "EMA_POSITION_HELD") {
+        return "The 4-hour EMA exit condition has not triggered.";
+      }
+      const checks = indicators.entryChecks;
+      if (checks && typeof checks === "object") {
+        if (checks.crossDown === true) {
+          return "The 4-hour EMA crossover turned down.";
+        }
+        const missingChecks = [];
+        if (checks.crossUp !== true) {
+          missingChecks.push("4-hour EMA crossover not confirmed");
+        }
+        if (checks.volumeConfirmed !== true) {
+          missingChecks.push("volume not confirmed");
+        }
+        if (checks.dailyTrendPositive !== true) {
+          missingChecks.push("daily trend below EMA50");
+        }
+        if (missingChecks.length === 0) {
+          return "The 4-hour EMA, volume, and daily trend checks are confirmed.";
+        }
+        return missingChecks.join("; ");
+      }
+    }
+
+    if (strategyVersion === "3.0.0-xsmom-slow") {
+      if (Number.isSafeInteger(indicators.rank) && indicators.rank > 0) {
+        return `Cross-sectional momentum rank #${indicators.rank}.`;
+      }
+      if (indicators.positiveAbsoluteMomentum === false) {
+        return "7-day and 14-day momentum are not both positive.";
+      }
+      if (indicators.rebalanceDue === false) {
+        return "The momentum rebalance is not due.";
+      }
+    }
+
+    if (indicators.marketData && indicators.marketData.available === false) {
+      return "Market data was unavailable for this signal.";
+    }
+    if (latestDecision.directionalAlignment === false) {
+      return "Mixed timeframe trends.";
+    }
+    const marketView = describeMarketView(latestDecision.marketStrength);
+    if (marketView !== null) {
+      return `Market strength: ${marketView}.`;
+    }
+    if (indicators.marketData && indicators.marketData.available === true) {
+      return "Market data is available; this strategy does not provide an aggregate market-strength score.";
+    }
+    return "No market-strength score was stored with this signal.";
+  }
+
+  function describeMarketView(value) {
     const strength = value === null || value === undefined
       ? null
       : typeof value === "number" ? value : Number(value);
     if (strength === null || !Number.isFinite(strength)) {
-      return "Unavailable";
+      return null;
     }
     if (strength <= -40) {
       return "Strong Bearish";
@@ -873,16 +965,52 @@
     return "Strong Bullish";
   }
 
-  function describeAiCommentary(decision, marketView) {
-    const normalizedDecision = typeof decision === "string" ? decision.toUpperCase() : "";
+  function getDecisionReasonCode(reason) {
+    return typeof reason === "string" && reason.trim()
+      ? reason.split(":", 1)[0].trim()
+      : "";
+  }
+
+  function describeAiCommentary(latestDecision, strategyContext) {
+    if (!latestDecision) {
+      return "No recent AI decision is available for this market.";
+    }
+    const normalizedDecision = typeof latestDecision.decision === "string"
+      ? latestDecision.decision.toUpperCase()
+      : "";
+    const reasonCode = getDecisionReasonCode(latestDecision.reason);
+    const strategyRationales = {
+      BTC_ETH_REGIME_OFF: "The Donchian BTC/ETH daily EMA50 filter is off.",
+      BTC_ETH_REGIME_DATA_UNAVAILABLE: "BTC/ETH regime data was unavailable for this analysis.",
+      DONCHIAN_CLOSE_BELOW_20_BAR_LOW: "Price closed below the prior 20-bar low.",
+      DONCHIAN_BREAKOUT_55: "Price broke above the prior 55-bar high.",
+      DONCHIAN_BREAKOUT_NOT_CONFIRMED: "Price did not break above the prior 55-bar high.",
+      EMA_CROSS_DOWN_4H: "The 4-hour EMA crossed down.",
+      EMA_POSITION_HELD: "The 4-hour EMA exit condition has not triggered.",
+      EMA_CROSS_UP_4H: "The 4-hour EMA crossover, volume, and daily-trend checks passed.",
+      EMA_ENTRY_NOT_CONFIRMED: "The 4-hour EMA entry checks are not all confirmed.",
+      XSMOM_REBALANCE_NOT_DUE: "The next momentum rebalance is not due.",
+      XSMOM_OUTSIDE_TOP_5: "This market is outside the top five momentum ranks.",
+      XSMOM_TOP_5: "This market is among the top five by 7-day and 14-day momentum.",
+      XSMOM_OUTSIDE_TOP_10: "This market is outside the top ten momentum ranks.",
+      XSMOM_HYSTERESIS_HOLD: "The market remains within the momentum strategy's hold range."
+    };
+    if (Object.prototype.hasOwnProperty.call(strategyRationales, reasonCode)) {
+      return strategyRationales[reasonCode];
+    }
+    if (typeof latestDecision.reason === "string"
+      && latestDecision.reason.trim()
+      && !latestDecision.reason.includes(":")) {
+      return latestDecision.reason.trim();
+    }
     if (normalizedDecision === "BUY") {
-      if (marketView === "Mixed Timeframe Trends") {
+      if (strategyContext === "Mixed timeframe trends.") {
         return "The daily-led BUY conflicts with the hourly trend; new entries are blocked.";
       }
       return "Bullish trend detected. AI currently favors upward continuation.";
     }
     if (normalizedDecision === "SELL") {
-      if (marketView === "Mixed Timeframe Trends") {
+      if (strategyContext === "Mixed timeframe trends.") {
         return "The timeframes conflict; this SELL remains available to reduce exposure.";
       }
       return "Bearish trend detected. Downside risk currently outweighs upside potential.";
@@ -891,19 +1019,21 @@
       return "Insufficient or unreliable data. AI is waiting for better market conditions.";
     }
     if (normalizedDecision === "HOLD") {
-      if (marketView === "Mixed Timeframe Trends") {
+      if (strategyContext === "Mixed timeframe trends.") {
         return "The daily and hourly trends conflict; no new directional entry is allowed.";
       }
-      if (marketView === "Bullish" || marketView === "Strong Bullish") {
+      if (strategyContext === "Market strength: Bullish."
+        || strategyContext === "Market strength: Strong Bullish.") {
         return "Bullish conditions are present, but the AI currently recommends holding.";
       }
-      if (marketView === "Bearish" || marketView === "Strong Bearish") {
+      if (strategyContext === "Market strength: Bearish."
+        || strategyContext === "Market strength: Strong Bearish.") {
         return "Bearish pressure is present, but the AI currently recommends holding.";
       }
-      if (marketView === "Neutral") {
+      if (strategyContext === "Market strength: Neutral.") {
         return "No strong bullish or bearish trend detected.";
       }
-      return "Market conditions are unavailable; the AI currently recommends holding.";
+      return "This strategy does not provide an aggregate market-strength score; see its context above.";
     }
     return "No recent AI decision is available for this market.";
   }
