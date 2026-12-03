@@ -1,3 +1,5 @@
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export class RuntimeCycleError extends Error {
   constructor(stage, cause) {
     super(`The runtime cycle failed during ${stage}.`, { cause });
@@ -72,7 +74,9 @@ export function createRuntimeCycle({
         });
         await assertOwnership();
         const analysis = await analyzeMarkets();
-        if (analysis?.status !== "completed") {
+        if (analysis?.status !== "completed"
+          || typeof analysis.analysisRunId !== "string"
+          || !UUID_PATTERN.test(analysis.analysisRunId)) {
           throw new RuntimeCycleError(stage);
         }
         stages.aiAnalysis = analysis.status;
@@ -86,7 +90,9 @@ export function createRuntimeCycle({
         });
         stage = "paper-trading";
         await assertOwnership();
-        const trading = await runPaperTrading();
+        const trading = await runPaperTrading({
+          analysisRunId: analysis.analysisRunId
+        });
         if (!["COMPLETED", "SKIPPED"].includes(trading?.status)) {
           throw new RuntimeCycleError(stage);
         }

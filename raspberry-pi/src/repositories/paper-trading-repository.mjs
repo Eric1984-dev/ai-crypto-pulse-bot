@@ -102,7 +102,12 @@ const LATEST_DECISIONS_SQL = `
          latest_decision.indicators,
          latest_decision.created_at,
          latest_decision.strategy_name,
-         latest_decision.strategy_version
+         latest_decision.strategy_version,
+         latest_decision.analysis_run_id,
+         latest_decision.market_price,
+         latest_decision.market_snapshot_at,
+         latest_decision.market_bid,
+         latest_decision.market_ask
   FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market
   CROSS JOIN (
     VALUES
@@ -118,7 +123,12 @@ const LATEST_DECISIONS_SQL = `
            decision.indicators,
            decision.created_at,
            decision.strategy_name,
-           decision.strategy_version
+           decision.strategy_version,
+           decision.analysis_run_id,
+           decision.market_price,
+           decision.market_snapshot_at,
+           decision.market_bid,
+           decision.market_ask
     FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
     WHERE decision.symbol = watched_market.symbol
       AND decision.strategy_version = strategy.strategy_version
@@ -263,6 +273,8 @@ const OPEN_POSITION_TOTALS_SQL = `
 const MARKET_DATA_SQL = `
   SELECT market_data.symbol,
          market_data.price,
+         market_data.bid,
+         market_data.ask,
          market_data.captured_at
   FROM public."AI_Crypto_Bot_Market_Data" AS market_data
   WHERE market_data.symbol = ANY($1::text[])
@@ -434,10 +446,24 @@ const INSERT_TRADE_SQL = `
 const INSERT_PAPER_EXECUTION_AUDIT_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit"
     (evaluation_run_id, portfolio_id, decision_id, symbol, action, confidence,
-     decision_at, evaluated_at, outcome, reason_code, trade_id)
+     decision_at, evaluated_at, outcome, reason_code, trade_id, analysis_run_id,
+     market_price, market_snapshot_at, market_bid, market_ask)
   VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::numeric,
-          $7::timestamptz, $8::timestamptz, $9::text, $10::text, $11::uuid)
+          $7::timestamptz, $8::timestamptz, $9::text, $10::text, $11::uuid,
+          $12::uuid, $13::numeric, $14::timestamptz, $15::numeric, $16::numeric)
   ON CONFLICT (evaluation_run_id, portfolio_id, decision_id) DO NOTHING
+`;
+
+const INSERT_PAPER_EXIT_EVALUATION_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Paper_Exit_Evaluations"
+    (evaluation_run_id, analysis_run_id, portfolio_id, position_id, symbol,
+     strategy_version, evaluated_at, outcome, reason_code, trigger_source,
+     trigger_candle_at, market_price, market_snapshot_at, market_bid, market_ask,
+     exit_price, exit_assessment, trade_id)
+  VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text,
+          $7::timestamptz, $8::text, $9::text, $10::text, $11::timestamptz,
+          $12::numeric, $13::timestamptz, $14::numeric, $15::numeric,
+          $16::numeric, $17::jsonb, $18::uuid)
 `;
 
 const INSERT_POSITION_SQL = `
@@ -676,6 +702,10 @@ export class PaperTradingRepository {
         );
       }
       requireTimestamp(decision.created_at, "decision timestamp");
+      if (decision.analysis_run_id !== null && decision.analysis_run_id !== undefined) {
+        requireUuid(decision.analysis_run_id, "analysis run id");
+      }
+      validateOptionalMarketContext(decision, "decision market");
     }
     return result.rows;
   }
@@ -691,7 +721,12 @@ export class PaperTradingRepository {
     evaluatedAt,
     outcome,
     reasonCode,
-    tradeId = null
+    tradeId = null,
+    analysisRunId = null,
+    marketPrice = null,
+    marketSnapshotAt = null,
+    marketBid = null,
+    marketAsk = null
   }) {
     if (!PAPER_EXECUTION_OUTCOMES.has(outcome)
       || !PAPER_EXECUTION_REASONS.has(reasonCode)
@@ -700,6 +735,12 @@ export class PaperTradingRepository {
       || (outcome === "SKIPPED" && tradeId !== null)) {
       throw new TypeError("The paper execution audit record is invalid.");
     }
+    validateOptionalMarketContext({
+      market_price: marketPrice,
+      market_snapshot_at: marketSnapshotAt,
+      market_bid: marketBid,
+      market_ask: marketAsk
+    }, "execution market");
     const result = await client.query(INSERT_PAPER_EXECUTION_AUDIT_SQL, [
       requireUuid(evaluationRunId, "evaluation run id"),
       requireUuid(portfolioId, "portfolio id"),
@@ -711,6 +752,72 @@ export class PaperTradingRepository {
       requireTimestamp(evaluatedAt, "evaluation timestamp"),
       outcome,
       reasonCode,
+      tradeId === null ? null : requireUuid(tradeId, "paper trade id"),
+      analysisRunId === null ? null : requireUuid(analysisRunId, "analysis run id"),
+      optionalNumeric(marketPrice, "execution market price"),
+      optionalTimestamp(marketSnapshotAt, "execution market snapshot timestamp"),
+      optionalNumeric(marketBid, "execution market bid"),
+      optionalNumeric(marketAsk, "execution market ask")
+    ]);
+    return result.rowCount === 1;
+  }
+
+  async recordPaperExitEvaluation(client, {
+    evaluationRunId,
+    analysisRunId = null,
+    portfolioId,
+    positionId,
+    symbol,
+    strategyVersion,
+    evaluatedAt,
+    outcome,
+    reasonCode,
+    triggerSource = null,
+    triggerCandleAt = null,
+    marketPrice = null,
+    marketSnapshotAt = null,
+    marketBid = null,
+    marketAsk = null,
+    exitPrice = null,
+    assessment,
+    tradeId = null
+  }) {
+    if (!["NO_ACTION", "EXECUTED", "SKIPPED"].includes(outcome)
+      || typeof reasonCode !== "string" || !/^[A-Z0-9_]{1,64}$/.test(reasonCode)
+      || typeof strategyVersion !== "string" || strategyVersion.trim() === ""
+      || (triggerSource !== null
+        && (typeof triggerSource !== "string" || !/^[A-Z0-9_]{1,64}$/.test(triggerSource)))
+      || !assessment || typeof assessment !== "object" || Array.isArray(assessment)
+      || (outcome === "EXECUTED" && tradeId === null)
+      || (outcome !== "EXECUTED" && tradeId !== null)) {
+      throw new TypeError("The paper position-exit evaluation record is invalid.");
+    }
+    validateOptionalMarketContext({
+      market_price: marketPrice,
+      market_snapshot_at: marketSnapshotAt,
+      market_bid: marketBid,
+      market_ask: marketAsk
+    }, "exit evaluation market");
+    const result = await client.query(INSERT_PAPER_EXIT_EVALUATION_SQL, [
+      requireUuid(evaluationRunId, "evaluation run id"),
+      analysisRunId === null ? null : requireUuid(analysisRunId, "analysis run id"),
+      requireUuid(portfolioId, "portfolio id"),
+      requireUuid(positionId, "position id"),
+      requireSymbol(symbol),
+      strategyVersion,
+      requireTimestamp(evaluatedAt, "exit evaluation timestamp"),
+      outcome,
+      reasonCode,
+      triggerSource,
+      triggerCandleAt === null
+        ? null
+        : requireTimestamp(triggerCandleAt, "exit trigger candle timestamp"),
+      optionalNumeric(marketPrice, "exit evaluation market price"),
+      optionalTimestamp(marketSnapshotAt, "exit evaluation snapshot timestamp"),
+      optionalNumeric(marketBid, "exit evaluation market bid"),
+      optionalNumeric(marketAsk, "exit evaluation market ask"),
+      exitPrice === null ? null : requireNumeric(exitPrice, "exit evaluation price"),
+      JSON.stringify(assessment),
       tradeId === null ? null : requireUuid(tradeId, "paper trade id")
     ]);
     return result.rowCount === 1;
@@ -1440,6 +1547,34 @@ function requireSymbol(value) {
     );
   }
   return value;
+}
+
+function validateOptionalMarketContext(context, label) {
+  const price = context.market_price ?? null;
+  const snapshotAt = context.market_snapshot_at ?? null;
+  const bid = context.market_bid ?? null;
+  const ask = context.market_ask ?? null;
+  if ((price === null) !== (snapshotAt === null)
+    || price !== null && Number(requireNumeric(price, `${label} price`)) <= 0
+    || bid !== null && Number(requireNumeric(bid, `${label} bid`)) <= 0
+    || ask !== null && Number(requireNumeric(ask, `${label} ask`)) <= 0
+    || bid !== null && ask !== null && Number(bid) > Number(ask)) {
+    throw new PaperTradingRepositoryError(
+      `The ${label} price or quote context is invalid.`,
+      "PAPER_TRADING_MARKET_DATA_INVALID"
+    );
+  }
+  if (snapshotAt !== null) {
+    requireTimestamp(snapshotAt, `${label} snapshot timestamp`);
+  }
+}
+
+function optionalNumeric(value, label) {
+  return value === null || value === undefined ? null : requireNumeric(value, label);
+}
+
+function optionalTimestamp(value, label) {
+  return value === null || value === undefined ? null : requireTimestamp(value, label);
 }
 
 function requireNumeric(value, label) {

@@ -19,13 +19,17 @@ heeft geen Pi-reset uitgevoerd.
 `sql/reset-system-paper-data.sql` wist in één transactie:
 
 - paper execution-audit (eerst, vanwege de foreign key naar trades);
+- paper-exit-evaluaties;
 - trades, posities, portfolio-snapshots en AI-beslissingen;
+- analysis-run/decision-links en analysis-runs;
 - shadow-exit events/scenario's en analytics-runs, indien geïnstalleerd;
-- marktprijs-snapshots en alle candlehistorie;
+- marktprijs-snapshots, alle candlehistorie en geregistreerde candlegaps;
 - scanner-events;
 - strategie-wijzigingen, strategieprestaties en backtests.
 
-De bestaande profielrijen, de watched-marketslijst, het systeemportfolio en de
+De Phase 8.21 analysis-run-, run/decision-, gap- en exit-evaluatiehistorie
+wordt door deze expliciete reset eveneens verwijderd. De bestaande
+profielrijen, de watched-marketslijst, het systeemportfolio en de
 strategie-definities blijven bestaan. Het systeemportfolio wordt in hetzelfde
 script op `starting_balance`, `available_balance` en `portfolio_value` van
 `2000` gezet, met één nieuwe basissnapshot en nul open posities. Agentstatus en
@@ -133,13 +137,29 @@ SELECT
 ```
 
 Trades, positions, decisions, execution audit, market data, candles en scanner
-events horen `0` te zijn; de watched-market-, profile- en strategy-definition
-rijen horen behouden te zijn. Controleer dat de meest recente emergency-state
+events horen `0` te zijn; de watched-market-, profile- en strategy-definition-rijen
+horen behouden te zijn. Als Phase 8.21 is geïnstalleerd, horen ook de analysis
+runs, run/decision-links, candle gaps en exit evaluations `0` te zijn.
+Controleer dat de meest recente emergency-state
 en agentstatus kloppen en dat `ENABLE_LIVE_TRADING=false`. Start de runtime pas
 opnieuw wanneer de reset en deze controles succesvol zijn, Phase 8.18 is
 toegepast en de strategie-metrics-view exact drie v3-labels toont.
 Candlehistorie moet opnieuw worden opgebouwd voordat AI-analyse weer voldoende
 verse intervallen heeft. Voer bij een SQL-fout geen volgende stap uit.
+
+Als Phase 8.21 is geïnstalleerd, controleer de aanvullende context-tabellen
+apart:
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --command="
+SELECT
+  (SELECT count(*) FROM public.\"AI_Crypto_Bot_Analysis_Runs\") AS analysis_runs,
+  (SELECT count(*) FROM public.\"AI_Crypto_Bot_Analysis_Run_Decisions\") AS run_decision_links,
+  (SELECT count(*) FROM public.\"AI_Crypto_Bot_Candle_Gaps\") AS candle_gaps,
+  (SELECT count(*) FROM public.\"AI_Crypto_Bot_Paper_Exit_Evaluations\") AS exit_evaluations;"
+```
+
+Alle vier waarden horen `0` te zijn na de expliciete volledige reset.
 
 ## Verwachte positiegrootte
 

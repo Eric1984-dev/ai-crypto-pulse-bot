@@ -115,6 +115,11 @@ test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank
         indicators jsonb NOT NULL,
         strategy_name text NOT NULL,
         strategy_version text NOT NULL,
+        analysis_run_id uuid,
+        market_price numeric,
+        market_snapshot_at timestamptz,
+        market_bid numeric,
+        market_ask numeric,
         created_at timestamptz NOT NULL
       );
       CREATE INDEX "AI_Crypto_Bot_AI_Decisions_symbol_created_id_idx"
@@ -1016,6 +1021,14 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
       "utf8"
     );
     await database.exec(entryAlignmentMigration);
+    await database.exec(`
+      ALTER TABLE public."AI_Crypto_Bot_Paper_Execution_Audit"
+        ADD COLUMN analysis_run_id uuid,
+        ADD COLUMN market_price numeric,
+        ADD COLUMN market_snapshot_at timestamptz,
+        ADD COLUMN market_bid numeric,
+        ADD COLUMN market_ask numeric;
+    `);
 
     const grants = await database.query(`
       SELECT
@@ -1191,6 +1204,150 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
         trade_id: null
       }
     ]);
+  } finally {
+    await database.close();
+  }
+});
+
+test("Phase 8.21 migration installs historical context tables, constraints, and scoped grants", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE ROLE dashboard_reader LOGIN;
+      CREATE ROLE ingestion_writer LOGIN;
+      CREATE ROLE ai_writer LOGIN;
+      CREATE ROLE paper_writer LOGIN;
+      CREATE TABLE public."AI_Crypto_Bot_Watched_Markets" (
+        symbol text PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Market_Data" (
+        symbol text PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_AI_Decisions" (
+        id uuid PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Paper_Execution_Audit" (
+        id uuid PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Portfolios" (
+        id uuid PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Positions" (
+        id uuid PRIMARY KEY
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (
+        id uuid PRIMARY KEY
+      );
+    `);
+    await database.query(`
+      SELECT
+        pg_catalog.set_config('cryptopulse.dashboard_database_user', $1, false),
+        pg_catalog.set_config('cryptopulse.ingestion_database_user', $2, false),
+        pg_catalog.set_config('cryptopulse.ai_database_user', $3, false),
+        pg_catalog.set_config('cryptopulse.paper_database_user', $4, false)
+    `, ["dashboard_reader", "ingestion_writer", "ai_writer", "paper_writer"]);
+    const migration = await readFile(
+      new URL("../migrations/phase-8.21-historical-analysis-context.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(migration);
+
+    await database.exec(`
+      INSERT INTO public."AI_Crypto_Bot_Watched_Markets" (symbol)
+      VALUES ('BTC-EUR');
+      INSERT INTO public."AI_Crypto_Bot_Portfolios" (id)
+      VALUES ('00000000-0000-4000-8000-000000000001');
+      INSERT INTO public."AI_Crypto_Bot_Positions" (id)
+      VALUES ('00000000-0000-4000-8000-000000000002');
+      INSERT INTO public."AI_Crypto_Bot_AI_Decisions" (id)
+      VALUES ('00000000-0000-4000-8000-000000000003');
+      INSERT INTO public."AI_Crypto_Bot_Analysis_Runs" (
+        analysis_run_id, started_at, completed_at, status, strategy_hash,
+        strategy_versions, market_universe, analyzed_markets,
+        decisions_generated, decisions_stored
+      )
+      VALUES (
+        '00000000-0000-4000-8000-000000000004',
+        '2026-12-03T12:00:00Z', '2026-12-03T12:01:00Z', 'COMPLETED',
+        repeat('a', 64), '[]'::jsonb, '["BTC-EUR"]'::jsonb, 1, 0, 0
+      );
+      INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions" (
+        analysis_run_id, decision_id
+      )
+      VALUES (
+        '00000000-0000-4000-8000-000000000004',
+        '00000000-0000-4000-8000-000000000003'
+      );
+      INSERT INTO public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol, interval, gap_start_at, gap_end_at, observed_condition,
+        detected_at, last_detected_at, retry_after_at
+      )
+      VALUES (
+        'BTC-EUR', '1m', '2026-12-03T12:00:00Z', '2026-12-03T12:02:00Z',
+        'CANDLE_OMITTED', '2026-12-03T12:03:00Z',
+        '2026-12-03T12:03:00Z', '2026-12-03T12:18:00Z'
+      );
+      INSERT INTO public."AI_Crypto_Bot_Paper_Exit_Evaluations" (
+        evaluation_run_id, analysis_run_id, portfolio_id, position_id, symbol,
+        strategy_version, evaluated_at, outcome, reason_code, exit_assessment
+      )
+      VALUES (
+        '00000000-0000-4000-8000-000000000005',
+        '00000000-0000-4000-8000-000000000004',
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+        'BTC-EUR', '3.1.0-ema-1h', '2026-12-03T12:01:00Z',
+        'NO_ACTION', 'NO_EXIT_TRIGGER', '{}'::jsonb
+      );
+    `);
+
+    const grants = await database.query(`
+      SELECT
+        pg_catalog.has_table_privilege(
+          'dashboard_reader',
+          'public."AI_Crypto_Bot_Analysis_Runs"',
+          'SELECT'
+        ) AS dashboard_can_read_runs,
+        pg_catalog.has_table_privilege(
+          'ingestion_writer',
+          'public."AI_Crypto_Bot_Candle_Gaps"',
+          'INSERT, UPDATE'
+        ) AS ingestion_can_write_gaps,
+        pg_catalog.has_table_privilege(
+          'ai_writer',
+          'public."AI_Crypto_Bot_Analysis_Runs"',
+          'INSERT, UPDATE'
+        ) AS ai_can_manage_runs,
+        pg_catalog.has_table_privilege(
+          'paper_writer',
+          'public."AI_Crypto_Bot_Paper_Exit_Evaluations"',
+          'INSERT'
+        ) AS paper_can_insert_evaluations,
+        pg_catalog.has_table_privilege(
+          'paper_writer',
+          'public."AI_Crypto_Bot_Paper_Exit_Evaluations"',
+          'SELECT'
+        ) AS paper_can_read_evaluations
+    `);
+    assert.deepEqual(grants.rows[0], {
+      dashboard_can_read_runs: true,
+      ingestion_can_write_gaps: true,
+      ai_can_manage_runs: true,
+      paper_can_insert_evaluations: true,
+      paper_can_read_evaluations: false
+    });
+
+    await assert.rejects(database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol, interval, gap_start_at, gap_end_at, observed_condition,
+        detected_at, last_detected_at, retry_after_at
+      )
+      VALUES (
+        'BTC-EUR', '1m', '2026-12-03T12:00:00Z', '2026-12-03T12:00:00Z',
+        'CANDLE_OMITTED', '2026-12-03T12:03:00Z',
+        '2026-12-03T12:03:00Z', '2026-12-03T12:18:00Z'
+      )
+    `));
   } finally {
     await database.close();
   }

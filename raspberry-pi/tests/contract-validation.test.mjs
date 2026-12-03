@@ -4,9 +4,13 @@ import pg from "pg";
 import {
   DASHBOARD_READ_TABLES,
   PAPER_TRADING_READ_TABLES,
+  REQUIRED_ANALYSIS_RUN_CONSTRAINTS,
+  REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS,
+  REQUIRED_CANDLE_GAP_CONSTRAINTS,
   REQUIRED_COLUMN_CONTRACTS,
   REQUIRED_FUNCTION_CONTRACTS,
   REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS,
+  REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS,
   REQUIRED_READ_TABLES,
   REQUIRED_TABLES
 } from "../src/services/database-contracts.mjs";
@@ -96,7 +100,27 @@ function createContractPool({
       relation_name: "AI_Crypto_Bot_Paper_Execution_Audit",
       constraint_type: "u",
       columns: ["evaluation_run_id", "portfolio_id", "decision_id"]
-    }
+    },
+    ...REQUIRED_ANALYSIS_RUN_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Analysis_Runs",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Analysis_Run_Decisions",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_CANDLE_GAP_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Candle_Gaps",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Paper_Exit_Evaluations",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    }))
   ];
 
   const client = {
@@ -141,12 +165,17 @@ function createContractPool({
               || PAPER_TRADING_READ_TABLES.includes(relation_name))
               && !noSelectTables.includes(relation_name),
             can_insert: allowIngestionWrites
-              && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles"].includes(relation_name)
-              || allowAiAnalysisWrites && relation_name === "AI_Crypto_Bot_AI_Decisions"
+              && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles",
+                "AI_Crypto_Bot_Candle_Gaps"].includes(relation_name)
+              || allowAiAnalysisWrites
+                && ["AI_Crypto_Bot_AI_Decisions", "AI_Crypto_Bot_Analysis_Runs",
+                  "AI_Crypto_Bot_Analysis_Run_Decisions"].includes(relation_name)
               || extraWriterRole && relation_name === "AI_Crypto_Bot_Trades"
               || isOwner,
             can_update: allowIngestionWrites
-              && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles"].includes(relation_name)
+              && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles",
+                "AI_Crypto_Bot_Candle_Gaps"].includes(relation_name)
+              || allowAiAnalysisWrites && relation_name === "AI_Crypto_Bot_Analysis_Runs"
               || isOwner,
             can_delete: isOwner || relation_name === unsafeTable,
             can_truncate: isOwner || relation_name === unsafeTable

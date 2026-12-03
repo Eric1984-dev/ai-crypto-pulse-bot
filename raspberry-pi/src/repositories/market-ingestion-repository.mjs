@@ -5,6 +5,7 @@ import {
   RepositoryDataError
 } from "./postgres-read.mjs";
 import { createIngestionFailureDiagnostic } from "../services/ingestion-diagnostics.mjs";
+import { CANDLE_INTERVAL_MS } from "../services/candle-intervals.mjs";
 
 export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
 export const MAX_CANDLES_PER_MARKET_REQUEST = 500;
@@ -26,7 +27,7 @@ const CANDLE_CHECKPOINT_SQL = `
 `;
 const SNAPSHOT_UPSERT_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Market_Data"
-    (symbol, price, volume, daily_change, high_24h, low_24h, captured_at)
+    (symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask)
   VALUES %VALUES%
   ON CONFLICT (symbol) DO UPDATE
   SET price = EXCLUDED.price,
@@ -34,7 +35,9 @@ const SNAPSHOT_UPSERT_SQL = `
       daily_change = EXCLUDED.daily_change,
       high_24h = EXCLUDED.high_24h,
       low_24h = EXCLUDED.low_24h,
-      captured_at = EXCLUDED.captured_at
+      captured_at = EXCLUDED.captured_at,
+      bid = EXCLUDED.bid,
+      ask = EXCLUDED.ask
 `;
 const CANDLE_UPSERT_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Candles"
@@ -52,6 +55,26 @@ const SNAPSHOT_LOCK_SQL = `
 `;
 const CANDLE_LOCK_SQL = `
   LOCK TABLE public."AI_Crypto_Bot_Candles" IN SHARE ROW EXCLUSIVE MODE
+`;
+const RETRYABLE_CANDLE_GAPS_SQL = `
+  SELECT gap.symbol, MIN(gap.gap_start_at) AS gap_start_at
+  FROM public."AI_Crypto_Bot_Candle_Gaps" AS gap
+  WHERE gap.symbol = ANY($1::text[])
+    AND gap.interval = $2
+    AND gap.resolved_at IS NULL
+    AND gap.retry_after_at <= $3::timestamptz
+  GROUP BY gap.symbol
+  ORDER BY gap.symbol ASC
+`;
+const MARK_CANDLE_GAP_RETRIED_SQL = `
+  UPDATE public."AI_Crypto_Bot_Candle_Gaps"
+  SET retry_count = retry_count + 1,
+      last_retry_at = $4::timestamptz,
+      retry_after_at = $4::timestamptz + INTERVAL '1 hour'
+  WHERE symbol = $1
+    AND interval = $2
+    AND gap_start_at = $3::timestamptz
+    AND resolved_at IS NULL
 `;
 
 export class MarketIngestionStorageError extends Error {
@@ -108,6 +131,62 @@ export class MarketIngestionRepository {
     return checkpoints;
   }
 
+  async getRetryableCandleGapCheckpoints(symbols, interval, checkedAt) {
+    validateMarketBatch(symbols);
+    validateInterval(interval);
+    if (!Number.isFinite(Date.parse(checkedAt))) {
+      throw new TypeError("A valid candle-gap retry timestamp is required.");
+    }
+    if (symbols.length === 0) {
+      return new Map();
+    }
+    const result = await queryReadOnly(
+      this.pool,
+      RETRYABLE_CANDLE_GAPS_SQL,
+      [symbols, interval, checkedAt],
+      { logger: this.logger }
+    );
+    const requestedSymbols = new Set(symbols);
+    const checkpoints = new Map();
+    for (const row of result.rows) {
+      if (typeof row.symbol !== "string"
+        || !requestedSymbols.has(row.symbol)
+        || checkpoints.has(row.symbol)) {
+        throw new MarketCheckpointError("unexpected or repeated retryable gap symbol");
+      }
+      checkpoints.set(
+        row.symbol,
+        Date.parse(readTimestamp(row.gap_start_at, "retryable candle gap"))
+      );
+    }
+    return checkpoints;
+  }
+
+  async markCandleGapRetried(symbol, interval, gapStartAt, retriedAt) {
+    validateCandleGapRetry(symbol, interval, gapStartAt, retriedAt);
+    try {
+      const result = await withWriteTransaction(
+        this.pool,
+        (client) => client.query(MARK_CANDLE_GAP_RETRIED_SQL, [
+          symbol,
+          interval,
+          gapStartAt,
+          retriedAt
+        ]),
+        { logger: this.logger }
+      );
+      if (result.rowCount !== 1) {
+        throw new MarketCheckpointError("retryable candle gap disappeared before retry");
+      }
+    } catch (error) {
+      if (error instanceof MarketCheckpointError) {
+        throw error;
+      }
+      this.logWriteFailure(error, "candle_gap_retry");
+      throw new MarketIngestionStorageError(error);
+    }
+  }
+
   async upsertSnapshots(rows) {
     validateSnapshotRows(rows);
     if (rows.length === 0) {
@@ -139,7 +218,84 @@ export class MarketIngestionRepository {
         fallbackCandleUpsert
       );
     }
+    await this.resolveCandleGaps(rows);
     return persisted;
+  }
+
+  async recordCandleGaps(rows) {
+    validateCandleGaps(rows);
+    if (rows.length === 0) {
+      return 0;
+    }
+    let persisted = 0;
+    for (let offset = 0; offset < rows.length; offset += CANDLE_WRITE_BATCH_SIZE) {
+      const batch = rows.slice(offset, offset + CANDLE_WRITE_BATCH_SIZE);
+      const values = buildCandleGapValues(batch);
+      try {
+        const result = await withWriteTransaction(this.pool, (client) => client.query(`
+          INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
+            (symbol, interval, gap_start_at, gap_end_at, observed_condition,
+             cause_code, detected_at, last_detected_at, retry_after_at)
+          VALUES ${values.sql}
+          ON CONFLICT (symbol, interval, gap_start_at) DO UPDATE
+          SET gap_end_at = GREATEST(
+                public."AI_Crypto_Bot_Candle_Gaps".gap_end_at,
+                EXCLUDED.gap_end_at
+              ),
+              observed_condition = EXCLUDED.observed_condition,
+              cause_code = COALESCE(
+                EXCLUDED.cause_code,
+                public."AI_Crypto_Bot_Candle_Gaps".cause_code
+              ),
+              last_detected_at = EXCLUDED.last_detected_at
+          WHERE public."AI_Crypto_Bot_Candle_Gaps".resolved_at IS NULL
+        `, values.parameters), { logger: this.logger });
+        persisted += result.rowCount;
+      } catch (error) {
+        this.logWriteFailure(error, "candle_gaps");
+        throw new MarketIngestionStorageError(error);
+      }
+    }
+    return persisted;
+  }
+
+  async resolveCandleGaps(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.interval;
+      const symbols = groups.get(key) || new Set();
+      symbols.add(row.symbol);
+      groups.set(key, symbols);
+    }
+    for (const [interval, symbols] of groups) {
+      try {
+        await withWriteTransaction(this.pool, (client) => client.query(`
+          UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
+          SET resolved_at = now()
+          WHERE gap.interval = $1
+            AND gap.symbol = ANY($2::text[])
+            AND gap.resolved_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1
+              FROM generate_series(
+                gap.gap_start_at,
+                gap.gap_end_at - make_interval(secs => $3::double precision),
+                make_interval(secs => $3::double precision)
+              ) AS expected(candle_timestamp)
+              LEFT JOIN public."AI_Crypto_Bot_Candles" AS candle
+                ON candle.symbol = gap.symbol
+               AND candle.interval = gap.interval
+               AND candle."timestamp" = expected.candle_timestamp
+              WHERE candle.symbol IS NULL
+            )
+        `, [interval, [...symbols], intervalDurationSeconds(interval)]), {
+          logger: this.logger
+        });
+      } catch (error) {
+        this.logWriteFailure(error, "candle_gap_resolution");
+        throw new MarketIngestionStorageError(error);
+      }
+    }
   }
 
   async insertScannerEvents(events) {
@@ -230,18 +386,21 @@ async function fallbackSnapshotUpsert(client, values) {
         daily_change = incoming.daily_change,
         high_24h = incoming.high_24h,
         low_24h = incoming.low_24h,
-        captured_at = incoming.captured_at
+        captured_at = incoming.captured_at,
+        bid = incoming.bid,
+        ask = incoming.ask
     FROM (VALUES ${values.sql}) AS incoming
-      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at)
+      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask)
     WHERE stored.symbol = incoming.symbol
   `, values.parameters);
   const inserted = await client.query(`
     INSERT INTO public."AI_Crypto_Bot_Market_Data"
-      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at)
+      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask)
     SELECT incoming.symbol, incoming.price, incoming.volume, incoming.daily_change,
-           incoming.high_24h, incoming.low_24h, incoming.captured_at
+           incoming.high_24h, incoming.low_24h, incoming.captured_at,
+           incoming.bid, incoming.ask
     FROM (VALUES ${values.sql}) AS incoming
-      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at)
+      (symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask)
     WHERE NOT EXISTS (
       SELECT 1
       FROM public."AI_Crypto_Bot_Market_Data" AS stored
@@ -291,7 +450,23 @@ function buildSnapshotValues(rows) {
     { name: "daily_change", type: "numeric" },
     { name: "high_24h", type: "numeric" },
     { name: "low_24h", type: "numeric" },
-    { name: "captured_at", type: "timestamptz" }
+    { name: "captured_at", type: "timestamptz" },
+    { name: "bid", type: "numeric" },
+    { name: "ask", type: "numeric" }
+  ]);
+}
+
+function buildCandleGapValues(rows) {
+  return buildValues(rows, [
+    { name: "symbol", type: "text" },
+    { name: "interval", type: "text" },
+    { name: "gap_start_at", type: "timestamptz" },
+    { name: "gap_end_at", type: "timestamptz" },
+    { name: "observed_condition", type: "text" },
+    { name: "cause_code", type: "text" },
+    { name: "detected_at", type: "timestamptz" },
+    { name: "last_detected_at", type: "timestamptz" },
+    { name: "retry_after_at", type: "timestamptz" }
   ]);
 }
 
@@ -312,7 +487,7 @@ function buildValues(rows, columns) {
   const parameters = [];
   const tuples = rows.map((row) => {
     const placeholders = columns.map(({ name, type }) => {
-      parameters.push(row[name]);
+      parameters.push(row[name] === undefined ? null : row[name]);
       return `$${parameters.length}::${type}`;
     });
     return `(${placeholders.join(", ")})`;
@@ -350,11 +525,65 @@ function validateSnapshotRows(rows) {
       || !Number.isFinite(row.low_24h) || row.low_24h <= 0
       || row.low_24h > row.high_24h
       || row.high_24h < row.price || row.low_24h > row.price
+      || !validOptionalPositiveNumber(row.bid)
+      || !validOptionalPositiveNumber(row.ask)
+      || (row.bid !== null && row.bid !== undefined
+        && row.ask !== null && row.ask !== undefined && row.bid > row.ask)
       || !Number.isFinite(Date.parse(row.captured_at))) {
       throw new RepositoryDataError("invalid market snapshot write");
     }
     symbols.add(row.symbol);
   }
+}
+
+function validateCandleGaps(rows) {
+  if (!Array.isArray(rows)
+    || rows.length > MAX_CANDLES_PER_MARKET_REQUEST * MAX_INGESTION_MARKETS_PER_BATCH) {
+    throw new RangeError("Candle-gap records must be bounded to one market batch.");
+  }
+  const keys = new Set();
+  for (const row of rows) {
+    const intervalMs = CANDLE_INTERVAL_MS[row?.interval];
+    const start = Date.parse(row?.gap_start_at);
+    const end = Date.parse(row?.gap_end_at);
+    const detectedAt = Date.parse(row?.detected_at);
+    const retryAfterAt = Date.parse(row?.retry_after_at);
+    const lastDetectedAt = Date.parse(row?.last_detected_at);
+    const key = row && `${row.symbol}\u0000${row.interval}\u0000${row.gap_start_at}`;
+    if (!row || typeof row.symbol !== "string" || !MARKET_SYMBOL_PATTERN.test(row.symbol)
+      || !Number.isSafeInteger(intervalMs)
+      || !Number.isFinite(start) || !Number.isFinite(end) || start >= end
+      || start % intervalMs !== 0 || end % intervalMs !== 0
+      || !["CANDLE_OMITTED", "PROVIDER_REQUEST_FAILED",
+        "PROVIDER_RETURNED_NO_CLOSED_CANDLES"].includes(row.observed_condition)
+      || (row.cause_code !== null
+        && (typeof row.cause_code !== "string" || !/^[A-Z0-9_]{1,64}$/.test(row.cause_code)))
+      || !Number.isFinite(detectedAt) || !Number.isFinite(lastDetectedAt)
+      || !Number.isFinite(retryAfterAt) || keys.has(key)) {
+      throw new RepositoryDataError("invalid candle gap write");
+    }
+    keys.add(key);
+  }
+}
+
+function validateCandleGapRetry(symbol, interval, gapStartAt, retriedAt) {
+  const intervalMs = CANDLE_INTERVAL_MS[interval];
+  const start = Date.parse(gapStartAt);
+  if (typeof symbol !== "string" || !MARKET_SYMBOL_PATTERN.test(symbol)
+    || !Number.isSafeInteger(intervalMs)
+    || !Number.isFinite(start) || start % intervalMs !== 0
+    || !Number.isFinite(Date.parse(retriedAt))) {
+    throw new TypeError("A valid candle-gap retry is required.");
+  }
+}
+
+function validOptionalPositiveNumber(value) {
+  return value === null || value === undefined
+    || Number.isFinite(Number(value)) && Number(value) > 0;
+}
+
+function intervalDurationSeconds(interval) {
+  return CANDLE_INTERVAL_MS[interval] / 1000;
 }
 
 function validateCandleRows(rows) {

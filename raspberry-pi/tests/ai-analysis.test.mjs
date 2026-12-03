@@ -52,10 +52,15 @@ function createFixture({
     daily_change: 2,
     high_24h: 121,
     low_24h: 99,
+    bid: 119.9,
+    ask: 120.1,
     captured_at: new Date(NOW.getTime() - 30_000)
   }));
   const calls = [];
   const persisted = [];
+  const analysisRuns = [];
+  const completedRuns = [];
+  const failedRuns = [];
   const logs = [];
   let persistCalls = 0;
   const watchedMarketsRepository = {
@@ -64,6 +69,15 @@ function createFixture({
     }
   };
   const aiAnalysisRepository = {
+    async startAnalysisRun(run) {
+      analysisRuns.push(run);
+    },
+    async completeAnalysisRun(run) {
+      completedRuns.push(run);
+    },
+    async failAnalysisRun(run) {
+      failedRuns.push(run);
+    },
     async listSnapshots() {
       return snapshots;
     },
@@ -82,9 +96,9 @@ function createFixture({
         candlesBySymbol.get(symbol).filter((candle) => candle.interval === interval)
       );
     },
-    async insertDecisions(decisions) {
+    async insertDecisions(decisions, context) {
       persistCalls += 1;
-      persisted.push(decisions);
+      persisted.push({ decisions, context });
       return { stored: decisions.length, duplicates: 0 };
     }
   };
@@ -100,10 +114,14 @@ function createFixture({
           logs.push(JSON.parse(message));
         }
       },
-      now: () => NOW
+      now: () => NOW,
+      strategyFingerprint: async () => "a".repeat(64)
     }),
     calls,
     persisted,
+    analysisRuns,
+    completedRuns,
+    failedRuns,
     logs,
     get persistCalls() {
       return persistCalls;
@@ -117,21 +135,33 @@ test("AI service analyzes enabled markets in bounded 1h/1d batches and stores th
   const result = await fixture.service.run();
 
   assert.equal(result.status, "completed");
+  assert.match(result.analysisRunId, /^[0-9a-f-]{36}$/i);
+  assert.equal(result.strategyHash, "a".repeat(64));
   assert.equal(result.analyzedMarkets, MARKET_SYMBOLS.length);
   assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
   assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
   assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)), new Set(["1h", "1d"]));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
   assert.equal(fixture.persistCalls, 1);
-  const decisions = fixture.persisted[0];
+  const { decisions, context } = fixture.persisted[0];
   assert.equal(decisions.length, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
+  assert.equal(context.analysisRunId, result.analysisRunId);
   assert.deepEqual(
     [...new Set(decisions.map(({ strategy_version }) => strategy_version))].sort(),
     PAPER_STRATEGIES.map(({ version }) => version).sort()
   );
   assert.ok(decisions.every((decision) => decision.interval === AI_DECISION_INTERVAL
     && decision.indicators.interval === AI_DECISION_INTERVAL
-    && decision.timestamp === NOW.toISOString()));
+    && decision.timestamp === NOW.toISOString()
+    && decision.analysis_run_id === result.analysisRunId
+    && decision.market_price === 120
+    && decision.market_snapshot_at.getTime() === NOW.getTime() - 30_000
+    && decision.market_bid === 119.9
+    && decision.market_ask === 120.1));
+  assert.equal(fixture.analysisRuns.length, 1);
+  assert.equal(fixture.analysisRuns[0].strategyHash, result.strategyHash);
+  assert.deepEqual(fixture.completedRuns[0].marketUniverse, MARKET_SYMBOLS);
+  assert.equal(fixture.failedRuns.length, 0);
   assert.equal(result.waitCount, 0);
 });
 
@@ -141,9 +171,11 @@ test("identical inputs produce deterministic IDs across all three strategy versi
   await fixture.service.run();
   await fixture.service.run();
 
-  const first = fixture.persisted[0].map(({ id }) => id);
-  const second = fixture.persisted[1].map(({ id }) => id);
+  const first = fixture.persisted[0].decisions.map(({ id }) => id);
+  const second = fixture.persisted[1].decisions.map(({ id }) => id);
   assert.deepEqual(second, first);
+  assert.notEqual(fixture.analysisRuns[0].analysisRunId, fixture.analysisRuns[1].analysisRunId);
+  assert.equal(fixture.failedRuns.length, 0);
 });
 
 test("strategy errors are logged and do not prevent other strategy decisions from persisting", async () => {
@@ -153,13 +185,13 @@ test("strategy errors are logged and do not prevent other strategy decisions fro
 
   assert.equal(result.decisionsGenerated, 3);
   assert.equal(fixture.persistCalls, 1);
-  assert.ok(fixture.persisted[0].some(({ strategy_version }) =>
+  assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
     strategy_version === PAPER_STRATEGIES[0].version
   ));
-  assert.ok(fixture.persisted[0].some(({ strategy_version }) =>
+  assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
     strategy_version === PAPER_STRATEGIES[1].version
   ));
-  assert.ok(fixture.persisted[0].find(({ strategy_version }) =>
+  assert.ok(fixture.persisted[0].decisions.find(({ strategy_version }) =>
     strategy_version === PAPER_STRATEGIES[2].version
   ).reason.startsWith("STRATEGY_ERROR"));
   assert.ok(fixture.logs.some(({ event, strategyVersion }) =>
@@ -172,6 +204,8 @@ test("a candle read failure fails before decisions are persisted", async () => {
 
   await assert.rejects(fixture.service.run(), /database failure/);
   assert.equal(fixture.persistCalls, 0);
+  assert.equal(fixture.failedRuns.length, 1);
+  assert.equal(fixture.failedRuns[0].failureCode, "AI_ANALYSIS_FAILED");
 });
 
 test("strategy context errors fail closed before signal generation", async () => {
@@ -179,5 +213,6 @@ test("strategy context errors fail closed before signal generation", async () =>
 
   await assert.rejects(fixture.service.run(), /strategy context failure/);
   assert.equal(fixture.persistCalls, 0);
+  assert.equal(fixture.failedRuns.length, 1);
   assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["1h", "1d"]);
 });

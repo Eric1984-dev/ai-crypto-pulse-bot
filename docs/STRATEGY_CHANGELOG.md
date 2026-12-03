@@ -4,6 +4,27 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Historische analysecontext en reproduceerbaarheid (Phase 8.21)
+
+**Status:** lokaal geïmplementeerd; Pi-migratie en runtime-rollout zijn niet
+uitgevoerd.
+
+Deze wijziging past geen entry-, exit-, sizing-, fee-, slippage- of
+risicoregels aan. Ze registreert per analyse-run een unieke ID, de actieve
+strategieversies en een SHA-256-fingerprint van de strategie- en
+uitvoeringsbronnen. Beslissingen en BUY/SELL-uitvoeringspogingen leggen hun
+marktprijs, snapshot-tijd en bid/ask vast indien beschikbaar; ook afgewezen
+pogingen worden geaudit. De koppeltabel behoudt meerdere identieke
+deterministische beslissingen over runs heen. 1m- en andere intervalgaps
+worden als expliciete tijdsbereiken met bekende oorzaak of `NULL` geregistreerd
+en opnieuw opgehaald; exit-evaluaties bewaren ook `NO_ACTION` en `SKIPPED`.
+
+Deze context kan latere vergelijking van de drie strategieën ondersteunen,
+maar levert geen tickdata, geen exacte prijsvolgorde binnen een candle en geen
+bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./reports/PHASE_8_21_HISTORICAL_ANALYSIS_CONTEXT_REPORT.md).
+
+---
+
 ### Experiment: Faster Shared-Portfolio Strategies (v3.1)
 
 ### Strategy / Versions

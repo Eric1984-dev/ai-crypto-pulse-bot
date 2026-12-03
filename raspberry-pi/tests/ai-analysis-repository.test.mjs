@@ -6,6 +6,7 @@ import {
 } from "../src/repositories/ai-analysis-repository.mjs";
 
 const logger = { error() {} };
+const ANALYSIS_RUN_ID = "00000000-0000-4000-8000-000000000099";
 
 function createPool({ query } = {}) {
   const calls = [];
@@ -43,7 +44,11 @@ function decision(index = 1) {
     reason: "Daily trend and confirmation are positive.",
     timestamp: "2026-03-20T12:00:00.000Z",
     strategy_name: "CryptoPulse EMA 1h",
-    strategy_version: "3.1.0-ema-1h"
+    strategy_version: "3.1.0-ema-1h",
+    market_price: 100,
+    market_snapshot_at: "2026-03-20T11:59:30.000Z",
+    market_bid: 99.9,
+    market_ask: 100.1
   };
 }
 
@@ -72,9 +77,52 @@ test("AI reads use bounded parameterized queries with explicit source columns", 
   assert.deepEqual(snapshotQuery.values, [["BTC-EUR"], 500]);
   assert.deepEqual(candleQuery.values, [["BTC-EUR"], "1m", 150]);
   assert.match(snapshotQuery.sql, /watched_market\.enabled IS TRUE/);
+  assert.match(snapshotQuery.sql, /market_data\.bid/);
+  assert.match(snapshotQuery.sql, /market_data\.ask/);
   assert.match(candleQuery.sql, /stored_candle\."timestamp" DESC/);
   assert.match(candleQuery.sql, /LIMIT \$3/);
   assert.ok(pool.calls.every(({ sql }) => !/SELECT\s+\*/i.test(sql)));
+});
+
+test("analysis run lifecycle persists the strategy fingerprint and explicit terminal state", async () => {
+  const pool = createPool({
+    query: async (sql) => sql.includes("UPDATE public.\"AI_Crypto_Bot_Analysis_Runs\"")
+      ? { rows: [{ analysis_run_id: ANALYSIS_RUN_ID }], rowCount: 1 }
+      : { rows: [], rowCount: 1 }
+  });
+  const repository = new AiAnalysisRepository(pool, { logger });
+  const startedAt = new Date("2026-03-20T12:00:00.000Z");
+  await repository.startAnalysisRun({
+    analysisRunId: ANALYSIS_RUN_ID,
+    startedAt,
+    strategyHash: "a".repeat(64),
+    strategyVersions: [{ name: "CryptoPulse EMA 1h", version: "3.1.0-ema-1h" }]
+  });
+  await repository.completeAnalysisRun({
+    analysisRunId: ANALYSIS_RUN_ID,
+    completedAt: new Date("2026-03-20T12:00:01.000Z"),
+    marketUniverse: ["BTC-EUR"],
+    analyzedMarkets: 1,
+    decisionsGenerated: 3,
+    decisionsStored: 2
+  });
+  const runInsert = pool.calls.find(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Runs"'));
+  const runUpdate = pool.calls.find(({ sql }) =>
+    sql.includes("UPDATE public.\"AI_Crypto_Bot_Analysis_Runs\""));
+
+  assert.equal(runInsert.values[0], ANALYSIS_RUN_ID);
+  assert.equal(runInsert.values[2], "a".repeat(64));
+  assert.match(runUpdate.sql, /status = 'COMPLETED'/);
+  assert.deepEqual(runUpdate.values[2], JSON.stringify(["BTC-EUR"]));
+
+  await repository.failAnalysisRun({
+    analysisRunId: ANALYSIS_RUN_ID,
+    completedAt: new Date("2026-03-20T12:00:02.000Z"),
+    failureCode: "AI_ANALYSIS_FAILED",
+    marketUniverse: ["BTC-EUR"]
+  });
+  assert.ok(pool.calls.some(({ sql }) => sql.includes("status = 'FAILED'")));
 });
 
 test("AI decision writes use one bounded transaction and the existing primary key", async () => {
@@ -89,18 +137,24 @@ test("AI decision writes use one bounded transaction and the existing primary ke
   });
   const repository = new AiAnalysisRepository(pool, { logger });
 
-  assert.deepEqual(await repository.insertDecisions(input), { stored: 1, duplicates: 0 });
+  assert.deepEqual(await repository.insertDecisions(input, {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), { stored: 1, duplicates: 0 });
   const insert = pool.calls.find(({ sql }) =>
     sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"'));
   assert.ok(pool.calls.some(({ sql }) => sql === "BEGIN READ WRITE"));
   assert.ok(pool.calls.some(({ sql }) => sql === "COMMIT"));
   assert.match(insert.sql, /\(id, symbol, decision, confidence, indicators, reason,/);
-  assert.match(insert.sql, /strategy_name, strategy_version, created_at\)/);
+  assert.match(insert.sql, /strategy_name, strategy_version, created_at, analysis_run_id,/);
   assert.match(insert.sql, /ON CONFLICT \(id\) DO NOTHING/);
   assert.doesNotMatch(insert.sql, /DO UPDATE|interval,/i);
   assert.equal(insert.values[0], input[0].id);
   assert.equal(insert.values[4], JSON.stringify(input[0].indicators));
   assert.equal(insert.values[8], input[0].timestamp);
+  assert.equal(insert.values[9], ANALYSIS_RUN_ID);
+  assert.equal(insert.values[10], input[0].market_price);
+  assert.ok(pool.calls.some(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"')));
   assert.doesNotMatch(insert.sql, /BTC-EUR|Daily trend/);
 });
 
@@ -121,7 +175,11 @@ test("decision primary-key conflicts are accepted only for identical payloads", 
             indicators: original.indicators,
             reason: original.reason,
             strategy_name: original.strategy_name,
-            strategy_version: original.strategy_version
+            strategy_version: original.strategy_version,
+            market_price: String(original.market_price),
+            market_snapshot_at: new Date(original.market_snapshot_at),
+            market_bid: String(original.market_bid),
+            market_ask: String(original.market_ask)
           }]
         };
       }
@@ -130,7 +188,9 @@ test("decision primary-key conflicts are accepted only for identical payloads", 
   });
   const repository = new AiAnalysisRepository(pool, { logger });
 
-  assert.deepEqual(await repository.insertDecisions([original]), { stored: 0, duplicates: 1 });
+  assert.deepEqual(await repository.insertDecisions([original], {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), { stored: 0, duplicates: 1 });
   const select = pool.calls.find(({ sql }) =>
     sql.includes('FROM public."AI_Crypto_Bot_AI_Decisions"'));
   assert.deepEqual(select.values, [[original.id]]);
@@ -155,7 +215,11 @@ test("decision ID conflicts with a changed payload fail and roll back", async ()
             indicators: original.indicators,
             reason: original.reason,
             strategy_name: original.strategy_name,
-            strategy_version: original.strategy_version
+            strategy_version: original.strategy_version,
+            market_price: original.market_price,
+            market_snapshot_at: original.market_snapshot_at,
+            market_bid: original.market_bid,
+            market_ask: original.market_ask
           }]
         };
       }
@@ -164,7 +228,9 @@ test("decision ID conflicts with a changed payload fail and roll back", async ()
   });
   const repository = new AiAnalysisRepository(pool, { logger });
 
-  await assert.rejects(repository.insertDecisions([changed]), {
+  await assert.rejects(repository.insertDecisions([changed], {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), {
     code: "AI_DECISION_ID_COLLISION"
   });
   assert.ok(pool.calls.some(({ sql }) => sql === "ROLLBACK"));
@@ -178,8 +244,8 @@ test("AI decision persistence splits writes into bounded batches", async () => {
     query: async (sql, values) => {
       if (sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')) {
         return {
-          rows: values.filter((_, index) => index % 9 === 0).map((id) => ({ id })),
-          rowCount: values.length / 9
+          rows: values.filter((_, index) => index % 14 === 0).map((id) => ({ id })),
+          rowCount: values.length / 14
         };
       }
       return { rows: [], rowCount: 0 };
@@ -187,7 +253,9 @@ test("AI decision persistence splits writes into bounded batches", async () => {
   });
   const repository = new AiAnalysisRepository(pool, { logger });
 
-  assert.deepEqual(await repository.insertDecisions(decisions), {
+  assert.deepEqual(await repository.insertDecisions(decisions, {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), {
     stored: decisions.length,
     duplicates: 0
   });
@@ -195,8 +263,8 @@ test("AI decision persistence splits writes into bounded batches", async () => {
     sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"'));
   assert.equal(writes.length, 2);
   assert.deepEqual(writes.map(({ values }) => values.length), [
-    AI_DECISION_WRITE_BATCH_SIZE * 9,
-    9
+    AI_DECISION_WRITE_BATCH_SIZE * 14,
+    14
   ]);
 });
 

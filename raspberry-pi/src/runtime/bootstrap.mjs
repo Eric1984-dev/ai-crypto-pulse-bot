@@ -187,7 +187,7 @@ export async function startRuntime(config, {
         Pool,
         logger
       }),
-      runPaperTrading: () => paperTrading.run(),
+      runPaperTrading: ({ analysisRunId }) => paperTrading.run({ analysisRunId }),
       updateAgentStatus: (status) => paperTrading.updateAgentStatus(status),
       notifyBackendError: backendErrorNotifier,
       initialErrorNotificationSent,

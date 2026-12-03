@@ -23,7 +23,7 @@ gedocumenteerde `sudo -u postgres`-toegang hebben.
 Controleer vanuit Windows PowerShell dat het bestand in de Pi-checkout staat:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && test -f raspberry-pi/migrations/phase-8.20-faster-paper-strategy-metrics.sql && echo MIGRATION_FILE_OK'
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
 ```
 
 Stop de runtime en controleer de status. De uitvoer hoort `inactive` te zijn:
@@ -43,7 +43,7 @@ Voer vervolgens één migratiebestand per keer uit. `ON_ERROR_STOP` laat `psql`
 falen zodra een SQL-statement een fout geeft:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.20-faster-paper-strategy-metrics.sql'
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.21-historical-analysis-context.sql'
 ```
 
 Gebruik voor latere migraties hetzelfde commando en vervang alleen de
@@ -100,7 +100,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql \
   migrations/phase-8.18-shared-portfolio-strategy-experiment.sql \
   migrations/phase-8.19-partial-profit-taking.sql \
-  migrations/phase-8.20-faster-paper-strategy-metrics.sql
+  migrations/phase-8.20-faster-paper-strategy-metrics.sql \
+  migrations/phase-8.21-historical-analysis-context.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -503,6 +504,50 @@ fresh market/candle data and verify the analysis has enough closed 4h/1d
 history before starting the updated runtime. Confirm `ENABLE_LIVE_TRADING=false`.
 Never treat a local migration test as evidence that the Pi migration or reset
 has run.
+
+## Phase 8.21 historical analysis context
+
+Phase 8.21 adds analysis-run fingerprints and decision links, decision and
+execution-time quote context, candle-gap tracking, and stored paper-exit
+evaluations. It does not change trade rules or execute trades. Apply it after
+the preceding Pi migrations, with the runtime stopped, a verified backup, and
+the matching local runtime code ready to install.
+
+The migration requires four distinct, existing, least-privilege login roles:
+the dashboard/API `DATABASE_USER`, `INGESTION_DATABASE_USER`,
+`AI_DATABASE_USER`, and `PAPER_DATABASE_USER`. Read the exact role names from
+the operator-managed local `.env`; enter role names only, never passwords.
+Do not substitute the same role for multiple identities. Run the following in
+the Pi Linux shell after replacing each quoted value with its configured role:
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store <<'SQL'
+SELECT pg_catalog.set_config(
+  'cryptopulse.dashboard_database_user', '<DATABASE_USER role>', false
+);
+SELECT pg_catalog.set_config(
+  'cryptopulse.ingestion_database_user', '<INGESTION_DATABASE_USER role>', false
+);
+SELECT pg_catalog.set_config(
+  'cryptopulse.ai_database_user', '<AI_DATABASE_USER role>', false
+);
+SELECT pg_catalog.set_config(
+  'cryptopulse.paper_database_user', '<PAPER_DATABASE_USER role>', false
+);
+\i migrations/phase-8.21-historical-analysis-context.sql
+SQL
+```
+
+Verify the four new tables and added columns/constraints before installing and
+starting the matching runtime. Confirm the role grants from the installed
+schema: the dashboard role reads the context tables; ingestion writes candle
+gaps; the AI role manages analysis runs and run/decision links; the paper role
+inserts exit evaluations and does not receive table SELECT on them. Then run
+the documented post-migration runtime preflight and confirm a healthy cycle.
+The retention planner does not delete data; the new provenance tables have no
+expiry cutoff. The one-minute candle and AI-decision history retain their
+existing documented planning windows. These local changes do not mean the Pi
+migration, code rollout, or production checks have occurred.
 
 ## Volgende migraties en fouten
 

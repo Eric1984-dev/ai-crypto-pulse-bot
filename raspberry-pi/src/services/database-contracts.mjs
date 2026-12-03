@@ -18,7 +18,11 @@ export const REQUIRED_TABLES = Object.freeze([
   "AI_Crypto_Bot_Shadow_Exit_Scenarios",
   "AI_Crypto_Bot_Shadow_Exit_Events",
   "AI_Crypto_Bot_Analytics_Runs",
-  "AI_Crypto_Bot_Paper_Execution_Audit"
+  "AI_Crypto_Bot_Paper_Execution_Audit",
+  "AI_Crypto_Bot_Analysis_Runs",
+  "AI_Crypto_Bot_Analysis_Run_Decisions",
+  "AI_Crypto_Bot_Candle_Gaps",
+  "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
 
 export const REQUIRED_READ_TABLES = Object.freeze([
@@ -26,7 +30,9 @@ export const REQUIRED_READ_TABLES = Object.freeze([
   "AI_Crypto_Bot_Market_Data",
   "AI_Crypto_Bot_Candles",
   "AI_Crypto_Bot_AI_Decisions",
-  "AI_Crypto_Bot_Status"
+  "AI_Crypto_Bot_Status",
+  "AI_Crypto_Bot_Analysis_Runs",
+  "AI_Crypto_Bot_Analysis_Run_Decisions"
 ]);
 
 export const DASHBOARD_READ_TABLES = Object.freeze([
@@ -44,7 +50,11 @@ export const DASHBOARD_READ_TABLES = Object.freeze([
   "AI_Crypto_Bot_Shadow_Exit_Scenarios",
   "AI_Crypto_Bot_Shadow_Exit_Events",
   "AI_Crypto_Bot_Analytics_Runs",
-  "AI_Crypto_Bot_Paper_Execution_Audit"
+  "AI_Crypto_Bot_Paper_Execution_Audit",
+  "AI_Crypto_Bot_Analysis_Runs",
+  "AI_Crypto_Bot_Analysis_Run_Decisions",
+  "AI_Crypto_Bot_Candle_Gaps",
+  "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
 
 export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
@@ -63,6 +73,8 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     daily_change: "numeric",
     high_24h: "numeric",
     low_24h: "numeric",
+    bid: "numeric",
+    ask: "numeric",
     captured_at: "timestamp with time zone"
   }),
   AI_Crypto_Bot_Candles: Object.freeze({
@@ -84,6 +96,11 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     reason: "text",
     strategy_name: "text",
     strategy_version: "text",
+    analysis_run_id: "uuid",
+    market_price: "numeric",
+    market_snapshot_at: "timestamp with time zone",
+    market_bid: "numeric",
+    market_ask: "numeric",
     created_at: "timestamp with time zone"
   }),
   AI_Crypto_Bot_Status: Object.freeze({
@@ -134,6 +151,65 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     evaluated_at: "timestamp with time zone",
     outcome: "text",
     reason_code: "text",
+    trade_id: "uuid",
+    analysis_run_id: "uuid",
+    market_price: "numeric",
+    market_snapshot_at: "timestamp with time zone",
+    market_bid: "numeric",
+    market_ask: "numeric"
+  }),
+  AI_Crypto_Bot_Analysis_Runs: Object.freeze({
+    analysis_run_id: "uuid",
+    started_at: "timestamp with time zone",
+    completed_at: "timestamp with time zone",
+    status: "text",
+    strategy_hash: "text",
+    strategy_versions: "jsonb",
+    market_universe: "jsonb",
+    analyzed_markets: "integer",
+    decisions_generated: "integer",
+    decisions_stored: "integer",
+    failure_code: "text"
+  }),
+  AI_Crypto_Bot_Analysis_Run_Decisions: Object.freeze({
+    analysis_run_id: "uuid",
+    decision_id: "uuid",
+    linked_at: "timestamp with time zone"
+  }),
+  AI_Crypto_Bot_Candle_Gaps: Object.freeze({
+    id: "uuid",
+    symbol: "text",
+    interval: "text",
+    gap_start_at: "timestamp with time zone",
+    gap_end_at: "timestamp with time zone",
+    observed_condition: "text",
+    cause_code: "text",
+    detected_at: "timestamp with time zone",
+    last_detected_at: "timestamp with time zone",
+    retry_after_at: "timestamp with time zone",
+    last_retry_at: "timestamp with time zone",
+    retry_count: "integer",
+    resolved_at: "timestamp with time zone"
+  }),
+  AI_Crypto_Bot_Paper_Exit_Evaluations: Object.freeze({
+    id: "uuid",
+    evaluation_run_id: "uuid",
+    analysis_run_id: "uuid",
+    portfolio_id: "uuid",
+    position_id: "uuid",
+    symbol: "text",
+    strategy_version: "text",
+    evaluated_at: "timestamp with time zone",
+    outcome: "text",
+    reason_code: "text",
+    trigger_source: "text",
+    trigger_candle_at: "timestamp with time zone",
+    market_price: "numeric",
+    market_snapshot_at: "timestamp with time zone",
+    market_bid: "numeric",
+    market_ask: "numeric",
+    exit_price: "numeric",
+    exit_assessment: "jsonb",
     trade_id: "uuid"
   })
 });
@@ -174,6 +250,31 @@ export const REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS = Object.freeze([
   "evaluation_run_id",
   "portfolio_id",
   "decision_id"
+]);
+
+export const REQUIRED_ANALYSIS_RUN_CONSTRAINTS = Object.freeze([
+  Object.freeze({ type: "p", columns: Object.freeze(["analysis_run_id"]) })
+]);
+
+export const REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS = Object.freeze([
+  Object.freeze({
+    type: "p",
+    columns: Object.freeze(["analysis_run_id", "decision_id"])
+  })
+]);
+
+export const REQUIRED_CANDLE_GAP_CONSTRAINTS = Object.freeze([
+  Object.freeze({
+    type: "u",
+    columns: Object.freeze(["symbol", "interval", "gap_start_at"])
+  })
+]);
+
+export const REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS = Object.freeze([
+  Object.freeze({
+    type: "u",
+    columns: Object.freeze(["evaluation_run_id", "position_id"])
+  })
 ]);
 
 export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
@@ -248,6 +349,32 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     evaluated_at: "timestamp with time zone",
     outcome: "text",
     reason_code: "text",
+    trade_id: "uuid",
+    analysis_run_id: "uuid",
+    market_price: "numeric",
+    market_snapshot_at: "timestamp with time zone",
+    market_bid: "numeric",
+    market_ask: "numeric"
+  }),
+  AI_Crypto_Bot_Paper_Exit_Evaluations: Object.freeze({
+    id: "uuid",
+    evaluation_run_id: "uuid",
+    analysis_run_id: "uuid",
+    portfolio_id: "uuid",
+    position_id: "uuid",
+    symbol: "text",
+    strategy_version: "text",
+    evaluated_at: "timestamp with time zone",
+    outcome: "text",
+    reason_code: "text",
+    trigger_source: "text",
+    trigger_candle_at: "timestamp with time zone",
+    market_price: "numeric",
+    market_snapshot_at: "timestamp with time zone",
+    market_bid: "numeric",
+    market_ask: "numeric",
+    exit_price: "numeric",
+    exit_assessment: "jsonb",
     trade_id: "uuid"
   })
 });
@@ -272,7 +399,8 @@ export const PAPER_TRADING_INSERT_TABLES = Object.freeze([
   "AI_Crypto_Bot_Trades",
   "AI_Crypto_Bot_Portfolio_Snapshots",
   "AI_Crypto_Bot_Emergency_State",
-  "AI_Crypto_Bot_Paper_Execution_Audit"
+  "AI_Crypto_Bot_Paper_Execution_Audit",
+  "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
 
 export const PAPER_TRADING_UPDATE_TABLES = Object.freeze([
@@ -395,6 +523,18 @@ export function evaluateDatabaseContract(snapshot, expectedDatabaseName, {
       );
     }
   }
+  for (const [tableName, constraints] of [
+    ["AI_Crypto_Bot_Analysis_Runs", REQUIRED_ANALYSIS_RUN_CONSTRAINTS],
+    ["AI_Crypto_Bot_Analysis_Run_Decisions", REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS],
+    ["AI_Crypto_Bot_Candle_Gaps", REQUIRED_CANDLE_GAP_CONSTRAINTS],
+    ["AI_Crypto_Bot_Paper_Exit_Evaluations", REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS]
+  ]) {
+    for (const expected of constraints) {
+      if (!hasConstraint(snapshot.constraints, tableName, expected)) {
+        errors.push(`MISSING_CONTEXT_CONSTRAINT:${tableName}:${expected.columns.join(",")}`);
+      }
+    }
+  }
 
   for (const table of snapshot.tablePrivileges) {
     if (!table.can_select && requiredReadTables.includes(table.relation_name)) {
@@ -440,12 +580,23 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
     !error.startsWith("DATABASE_ROLE_CAN_WRITE_TABLE:")
   );
   const decisionTable = "AI_Crypto_Bot_AI_Decisions";
+  const runTable = "AI_Crypto_Bot_Analysis_Runs";
+  const runDecisionTable = "AI_Crypto_Bot_Analysis_Run_Decisions";
   const decisionPrivileges = snapshot.tablePrivileges.find(({ relation_name }) =>
     relation_name === decisionTable
   );
 
   if (!decisionPrivileges?.can_insert) {
     errors.push(`MISSING_AI_DECISION_INSERT_PRIVILEGE:${decisionTable}`);
+  }
+  if (!snapshot.tablePrivileges.find(({ relation_name }) => relation_name === runTable)
+    ?.can_insert || !snapshot.tablePrivileges.find(({ relation_name }) =>
+      relation_name === runTable)?.can_update) {
+    errors.push(`MISSING_AI_ANALYSIS_RUN_WRITE_PRIVILEGE:${runTable}`);
+  }
+  if (!snapshot.tablePrivileges.find(({ relation_name }) => relation_name === runDecisionTable)
+    ?.can_insert) {
+    errors.push(`MISSING_AI_ANALYSIS_RUN_DECISION_INSERT_PRIVILEGE:${runDecisionTable}`);
   }
   for (const tableName of [
     "AI_Crypto_Bot_Portfolios",
@@ -461,10 +612,12 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
     if (table.is_owner) {
       errors.push(`AI_DATABASE_ROLE_TABLE_OWNER_NOT_ALLOWED:${table.relation_name}`);
     }
-    if (table.can_insert && table.relation_name !== decisionTable) {
+    if (table.can_insert
+      && ![decisionTable, runTable, runDecisionTable].includes(table.relation_name)) {
       errors.push(`AI_DATABASE_ROLE_UNSAFE_INSERT_PRIVILEGE:${table.relation_name}`);
     }
-    if (table.can_update || table.can_delete || table.can_truncate) {
+    if ((table.can_update && table.relation_name !== runTable)
+      || table.can_delete || table.can_truncate) {
       errors.push(`AI_DATABASE_ROLE_UNSAFE_TABLE_PRIVILEGE:${table.relation_name}`);
     }
   }
@@ -563,7 +716,14 @@ const INGESTION_WARNING_PATTERNS = Object.freeze([
 export function evaluateIngestionDatabaseContract(snapshot, expectedDatabaseName, {
   allowTableOwner = false
 } = {}) {
-  const base = evaluateDatabaseContract(snapshot, expectedDatabaseName);
+  const base = evaluateDatabaseContract(snapshot, expectedDatabaseName, {
+    requiredReadTables: [
+      "AI_Crypto_Bot_Watched_Markets",
+      "AI_Crypto_Bot_Market_Data",
+      "AI_Crypto_Bot_Candles",
+      "AI_Crypto_Bot_Candle_Gaps"
+    ]
+  });
   const warnings = base.errors.filter((error) =>
     INGESTION_WARNING_PATTERNS.some((pattern) => pattern.test(error))
   );
@@ -583,7 +743,11 @@ export function evaluateIngestionDatabaseContract(snapshot, expectedDatabaseName
     }
   }
 
-  for (const tableName of ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles"]) {
+  for (const tableName of [
+    "AI_Crypto_Bot_Market_Data",
+    "AI_Crypto_Bot_Candles",
+    "AI_Crypto_Bot_Candle_Gaps"
+  ]) {
     const table = privileges.get(tableName);
     if (!table?.can_insert || !table?.can_update) {
       errors.push(`MISSING_INGESTION_WRITE_PRIVILEGE:${tableName}`);

@@ -58,6 +58,9 @@ export function createMarketDataIngestionService({
   if (!watchedMarketsRepository || typeof watchedMarketsRepository.listEnabled !== "function"
     || !ingestionRepository
     || typeof ingestionRepository.getLatestCandleCheckpoints !== "function"
+    || typeof ingestionRepository.getRetryableCandleGapCheckpoints !== "function"
+    || typeof ingestionRepository.markCandleGapRetried !== "function"
+    || typeof ingestionRepository.recordCandleGaps !== "function"
     || typeof ingestionRepository.upsertSnapshots !== "function"
     || typeof ingestionRepository.upsertCandles !== "function"
     || !bitvavoClient
@@ -265,6 +268,8 @@ export function createMarketDataIngestionService({
       missing: 0,
       failed: 0,
       skipped: 0,
+      gapsRecorded: 0,
+      gapRetries: 0,
       candlesPersisted: 0,
       providerUnavailable: false,
       databaseUnavailable: false
@@ -296,6 +301,22 @@ export function createMarketDataIngestionService({
         break;
       }
 
+      const batchTime = currentTimeMs();
+      let retryableGaps;
+      try {
+        retryableGaps = await ingestionRepository.getRetryableCandleGapCheckpoints(
+          marketBatch.map(({ symbol }) => symbol),
+          interval,
+          new Date(batchTime).toISOString()
+        );
+      } catch (error) {
+        intervalResult.attempted += marketBatch.length;
+        intervalResult.failed += marketBatch.length;
+        intervalResult.databaseUnavailable = true;
+        recordFailure(error, { stage: "candle-gap-checkpoint", interval, batch: batchIndex });
+        break;
+      }
+
       const outcomes = await mapLimited(marketBatch, concurrency, async (market) => {
         if (intervalResult.providerUnavailable || intervalResult.databaseUnavailable) {
           return { status: "skipped" };
@@ -304,6 +325,8 @@ export function createMarketDataIngestionService({
         const latestTimestamp = checkpoints.get(market.symbol);
         const intervalDuration = CANDLE_INTERVAL_MS[interval];
         const referenceTime = currentTimeMs();
+        const retryGapTimestamp = retryableGaps.get(market.symbol);
+        const fetchStart = retryGapTimestamp ?? latestTimestamp;
         if (latestTimestamp !== undefined) {
           if (!Number.isSafeInteger(latestTimestamp) || latestTimestamp > referenceTime) {
             const error = new MarketDataIngestionError(
@@ -313,23 +336,43 @@ export function createMarketDataIngestionService({
             return { status: "failed", errorCode: error.code, error };
           }
           const elapsed = referenceTime - latestTimestamp;
-          if (elapsed < intervalDuration) {
+          if (retryGapTimestamp === undefined && elapsed < intervalDuration) {
             return { status: "unchanged" };
           }
         }
+        if (retryGapTimestamp !== undefined
+          && (!Number.isSafeInteger(retryGapTimestamp)
+            || retryGapTimestamp > referenceTime
+            || retryGapTimestamp % intervalDuration !== 0)) {
+          const error = new MarketDataIngestionError(
+            "INVALID_CANDLE_GAP_CHECKPOINT",
+            "The retryable candle gap checkpoint is invalid or lies in the future."
+          );
+          return { status: "failed", errorCode: error.code, error };
+        }
 
-        const limit = latestTimestamp === undefined
+        const limit = fetchStart === undefined
           ? INITIAL_CANDLE_BOOTSTRAP_LIMIT
           : Math.min(
             MAX_CANDLE_CATCH_UP_LIMIT,
-            Math.max(2, Math.floor((referenceTime - latestTimestamp) / intervalDuration) + 1)
+            Math.max(2, Math.floor((referenceTime - fetchStart) / intervalDuration) + 1)
           );
+        if (retryGapTimestamp !== undefined) {
+          await ingestionRepository.markCandleGapRetried(
+            market.symbol,
+            interval,
+            new Date(retryGapTimestamp).toISOString(),
+            new Date(referenceTime).toISOString()
+          );
+        }
+        let providerRequestCompleted = false;
         try {
           overall.providerRequests += 1;
           const providerRows = await bitvavoClient.fetchCandles(market.symbol, interval, {
             limit,
-            start: latestTimestamp ?? null
+            start: fetchStart ?? null
           });
+          providerRequestCompleted = true;
           const candles = parseCandleRows(providerRows, {
             symbol: market.symbol,
             interval,
@@ -337,6 +380,22 @@ export function createMarketDataIngestionService({
             nowMs: referenceTime
           });
           if (candles.length === 0) {
+            const gaps = createCandleGapRecords({
+              symbol: market.symbol,
+              interval,
+              candles,
+              baselineTimestamp: retryGapTimestamp === undefined
+                ? latestTimestamp
+                : retryGapTimestamp - intervalDuration,
+              requestedStart: fetchStart,
+              limit,
+              nowMs: referenceTime,
+              detectedAt: new Date(referenceTime).toISOString(),
+              observedCondition: "PROVIDER_RETURNED_NO_CLOSED_CANDLES",
+              causeCode: null,
+              responseComplete: true
+            });
+            intervalResult.gapsRecorded += await ingestionRepository.recordCandleGaps(gaps);
             const error = new BitvavoProviderError(
               "CANDLE_DATA_MISSING",
               `Bitvavo returned no valid ${interval} candles for this watched market.`
@@ -344,8 +403,47 @@ export function createMarketDataIngestionService({
             return { status: "missing", errorCode: error.code, error };
           }
           const persisted = await ingestionRepository.upsertCandles(candles);
-          return { status: "refreshed", candlesPersisted: persisted };
+          const gaps = createCandleGapRecords({
+            symbol: market.symbol,
+            interval,
+            candles,
+            baselineTimestamp: retryGapTimestamp === undefined
+              ? latestTimestamp
+              : retryGapTimestamp - intervalDuration,
+            requestedStart: fetchStart,
+            limit,
+            nowMs: referenceTime,
+            detectedAt: new Date(referenceTime).toISOString(),
+            observedCondition: "CANDLE_OMITTED",
+            causeCode: null,
+            responseComplete: Array.isArray(providerRows) && providerRows.length < limit
+          });
+          intervalResult.gapsRecorded += await ingestionRepository.recordCandleGaps(gaps);
+          return {
+            status: "refreshed",
+            candlesPersisted: persisted,
+            gapsRecorded: gaps.length,
+            gapRetried: retryGapTimestamp !== undefined
+          };
         } catch (error) {
+          if (!providerRequestCompleted || error instanceof BitvavoProviderError) {
+            const gaps = createCandleGapRecords({
+              symbol: market.symbol,
+              interval,
+              candles: [],
+              baselineTimestamp: retryGapTimestamp === undefined
+                ? latestTimestamp
+                : retryGapTimestamp - intervalDuration,
+              requestedStart: fetchStart,
+              limit,
+              nowMs: referenceTime,
+              detectedAt: new Date(referenceTime).toISOString(),
+              observedCondition: "PROVIDER_REQUEST_FAILED",
+              causeCode: safeErrorCode(error),
+              responseComplete: true
+            });
+            intervalResult.gapsRecorded += await ingestionRepository.recordCandleGaps(gaps);
+          }
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
           }
@@ -364,6 +462,9 @@ export function createMarketDataIngestionService({
         if (outcome.status === "refreshed") {
           intervalResult.refreshed += 1;
           intervalResult.candlesPersisted += outcome.candlesPersisted;
+          if (outcome.gapRetried) {
+            intervalResult.gapRetries += 1;
+          }
         } else if (outcome.status === "unchanged") {
           intervalResult.unchanged += 1;
         } else if (outcome.status === "missing") {
@@ -474,9 +575,16 @@ export function parseTickerSnapshot(ticker, capturedAt) {
   const high = finiteNumber(ticker.high);
   const low = finiteNumber(ticker.low);
   const volume = finiteNumber(ticker.volume);
+  const bid = optionalTickerNumber(ticker.bid);
+  const ask = optionalTickerNumber(ticker.ask);
   if (open === null || open <= 0 || price === null || price <= 0
     || high === null || low === null || volume === null || volume < 0
     || low <= 0 || low > high || high < open || high < price || low > open || low > price) {
+    return null;
+  }
+  if ((ticker.bid !== undefined && ticker.bid !== null && bid === null)
+    || (ticker.ask !== undefined && ticker.ask !== null && ask === null)
+    || (bid !== null && ask !== null && bid > ask)) {
     return null;
   }
   const dailyChange = (price - open) / open * 100;
@@ -490,8 +598,91 @@ export function parseTickerSnapshot(ticker, capturedAt) {
     daily_change: dailyChange,
     high_24h: high,
     low_24h: low,
+    bid,
+    ask,
     captured_at: capturedAt
   });
+}
+
+function createCandleGapRecords({
+  symbol,
+  interval,
+  candles,
+  baselineTimestamp,
+  requestedStart,
+  limit,
+  nowMs,
+  detectedAt,
+  observedCondition,
+  causeCode,
+  responseComplete
+}) {
+  const intervalDuration = CANDLE_INTERVAL_MS[interval];
+  const latestClosedTimestamp = Math.floor(nowMs / intervalDuration) * intervalDuration
+    - intervalDuration;
+  const records = [];
+  const addRange = (startTimestamp, endTimestamp) => {
+    if (startTimestamp >= endTimestamp) {
+      return;
+    }
+    records.push({
+      symbol,
+      interval,
+      gap_start_at: new Date(startTimestamp).toISOString(),
+      gap_end_at: new Date(endTimestamp).toISOString(),
+      observed_condition: observedCondition,
+      cause_code: causeCode,
+      detected_at: detectedAt,
+      last_detected_at: detectedAt,
+      retry_after_at: new Date(Date.parse(detectedAt) + 15 * 60_000).toISOString()
+    });
+  };
+
+  if (candles.length === 0) {
+    const firstExpected = baselineTimestamp === undefined
+      ? Math.floor((latestClosedTimestamp - (limit - 1) * intervalDuration) / intervalDuration)
+        * intervalDuration
+      : baselineTimestamp + intervalDuration;
+    addRange(firstExpected, latestClosedTimestamp + intervalDuration);
+    return records;
+  }
+
+  let previousTimestamp = baselineTimestamp;
+  if (previousTimestamp === undefined) {
+    previousTimestamp = Date.parse(candles[0].timestamp);
+    const expectedStart = requestedStart
+      ?? latestClosedTimestamp - (limit - 1) * intervalDuration;
+    if (previousTimestamp > expectedStart) {
+      addRange(expectedStart, previousTimestamp);
+    }
+  }
+  for (const candle of candles) {
+    const timestamp = Date.parse(candle.timestamp);
+    if (timestamp > previousTimestamp + intervalDuration) {
+      addRange(
+        previousTimestamp + intervalDuration,
+        timestamp
+      );
+    }
+    if (timestamp > previousTimestamp) {
+      previousTimestamp = timestamp;
+    }
+  }
+  if (responseComplete && previousTimestamp < latestClosedTimestamp) {
+    addRange(
+      previousTimestamp + intervalDuration,
+      latestClosedTimestamp + intervalDuration
+    );
+  }
+  return records;
+}
+
+function optionalTickerNumber(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const number = finiteNumber(value);
+  return number !== null && number > 0 ? number : null;
 }
 
 export function parseCandleRows(rows, { symbol, interval, limit, nowMs }) {

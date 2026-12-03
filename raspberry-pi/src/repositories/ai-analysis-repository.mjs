@@ -20,6 +20,8 @@ export const MAX_AI_ANALYSIS_DECISIONS = MAX_AI_ANALYSIS_MARKETS * PAPER_STRATEG
 export const AI_DECISION_WRITE_BATCH_SIZE = 50;
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const STRATEGY_HASH_PATTERN = /^[0-9a-f]{64}$/;
 const DECISIONS = new Set(["BUY", "SELL", "HOLD", "WAIT"]);
 const STRATEGY_VERSIONS = new Set(ALL_PAPER_STRATEGIES.map(({ version }) => version));
 const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
@@ -31,6 +33,8 @@ const MARKET_SNAPSHOTS_SQL = `
          market_data.daily_change,
          market_data.high_24h,
          market_data.low_24h,
+         market_data.bid,
+         market_data.ask,
          market_data.captured_at
   FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market
   JOIN public."AI_Crypto_Bot_Market_Data" AS market_data
@@ -74,7 +78,8 @@ const LATEST_CANDLES_SQL = `
 
 const EXISTING_DECISIONS_SQL = `
   SELECT id, symbol, decision, confidence, indicators, reason,
-         strategy_name, strategy_version
+         strategy_name, strategy_version, market_price, market_snapshot_at,
+         market_bid, market_ask
   FROM public."AI_Crypto_Bot_AI_Decisions"
   WHERE id = ANY($1::uuid[])
 `;
@@ -112,6 +117,125 @@ export class AiAnalysisRepository {
   constructor(pool, { logger = console } = {}) {
     this.pool = pool;
     this.logger = logger;
+  }
+
+  async startAnalysisRun({
+    analysisRunId,
+    startedAt,
+    strategyHash,
+    strategyVersions
+  }) {
+    validateAnalysisRunStart({ analysisRunId, startedAt, strategyHash, strategyVersions });
+    try {
+      await withWriteTransaction(this.pool, async (client) => {
+        await client.query(`
+          INSERT INTO public."AI_Crypto_Bot_Analysis_Runs"
+            (analysis_run_id, started_at, status, strategy_hash, strategy_versions)
+          VALUES ($1::uuid, $2::timestamptz, 'RUNNING', $3::text, $4::jsonb)
+        `, [
+          analysisRunId,
+          startedAt,
+          strategyHash,
+          JSON.stringify(strategyVersions)
+        ]);
+      }, { logger: this.logger });
+    } catch (error) {
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_RUN_START_FAILED",
+        "PostgreSQL could not create the AI analysis run record.",
+        error
+      );
+    }
+  }
+
+  async completeAnalysisRun({
+    analysisRunId,
+    completedAt,
+    marketUniverse,
+    analyzedMarkets,
+    decisionsGenerated,
+    decisionsStored
+  }) {
+    validateAnalysisRunCompletion({
+      analysisRunId,
+      completedAt,
+      marketUniverse,
+      analyzedMarkets,
+      decisionsGenerated,
+      decisionsStored
+    });
+    try {
+      const result = await withWriteTransaction(this.pool, async (client) => client.query(`
+        UPDATE public."AI_Crypto_Bot_Analysis_Runs"
+        SET status = 'COMPLETED',
+            completed_at = $2::timestamptz,
+            market_universe = $3::jsonb,
+            analyzed_markets = $4::integer,
+            decisions_generated = $5::integer,
+            decisions_stored = $6::integer
+        WHERE analysis_run_id = $1::uuid
+          AND status = 'RUNNING'
+        RETURNING analysis_run_id
+      `, [
+        analysisRunId,
+        completedAt,
+        JSON.stringify(marketUniverse),
+        analyzedMarkets,
+        decisionsGenerated,
+        decisionsStored
+      ]), { logger: this.logger });
+      if (result.rows.length !== 1) {
+        throw new AiAnalysisRepositoryError(
+          "AI_ANALYSIS_RUN_STATE_INVALID",
+          "The AI analysis run could not transition from RUNNING to COMPLETED."
+        );
+      }
+    } catch (error) {
+      if (error instanceof AiAnalysisRepositoryError) {
+        throw error;
+      }
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_RUN_COMPLETE_FAILED",
+        "PostgreSQL could not complete the AI analysis run record.",
+        error
+      );
+    }
+  }
+
+  async failAnalysisRun({ analysisRunId, completedAt, failureCode, marketUniverse = null }) {
+    validateAnalysisRunFailure({ analysisRunId, completedAt, failureCode, marketUniverse });
+    try {
+      const result = await withWriteTransaction(this.pool, async (client) => client.query(`
+        UPDATE public."AI_Crypto_Bot_Analysis_Runs"
+        SET status = 'FAILED',
+            completed_at = $2::timestamptz,
+            market_universe = COALESCE($3::jsonb, market_universe),
+            failure_code = $4::text
+        WHERE analysis_run_id = $1::uuid
+          AND status = 'RUNNING'
+        RETURNING analysis_run_id
+      `, [
+        analysisRunId,
+        completedAt,
+        marketUniverse === null ? null : JSON.stringify(marketUniverse),
+        failureCode
+      ]), { logger: this.logger });
+      if (result.rows.length !== 1) {
+        throw new AiAnalysisRepositoryError(
+          "AI_ANALYSIS_RUN_STATE_INVALID",
+          "The AI analysis run could not transition from RUNNING to FAILED."
+        );
+      }
+    } catch (error) {
+      if (error instanceof AiAnalysisRepositoryError) {
+        throw error;
+      }
+      throw new AiAnalysisRepositoryError(
+        "AI_ANALYSIS_RUN_FAILURE_WRITE_FAILED",
+        "PostgreSQL could not record the failed AI analysis run.",
+        error
+      );
+    }
   }
 
   async listSnapshots(symbols) {
@@ -202,8 +326,11 @@ export class AiAnalysisRepository {
     return result.rows;
   }
 
-  async insertDecisions(decisions) {
+  async insertDecisions(decisions, { analysisRunId } = {}) {
     validateDecisions(decisions);
+    if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)) {
+      throw new RepositoryDataError("invalid AI analysis run id");
+    }
     if (decisions.length === 0) {
       return Object.freeze({ stored: 0, duplicates: 0 });
     }
@@ -216,7 +343,7 @@ export class AiAnalysisRepository {
           const batch = decisions.slice(offset, offset + AI_DECISION_WRITE_BATCH_SIZE);
           const values = [];
           const placeholders = batch.map((decision, index) => {
-            const firstParameter = index * 9;
+            const firstParameter = index * 14;
             values.push(
               decision.id,
               decision.symbol,
@@ -226,16 +353,25 @@ export class AiAnalysisRepository {
               decision.reason,
               decision.strategy_name,
               decision.strategy_version,
-              decision.timestamp
+              decision.timestamp,
+              analysisRunId,
+              decision.market_price,
+              decision.market_snapshot_at,
+              decision.market_bid,
+              decision.market_ask
             );
             return `($${firstParameter + 1}, $${firstParameter + 2}, $${firstParameter + 3}, `
               + `$${firstParameter + 4}, $${firstParameter + 5}::jsonb, $${firstParameter + 6}, `
-              + `$${firstParameter + 7}, $${firstParameter + 8}, $${firstParameter + 9})`;
+              + `$${firstParameter + 7}, $${firstParameter + 8}, $${firstParameter + 9}::timestamptz, `
+              + `$${firstParameter + 10}::uuid, $${firstParameter + 11}::numeric, `
+              + `$${firstParameter + 12}::timestamptz, $${firstParameter + 13}::numeric, `
+              + `$${firstParameter + 14}::numeric)`;
           });
           const insertResult = await client.query(`
             INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
               (id, symbol, decision, confidence, indicators, reason,
-               strategy_name, strategy_version, created_at)
+               strategy_name, strategy_version, created_at, analysis_run_id,
+               market_price, market_snapshot_at, market_bid, market_ask)
             VALUES ${placeholders.join(", ")}
             ON CONFLICT (id) DO NOTHING
             RETURNING id
@@ -261,6 +397,18 @@ export class AiAnalysisRepository {
               duplicates += 1;
             }
           }
+          const linkValues = [];
+          const linkRows = batch.map((decision, index) => {
+            const parameterOffset = index * 2;
+            linkValues.push(analysisRunId, decision.id);
+            return `($${parameterOffset + 1}::uuid, $${parameterOffset + 2}::uuid)`;
+          });
+          await client.query(`
+            INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"
+              (analysis_run_id, decision_id)
+            VALUES ${linkRows.join(", ")}
+            ON CONFLICT (analysis_run_id, decision_id) DO NOTHING
+          `, linkValues);
         }
         return Object.freeze({ stored, duplicates });
       }, { logger: this.logger });
@@ -274,6 +422,52 @@ export class AiAnalysisRepository {
         error
       );
     }
+  }
+}
+
+function validateAnalysisRunStart({ analysisRunId, startedAt, strategyHash, strategyVersions }) {
+  if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)
+    || !Number.isFinite(new Date(startedAt).getTime())
+    || typeof strategyHash !== "string" || !STRATEGY_HASH_PATTERN.test(strategyHash)
+    || !Array.isArray(strategyVersions) || strategyVersions.length === 0
+    || strategyVersions.some(({ name, version }) =>
+      typeof name !== "string" || name.trim() === ""
+      || typeof version !== "string" || !STRATEGY_VERSIONS.has(version))) {
+    throw new RepositoryDataError("invalid AI analysis run input");
+  }
+}
+
+function validateAnalysisRunCompletion({
+  analysisRunId,
+  completedAt,
+  marketUniverse,
+  analyzedMarkets,
+  decisionsGenerated,
+  decisionsStored
+}) {
+  if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)
+    || !Number.isFinite(new Date(completedAt).getTime())
+    || !Array.isArray(marketUniverse)
+    || marketUniverse.length > MAX_AI_ANALYSIS_MARKETS
+    || marketUniverse.some((symbol) => typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol))
+    || new Set(marketUniverse).size !== marketUniverse.length
+    || !Number.isSafeInteger(analyzedMarkets) || analyzedMarkets !== marketUniverse.length
+    || !Number.isSafeInteger(decisionsGenerated) || decisionsGenerated < 0
+    || !Number.isSafeInteger(decisionsStored) || decisionsStored < 0
+    || decisionsStored > decisionsGenerated) {
+    throw new RepositoryDataError("invalid AI analysis run completion");
+  }
+}
+
+function validateAnalysisRunFailure({ analysisRunId, completedAt, failureCode, marketUniverse }) {
+  if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)
+    || !Number.isFinite(new Date(completedAt).getTime())
+    || typeof failureCode !== "string" || !/^[A-Z0-9_]{1,64}$/.test(failureCode)
+    || (marketUniverse !== null && (!Array.isArray(marketUniverse)
+      || marketUniverse.length > MAX_AI_ANALYSIS_MARKETS
+      || marketUniverse.some((symbol) => typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol))
+      || new Set(marketUniverse).size !== marketUniverse.length))) {
+    throw new RepositoryDataError("invalid AI analysis run failure");
   }
 }
 
@@ -311,6 +505,13 @@ function validateDecisions(decisions) {
       || typeof decision.reason !== "string" || decision.reason.trim() === ""
       || typeof decision.strategy_name !== "string" || decision.strategy_name.trim() === ""
       || typeof decision.strategy_version !== "string" || decision.strategy_version.trim() === ""
+      || !validOptionalPositiveNumber(decision.market_price)
+      || !validOptionalTimestamp(decision.market_snapshot_at)
+      || !validOptionalPositiveNumber(decision.market_bid)
+      || !validOptionalPositiveNumber(decision.market_ask)
+      || ((decision.market_price === null) !== (decision.market_snapshot_at === null))
+      || (decision.market_bid !== null && decision.market_ask !== null
+        && Number(decision.market_bid) > Number(decision.market_ask))
       || !Number.isFinite(timestamp.getTime())) {
       throw new RepositoryDataError("invalid AI decision input");
     }
@@ -327,5 +528,28 @@ function matchesPersistedDecision(row, decision) {
     && canonicalJson(row.indicators) === canonicalJson(decision.indicators)
     && row.reason === decision.reason
     && row.strategy_name === decision.strategy_name
-    && row.strategy_version === decision.strategy_version;
+    && row.strategy_version === decision.strategy_version
+    && sameNullableNumeric(row.market_price, decision.market_price)
+    && sameNullableTimestamp(row.market_snapshot_at, decision.market_snapshot_at)
+    && sameNullableNumeric(row.market_bid, decision.market_bid)
+    && sameNullableNumeric(row.market_ask, decision.market_ask);
+}
+
+function validOptionalPositiveNumber(value) {
+  return value === null || (Number.isFinite(Number(value)) && Number(value) > 0);
+}
+
+function validOptionalTimestamp(value) {
+  return value === null || Number.isFinite(new Date(value).getTime());
+}
+
+function sameNullableNumeric(left, right) {
+  return left === null && right === null
+    || left !== null && right !== null && Number(left) === Number(right);
+}
+
+function sameNullableTimestamp(left, right) {
+  return left === null && right === null
+    || left !== null && right !== null
+      && new Date(left).getTime() === new Date(right).getTime();
 }

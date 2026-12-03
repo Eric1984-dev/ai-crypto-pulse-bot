@@ -6,8 +6,11 @@ import {
   DATA_RETENTION_POLICIES
 } from "../src/services/data-retention-service.mjs";
 
+const ANALYSIS_RUN_ID = "00000000-0000-4000-8000-000000000001";
+
 function makeCycle(overrides = {}) {
   const calls = [];
+  const paperRunIds = [];
   const statusUpdates = [];
   const cycle = createRuntimeCycle({
     ingestMarketData: async () => {
@@ -16,10 +19,11 @@ function makeCycle(overrides = {}) {
     },
     analyzeMarkets: async () => {
       calls.push("analysis");
-      return { status: "completed" };
+      return { status: "completed", analysisRunId: ANALYSIS_RUN_ID };
     },
-    runPaperTrading: async () => {
+    runPaperTrading: async ({ analysisRunId }) => {
       calls.push("paper");
+      paperRunIds.push(analysisRunId);
       return { status: "COMPLETED" };
     },
     updateAgentStatus: async (status) => statusUpdates.push(status),
@@ -28,11 +32,11 @@ function makeCycle(overrides = {}) {
     logger: { info() {}, error() {} },
     ...overrides
   });
-  return { cycle, calls, statusUpdates };
+  return { cycle, calls, paperRunIds, statusUpdates };
 }
 
 test("runtime cycle allows per-market partial ingestion and preserves stage order", async () => {
-  const { cycle, calls, statusUpdates } = makeCycle();
+  const { cycle, calls, paperRunIds, statusUpdates } = makeCycle();
 
   const result = await cycle.run({
     slot: new Date("2026-01-01T12:00:00.000Z"),
@@ -47,6 +51,7 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
     positionExits: "COMPLETED"
   });
   assert.deepEqual(calls, ["ingestion", "analysis", "paper"]);
+  assert.deepEqual(paperRunIds, [ANALYSIS_RUN_ID]);
   assert.deepEqual(statusUpdates.map(({ status }) => status), [
     "ACTIVE",
     "ANALYZING",
@@ -166,7 +171,7 @@ test("retention planner describes exact cutoffs but never deletes data", () => {
 
   assert.equal(plan.deletionEnabled, false);
   assert.equal(plan.deletedRows, 0);
-  assert.equal(plan.policies.length, 7);
+  assert.equal(plan.policies.length, 12);
   assert.equal(plan.policies.find(({ interval }) => interval === "1m").cutoffAt,
     "2025-12-02T00:00:00.000Z");
   assert.equal(plan.policies.find(({ interval }) => interval === "5m").cutoffAt,
@@ -174,4 +179,10 @@ test("retention planner describes exact cutoffs but never deletes data", () => {
   assert.equal(plan.policies.find(({ interval }) => interval === "4h").cutoffAt, null);
   assert.equal(DATA_RETENTION_POLICIES.find(({ table }) =>
     table === "AI_Crypto_Bot_AI_Decisions").days, 180);
+  assert.equal(DATA_RETENTION_POLICIES.find(({ table }) =>
+    table === "AI_Crypto_Bot_Analysis_Runs").days, null);
+  assert.equal(DATA_RETENTION_POLICIES.find(({ table }) =>
+    table === "AI_Crypto_Bot_Candle_Gaps").days, null);
+  assert.equal(DATA_RETENTION_POLICIES.find(({ table }) =>
+    table === "AI_Crypto_Bot_Paper_Execution_Audit").days, null);
 });

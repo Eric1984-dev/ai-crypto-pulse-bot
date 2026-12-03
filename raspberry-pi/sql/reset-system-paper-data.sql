@@ -21,6 +21,10 @@ DECLARE
   v_portfolio_count integer;
   v_other_portfolio_count integer;
   v_audit_deleted integer := 0;
+  v_exit_evaluations_deleted integer := 0;
+  v_analysis_run_decisions_deleted integer := 0;
+  v_analysis_runs_deleted integer := 0;
+  v_candle_gaps_deleted integer := 0;
   v_trades_deleted integer := 0;
   v_positions_deleted integer := 0;
   v_snapshots_deleted integer := 0;
@@ -120,6 +124,17 @@ BEGIN
     END IF;
   END IF;
 
+  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Paper_Exit_Evaluations"') IS NOT NULL THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public."AI_Crypto_Bot_Paper_Exit_Evaluations" AS evaluation
+      WHERE evaluation.portfolio_id <> v_portfolio_id
+    ) THEN
+      RAISE EXCEPTION
+        'Paper exit evaluations contain a non-system portfolio row. No reset was performed.';
+    END IF;
+  END IF;
+
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Shadow_Exit_Scenarios"') IS NOT NULL THEN
     IF EXISTS (
       SELECT 1
@@ -134,6 +149,11 @@ BEGIN
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Paper_Execution_Audit"') IS NOT NULL THEN
     DELETE FROM public."AI_Crypto_Bot_Paper_Execution_Audit";
     GET DIAGNOSTICS v_audit_deleted = ROW_COUNT;
+  END IF;
+
+  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Paper_Exit_Evaluations"') IS NOT NULL THEN
+    DELETE FROM public."AI_Crypto_Bot_Paper_Exit_Evaluations";
+    GET DIAGNOSTICS v_exit_evaluations_deleted = ROW_COUNT;
   END IF;
 
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Shadow_Exit_Events"') IS NOT NULL THEN
@@ -153,14 +173,29 @@ BEGIN
   DELETE FROM public."AI_Crypto_Bot_Portfolio_Snapshots";
   GET DIAGNOSTICS v_snapshots_deleted = ROW_COUNT;
 
+  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Analysis_Run_Decisions"') IS NOT NULL THEN
+    DELETE FROM public."AI_Crypto_Bot_Analysis_Run_Decisions";
+    GET DIAGNOSTICS v_analysis_run_decisions_deleted = ROW_COUNT;
+  END IF;
+
   DELETE FROM public."AI_Crypto_Bot_AI_Decisions";
   GET DIAGNOSTICS v_decisions_deleted = ROW_COUNT;
+
+  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Analysis_Runs"') IS NOT NULL THEN
+    DELETE FROM public."AI_Crypto_Bot_Analysis_Runs";
+    GET DIAGNOSTICS v_analysis_runs_deleted = ROW_COUNT;
+  END IF;
 
   DELETE FROM public."AI_Crypto_Bot_Market_Data";
   GET DIAGNOSTICS v_market_data_deleted = ROW_COUNT;
 
   DELETE FROM public."AI_Crypto_Bot_Candles";
   GET DIAGNOSTICS v_candles_deleted = ROW_COUNT;
+
+  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Candle_Gaps"') IS NOT NULL THEN
+    DELETE FROM public."AI_Crypto_Bot_Candle_Gaps";
+    GET DIAGNOSTICS v_candle_gaps_deleted = ROW_COUNT;
+  END IF;
 
   DELETE FROM public."AI_Crypto_Bot_Scanner_Events";
   GET DIAGNOSTICS v_scanner_events_deleted = ROW_COUNT;
@@ -200,8 +235,11 @@ BEGIN
   );
 
   RAISE NOTICE
-    'Paper reset complete at EUR 2000. Deleted: execution audits %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
+    'Paper reset complete at EUR 2000. Deleted: execution audits %, exit evaluations %, analysis-run links %, analysis runs %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, candle gaps %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
     v_audit_deleted,
+    v_exit_evaluations_deleted,
+    v_analysis_run_decisions_deleted,
+    v_analysis_runs_deleted,
     v_trades_deleted,
     v_positions_deleted,
     v_snapshots_deleted,
@@ -210,6 +248,7 @@ BEGIN
     v_decisions_deleted,
     v_market_data_deleted,
     v_candles_deleted,
+    v_candle_gaps_deleted,
     v_scanner_events_deleted,
     v_strategy_changes_deleted,
     v_strategy_performance_deleted,

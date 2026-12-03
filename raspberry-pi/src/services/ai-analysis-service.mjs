@@ -1,12 +1,15 @@
+import { randomUUID } from "node:crypto";
 import {
   MAX_CANDLES_PER_INTERVAL,
   AI_DECISION_INTERVAL
 } from "./ai-engine.mjs";
 import {
+  PAPER_STRATEGIES,
   analyzePaperStrategies,
   PAPER_STRATEGY_INTERVALS
 } from "./paper-strategy-engine.mjs";
 import { createDeterministicDecisionId } from "./ai-decision-identity.mjs";
+import { createStrategyFingerprint } from "./strategy-fingerprint.mjs";
 import {
   MAX_AI_ANALYSIS_MARKETS
 } from "../repositories/ai-analysis-repository.mjs";
@@ -27,120 +30,178 @@ export function createAiAnalysisService({
   watchedMarketsRepository,
   aiAnalysisRepository,
   logger = console,
-  now = () => new Date()
+  now = () => new Date(),
+  strategyFingerprint = createStrategyFingerprint
 }) {
   if (!watchedMarketsRepository || typeof watchedMarketsRepository.listEnabled !== "function"
     || !aiAnalysisRepository || typeof aiAnalysisRepository.listSnapshots !== "function"
     || typeof aiAnalysisRepository.listLatestCandles !== "function"
     || typeof aiAnalysisRepository.listPaperStrategyContext !== "function"
     || typeof aiAnalysisRepository.insertDecisions !== "function"
-    || typeof now !== "function") {
+    || typeof aiAnalysisRepository.startAnalysisRun !== "function"
+    || typeof aiAnalysisRepository.completeAnalysisRun !== "function"
+    || typeof aiAnalysisRepository.failAnalysisRun !== "function"
+    || typeof now !== "function"
+    || typeof strategyFingerprint !== "function") {
     throw new TypeError("Watched-market and AI-analysis repositories are required.");
   }
 
   return Object.freeze({
     async run() {
       const analysisTime = readAnalysisTime(now());
-      const marketRows = await watchedMarketsRepository.listEnabled();
-      const markets = validateEnabledWatchedMarkets(marketRows);
-      if (markets.length > MAX_AI_ANALYSIS_MARKETS) {
+      const analysisRunId = randomUUID();
+      const strategyHash = await strategyFingerprint();
+      if (typeof strategyHash !== "string" || !/^[0-9a-f]{64}$/.test(strategyHash)) {
         throw new AIAnalysisServiceError(
-          "AI_ANALYSIS_MARKET_LIMIT_EXCEEDED",
-          "The enabled-market count exceeds the AI analysis capacity."
+          "AI_STRATEGY_FINGERPRINT_INVALID",
+          "The strategy source fingerprint is invalid."
         );
       }
+      const strategyVersions = PAPER_STRATEGIES.map(({ name, version }) => ({ name, version }));
+      await aiAnalysisRepository.startAnalysisRun({
+        analysisRunId,
+        startedAt: analysisTime,
+        strategyHash,
+        strategyVersions
+      });
 
-      const symbols = markets.map(({ symbol }) => symbol);
-      if (symbols.some((symbol) => !SYMBOL_PATTERN.test(symbol))) {
-        throw new AIAnalysisServiceError(
-          "AI_ANALYSIS_MARKET_INVALID",
-          "An enabled market symbol is not supported by the AI analysis repository."
-        );
-      }
-
-      const snapshots = await aiAnalysisRepository.listSnapshots(symbols);
-      const snapshotsBySymbol = indexSnapshots(snapshots, symbols);
-      const strategyContext = await aiAnalysisRepository.listPaperStrategyContext();
-      const candlesBySymbol = new Map(symbols.map((symbol) => [symbol, []]));
-
-      for (let offset = 0; offset < markets.length; offset += AI_MARKET_BATCH_SIZE) {
-        const marketBatch = markets.slice(offset, offset + AI_MARKET_BATCH_SIZE);
-        const batchSymbols = marketBatch.map(({ symbol }) => symbol);
-
-        for (const interval of PAPER_STRATEGY_INTERVALS) {
-          const rows = await aiAnalysisRepository.listLatestCandles(batchSymbols, interval, {
-            limit: MAX_CANDLES_PER_INTERVAL
-          });
-          appendCandleRows(candlesBySymbol, rows, batchSymbols, interval);
+      let marketUniverse = null;
+      try {
+        const marketRows = await watchedMarketsRepository.listEnabled();
+        const markets = validateEnabledWatchedMarkets(marketRows);
+        marketUniverse = markets.map(({ symbol }) => symbol);
+        if (markets.length > MAX_AI_ANALYSIS_MARKETS) {
+          throw new AIAnalysisServiceError(
+            "AI_ANALYSIS_MARKET_LIMIT_EXCEEDED",
+            "The enabled-market count exceeds the AI analysis capacity."
+          );
         }
-      }
 
-      const strategyResult = analyzePaperStrategies({
-        markets,
-        candlesBySymbol,
-        snapshotsBySymbol,
-        openPositions: strategyContext.openPositions,
-        latestXsmomTradeAt: strategyContext.latestXsmomTradeAt,
-        now: analysisTime
-      });
-      for (const error of strategyResult.strategyErrors) {
-        logger?.error?.(JSON.stringify({
-          event: "ai_strategy_signal_failed",
-          component: "ai-analysis-service",
-          strategyVersion: error.strategyVersion,
-          code: error.code
-        }));
-      }
-      const decisions = strategyResult.decisions.map((signal) => {
-        const snapshot = snapshotsBySymbol.get(signal.symbol) || null;
-        const candles = candlesBySymbol.get(signal.symbol);
-        const decision = {
-          ...signal,
-          interval: AI_DECISION_INTERVAL,
-          timestamp: analysisTime.toISOString(),
-          indicators: Object.freeze({
-            ...signal.indicators,
-            interval: AI_DECISION_INTERVAL
-          })
-        };
-        decision.id = createDeterministicDecisionId({
-          symbol: signal.symbol,
-          strategy_name: signal.strategy_name,
-          strategy_version: signal.strategy_version,
-          decision: signal.decision,
-          reason: signal.reason,
-          indicators: decision.indicators,
-          snapshot,
-          candles
+        const symbols = markets.map(({ symbol }) => symbol);
+        if (symbols.some((symbol) => !SYMBOL_PATTERN.test(symbol))) {
+          throw new AIAnalysisServiceError(
+            "AI_ANALYSIS_MARKET_INVALID",
+            "An enabled market symbol is not supported by the AI analysis repository."
+          );
+        }
+
+        const snapshots = await aiAnalysisRepository.listSnapshots(symbols);
+        const snapshotsBySymbol = indexSnapshots(snapshots, symbols);
+        const strategyContext = await aiAnalysisRepository.listPaperStrategyContext();
+        const candlesBySymbol = new Map(symbols.map((symbol) => [symbol, []]));
+
+        for (let offset = 0; offset < markets.length; offset += AI_MARKET_BATCH_SIZE) {
+          const marketBatch = markets.slice(offset, offset + AI_MARKET_BATCH_SIZE);
+          const batchSymbols = marketBatch.map(({ symbol }) => symbol);
+
+          for (const interval of PAPER_STRATEGY_INTERVALS) {
+            const rows = await aiAnalysisRepository.listLatestCandles(batchSymbols, interval, {
+              limit: MAX_CANDLES_PER_INTERVAL
+            });
+            appendCandleRows(candlesBySymbol, rows, batchSymbols, interval);
+          }
+        }
+
+        const strategyResult = analyzePaperStrategies({
+          markets,
+          candlesBySymbol,
+          snapshotsBySymbol,
+          openPositions: strategyContext.openPositions,
+          latestXsmomTradeAt: strategyContext.latestXsmomTradeAt,
+          now: analysisTime
         });
-        return decision;
-      });
+        for (const error of strategyResult.strategyErrors) {
+          logger?.error?.(JSON.stringify({
+            event: "ai_strategy_signal_failed",
+            component: "ai-analysis-service",
+            strategyVersion: error.strategyVersion,
+            code: error.code
+          }));
+        }
+        const decisions = strategyResult.decisions.map((signal) => {
+          const snapshot = snapshotsBySymbol.get(signal.symbol) || null;
+          const candles = candlesBySymbol.get(signal.symbol);
+          const decision = {
+            ...signal,
+            interval: AI_DECISION_INTERVAL,
+            timestamp: analysisTime.toISOString(),
+            analysis_run_id: analysisRunId,
+            market_price: snapshot ? Number(snapshot.price) : null,
+            market_snapshot_at: snapshot?.captured_at ?? null,
+            market_bid: optionalNumber(snapshot?.bid),
+            market_ask: optionalNumber(snapshot?.ask),
+            indicators: Object.freeze({
+              ...signal.indicators,
+              interval: AI_DECISION_INTERVAL
+            })
+          };
+          decision.id = createDeterministicDecisionId({
+            symbol: signal.symbol,
+            strategy_name: signal.strategy_name,
+            strategy_version: signal.strategy_version,
+            decision: signal.decision,
+            reason: signal.reason,
+            indicators: decision.indicators,
+            snapshot,
+            candles
+          });
+          return decision;
+        });
 
-      const persistence = await aiAnalysisRepository.insertDecisions(decisions);
-      const dataQuality = summarizeDataQuality(strategyResult);
-      if (dataQuality.affectedMarkets.length) {
-        logger?.warn?.(JSON.stringify({
-          event: "ai_analysis_candle_data_quality",
-          component: "ai-analysis-service",
-          ...dataQuality
-        }));
+        const persistence = await aiAnalysisRepository.insertDecisions(decisions, {
+          analysisRunId
+        });
+        const dataQuality = summarizeDataQuality(strategyResult);
+        if (dataQuality.affectedMarkets.length) {
+          logger?.warn?.(JSON.stringify({
+            event: "ai_analysis_candle_data_quality",
+            component: "ai-analysis-service",
+            ...dataQuality
+          }));
+        }
+        const result = {
+          status: "completed",
+          analyzedMarkets: markets.length,
+          decisionsGenerated: decisions.length,
+          decisionsStored: persistence.stored,
+          duplicateDecisions: persistence.duplicates,
+          buyCount: decisions.filter(({ decision }) => decision === "BUY").length,
+          sellCount: decisions.filter(({ decision }) => decision === "SELL").length,
+          holdCount: decisions.filter(({ decision }) => decision === "HOLD").length,
+          waitCount: decisions.filter(({ decision }) => decision === "WAIT").length,
+          strategySignals: summarizeStrategySignals(decisions),
+          staleMarkets: strategyResult.staleMarkets,
+          excludedMarkets: strategyResult.excludedMarkets,
+          xsmomRebalanceDue: strategyResult.xsmomRebalanceDue,
+          dataQuality
+        };
+        await aiAnalysisRepository.completeAnalysisRun({
+          analysisRunId,
+          completedAt: readAnalysisTime(now()),
+          marketUniverse,
+          analyzedMarkets: markets.length,
+          decisionsGenerated: decisions.length,
+          decisionsStored: persistence.stored
+        });
+        return Object.freeze({ ...result, analysisRunId, strategyHash });
+      } catch (error) {
+        try {
+          await aiAnalysisRepository.failAnalysisRun({
+            analysisRunId,
+            completedAt: readAnalysisTime(now()),
+            failureCode: safeAnalysisErrorCode(error),
+            marketUniverse
+          });
+        } catch (finalizationError) {
+          const failure = new AIAnalysisServiceError(
+            "AI_ANALYSIS_RUN_FINALIZATION_FAILED",
+            "The AI analysis failed and its run status could not be finalized."
+          );
+          failure.cause = new AggregateError([error, finalizationError]);
+          throw failure;
+        }
+        throw error;
       }
-      return Object.freeze({
-        status: "completed",
-        analyzedMarkets: markets.length,
-        decisionsGenerated: decisions.length,
-        decisionsStored: persistence.stored,
-        duplicateDecisions: persistence.duplicates,
-        buyCount: decisions.filter(({ decision }) => decision === "BUY").length,
-        sellCount: decisions.filter(({ decision }) => decision === "SELL").length,
-        holdCount: decisions.filter(({ decision }) => decision === "HOLD").length,
-        waitCount: decisions.filter(({ decision }) => decision === "WAIT").length,
-        strategySignals: summarizeStrategySignals(decisions),
-        staleMarkets: strategyResult.staleMarkets,
-        excludedMarkets: strategyResult.excludedMarkets,
-        xsmomRebalanceDue: strategyResult.xsmomRebalanceDue,
-        dataQuality
-      });
     }
   });
 }
@@ -174,6 +235,20 @@ function summarizeStrategySignals(decisions) {
   ));
 }
 
+function optionalNumber(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function safeAnalysisErrorCode(error) {
+  return typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
+    ? error.code
+    : "AI_ANALYSIS_FAILED";
+}
+
 function readAnalysisTime(value) {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
   if (!Number.isFinite(date.getTime())) {
@@ -199,6 +274,21 @@ function indexSnapshots(rows, symbols) {
       throw new AIAnalysisServiceError(
         "AI_ANALYSIS_SNAPSHOT_RESPONSE_INVALID",
         "The snapshot repository returned an unknown or duplicate market."
+      );
+    }
+    const price = Number(row.price);
+    const bid = optionalNumber(row.bid);
+    const ask = optionalNumber(row.ask);
+    if (!Number.isFinite(price) || price <= 0
+      || !Number.isFinite(new Date(row.captured_at).getTime())
+      || (row.bid !== null && row.bid !== undefined
+        && (!Number.isFinite(bid) || bid <= 0))
+      || (row.ask !== null && row.ask !== undefined
+        && (!Number.isFinite(ask) || ask <= 0))
+      || (bid !== null && ask !== null && bid > ask)) {
+      throw new AIAnalysisServiceError(
+        "AI_ANALYSIS_SNAPSHOT_RESPONSE_INVALID",
+        "The snapshot repository returned invalid market price or quote data."
       );
     }
     indexed.set(row.symbol, row);

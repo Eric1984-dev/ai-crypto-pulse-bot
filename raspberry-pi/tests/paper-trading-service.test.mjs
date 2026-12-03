@@ -33,6 +33,7 @@ function makeDecision(overrides = {}) {
 function makeRepository(overrides = {}) {
   const calls = [];
   const auditAttempts = [];
+  const exitEvaluations = [];
   let state = {
     startingBalance: "10000",
     availableBalance: "10000",
@@ -45,6 +46,7 @@ function makeRepository(overrides = {}) {
   const repository = {
     calls,
     auditAttempts,
+    exitEvaluations,
     withTransaction: (operation) => operation({}),
     tryAcquireRunLock: async () => true,
     getAgentStatus: async () => ({ status: "ACTIVE" }),
@@ -71,6 +73,10 @@ function makeRepository(overrides = {}) {
       auditAttempts.push(attempt);
       return true;
     },
+    recordPaperExitEvaluation: async (_client, evaluation) => {
+      exitEvaluations.push(evaluation);
+      return true;
+    },
     listOpenPositions: async () => positions.map((position) => ({ ...position })),
     listPositionExitCandles: async () => [],
     updatePositionExitState: async (_client, exitState) => ({
@@ -81,6 +87,8 @@ function makeRepository(overrides = {}) {
     listMarketData: async () => [{
       symbol: SYMBOL,
       price: "100",
+      bid: "99.9",
+      ask: "100.1",
       captured_at: NOW
     }],
     getLatestEmergencyStatus: async () => "NORMAL",
@@ -239,6 +247,7 @@ test("paper trading config requires a distinct writer identity", () => {
 });
 
 test("BUY decisions execute without confidence or timeframe-alignment gates", async () => {
+  const analysisRunId = "00000000-0000-4000-8000-000000000099";
   const repository = makeRepository();
   repository.listLatestDecisions = async () => [{
     id: DECISION_ID,
@@ -248,11 +257,16 @@ test("BUY decisions execute without confidence or timeframe-alignment gates", as
     indicators: { directionalAlignment: false },
     created_at: NOW,
     strategy_name: PAPER_STRATEGIES[0].name,
-    strategy_version: EMA_VERSION
+    strategy_version: EMA_VERSION,
+    analysis_run_id: analysisRunId,
+    market_price: "100",
+    market_snapshot_at: NOW,
+    market_bid: "99.9",
+    market_ask: "100.1"
   }];
   const service = makeService(repository);
 
-  const result = await service.run();
+  const result = await service.run({ analysisRunId });
 
   assert.equal(result.status, "COMPLETED");
   assert.equal(result.tradesExecuted, 1);
@@ -260,6 +274,11 @@ test("BUY decisions execute without confidence or timeframe-alignment gates", as
   assert.equal(repository.auditAttempts[0].outcome, "EXECUTED");
   assert.equal(repository.auditAttempts[0].reasonCode, "TRADE_EXECUTED");
   assert.equal(repository.auditAttempts[0].tradeId, "00000000-0000-4000-8000-000000000010");
+  assert.equal(repository.auditAttempts[0].analysisRunId, analysisRunId);
+  assert.equal(repository.auditAttempts[0].marketPrice, "100");
+  assert.equal(repository.auditAttempts[0].marketSnapshotAt, NOW);
+  assert.equal(repository.auditAttempts[0].marketBid, "99.9");
+  assert.equal(repository.auditAttempts[0].marketAsk, "100.1");
   assert.match(repository.auditAttempts[0].evaluationRunId, /^[0-9a-f-]{36}$/i);
   assert.deepEqual(repository.calls, ["buy"]);
 });

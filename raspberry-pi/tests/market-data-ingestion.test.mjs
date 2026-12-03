@@ -38,7 +38,9 @@ function ticker(market) {
     last: "105",
     high: "110",
     low: "90",
-    volume: "10"
+    volume: "10",
+    bid: "104.9",
+    ask: "105.1"
   };
 }
 
@@ -50,6 +52,7 @@ function rawCandle(interval, timestamp =
 function createHarness({
   markets = watchedMarkets(2),
   checkpoints = new Map(),
+  retryableGaps = new Map(),
   tickers = markets.map(({ symbol }) => ticker(symbol)),
   fetchCandles,
   failSnapshotWriteFor,
@@ -61,7 +64,9 @@ function createHarness({
     snapshotBatches: [],
     candles: [],
     events: [],
-    candleRequests: []
+    candleRequests: [],
+    gaps: [],
+    gapRetries: []
   };
   const watchedMarketsRepository = {
     async listEnabled() {
@@ -75,6 +80,18 @@ function createHarness({
       return new Map(symbols
         .filter((symbol) => checkpoints.has(`${symbol}:${interval}`))
         .map((symbol) => [symbol, checkpoints.get(`${symbol}:${interval}`)]));
+    },
+    async getRetryableCandleGapCheckpoints(symbols, interval) {
+      return new Map(symbols
+        .filter((symbol) => retryableGaps.has(`${symbol}:${interval}`))
+        .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)]));
+    },
+    async markCandleGapRetried(symbol, interval, gapStartAt, retriedAt) {
+      calls.gapRetries.push({ symbol, interval, gapStartAt, retriedAt });
+    },
+    async recordCandleGaps(rows) {
+      calls.gaps.push(...rows);
+      return rows.length;
     },
     async upsertSnapshots(rows) {
       if (failSnapshotWriteFor && rows.some(({ symbol }) => symbol === failSnapshotWriteFor)) {
@@ -197,6 +214,30 @@ test("a new market bootstraps at most 150 closed candles for its interval", asyn
   assert.equal(harness.calls.candles.at(-1).timestamp, new Date(targetTimestamp).toISOString());
 });
 
+test("initial bootstrap records omitted candles before the first returned candle", async () => {
+  const market = watchedMarkets(1)[0];
+  const targetTimestamp = Math.floor(nowMs / INTERVAL_MS["1m"]) * INTERVAL_MS["1m"]
+    - INTERVAL_MS["1m"];
+  const harness = createHarness({
+    markets: [market],
+    fetchCandles: async () => [rawCandle("1m", targetTimestamp)]
+  });
+
+  await harness.service.run({ intervals: ["1m"] });
+
+  assert.deepEqual(harness.calls.gaps.map((gap) => ({
+    start: gap.gap_start_at,
+    end: gap.gap_end_at,
+    condition: gap.observed_condition,
+    cause: gap.cause_code
+  })), [{
+    start: new Date(targetTimestamp - 149 * INTERVAL_MS["1m"]).toISOString(),
+    end: new Date(targetTimestamp).toISOString(),
+    condition: "CANDLE_OMITTED",
+    cause: null
+  }]);
+});
+
 test("checkpointed intervals resume from the latest stored timestamp and skip not-yet-due candles", async () => {
   const markets = watchedMarkets(2);
   const latest = nowMs - 3 * INTERVAL_MS["1m"];
@@ -225,6 +266,57 @@ test("checkpointed intervals resume from the latest stored timestamp and skip no
     { start: latest, limit: 4 }
   );
   assert.equal(harness.calls.candles.length, 3);
+});
+
+test("candle omission ranges are persisted with unknown cause and exact exclusive bounds", async () => {
+  const market = watchedMarkets(1)[0];
+  const firstStored = Date.parse("2026-11-10T11:55:00.000Z");
+  const harness = createHarness({
+    markets: [market],
+    checkpoints: new Map([[`${market.symbol}:1m`, firstStored]]),
+    fetchCandles: async () => [
+      rawCandle("1m", firstStored + 60_000),
+      rawCandle("1m", firstStored + 180_000),
+      rawCandle("1m", firstStored + 240_000)
+    ]
+  });
+
+  await harness.service.run({ intervals: ["1m"] });
+
+  assert.deepEqual(harness.calls.gaps.map((gap) => [
+    gap.gap_start_at,
+    gap.gap_end_at,
+    gap.observed_condition,
+    gap.cause_code
+  ]), [[
+    "2026-11-10T11:57:00.000Z",
+    "2026-11-10T11:58:00.000Z",
+    "CANDLE_OMITTED",
+    null
+  ]]);
+});
+
+test("retryable candle gaps are refetched from their start with bounded retry scheduling", async () => {
+  const market = watchedMarkets(1)[0];
+  const gapStart = Date.parse("2026-11-10T11:57:00.000Z");
+  const harness = createHarness({
+    markets: [market],
+    checkpoints: new Map([[`${market.symbol}:1m`, Date.parse("2026-11-10T11:59:00.000Z")]]),
+    retryableGaps: new Map([[`${market.symbol}:1m`, gapStart]]),
+    fetchCandles: async (_symbol, _interval, { start }) => {
+      assert.equal(start, gapStart);
+      return [
+        rawCandle("1m", gapStart),
+        rawCandle("1m", gapStart + 60_000)
+      ];
+    }
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"] });
+
+  assert.equal(result.candles[0].gapRetries, 1);
+  assert.equal(harness.calls.gapRetries.length, 1);
+  assert.equal(harness.calls.gapRetries[0].gapStartAt, new Date(gapStart).toISOString());
 });
 
 test("existing markets catch up in bounded pages without missing or duplicating candles", async () => {
@@ -355,6 +447,14 @@ test("unsupported intervals fail before market or provider access", async () => 
 
 test("ticker and candle parsers reject invalid values and collapse identical duplicate candles", () => {
   assert.equal(parseTickerSnapshot({ ...ticker("BTC-EUR"), open: "0" }, now.toISOString()), null);
+  assert.equal(parseTickerSnapshot({
+    ...ticker("BTC-EUR"),
+    bid: "106",
+    ask: "105"
+  }, now.toISOString()), null);
+  const snapshot = parseTickerSnapshot(ticker("BTC-EUR"), now.toISOString());
+  assert.equal(snapshot.bid, 104.9);
+  assert.equal(snapshot.ask, 105.1);
   const timestamp = Math.floor(nowMs / INTERVAL_MS["1m"]) * INTERVAL_MS["1m"]
     - INTERVAL_MS["1m"];
   const openTimestamp = timestamp + INTERVAL_MS["1m"];

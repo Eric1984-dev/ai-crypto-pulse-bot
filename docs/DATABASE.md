@@ -42,12 +42,16 @@ The historical objects live in the `public` schema. The `auth.users` references 
 | `AI_Crypto_Bot_Portfolios` | User-owned paper portfolio and balances. |
 | `AI_Crypto_Bot_Positions` | User-owned positions, scoped through their portfolio. |
 | `AI_Crypto_Bot_Trades` | User-owned paper trade history, scoped through its portfolio. |
-| `AI_Crypto_Bot_Paper_Execution_Audit` | Append-only per-evaluation outcomes for directional paper BUY/SELL decisions, including reason codes and optional trade linkage. |
+| `AI_Crypto_Bot_Paper_Execution_Audit` | Per-evaluation outcomes for directional paper BUY/SELL decisions, including analysis-run and market-snapshot context, reason codes, and optional trade linkage. |
 | `AI_Crypto_Bot_AI_Decisions` | Server-managed decision history; authenticated users may read it. |
+| `AI_Crypto_Bot_Analysis_Runs` | Lifecycle, strategy-source SHA-256, strategy versions, and watched-market universe for each analysis run. |
+| `AI_Crypto_Bot_Analysis_Run_Decisions` | Links each run to its decisions without changing deterministic decision IDs or deduplication. |
 | `AI_Crypto_Bot_Status` | Server-managed singleton containing the current agent status. |
 | `AI_Crypto_Bot_Watched_Markets` | Global market universe; authenticated users may read it. |
-| `AI_Crypto_Bot_Market_Data` | Latest market-data snapshot per watched symbol. |
+| `AI_Crypto_Bot_Market_Data` | Latest market-data snapshot per watched symbol, including bid/ask when supplied. |
 | `AI_Crypto_Bot_Candles` | Historical OHLCV data for the supported intervals. |
+| `AI_Crypto_Bot_Candle_Gaps` | Explicit, retryable missing-candle ranges with observation condition and optional known cause. |
+| `AI_Crypto_Bot_Paper_Exit_Evaluations` | Per-position exit outcomes, assessment payload, market snapshot, and optional executed-trade link. |
 | `AI_Crypto_Bot_Strategies` | Server-managed, versioned strategy catalog. |
 | `AI_Crypto_Bot_Strategy_Changes` | Append-only history of strategy changes. |
 | `AI_Crypto_Bot_Strategy_Performance` | Historical strategy metrics and ranking inputs. |
@@ -64,16 +68,19 @@ The historical objects live in the `public` schema. The `auth.users` references 
 - `AI_Crypto_Bot_Portfolios`: UUID ID, `user_id`, starting/available balances, portfolio value, and timestamps. Balances use exact numeric types and cannot be negative.
 - `AI_Crypto_Bot_Positions`: portfolio and watched-market references, positive amount/prices, unrealized P&L, and `OPEN`/`CLOSED` status.
 - `AI_Crypto_Bot_Trades`: portfolio and watched-market references, optional AI decision reference for legacy compatibility, required unique idempotency key, `BUY`/`SELL` side, positive price/quantity, nonnegative fees/slippage, realized P&L, and creation time.
-- `AI_Crypto_Bot_Paper_Execution_Audit`: evaluation-run ID, portfolio and decision IDs, symbol/action/confidence, decision/evaluation timestamps, `EXECUTED`/`SKIPPED`/`DUPLICATE` outcome, reason code, and nullable trade ID. A unique `(evaluation_run_id, portfolio_id, decision_id)` key prevents duplicate attempts when the same transaction run is retried while retaining later evaluations as separate records. This is a new Pi-runtime table created by the additive Phase 8.15 migration; it is not included in the historical Supabase migration chain.
+- `AI_Crypto_Bot_Paper_Execution_Audit`: evaluation-run ID, portfolio and decision IDs, symbol/action/confidence, decision/evaluation timestamps, `EXECUTED`/`SKIPPED`/`DUPLICATE` outcome, reason code, nullable trade ID, analysis-run ID, and the execution-time market price/snapshot timestamp/bid/ask when available. A unique `(evaluation_run_id, portfolio_id, decision_id)` key prevents duplicate attempts when the same transaction run is retried while retaining later evaluations as separate records. The table was created by Phase 8.15 and extended by Phase 8.21.
 - `AI_Crypto_Bot_Portfolio_Snapshots`: portfolio reference, portfolio value, available balance, nonnegative open-position count, and capture time.
 
 ### Agent, market, and strategy tables
 
-- `AI_Crypto_Bot_AI_Decisions`: watched symbol, `BUY`/`SELL`/`HOLD`/`WAIT` decision, confidence from 0 to 100, JSON object of indicators, reason, optional strategy name/version snapshot, and creation time. Strategy text is an immutable historical snapshot, not a foreign key.
+- `AI_Crypto_Bot_AI_Decisions`: watched symbol, `BUY`/`SELL`/`HOLD`/`WAIT` decision, confidence from 0 to 100, JSON object of indicators, reason, optional strategy name/version snapshot, and creation time. Phase 8.21 adds the analysis-run ID and decision-time market price, snapshot timestamp, bid, and ask. Strategy text is an immutable historical snapshot, not a foreign key.
 - `AI_Crypto_Bot_Status`: one row enforced by a singleton key; status is `ACTIVE`, `ANALYZING`, `IDLE`, `STOPPED`, or `ERROR`. Boolean status flags are constrained to agree with the status value.
 - `AI_Crypto_Bot_Watched_Markets`: unique market symbol, enabled flag, positive priority, and timestamps. This table is the runtime market-universe source of truth.
-- `AI_Crypto_Bot_Market_Data`: one latest row per watched symbol, with price, volume, daily change, 24-hour high/low, and capture time.
-- `AI_Crypto_Bot_Candles`: watched symbol, interval (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`), OHLCV values, and timestamp. OHLC consistency is checked and `(symbol, interval, timestamp)` is unique.
+- `AI_Crypto_Bot_Market_Data`: one latest row per watched symbol, with price, volume, daily change, 24-hour high/low, optional bid/ask, and capture time.
+- `AI_Crypto_Bot_Candles`: watched symbol, interval (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`), OHLCV values, and timestamp. OHLC consistency is checked and `(symbol, interval, timestamp)` is unique. Phase 8.21 records omitted expected timestamps as gaps; it does not synthesize candles or infer an unknown cause.
+- `AI_Crypto_Bot_Analysis_Runs`: unique run UUID, start/completion time, terminal status, SHA-256 fingerprint of the strategy/execution source set, strategy name/version snapshots, analyzed market universe, result counts, and safe failure code. `AI_Crypto_Bot_Analysis_Run_Decisions` preserves the many-to-many run/decision relationship when deterministic decision IDs are deduplicated.
+- `AI_Crypto_Bot_Candle_Gaps`: one row per symbol/interval/start timestamp, with an exclusive end timestamp, observed condition, nullable cause code, retry/resolution timestamps, and retry count. Successful candle persistence resolves a gap only after every expected interval timestamp in its range exists.
+- `AI_Crypto_Bot_Paper_Exit_Evaluations`: per-position evaluation-run records, including analysis-run link where available, strategy version, outcome/reason, trigger candle, market snapshot, serialized assessment, and trade link for executed exits. It records no-action and skipped evaluations as well as executed exits.
 - `AI_Crypto_Bot_Strategies`: unique name/version, enabled flag, score, description, and timestamps.
 - `AI_Crypto_Bot_Strategy_Changes`: strategy reference, required unique idempotency key, change type, old/new values, reason, and creation time. The key prevents duplicate scheduled changes/optimization events.
 - `AI_Crypto_Bot_Strategy_Performance`: strategy reference, win rate, profit factor, average profit/loss, drawdown, score, trade count, net profit, risk-adjusted return, average trade duration, and creation time.
@@ -178,6 +185,19 @@ The additive Phase 8.17 Pi migration expands the trade-execution reason constrai
 The additive Phase 8.19 Pi migration enables `PARTIAL_PROFIT_TAKE`, replaces the unique trade position/side index with a non-unique lookup plus a unique BUY-per-position index, and updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to aggregate every SELL leg into one completed-position result. It adds no tables or columns and must be applied after Phase 8.18 before deploying the partial-exit runtime. The operator reports it deployed; a read-only production catalog check confirms the expected constraint, indexes, and view definition. No partial-profit trade has yet been recorded, so live trigger behavior remains unobserved. Do not apply it automatically or reset the paper portfolio for this migration.
 
 The Phase 8.20 migration replaces only `AI_Crypto_Bot_Strategy_Forward_Metrics` so it reports both legacy v3.0 and faster v3.1 strategy versions. It retains Phase 8.19's aggregation of every SELL leg per closed position and changes no portfolio rows or risk controls. The operator reports applying it on the Pi before deploying the v3.1 runtime; the shared terminal output showed `CREATE VIEW` and `COMMIT`, and a subsequent query returned all six v3.0/v3.1 versions. This workspace did not independently connect to production.
+
+The additive Phase 8.21 Pi migration adds run-level strategy fingerprints and
+decision/run links; decision- and execution-time market price, snapshot time,
+bid, and ask; retryable candle-gap history; and per-position exit-evaluation
+history. Its four runtime identities must be distinct, existing, limited login
+roles: `DATABASE_USER` (dashboard/read), `INGESTION_DATABASE_USER`,
+`AI_DATABASE_USER`, and `PAPER_DATABASE_USER`. It grants only the required
+table access to each role and does not change trade/risk rules, create an API
+route, or activate live trading. The migration and runtime changes are local;
+the operator must apply the migration after backup and validation, then deploy
+the matching Pi runtime. No production migration or deployment is claimed.
+The retention planner leaves the new provenance tables without an expiry
+cutoff; the planner does not delete data (`deletionEnabled` remains false).
 
 Historical migration files are stored in `PostgreSQL/migrations/` and run in timestamp order:
 

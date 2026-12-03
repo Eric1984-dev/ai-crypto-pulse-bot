@@ -58,6 +58,20 @@ Paper execution records trades/positions and per-evaluation results in
 `AI_Crypto_Bot_Paper_Execution_Audit`. Stop/trailing-exit monitoring separately
 uses 1m candles and 4h ATR from the same candles table.
 
+The local Phase 8.21 implementation captures a unique `analysis_run_id`, the
+enabled-market universe, strategy versions, and a SHA-256 fingerprint of the
+strategy/execution source set for every completed or failed analysis run.
+Decision rows retain their decision-time market price, snapshot timestamp, and
+bid/ask when available; the separate run-to-decision table preserves repeated
+run links without changing deterministic decision IDs. The paper executor
+records the market snapshot with each evaluated BUY/SELL attempt, including
+skips, and stores each automatic exit evaluation with its assessment and
+outcome. Candle ingestion persists explicit missing ranges and retries them;
+unknown causes remain null, and no synthetic candles are created. These
+records improve retrospective attribution but do not recover exchange ticks
+or the intra-candle order of price movements. The additive migration and
+runtime are not yet reported as applied/deployed on the Pi.
+
 The existing Analytics API/page now combines versioned BUY decisions,
 reason-coded execution attempts, executed entries, current open positions, and
 distinct positions closed in the selected period into a strategy funnel. It

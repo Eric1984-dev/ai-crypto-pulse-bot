@@ -38,6 +38,8 @@ function snapshot(symbol = "BTC-EUR") {
     daily_change: 2,
     high_24h: 110,
     low_24h: 90,
+    bid: 99.9,
+    ask: 100.1,
     captured_at: "2026-11-10T12:00:00.000Z"
   };
 }
@@ -149,9 +151,36 @@ test("snapshot persistence uses explicit columns and the existing symbol key", a
   const query = pool.calls.find(({ sql }) => sql.startsWith("\n  INSERT INTO"));
   assert.match(query.sql, /AI_Crypto_Bot_Market_Data/);
   assert.match(query.sql, /ON CONFLICT \(symbol\) DO UPDATE/);
-  assert.match(query.sql, /\(symbol, price, volume, daily_change, high_24h, low_24h, captured_at\)/);
+  assert.match(query.sql, /\(symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask\)/);
   assert.equal(query.values[0], "BTC-EUR");
   assert.doesNotMatch(query.sql, /BTC-EUR/);
+});
+
+test("candle gaps are validated, upserted, and scheduled for a bounded retry", async () => {
+  const pool = createPool();
+  const repository = new MarketIngestionRepository(pool, { logger });
+  const gap = {
+    symbol: "BTC-EUR",
+    interval: "1m",
+    gap_start_at: "2026-11-10T12:00:00.000Z",
+    gap_end_at: "2026-11-10T12:03:00.000Z",
+    observed_condition: "CANDLE_OMITTED",
+    cause_code: null,
+    detected_at: "2026-11-10T12:05:00.000Z",
+    last_detected_at: "2026-11-10T12:05:00.000Z",
+    retry_after_at: "2026-11-10T12:20:00.000Z"
+  };
+
+  assert.equal(await repository.recordCandleGaps([gap]), 1);
+  const insert = pool.calls.find(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"'));
+  assert.match(insert.sql, /ON CONFLICT \(symbol, interval, gap_start_at\) DO UPDATE/);
+  assert.equal(insert.values[0], gap.symbol);
+  assert.equal(insert.values[5], null);
+  await assert.rejects(repository.recordCandleGaps([{
+    ...gap,
+    gap_end_at: "2026-11-10T12:01:30.000Z"
+  }]), { code: "INVALID_STORED_DATA" });
 });
 
 test("snapshot persistence falls back safely when the legacy unique constraint is absent", async () => {

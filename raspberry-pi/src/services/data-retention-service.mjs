@@ -10,6 +10,36 @@ export const DATA_RETENTION_POLICIES = Object.freeze([
     column: "created_at",
     interval: null,
     days: 180
+  }),
+  Object.freeze({
+    table: "AI_Crypto_Bot_Analysis_Runs",
+    column: "started_at",
+    interval: null,
+    days: null
+  }),
+  Object.freeze({
+    table: "AI_Crypto_Bot_Analysis_Run_Decisions",
+    column: "linked_at",
+    interval: null,
+    days: null
+  }),
+  Object.freeze({
+    table: "AI_Crypto_Bot_Candle_Gaps",
+    column: "detected_at",
+    interval: null,
+    days: null
+  }),
+  Object.freeze({
+    table: "AI_Crypto_Bot_Paper_Execution_Audit",
+    column: "evaluated_at",
+    interval: null,
+    days: null
+  }),
+  Object.freeze({
+    table: "AI_Crypto_Bot_Paper_Exit_Evaluations",
+    column: "evaluated_at",
+    interval: null,
+    days: null
   })
 ]);
 

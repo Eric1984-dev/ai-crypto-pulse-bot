@@ -25,6 +25,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
 
 const TRADE_DECISIONS = new Set(["BUY", "SELL"]);
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const SCALE = 1_000_000_000_000n;
 
 export class PaperTradingServiceError extends Error {
@@ -82,6 +83,7 @@ export function createPaperTradingService({
     || typeof repository.getSystemPortfolio !== "function"
     || typeof repository.listLatestDecisions !== "function"
     || typeof repository.recordPaperExecutionAttempt !== "function"
+    || typeof repository.recordPaperExitEvaluation !== "function"
     || typeof repository.listPositionExitCandles !== "function"
     || typeof repository.updatePositionExitState !== "function"
     || typeof repository.insertPartialSell !== "function"
@@ -91,8 +93,14 @@ export function createPaperTradingService({
   }
 
   return Object.freeze({
-    async run() {
+    async run({ analysisRunId = null } = {}) {
       const currentTime = readTime(now());
+      if (analysisRunId !== null && !UUID_PATTERN.test(analysisRunId)) {
+        throw new PaperTradingServiceError(
+          "PAPER_TRADING_ANALYSIS_RUN_ID_INVALID",
+          "The AI analysis run ID is invalid."
+        );
+      }
       const evaluationRunId = randomUUID();
       const executedTrades = [];
       try {
@@ -156,6 +164,7 @@ export function createPaperTradingService({
             decisionsProcessed: 0,
             tradesExecuted: 0,
             automaticExits: 0,
+            exitEvaluations: 0,
             partialProfitTakes: 0,
             duplicates: 0,
             skipped: 0,
@@ -168,7 +177,10 @@ export function createPaperTradingService({
             portfolioValue: "0"
           };
           const recordAttempt = async (attempt) => {
-            await recordExecutionAttempt(repository, client, attempt);
+            await recordExecutionAttempt(repository, client, {
+              ...attempt,
+              market: marketData.get(attempt.decision.symbol) || null
+            });
             if (attempt.outcome === "SKIPPED") {
               result.blockedOrdersByReason[attempt.reasonCode] =
                 (result.blockedOrdersByReason[attempt.reasonCode] || 0) + 1;
@@ -243,7 +255,41 @@ export function createPaperTradingService({
               const delayedPartialProfitTake = assessment.shouldTakePartialProfit
                 && assessment.triggerSource === "1M_CANDLE"
                 && isExitCandleDelayed(assessment.triggerCandleAt, currentTime);
+              const saveExitEvaluation = async ({
+                outcome,
+                reasonCode,
+                tradeId = null,
+                exitPrice = null,
+                triggerSource = assessment.triggerSource || null
+              }) => {
+                await repository.recordPaperExitEvaluation(client, {
+                  evaluationRunId,
+                  analysisRunId,
+                  portfolioId: portfolio.id,
+                  positionId: position.id,
+                  symbol: position.symbol,
+                  strategyVersion: position.strategy_version,
+                  evaluatedAt: currentTime,
+                  outcome,
+                  reasonCode,
+                  triggerSource,
+                  triggerCandleAt: assessment.triggerCandleAt || null,
+                  marketPrice: market?.price ?? null,
+                  marketSnapshotAt: market?.captured_at ?? null,
+                  marketBid: market?.bid ?? null,
+                  marketAsk: market?.ask ?? null,
+                  exitPrice,
+                  assessment,
+                  tradeId
+                });
+                result.exitEvaluations += 1;
+              };
               if ((delayedCandleExit || delayedPartialProfitTake) && !marketFresh) {
+                await saveExitEvaluation({
+                  outcome: "SKIPPED",
+                  reasonCode: "STALE_MARKET_DATA",
+                  triggerSource: "DELAYED_1M_CANDLE"
+                });
                 logPositionExitDeferred(logger, position, assessment);
                 continue;
               }
@@ -263,8 +309,19 @@ export function createPaperTradingService({
               if (assessment.dataQuality !== "VALID") {
                 logPositionExitDataQuality(logger, position, assessment.dataQuality);
               }
+              if (!assessment.shouldExit && !assessment.shouldTakePartialProfit) {
+                await saveExitEvaluation({
+                  outcome: "NO_ACTION",
+                  reasonCode: "NO_EXIT_TRIGGERED"
+                });
+                continue;
+              }
               if (!assessment.shouldExit && assessment.shouldTakePartialProfit) {
                 if (!marketFresh && assessment.triggerSource !== "1M_CANDLE") {
+                  await saveExitEvaluation({
+                    outcome: "SKIPPED",
+                    reasonCode: "STALE_MARKET_DATA"
+                  });
                   continue;
                 }
                 const exitPrice = delayedPartialProfitTake
@@ -272,11 +329,22 @@ export function createPaperTradingService({
                   : assessment.exitPrice || market.price;
                 if (delayedPartialProfitTake
                   && decimalCompare(exitPrice, assessment.partialProfitTakePrice) < 0) {
+                  await saveExitEvaluation({
+                    outcome: "SKIPPED",
+                    reasonCode: "FRESH_MARK_BELOW_TARGET",
+                    exitPrice,
+                    triggerSource: "DELAYED_1M_CANDLE"
+                  });
                   logPartialProfitTakeSkipped(logger, position, "FRESH_MARK_BELOW_TARGET");
                   continue;
                 }
                 const partialAmount = getPartialCloseAmount(position.amount);
                 if (partialAmount === null) {
+                  await saveExitEvaluation({
+                    outcome: "SKIPPED",
+                    reasonCode: "INSUFFICIENT_QUANTITY_PRECISION",
+                    exitPrice
+                  });
                   logPartialProfitTakeSkipped(
                     logger,
                     position,
@@ -303,6 +371,15 @@ export function createPaperTradingService({
                   positionId: position.id,
                   remainingAmount,
                   strategyVersion: position.strategy_version
+                });
+                await saveExitEvaluation({
+                  outcome: "EXECUTED",
+                  reasonCode: "PARTIAL_PROFIT_TAKE",
+                  tradeId: partialState.tradeId,
+                  exitPrice,
+                  triggerSource: delayedPartialProfitTake
+                    ? "DELAYED_1M_CANDLE"
+                    : assessment.triggerSource
                 });
                 executedTrades.push({
                   tradeId: partialState.tradeId,
@@ -339,8 +416,11 @@ export function createPaperTradingService({
                 logPartialProfitTakeExecuted(logger, position, exitPrice, quote);
                 continue;
               }
-              if (!assessment.shouldExit
-                || !marketFresh && assessment.triggerSource !== "1M_CANDLE") {
+              if (!marketFresh && assessment.triggerSource !== "1M_CANDLE") {
+                await saveExitEvaluation({
+                  outcome: "SKIPPED",
+                  reasonCode: "STALE_MARKET_DATA"
+                });
                 continue;
               }
 
@@ -368,6 +448,13 @@ export function createPaperTradingService({
                 positionId: position.id,
                 strategyVersion: position.strategy_version,
                 executionReason: assessment.exitReason
+              });
+              await saveExitEvaluation({
+                outcome: "EXECUTED",
+                reasonCode: assessment.exitReason,
+                tradeId: tradeState.tradeId,
+                exitPrice,
+                triggerSource
               });
               executedTrades.push({
                 tradeId: tradeState.tradeId,
@@ -697,7 +784,8 @@ async function recordExecutionAttempt(repository, client, {
   evaluatedAt,
   outcome,
   reasonCode,
-  tradeId = null
+  tradeId = null,
+  market = null
 }) {
   await repository.recordPaperExecutionAttempt(client, {
     evaluationRunId,
@@ -710,7 +798,12 @@ async function recordExecutionAttempt(repository, client, {
     evaluatedAt,
     outcome,
     reasonCode,
-    tradeId
+    tradeId,
+    analysisRunId: decision.analysis_run_id ?? null,
+    marketPrice: market?.price ?? null,
+    marketSnapshotAt: market?.captured_at ?? null,
+    marketBid: market?.bid ?? null,
+    marketAsk: market?.ask ?? null
   });
 }
 
@@ -951,8 +1044,13 @@ function indexMarketData(rows) {
   }
   const indexed = new Map();
   for (const row of rows) {
+    const bid = row?.bid === null || row?.bid === undefined ? null : row.bid;
+    const ask = row?.ask === null || row?.ask === undefined ? null : row.ask;
     if (!row || typeof row.symbol !== "string" || !SYMBOL_PATTERN.test(row.symbol)
-      || indexed.has(row.symbol) || decimalCompare(row.price, "0") <= 0) {
+      || indexed.has(row.symbol) || decimalCompare(row.price, "0") <= 0
+      || bid !== null && decimalCompare(bid, "0") <= 0
+      || ask !== null && decimalCompare(ask, "0") <= 0
+      || bid !== null && ask !== null && decimalCompare(bid, ask) > 0) {
       throw new PaperTradingServiceError(
         "PAPER_TRADING_MARKET_DATA_INVALID",
         "The market-data repository returned an unknown or duplicate market."

@@ -4,8 +4,12 @@ import {
   PAPER_TRADING_INSERT_TABLES,
   PAPER_TRADING_READ_TABLES,
   PAPER_TRADING_UPDATE_TABLES,
+  REQUIRED_ANALYSIS_RUN_CONSTRAINTS,
+  REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS,
+  REQUIRED_CANDLE_GAP_CONSTRAINTS,
   REQUIRED_COLUMN_CONTRACTS,
   REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS,
+  REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS,
   REQUIRED_PAPER_TRADING_COLUMNS,
   REQUIRED_TABLES,
   evaluatePaperTradingDatabaseContract
@@ -49,7 +53,27 @@ function createSnapshot(overrides = {}) {
       relation_name: "AI_Crypto_Bot_Paper_Execution_Audit",
       constraint_type: "u",
       columns: ["evaluation_run_id", "portfolio_id", "decision_id"]
-    }
+    },
+    ...REQUIRED_ANALYSIS_RUN_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Analysis_Runs",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_ANALYSIS_RUN_DECISION_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Analysis_Run_Decisions",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_CANDLE_GAP_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Candle_Gaps",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    })),
+    ...REQUIRED_PAPER_EXIT_EVALUATION_CONSTRAINTS.map((constraint) => ({
+      relation_name: "AI_Crypto_Bot_Paper_Exit_Evaluations",
+      constraint_type: constraint.type,
+      columns: [...constraint.columns]
+    }))
   ];
   const columnPrivileges = REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS.map(
     (column_name) => ({
