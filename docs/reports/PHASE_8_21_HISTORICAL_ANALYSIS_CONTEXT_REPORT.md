@@ -1,9 +1,13 @@
 # Phase 8.21 Historical Analysis Context Report
 
-**Status:** Implemented locally; the Raspberry Pi migration and runtime rollout
-have not been performed.  
+**Status:** Implemented; the operator reports the Raspberry Pi migration and
+runtime rollout completed on 2026-12-03.
 **Trading impact:** No entry, exit, position-sizing, fee, slippage, cooldown,
 drawdown, or emergency-stop rules were changed.
+
+Production evidence in this update is based on terminal output and query
+results supplied by the operator. The workspace did not independently connect
+to the production database.
 
 ## Objective
 
@@ -53,11 +57,43 @@ It creates four prefixed tables, adds context columns/constraints, and grants
 scoped access to distinct dashboard, ingestion, AI, and paper database roles.
 The existing Pi database remains the production source of truth.
 
-The operator must stop the runtime, make and verify a backup, configure the
-four existing role names in migration session settings, apply the migration,
-verify the schema/grants, install the matching runtime, and confirm a healthy
-cycle. No production query, migration, write, deployment, or service restart
-was performed as part of this implementation.
+The operator reports stopping the runtime, verifying a backup, configuring the
+four existing role names in migration session settings, applying the migration,
+verifying the schema/grants, and starting the matching runtime. The reported
+backup was `/home/eric/ai_crypto_bot_store-before-migration-20261203T193805Z.dump`;
+`pg_restore --list` succeeded. The migration output ended in `COMMIT`. The
+operator then confirmed the four new tables and effective grants: dashboard
+read, ingestion gap insert/update, AI run/link writes, and paper exit insert
+were present, while paper exit table SELECT was absent.
+
+The reported `runtime_started` event showed `database:"connected"`,
+`contracts:"valid"`, 24 required tables, and 101 enabled markets. The first
+post-migration cycle completed at `2026-12-03T19:45:00Z`, with analysis,
+paper trading, and position-exit stages completed. Ingestion was partial:
+Bitvavo returned HTTP 400 or missing market data for IQ-EUR, ADX-EUR, and
+IKA-EUR. The cycle recorded no trades and no open positions. Persisted
+analysis-run persistence was subsequently checked by an operator-shared
+read-only query. It returned run
+`b0899d1d-7cf0-4940-ab8d-fc079453cbbb`, status `COMPLETED`, strategy hash
+`dd0e3980b638d740c53d0080152ea558deb50bd3df3864d6e186548895635b10`, three
+strategy versions, 101 analyzed markets, 303 generated decisions, 297 newly
+stored decisions, and 303 linked decisions. The six-row difference is
+consistent with deterministic decision deduplication: the repository counts
+new inserts as stored, verifies matching existing decision payloads, and
+links both new and existing decisions to the run. This confirms persisted run
+and link rows in the operator-provided query output; it is not an independent
+workspace database query.
+
+## Subsequent watched-market update
+
+On 2026-12-03, the operator reported adding 58 EUR markets that passed a
+20-day median-turnover screen of at least €100,000 and disabling the
+unavailable IQ-EUR, ADX-EUR, and IKA-EUR entries. The operator's follow-up
+query returned 156 enabled watched markets, zero of those three invalid
+markets enabled, and all three disabled. This is operator-provided database
+evidence, not an independent query from this workspace. The turnover screen
+does not establish token quality or profitability, and the query did not
+verify post-update ingestion or sufficient candle history for the new markets.
 
 ## Validation
 
@@ -70,7 +106,8 @@ node --test 'raspberry-pi\tests\ai-analysis.test.mjs' 'raspberry-pi\tests\ai-ana
 **Result:** passed, 131 tests, 0 failures. The Phase 8.21 migration was
 executed by its local PGlite test, not against production PostgreSQL.
 `git diff --check` also passed. No full repository suite or build was run.
-No production migration, query, deployment, or service restart is claimed.
+The operator-reported production rollout above occurred after those local
+checks; it does not change what the test results establish.
 
 ## Files changed
 

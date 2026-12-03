@@ -34,6 +34,34 @@ Extra informatie.
 
 ### Date
 
+2026-12-03 22:16 CET
+
+### Event Type
+
+Market Universe Update
+
+### Description
+
+The operator reports adding 58 EUR markets that passed a 20-day median-turnover
+screen of at least €100,000 to `AI_Crypto_Bot_Watched_Markets` and disabling
+the unavailable IQ-EUR, ADX-EUR, and IKA-EUR entries. The operator's
+post-change verification query returned 156 enabled markets, zero of those
+three invalid markets enabled, and all three disabled.
+
+### Result
+
+Success (operator-reported database update and verification)
+
+### Notes
+
+This was a watched-market data update, not a schema migration. The turnover
+screen is a liquidity filter, not evidence of token quality or profitability.
+The verification query did not establish that the newly added markets have
+been ingested or have sufficient candle history for strategy eligibility. No
+post-update runtime cycle was supplied.
+
+### Date
+
 2026-12-02 21:08 CET
 
 ### Event Type

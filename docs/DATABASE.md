@@ -193,11 +193,26 @@ history. Its four runtime identities must be distinct, existing, limited login
 roles: `DATABASE_USER` (dashboard/read), `INGESTION_DATABASE_USER`,
 `AI_DATABASE_USER`, and `PAPER_DATABASE_USER`. It grants only the required
 table access to each role and does not change trade/risk rules, create an API
-route, or activate live trading. The migration and runtime changes are local;
-the operator must apply the migration after backup and validation, then deploy
-the matching Pi runtime. No production migration or deployment is claimed.
-The retention planner leaves the new provenance tables without an expiry
-cutoff; the planner does not delete data (`deletionEnabled` remains false).
+route, or activate live trading. The operator reports applying the migration
+after a verified backup and checking the new tables/grants on 2026-12-03.
+The operator also reports a successful runtime startup and completed first
+cycle; ingestion was partial because Bitvavo returned missing/invalid data for
+IQ-EUR, ADX-EUR, and IKA-EUR. These results are operator-provided and were not
+independently queried from this workspace. A subsequent operator-shared
+read-only query confirmed a completed analysis run over 101 markets and three
+strategy versions, with 303 decision links: 297 new decision rows and six
+verified existing decisions linked to the run. The retention planner leaves
+the new provenance tables without an expiry cutoff; the planner does not
+delete data (`deletionEnabled` remains false).
+
+On 2026-12-03, the operator subsequently reported adding 58 EUR markets that
+passed a 20-day median-turnover screen of at least €100,000 and disabling the
+unavailable IQ-EUR, ADX-EUR, and IKA-EUR watched-market rows. The operator's
+verification query returned 156 enabled markets, zero of those three invalid
+markets enabled, and all three disabled. This is operator-provided production
+state, not an independent database query. The turnover screen is not a
+token-quality or profitability assessment; ingestion and sufficient candle
+history for the added markets were not confirmed by that query.
 
 Historical migration files are stored in `PostgreSQL/migrations/` and run in timestamp order:
 

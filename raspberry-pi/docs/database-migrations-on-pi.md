@@ -657,9 +657,11 @@ runtime role contracts. Start the service only after the migration, schema,
 grants, and runtime code are verified. Then confirm a healthy runtime cycle
 using the operator procedure. The retention planner does not delete data; the
 new provenance tables have no expiry cutoff. The one-minute candle and
-AI-decision history retain their existing documented planning windows. These
-local changes do not mean the Pi migration, code rollout, or production checks
-have occurred.
+AI-decision history retain their existing documented planning windows. Local
+PGlite validation is not production evidence. The operator reports applying
+this migration and starting the runtime on 2026-12-03; see the [implementation
+report](../../docs/reports/PHASE_8_21_HISTORICAL_ANALYSIS_CONTEXT_REPORT.md)
+for the reported checks and remaining verification.
 The retention planner does not delete data; the new provenance tables have no
 expiry cutoff. The one-minute candle and AI-decision history retain their
 existing documented planning windows. These local changes do not mean the Pi
