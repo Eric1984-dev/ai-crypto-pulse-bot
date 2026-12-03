@@ -18,15 +18,27 @@ blijft dan lokaal; de geciteerde opdracht wordt op de Pi uitgevoerd.
 De voorkeur is de migratie na de operator-beheerde `git pull` vanaf de
 Pi-checkout uit te voeren. Daardoor zijn geen lokale Windows-`psql`-installatie,
 databasewachtwoord of `scp`-kopie nodig. De SSH-gebruiker moet de
-gedocumenteerde `sudo -u postgres`-toegang hebben.
+gedocumenteerde `sudo -u postgres`-toegang hebben. Publiceer de bijbehorende
+runtimecode eerst via de normale Git-workflow. Werk de Pi-checkout nooit bij
+terwijl de runtime actief is.
 
-Controleer vanuit Windows PowerShell dat het bestand in de Pi-checkout staat:
+Controleer vanuit Windows PowerShell de Pi-checkout, commit en het migratiebestand:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
 ```
 
-Stop de runtime en controleer de status. De uitvoer hoort `inactive` te zijn:
+Als het bestand of de gewenste commit ontbreekt, stop dan eerst de runtime,
+controleer dat `git status --short` geen lokale wijzigingen toont en voer
+vervolgens de Pi-update uit:
+
+```powershell
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short'
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git pull --ff-only && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
+```
+
+Ga alleen door als de pull slaagt en `MIGRATION_FILE_OK` verschijnt. Stop daarna
+de runtime als die nog actief is. De uitvoer hoort `inactive` te zijn:
 
 ```powershell
 ssh eric@192.168.0.121 'sudo systemctl stop cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
@@ -40,7 +52,10 @@ ssh eric@192.168.0.121 'umask 077; backup="$HOME/ai_crypto_bot_store-before-migr
 ```
 
 Voer vervolgens één migratiebestand per keer uit. `ON_ERROR_STOP` laat `psql`
-falen zodra een SQL-statement een fout geeft:
+falen zodra een SQL-statement een fout geeft. De algemene `--file`-vorm
+hieronder is alleen voor migraties zonder verplichte sessie-instellingen.
+**Gebruik deze vorm niet voor Phase 8.21**; volg daarvoor de aparte
+PowerShell/SSH/`psql`-stappen verderop:
 
 ```powershell
 ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.21-historical-analysis-context.sql'
@@ -517,33 +532,134 @@ The migration requires four distinct, existing, least-privilege login roles:
 the dashboard/API `DATABASE_USER`, `INGESTION_DATABASE_USER`,
 `AI_DATABASE_USER`, and `PAPER_DATABASE_USER`. Read the exact role names from
 the operator-managed local `.env`; enter role names only, never passwords.
-Do not substitute the same role for multiple identities. Run the following in
-the Pi Linux shell after replacing each quoted value with its configured role:
+Do not substitute the same role for multiple identities. First open SSH from
+Windows PowerShell:
 
-```bash
-sudo -u postgres psql --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store <<'SQL'
-SELECT pg_catalog.set_config(
-  'cryptopulse.dashboard_database_user', '<DATABASE_USER role>', false
-);
-SELECT pg_catalog.set_config(
-  'cryptopulse.ingestion_database_user', '<INGESTION_DATABASE_USER role>', false
-);
-SELECT pg_catalog.set_config(
-  'cryptopulse.ai_database_user', '<AI_DATABASE_USER role>', false
-);
-SELECT pg_catalog.set_config(
-  'cryptopulse.paper_database_user', '<PAPER_DATABASE_USER role>', false
-);
-\i migrations/phase-8.21-historical-analysis-context.sql
-SQL
+```powershell
+ssh eric@192.168.0.121
 ```
 
-Verify the four new tables and added columns/constraints before installing and
-starting the matching runtime. Confirm the role grants from the installed
-schema: the dashboard role reads the context tables; ingestion writes candle
-gaps; the AI role manages analysis runs and run/decision links; the paper role
-inserts exit evaluations and does not receive table SELECT on them. Then run
-the documented post-migration runtime preflight and confirm a healthy cycle.
+If the prompt already reads `eric@raspberrypi:~ $`, you are already in the Pi
+Linux shell: do not run `ssh` again or wrap the following commands in another
+SSH command. Run them directly at that prompt. This interactive session can
+prompt for the Pi `sudo` password; enter it only in the terminal, never in
+chat.
+
+Before opening `psql`, inspect only the four role-name settings in the
+operator-managed environment file:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+grep -E '^(DATABASE_USER|INGESTION_DATABASE_USER|AI_DATABASE_USER|PAPER_DATABASE_USER)=' .env
+```
+
+These are role names, not passwords. Do not paste the output into chat. Use the
+actual configured values below; the `REPLACE_WITH_...` strings are examples
+and must never be submitted literally. All four values must be distinct.
+
+At the Pi Linux-shell prompt, move to the migration directory and open one
+`psql` session:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+```
+
+At the `ai_crypto_bot_store=#` prompt, set all four exact role names from the
+Pi `.env`. Enter role names only, never passwords. Then include the migration
+in that same session:
+
+```sql
+SELECT pg_catalog.set_config('cryptopulse.dashboard_database_user', 'REPLACE_WITH_DATABASE_USER', false);
+SELECT pg_catalog.set_config('cryptopulse.ingestion_database_user', 'REPLACE_WITH_INGESTION_DATABASE_USER', false);
+SELECT pg_catalog.set_config('cryptopulse.ai_database_user', 'REPLACE_WITH_AI_DATABASE_USER', false);
+SELECT pg_catalog.set_config('cryptopulse.paper_database_user', 'REPLACE_WITH_PAPER_DATABASE_USER', false);
+\i migrations/phase-8.21-historical-analysis-context.sql
+```
+
+Each `set_config` result must show a real configured PostgreSQL role name. If
+any result contains `REPLACE_WITH_`, do not include the migration. The
+migration must finish without SQL errors and show `COMMIT`.
+
+If the migration reports an error after `BEGIN`, it has not committed. At the
+`psql` prompt, run `ROLLBACK;`; if the `psql` connection has already closed,
+its uncommitted transaction is rolled back on disconnect. Before attempting
+again, verify the migration objects are absent:
+
+```sql
+SELECT
+  to_regclass('public."AI_Crypto_Bot_Analysis_Runs"') AS analysis_runs,
+  to_regclass('public."AI_Crypto_Bot_Analysis_Run_Decisions"') AS run_decisions,
+  to_regclass('public."AI_Crypto_Bot_Candle_Gaps"') AS candle_gaps,
+  to_regclass('public."AI_Crypto_Bot_Paper_Exit_Evaluations"') AS exit_evaluations;
+```
+
+All four results should be `NULL` before retrying with the corrected role
+names. If any object exists or the rollback state is unclear, stop and inspect
+the database before proceeding; do not rerun the migration blindly.
+
+Before starting the runtime, confirm the four new tables exist:
+
+```sql
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_name IN (
+    'AI_Crypto_Bot_Analysis_Runs',
+    'AI_Crypto_Bot_Analysis_Run_Decisions',
+    'AI_Crypto_Bot_Candle_Gaps',
+    'AI_Crypto_Bot_Paper_Exit_Evaluations'
+  )
+ORDER BY table_name;
+```
+
+Expect exactly four rows. Inspect the new tables and modified context tables
+and their constraints with:
+
+```text
+\d+ public."AI_Crypto_Bot_Analysis_Runs"
+\d+ public."AI_Crypto_Bot_Analysis_Run_Decisions"
+\d+ public."AI_Crypto_Bot_Candle_Gaps"
+\d+ public."AI_Crypto_Bot_Paper_Exit_Evaluations"
+\d+ public."AI_Crypto_Bot_Market_Data"
+\d+ public."AI_Crypto_Bot_AI_Decisions"
+\d+ public."AI_Crypto_Bot_Paper_Execution_Audit"
+```
+
+Confirm the effective grants using the configured role names in this query:
+
+```sql
+SELECT
+  has_table_privilege('REPLACE_WITH_DATABASE_USER',
+    'public."AI_Crypto_Bot_Analysis_Runs"', 'SELECT') AS dashboard_reads_runs,
+  has_table_privilege('REPLACE_WITH_INGESTION_DATABASE_USER',
+    'public."AI_Crypto_Bot_Candle_Gaps"', 'INSERT') AS ingestion_inserts_gaps,
+  has_table_privilege('REPLACE_WITH_INGESTION_DATABASE_USER',
+    'public."AI_Crypto_Bot_Candle_Gaps"', 'UPDATE') AS ingestion_updates_gaps,
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Analysis_Runs"', 'INSERT') AS ai_inserts_runs,
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Analysis_Run_Decisions"', 'INSERT') AS ai_links_decisions,
+  has_table_privilege('REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Exit_Evaluations"', 'INSERT') AS paper_inserts_exits,
+  has_table_privilege('REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Exit_Evaluations"', 'SELECT') AS paper_reads_exits;
+```
+
+The required write/read checks should be `true`; `paper_reads_exits` should be
+`false` unless a pre-existing inherited grant provides broader access. If any
+result differs, inspect the grants and resolve it before starting; do not
+revoke unrelated existing privileges automatically.
+
+Exit `psql` with `\q`. The documented `npm run validate` checks only the
+read-only API identity; starting the matching runtime validates all four
+runtime role contracts. Start the service only after the migration, schema,
+grants, and runtime code are verified. Then confirm a healthy runtime cycle
+using the operator procedure. The retention planner does not delete data; the
+new provenance tables have no expiry cutoff. The one-minute candle and
+AI-decision history retain their existing documented planning windows. These
+local changes do not mean the Pi migration, code rollout, or production checks
+have occurred.
 The retention planner does not delete data; the new provenance tables have no
 expiry cutoff. The one-minute candle and AI-decision history retain their
 existing documented planning windows. These local changes do not mean the Pi
