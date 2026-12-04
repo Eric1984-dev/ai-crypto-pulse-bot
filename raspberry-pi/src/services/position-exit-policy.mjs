@@ -117,6 +117,7 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
         dataQuality,
         shouldExit: true,
         exitPrice: scaledToDecimal(open < stop ? open : stop),
+        triggerCandleAt: candle.timestamp,
         lastExitCheckedAt: candle.timestamp,
         triggerSource: "1M_CANDLE"
       });

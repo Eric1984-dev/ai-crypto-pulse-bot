@@ -68,13 +68,23 @@ async function readHardwareModel(fsRef, modelPath) {
 
 async function readDiskMetrics(fsRef, cwd) {
   if (typeof fsRef.statfs !== "function") {
-    return Object.freeze({ totalBytes: null, availableBytes: null, usedPercent: null });
+    return Object.freeze({
+      totalBytes: null,
+      usedBytes: null,
+      availableBytes: null,
+      usedPercent: null
+    });
   }
   const stats = await fsRef.statfs(cwd);
   const totalBytes = finiteNonNegative(stats.blocks * stats.bsize);
+  const freeBytes = finiteNonNegative(stats.bfree * stats.bsize);
   const availableBytes = finiteNonNegative(stats.bavail * stats.bsize);
+  const usedBytes = totalBytes !== null && freeBytes !== null && freeBytes <= totalBytes
+    ? totalBytes - freeBytes
+    : null;
   return Object.freeze({
     totalBytes,
+    usedBytes,
     availableBytes,
     usedPercent: percentage(totalBytes, availableBytes)
   });

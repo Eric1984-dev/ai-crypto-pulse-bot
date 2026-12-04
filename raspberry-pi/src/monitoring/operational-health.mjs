@@ -24,6 +24,7 @@ export function createOperationalHealthSnapshot({
     }),
     lastCycle: safeCycle(runtimeStatus?.lastCycle),
     currentStage: runtimeStatus?.currentStage || null,
+    positionExitMonitor: safePositionExitMonitor(runtimeStatus?.positionExitMonitor),
     resources: Object.freeze({
       uptimeSeconds: safeBytes(processRef.uptime()),
       residentBytes: safeBytes(memory.rss),
@@ -66,4 +67,30 @@ function safeCycle(cycle) {
 
 function safeStatus(value, allowed) {
   return typeof value === "string" && allowed.includes(value) ? value : null;
+}
+
+function safePositionExitMonitor(monitor) {
+  if (!monitor || typeof monitor !== "object") {
+    return null;
+  }
+  return Object.freeze({
+    status: safeStatus(monitor.status, ["COMPLETED", "SKIPPED", "FAILED"]),
+    checkedAt: safeTimestamp(monitor.checkedAt),
+    positionsChecked: safeCount(monitor.positionsChecked),
+    automaticExits: safeCount(monitor.automaticExits),
+    reason: safeStatus(monitor.reason, [
+      "NO_OPEN_POSITIONS",
+      "SYSTEM_PORTFOLIO_NOT_PROVISIONED",
+      "CURRENT_MARK_UNAVAILABLE",
+      "MONITOR_FAILED"
+    ])
+  });
+}
+
+function safeTimestamp(value) {
+  return typeof value === "string"
+    && value.length <= 40
+    && Number.isFinite(Date.parse(value))
+    ? value
+    : null;
 }

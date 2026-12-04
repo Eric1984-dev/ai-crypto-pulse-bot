@@ -8,11 +8,70 @@ The operator reports the runtime and scheduler are operational. This repository 
 
 The full runtime remains on its five-minute cadence. Each cycle includes market
 ingestion, AI analysis, and paper trading; shortening it to one minute would run
-all three stages about five times as often. No measured Pi/provider headroom or
-separate lightweight exit scheduler justifies that increase, so the partial
-profit-taking change does not alter scheduling. Exit evaluation is still
-simulated at the existing cycle cadence and cannot guarantee a target through
-gaps or between checks.
+all three stages about five times as often. Recent production observations over
+35 cycles showed a 299.2-second mean interval (301.7-second median), while AI
+analysis itself averaged 13.8 seconds and started 113–183 seconds after the
+decision-market snapshot. That snapshot-to-analysis delay is a proxy for
+upstream ingestion and is not an isolated ingestion-stage duration.
+
+The 156-market universe requires a separate 1m candle request per market, with
+at most four concurrent requests. A one-minute full cycle would therefore raise
+the 1m candle-request rate from about 31 to 156 requests per minute, in addition
+to running analysis and paper execution five times as often. In the sampled
+production snapshot, 91/156 latest 1m candles were already older than five
+minutes and 48/156 older than ten minutes; 409 unresolved 1m gaps spanned 112
+markets in the preceding 30 minutes. Sparse/omitted candles do not become
+available merely by polling faster. Pi resource headroom and provider capacity
+were not measured, so keep the full cycle at five minutes rather than risk
+overlapping work or missed scheduler slots.
+
+The runtime now emits one `market_candle_observation_summary` event per 1m
+ingestion pass. Its `ageSinceCloseMs` percentiles measure local response
+observation time minus the latest closed candle's close time; `oldestObserved`
+includes up to five market samples and their observation timestamps. This is an
+ingestion-lag proxy, not the exchange's first publication time. Exit evaluations
+record the actual triggering 1m candle in `trigger_candle_at`; compare
+`evaluated_at` with candle close time (candle start plus one minute) to measure
+processing delay. Historical first-availability time cannot be recovered
+because candle rows have no ingestion timestamp.
+
+The runtime supports a dedicated one-minute open-position exit monitor. The
+operator reports this update deployed on the Pi; the active runtime build and
+post-rollout resource impact have not been independently verified. The full
+runtime remains on its five-minute cadence.
+
+At a monitor slot, the runtime reads only open system-portfolio symbols. With
+no positions it makes no provider requests. For at most nine open positions it
+fetches a per-market current ticker and refreshes only closed 1m candles through
+the existing checkpoint, validation, and gap-recording path. Bitvavo documents
+the single-market 24-hour ticker request as rate-limit weight 1, compared with
+25 points when requesting all tickers ([API documentation](https://docs.bitvavo.com/docs/rest-api/get-ticker-data-24-h/)).
+The monitor then runs the existing paper exit policy in exit-only mode: it
+does not load AI decisions or execute BUYs. If any current ticker is missing or
+invalid, that monitor pass is skipped rather than allowing a delayed exit to
+use a potentially stale snapshot.
+
+The full cycle and monitor share the same scheduler and cannot overlap. A
+monitor slot is skipped while the full cycle is active; if a monitor has
+already started at a shared slot, the full cycle waits for it. Missed monitor
+slots are not replayed. The database paper-trading lock and position-exit
+idempotency keys remain in force. When all nine position slots are occupied,
+the monitor adds at most nine targeted ticker and nine 1m candle requests per
+minute; this is separate from the existing 156-market ingestion load. No
+production capacity benchmark has been performed.
+
+This reduces local polling and processing delay, but does not make an exact
+peak sale possible. The monitor still depends on Bitvavo publication timing,
+closed 1m candles, available current marks, and the paper fill model. Missing
+candles, gaps, and price movement between checks can still cause giveback or a
+gap-through fill. Exact-top execution would require future price knowledge;
+tighter trailing or limit rules only trade earlier exits and missed upside
+against smaller givebacks. No exit threshold or strategy parameters changed.
+The ACU review's 09:56 stop-trigger candle was not processed until 10:03:28,
+using a 10:00 snapshot. See the
+[exit latency investigation](./reports/EXIT_LATENCY_INVESTIGATION_2026-12-04.md),
+[ACU exit review](./reports/ACU_EXIT_PEAK_REVIEW_2026-12-04.md), and
+[position-exit monitor report](./reports/POSITION_EXIT_MONITOR_REPORT_2026-12-04.md).
 
 ## Retired scheduler paths
 

@@ -37,24 +37,53 @@
     ["365d", "Last 365 days"]
   ]);
 
+  function getRateLimitRetryDelay(response) {
+    const retryAfter = response.headers?.get?.("Retry-After");
+    if (retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter)) {
+      return Math.min(3600000, Math.max(0, Number(retryAfter) * 1000));
+    }
+    const retryAt = retryAfter ? Date.parse(retryAfter) : NaN;
+    return Number.isFinite(retryAt)
+      ? Math.min(3600000, Math.max(0, retryAt - Date.now()))
+      : 1000;
+  }
+
+  function waitForRetry(delayMs) {
+    return new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  async function fetchAnalyticsResponse(fetchImpl, url, options) {
+    let response = await fetchImpl(url, options);
+    if (response.status === 429) {
+      await waitForRetry(getRateLimitRetryDelay(response));
+      response = await fetchImpl(url, options);
+    }
+    return response;
+  }
+
   async function requestAnalytics(fetchImpl, period = "30d") {
     if (!supportedPeriods.has(period)) {
       throw new TypeError("A valid analytics date range is required.");
     }
     const params = new URLSearchParams({ view: "analytics", period });
-    const response = await fetchImpl(runtimeApiUrl(`/api/v1/dashboard-data?${params}`), {
+    const url = runtimeApiUrl(`/api/v1/dashboard-data?${params}`);
+    const options = {
       method: "GET",
       cache: "no-store",
       credentials: "include",
       headers: { Accept: "application/json" }
-    });
+    };
+    const response = await fetchAnalyticsResponse(fetchImpl, url, options);
     if (response.status === 401) {
       const error = new Error("Authentication is required.");
       error.status = 401;
       throw error;
     }
     if (!response.ok) {
-      throw new Error("Analytics data is unavailable.");
+      const error = new Error("Analytics data is unavailable.");
+      error.status = response.status;
+      error.requestId = response.headers?.get?.("x-request-id") || null;
+      throw error;
     }
 
     let result;
@@ -423,7 +452,14 @@
             return;
           }
           if (error) {
-            error.textContent = "Analytics data could not be loaded. Please try again.";
+            const status = Number.isInteger(requestError.status)
+              ? ` (HTTP ${requestError.status})`
+              : "";
+            const requestReference = typeof requestError.requestId === "string"
+              && requestError.requestId
+              ? ` Reference: ${requestError.requestId}.`
+              : "";
+            error.textContent = `Analytics data could not be loaded${status}. Please try again.${requestReference}`;
             error.hidden = false;
           }
           if (retry) {

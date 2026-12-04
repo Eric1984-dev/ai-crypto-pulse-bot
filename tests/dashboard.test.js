@@ -90,6 +90,8 @@ function createDashboardDocument() {
     "[data-dashboard-activity-strip]",
     "[data-dashboard-activity=\"market-data\"]",
     "[data-dashboard-activity=\"paper-trade\"]",
+    "[data-dashboard-activity-status=\"position-exit-monitor\"]",
+    "[data-dashboard-activity=\"position-exit-monitor\"]",
     "[data-dashboard-status=\"agent\"]",
     "[data-dashboard-status=\"emergency\"]",
     "[data-dashboard-pi-health]",
@@ -101,6 +103,7 @@ function createDashboardDocument() {
     "[data-archive-health=\"postgresql\"]",
     "[data-archive-health=\"database\"]",
     "[data-archive-health=\"disk-usage\"]",
+    "[data-archive-health=\"disk-sizes\"]",
     "[data-archive-health=\"database-size\"]",
     "[data-archive-health=\"last-check\"]",
     "[data-archive-health-meter]",
@@ -166,12 +169,24 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
       serviceStartTime: "2026-11-06T11:50:00.000Z",
       temperatureC: 40,
       cpuUsagePercent: 20,
-      memory: { usedPercent: 50 }
+      memory: { usedPercent: 50 },
+      disk: {
+        totalBytes: 10000000000,
+        usedBytes: 3500000000,
+        availableBytes: 6000000000,
+        usedPercent: 40
+      }
     },
     runtime: {
       lastCycle: {
         cycleAt: "2026-11-06T11:55:00.000Z",
         stages: { aiAnalysis: "completed", paperTrading: "SKIPPED" }
+      },
+      positionExitMonitor: {
+        status: "COMPLETED",
+        checkedAt: "2026-11-06T11:56:00.000Z",
+        positionsChecked: 2,
+        automaticExits: 1
       }
     }
   };
@@ -181,6 +196,32 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-activity-status=\"paper-trading\"]")[0].textContent, "Skipped");
   assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].dateTime, "2026-11-06T11:55:00.000Z");
   assert.equal(elements.get("[data-dashboard-activity=\"paper-trading-run\"]")[0].dateTime, "2026-11-06T11:55:00.000Z");
+  assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Checked 2 positions · 1 automatic sale");
+  assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].dataset.state, "completed");
+  assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "2026-11-06T11:56:00.000Z");
+  dashboard.renderArchiveHealth({
+    ...health,
+    runtime: {
+      ...health.runtime,
+      currentStage: "position-exit-monitor"
+    }
+  }, dashboardDocument);
+  assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Checking open positions…");
+  assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "");
+  dashboard.renderArchiveHealth({
+    ...health,
+    runtime: {
+      ...health.runtime,
+      positionExitMonitor: {
+        status: "SKIPPED",
+        checkedAt: "2026-11-06T11:57:00.000Z",
+        positionsChecked: 0,
+        automaticExits: 0,
+        reason: "NO_OPEN_POSITIONS"
+      }
+    }
+  }, dashboardDocument);
+  assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "No open positions at this check");
   assert.equal(elements.get("[data-archive-health=\"model\"]")[0].textContent, "Raspberry Pi 5 Model B Rev 1.0");
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Online");
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].dataset.state, "online");
@@ -193,6 +234,7 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.match(elements.get("[data-dashboard-pi-service-start-time]")[0].textContent, /^Last service start: /);
   assert.equal(elements.get("[data-dashboard-pi-service-start-time]")[0].dateTime, "2026-11-06T11:50:00.000Z");
   assert.equal(elements.get("[data-archive-health=\"disk-usage\"]")[0].textContent, "12.5%");
+  assert.equal(elements.get("[data-archive-health=\"disk-sizes\"]")[0].textContent, "3.5 GB used · 10.0 GB total");
   assert.equal(elements.get("[data-archive-health-meter]")[0].value, 12.5);
   assert.equal(elements.get("[data-archive-health=\"database-size\"]")[0].textContent, "<b>2.3 GB</b>");
   assert.match(elements.get("[data-archive-health=\"last-check\"]")[0].textContent, /2026/);
@@ -221,7 +263,10 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-activity-status=\"paper-trading\"]")[0].textContent, "No run yet");
   assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].textContent, "—");
   assert.equal(elements.get("[data-dashboard-activity=\"paper-trading-run\"]")[0].textContent, "—");
+  assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Not available yet");
+  assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].textContent, "—");
   assert.equal(elements.get("[data-archive-health=\"disk-usage\"]")[0].textContent, "—");
+  assert.equal(elements.get("[data-archive-health=\"disk-sizes\"]")[0].textContent, "—");
   assert.equal(elements.get("[data-archive-health-meter]")[0].hidden, true);
   assert.equal(elements.get("[data-archive-health=\"database-size\"]")[0].textContent, "—");
   assert.equal(elements.get("[data-archive-health=\"last-check\"]")[0].textContent, "—");
@@ -737,6 +782,15 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
   assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
   assert.match(strategyOverview[1], /3\.1\.0-xsmom-daily/);
+  assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
+  for (const strategy of ["ema", "donchian", "xsmom"]) {
+    assert.match(strategyOverview[1], new RegExp(`strategy-item-${strategy}`));
+  }
+  assert.match(strategyOverview[1], /hourly price trend to turn upward/);
+  assert.match(strategyOverview[1], /recent 55-hour high/);
+  assert.match(strategyOverview[1], /risen over both the past 3 and 7 days/);
+  const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
+  assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(strategyOverview[1], /1-minute candles and 4-hour ATR/);
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
@@ -767,6 +821,7 @@ test("infrastructure metrics are collapsed below the live backend signal", () =>
   );
   assert.ok(html.indexOf('data-archive-health="model"') < html.indexOf('data-archive-health="server"'));
   assert.match(html, /aria-label="Disk usage"/);
+  assert.match(html, /class="archive-health-disk-sizes" data-archive-health="disk-sizes"/);
   assert.doesNotMatch(html, />Archive Server<\/h2>|aria-label="Archive server disk usage"/);
 });
 
@@ -985,19 +1040,35 @@ test("BUY and SELL labels use the shared positive and negative colors", () => {
   assert.match(styles, /\.history-filters option\[value="sell"\]\s*\{[^}]*color:\s*var\(--negative\);/s);
 });
 
-test("dashboard collapses portfolio metrics after Win Rate by default", () => {
+test("dashboard keeps required metrics visible and collapses detailed P&L by default", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const winRateIndex = html.indexOf('data-dashboard-value="winRate"');
-  const additionalMetricsIndex = html.indexOf('<details class="dashboard-extra-metrics">');
+  const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics">');
+  const summarySection = html.match(/<section class="dashboard-section" aria-labelledby="summary-heading">([\s\S]*?)<\/section>/);
+  const primaryMetrics = summarySection[1].match(/<dl class="dashboard-metrics">([\s\S]*?)<\/dl>/);
 
   assert.ok(winRateIndex >= 0);
-  assert.ok(additionalMetricsIndex > winRateIndex);
-  assert.match(html, /<details class="dashboard-extra-metrics">\s*<summary>Show additional metrics<\/summary>/);
+  assert.ok(detailsIndex > winRateIndex);
+  assert.ok(primaryMetrics);
+  assert.match(html, /<details class="dashboard-extra-metrics">\s*<summary>Show detailed P&amp;L<\/summary>/);
   assert.doesNotMatch(html, /<details class="dashboard-extra-metrics" open>/);
-  assert.match(html, /<details class="dashboard-extra-metrics">[\s\S]*data-dashboard-value="openPositions"/);
+  for (const value of [
+    "portfolioValue",
+    "totalPnl",
+    "dailyPnl",
+    "winRate",
+    "openPositions",
+    "availableBalance",
+    "aiDecisions",
+    "paperTrades",
+    "trackedMarkets"
+  ]) {
+    assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
+  }
+  assert.doesNotMatch(primaryMetrics[1], /data-dashboard-value="realizedPnl"|data-dashboard-value="unrealizedPnl"/);
 });
 
-test("dashboard list panels start collapsed and prioritize open-position AI status", () => {
+test("dashboard list panels start collapsed and clarify latest AI signals for open positions", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   const listSection = html.match(
@@ -1011,7 +1082,7 @@ test("dashboard list panels start collapsed and prioritize open-position AI stat
     "AI signals",
     "Portfolio",
     "Activity",
-    "Position monitoring"
+    "Latest AI signal"
   ]);
   assert.doesNotMatch(html, /Market universe|data-dashboard-list="markets"/);
   assert.doesNotMatch(listSection[1], /<details\b[^>]*\bopen(?:\s|>)/);
@@ -1019,7 +1090,7 @@ test("dashboard list panels start collapsed and prioritize open-position AI stat
     ["Near Buy", "nearBuyMarkets"],
     ["Open Positions", "openPositions"],
     ["Recent Trades", "paperTrades"],
-    ["Open Position AI Status", "openPositionAiStatus"]
+    ["Current signals for open positions", "openPositionAiStatus"]
   ]) {
     assert.match(
       listSection[1],
@@ -1040,7 +1111,28 @@ test("dashboard list panels start collapsed and prioritize open-position AI stat
   assert.match(activityStrip[1], /Paper-trading run[\s\S]*data-dashboard-activity="paper-trading-run"/);
   assert.match(activityStrip[1], /Market data updated[\s\S]*data-dashboard-activity="market-data"/);
   assert.match(activityStrip[1], /Last paper trade[\s\S]*data-dashboard-activity="paper-trade"/);
+  assert.match(activityStrip[1], /Open-position check[\s\S]*data-dashboard-activity-status="position-exit-monitor"/);
+  assert.match(html, /never opens a trade/);
   assert.doesNotMatch(activityStrip[1], /Analytics|Market scan|On demand/);
+  assert.doesNotMatch(html, /href="\/exports\.html">Exports<\/a>/);
+  const summarySection = html.match(/<section class="dashboard-section" aria-labelledby="summary-heading">([\s\S]*?)<\/section>/);
+  assert.ok(summarySection);
+  const primaryMetrics = summarySection[1].match(/<dl class="dashboard-metrics">([\s\S]*?)<\/dl>/);
+  assert.ok(primaryMetrics);
+  for (const [label, value] of [
+    ["Portfolio Value", "portfolioValue"],
+    ["Total P&amp;L", "totalPnl"],
+    ["Daily P&amp;L", "dailyPnl"],
+    ["Win Rate", "winRate"],
+    ["Open Positions", "openPositions"],
+    ["Available Balance", "availableBalance"],
+    ["AI Decisions", "aiDecisions"],
+    ["Paper Trades", "paperTrades"],
+    ["Tracked Markets", "trackedMarkets"]
+  ]) {
+    assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
+  }
+  assert.match(summarySection[1], /<summary>Show detailed P&amp;L<\/summary>/);
   assert.match(
     styles,
     /\.activity-strip\s*\{[^}]*background:\s*linear-gradient\(105deg,\s*#193a31,\s*var\(--positive-dark\)\s+58%,\s*#193a31\);/s
@@ -1379,10 +1471,10 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   assert.equal(requests.some((url) => url.includes("market-summary")), false);
   assert.deepEqual(
     [...intervals.values()].map(({ delay }) => delay).sort(),
-    [15000, 30000, 300000]
+    [15000, 30000, 60000]
   );
   const dashboardInterval = [...intervals.values()].find(({ delay }) => delay === 30000);
-  const archiveInterval = [...intervals.values()].find(({ delay }) => delay === 300000);
+  const archiveInterval = [...intervals.values()].find(({ delay }) => delay === 60000);
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Online");
 
   dashboardData.aiDecisions.count = 2;
@@ -1433,7 +1525,7 @@ test("dashboard refreshes all data periodically and when returning to the foregr
 
   failNextArchiveRequest = true;
   await archiveInterval.callback();
-  assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Offline");
+  assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Unknown");
   assert.equal(elements.get("[data-dashboard-error]")[0].hidden, true);
   assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "5");
 
@@ -1525,10 +1617,10 @@ test("dashboard applies live database status updates and pauses polling while hi
   const [dashboardIntervalId, dashboardInterval] = [...intervals.entries()]
     .find(([, currentInterval]) => currentInterval.delay === 30000);
   const [archiveIntervalId, archiveInterval] = [...intervals.entries()]
-    .find(([, currentInterval]) => currentInterval.delay === 300000);
+    .find(([, currentInterval]) => currentInterval.delay === 60000);
   assert.equal(interval.delay, 15000);
   assert.equal(dashboardInterval.delay, 30000);
-  assert.equal(archiveInterval.delay, 300000);
+  assert.equal(archiveInterval.delay, 60000);
 
   await controller.refreshAgentStatus();
   assert.equal(elements.get("[data-dashboard-status=\"agent\"]")[0].textContent, "ANALYZING");

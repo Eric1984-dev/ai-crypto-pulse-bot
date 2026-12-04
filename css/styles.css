@@ -1024,6 +1024,17 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.archive-health-disk {
+  flex-wrap: wrap;
+}
+
+.archive-health-disk-sizes {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .archive-health-metrics meter {
   width: min(100%, 110px);
   height: 8px;
@@ -1298,6 +1309,33 @@ a:focus-visible {
   gap: 4px;
   padding: 12px 0;
   border-top: 1px solid var(--border);
+}
+
+.strategy-list > .strategy-item {
+  padding-left: 12px;
+  border-left: 3px solid var(--strategy-color);
+}
+
+.strategy-item-ema {
+  --strategy-color: #8ab8ff;
+}
+
+.strategy-item-donchian {
+  --strategy-color: #c4b5fd;
+}
+
+.strategy-item-xsmom {
+  --strategy-color: #f6bd5b;
+}
+
+.strategy-list > .strategy-item > strong {
+  color: var(--strategy-color);
+}
+
+.strategy-list > .strategy-item > span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .dashboard-row-primary {

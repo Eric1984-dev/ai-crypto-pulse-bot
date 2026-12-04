@@ -48,6 +48,21 @@ export function createBitvavoPublicClient({
       return response;
     },
 
+    async fetchTicker(symbol) {
+      if (typeof symbol !== "string" || !MARKET_SYMBOL_PATTERN.test(symbol)) {
+        throw new TypeError("A valid watched-market symbol is required.");
+      }
+      const query = new URLSearchParams({ market: symbol });
+      const response = await requestJson(`/ticker/24h?${query}`);
+      if (!response || Array.isArray(response) || response.market !== symbol) {
+        throw new BitvavoProviderError(
+          "INVALID_PROVIDER_RESPONSE",
+          "Bitvavo returned an invalid single-market ticker response."
+        );
+      }
+      return response;
+    },
+
     async fetchCandles(symbol, interval, { limit, start = null } = {}) {
       if (typeof symbol !== "string" || !MARKET_SYMBOL_PATTERN.test(symbol)) {
         throw new TypeError("A valid watched-market symbol is required.");

@@ -154,6 +154,47 @@ test("analytics API request uses the existing authenticated dashboard-data view"
   assert.equal(result, data);
 });
 
+test("analytics retries a rate-limited request once using Retry-After", async () => {
+  let requests = 0;
+  const data = buildAnalyticsData();
+  const result = await analytics.requestAnalytics(async () => {
+    requests += 1;
+    if (requests === 1) {
+      return {
+        ok: false,
+        status: 429,
+        headers: { get: () => "0" }
+      };
+    }
+    return { ok: true, status: 200, async json() { return { data }; } };
+  });
+
+  assert.equal(requests, 2);
+  assert.equal(result, data);
+});
+
+test("analytics load errors show HTTP status and request reference", async () => {
+  const documentRef = createDocument();
+  const windowRef = {
+    fetch: async () => ({
+      ok: false,
+      status: 503,
+      headers: { get: () => "analytics-request-123" }
+    }),
+    addEventListener() {},
+    removeEventListener() {},
+    location: { assign() {} }
+  };
+  const cleanup = analytics.startAnalytics({ windowRef, documentRef });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const error = documentRef.querySelector("[data-analytics-error]");
+  assert.equal(error.hidden, false);
+  assert.match(error.textContent, /HTTP 503/);
+  assert.match(error.textContent, /analytics-request-123/);
+  cleanup();
+});
+
 test("analytics page renders EUR metrics, outcome tables, portfolio periods, and empty states", () => {
   const documentRef = createDocument();
   analytics.renderAnalytics(buildAnalyticsData(), documentRef, null);

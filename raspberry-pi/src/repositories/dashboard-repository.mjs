@@ -469,29 +469,6 @@ const ANALYTICS_RUN_HISTORY_SQL = `
   ORDER BY generated_at DESC, id DESC
   LIMIT $3
 `;
-const RECOMMENDATION_HISTORY_COUNT_SQL = `
-  WITH recent_runs AS (
-    SELECT insights
-    FROM public."AI_Crypto_Bot_Analytics_Runs"
-    WHERE generated_at >= $1::timestamptz
-      AND generated_at <= $2::timestamptz
-    ORDER BY generated_at DESC, id DESC
-    LIMIT $3
-  )
-  SELECT COALESCE(SUM(
-           CASE
-             WHEN pg_catalog.jsonb_typeof(insights -> 'recommendations') = 'array'
-             THEN pg_catalog.jsonb_array_length(insights -> 'recommendations')
-             ELSE 0
-           END
-         ), 0)::text AS recommendation_count,
-         (
-           SELECT COUNT(*) FROM public."AI_Crypto_Bot_Analytics_Runs"
-           WHERE generated_at >= $1::timestamptz
-             AND generated_at <= $2::timestamptz
-         ) > COUNT(*) AS truncated
-  FROM recent_runs
-`;
 const LATEST_ANALYTICS_RUN_SQL = `
   SELECT id, calculation_version, period, period_start, period_end, generated_at,
          source_counts, analytics_summary, insights
@@ -1418,29 +1395,6 @@ export class DashboardRepository {
       { logger: this.logger }
     );
     return result.rows[0] ? normalizeAnalyticsRun(result.rows[0]) : null;
-  }
-
-  async getRecommendationHistoryExportCount({ period = "30d", now = new Date() } = {}) {
-    if (!SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(period)
-      || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
-      throw new TypeError("Recommendation history filters are invalid.");
-    }
-    const cutoff = new Date(now.getTime() - (period === "30d" ? 30 : period === "90d" ? 90 : 365)
-      * 86400000).toISOString();
-    const result = await queryReadOnly(
-      this.pool,
-      RECOMMENDATION_HISTORY_COUNT_SQL,
-      [cutoff, now.toISOString(), 100],
-      { logger: this.logger }
-    );
-    const row = result.rows[0];
-    if (!row || typeof row.truncated !== "boolean") {
-      throw new RepositoryDataError("recommendation history export count is unavailable");
-    }
-    return Object.freeze({
-      recordCount: readCount(row.recommendation_count, "recommendation history export count"),
-      truncated: row.truncated
-    });
   }
 
   async getAnalysisBundle({ period = "30d", now = new Date(), limit = 500 } = {}) {

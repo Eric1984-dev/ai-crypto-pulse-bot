@@ -32,6 +32,27 @@ export async function runMarketIngestionStage({
   });
 }
 
+export async function runPositionExitIngestionStage({
+  config,
+  env = process.env,
+  Pool,
+  fetchImpl = globalThis.fetch,
+  logger = console,
+  symbols
+}) {
+  const stageConfig = createIngestionDatabaseConfig(config, env);
+  const pool = createWorkerPool(stageConfig, Pool, logger);
+  return runWithPool(pool, logger, async () => {
+    const ingestion = createMarketDataIngestionService({
+      watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
+      ingestionRepository: new MarketIngestionRepository(pool, { logger }),
+      bitvavoClient: createBitvavoPublicClient({ fetchImpl }),
+      logger
+    });
+    return ingestion.refreshPositionExitData({ symbols });
+  });
+}
+
 export async function runAiAnalysisStage({
   config,
   env = process.env,

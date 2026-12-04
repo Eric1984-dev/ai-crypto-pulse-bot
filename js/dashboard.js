@@ -20,7 +20,7 @@
   const supportedAgentStatuses = ["ACTIVE", "ANALYZING", "IDLE", "STOPPED", "ERROR"];
   const agentStatusPollIntervalMs = 15000;
   const dashboardRefreshIntervalMs = 30000;
-  const archiveHealthRefreshIntervalMs = 300000;
+  const monitoringRefreshIntervalMs = 60000;
   const dashboardListVisibleItemCount = 2;
   const dashboardListNames = ["near-buy-markets", "positions", "trades", "position-ai-status"];
   const runtimeApiUrl = (path) => {
@@ -217,6 +217,26 @@
     const system = health && health.system && typeof health.system === "object"
       ? health.system
       : {};
+    const disk = system.disk && typeof system.disk === "object"
+      ? system.disk
+      : {};
+    const diskSizesElement = documentRef.querySelector(
+      "[data-archive-health=\"disk-sizes\"]"
+    );
+    const diskTotalBytes = Number.isSafeInteger(disk.totalBytes) && disk.totalBytes > 0
+      ? disk.totalBytes
+      : null;
+    const diskUsedBytes = Number.isSafeInteger(disk.usedBytes) && disk.usedBytes >= 0
+      ? disk.usedBytes
+      : null;
+    const validDiskSizes = diskTotalBytes !== null
+      && diskUsedBytes !== null
+      && diskUsedBytes <= diskTotalBytes;
+    if (diskSizesElement) {
+      diskSizesElement.textContent = validDiskSizes
+        ? `${formatGigabytes(diskUsedBytes)} used · ${formatGigabytes(diskTotalBytes)} total`
+        : "—";
+    }
     renderRuntimeActivity(health, documentRef);
     const modelElement = documentRef.querySelector("[data-archive-health=\"model\"]");
     const model = typeof system.model === "string" ? system.model.trim() : "";
@@ -1172,6 +1192,7 @@
 
   function renderRuntimeActivity(health, documentRef) {
     const cycle = health && health.runtime && health.runtime.lastCycle;
+    const runtime = health && health.runtime;
     const cycleAt = cycle && typeof cycle.cycleAt === "string"
       && Number.isFinite(Date.parse(cycle.cycleAt))
       ? cycle.cycleAt
@@ -1213,6 +1234,70 @@
         timeElement.dateTime = cycleAt;
       }
     }
+
+    const monitor = runtime && runtime.positionExitMonitor;
+    const isRunning = runtime && runtime.currentStage === "position-exit-monitor";
+    const statusElement = documentRef.querySelector(
+      "[data-dashboard-activity-status=\"position-exit-monitor\"]"
+    );
+    const timeElement = documentRef.querySelector(
+      "[data-dashboard-activity=\"position-exit-monitor\"]"
+    );
+    let monitorLabel = "Not available yet";
+    let monitorState = "unknown";
+    if (isRunning) {
+      monitorLabel = "Checking open positions…";
+      monitorState = "running";
+    } else if (monitor && monitor.status === "COMPLETED") {
+      const positions = Number.isSafeInteger(monitor.positionsChecked)
+        ? monitor.positionsChecked
+        : null;
+      const exits = Number.isSafeInteger(monitor.automaticExits)
+        ? monitor.automaticExits
+        : null;
+      monitorLabel = positions === null
+        ? "Check completed"
+        : `Checked ${positions} ${positions === 1 ? "position" : "positions"}`;
+      if (exits !== null && exits > 0) {
+        monitorLabel += ` · ${exits} automatic ${exits === 1 ? "sale" : "sales"}`;
+      } else if (exits === 0) {
+        monitorLabel += " · no sale triggered";
+      }
+      monitorState = "completed";
+    } else if (monitor && monitor.status === "SKIPPED") {
+      const reasons = {
+        NO_OPEN_POSITIONS: "No open positions at this check",
+        SYSTEM_PORTFOLIO_NOT_PROVISIONED: "Paper portfolio is not ready",
+        CURRENT_MARK_UNAVAILABLE: "Could not check: current price unavailable"
+      };
+      monitorLabel = Object.hasOwn(reasons, monitor.reason)
+        ? reasons[monitor.reason]
+        : "Check skipped";
+      monitorState = "skipped";
+    } else if (monitor && monitor.status === "FAILED") {
+      monitorLabel = "Check failed";
+      monitorState = "failed";
+    }
+
+    if (statusElement) {
+      statusElement.textContent = monitorLabel;
+      statusElement.dataset.state = monitorState;
+    }
+    if (timeElement) {
+      const checkedAt = !isRunning && monitor && typeof monitor.checkedAt === "string"
+        && Number.isFinite(Date.parse(monitor.checkedAt))
+        ? monitor.checkedAt
+        : "";
+      timeElement.textContent = checkedAt ? formatters.formatTimestamp(checkedAt) : "—";
+      timeElement.dateTime = checkedAt;
+    }
+  }
+
+  function formatGigabytes(bytes) {
+    return `${new Intl.NumberFormat("en-GB", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    }).format(bytes / 1e9)} GB`;
   }
 
   function setText(documentRef, name, text, toneValue) {
@@ -1728,7 +1813,7 @@
       }
       archivePollingTimer = setIntervalImpl(
         refreshArchiveHealth,
-        archiveHealthRefreshIntervalMs
+        monitoringRefreshIntervalMs
       );
     }
 

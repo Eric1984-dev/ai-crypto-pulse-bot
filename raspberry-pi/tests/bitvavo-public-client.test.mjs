@@ -47,6 +47,34 @@ test("Bitvavo client requests public tickers without credentials", async () => {
   assert.ok(calls[0].options.signal instanceof AbortSignal);
 });
 
+test("Bitvavo client requests a single-market ticker with the documented market parameter", async () => {
+  const calls = [];
+  const client = createBitvavoPublicClient({
+    fetchImpl: async (url) => {
+      calls.push(new URL(url));
+      return response({
+        market: "BTC-EUR",
+        open: "100",
+        last: "105",
+        high: "110",
+        low: "90",
+        volume: "10"
+      });
+    }
+  });
+
+  assert.equal((await client.fetchTicker("BTC-EUR")).market, "BTC-EUR");
+  assert.equal(calls[0].pathname, "/v2/ticker/24h");
+  assert.equal(calls[0].searchParams.get("market"), "BTC-EUR");
+
+  const mismatchedClient = createBitvavoPublicClient({
+    fetchImpl: async () => response({ market: "ETH-EUR" })
+  });
+  await assert.rejects(mismatchedClient.fetchTicker("BTC-EUR"), {
+    code: "INVALID_PROVIDER_RESPONSE"
+  });
+});
+
 test("Bitvavo candle requests validate and bound symbols, intervals, limits, and checkpoints", async () => {
   const calls = [];
   const client = createBitvavoPublicClient({

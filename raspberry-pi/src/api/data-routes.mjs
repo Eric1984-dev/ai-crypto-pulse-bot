@@ -433,19 +433,7 @@ export function registerDataRoutes(router, repositories, {
       );
       if (query.view === "analytics") {
         analytics.exportCounts = getAnalyticsExportCounts(analytics);
-        const recommendationHistory = await readRepository(
-          () => repositories.dashboard.getRecommendationHistoryExportCount({
-            period: analytics.period,
-            now: new Date(analytics.generatedAt)
-          }),
-          "ANALYTICS_HISTORY_UNAVAILABLE",
-          "Analytics recommendation history is temporarily unavailable.",
-          { logger, requestId: context.requestId, view: query.view }
-        );
-        analytics.exportCounts["recommendation-history"] = recommendationHistory.recordCount;
-        analytics.exportCountTruncation = {
-          "recommendation-history": recommendationHistory.truncated
-        };
+        delete analytics.exportCounts["recommendation-history"];
         sendJson(context, 200, { data: analytics });
       } else {
         const priorRun = await readRepository(

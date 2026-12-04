@@ -517,7 +517,7 @@ test("Exports page shows only the primary complete-history export", () => {
 
   assert.match(html, /<html lang="en"/);
   assert.match(html, /data-auth-page="protected"/);
-  assert.match(html, /href="\/exports\.html">Exports<\/a>/);
+  assert.doesNotMatch(html, /href="\/exports\.html">Exports<\/a>/);
   assert.match(html, /Complete Historical Export/);
   assert.match(html, /data-analysis-export-start/);
   assert.match(html, /data-analysis-export-cancel/);

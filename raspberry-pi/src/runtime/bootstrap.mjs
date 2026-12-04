@@ -32,7 +32,8 @@ import { createReadinessService } from "../services/readiness-service.mjs";
 import { validateRuntimeContracts } from "../services/contract-validation.mjs";
 import {
   runAiAnalysisStage,
-  runMarketIngestionStage
+  runMarketIngestionStage,
+  runPositionExitIngestionStage
 } from "./worker-stages.mjs";
 
 function waitForListening(server, host, port) {
@@ -198,7 +199,156 @@ export async function startRuntime(config, {
     const runtimeHealth = {
       scheduler: "starting",
       lastCycle: null,
-      currentStage: null
+      currentStage: null,
+      positionExitMonitor: null
+    };
+    const recordPositionExitMonitor = (result) => {
+      runtimeHealth.positionExitMonitor = {
+        checkedAt: new Date().toISOString(),
+        ...result
+      };
+    };
+    let positionExitErrorNotificationActive = false;
+    const runPositionExitCheck = async ({ slot }) => {
+      await ownershipLock.assertHeld();
+      runtimeHealth.currentStage = "position-exit-monitor";
+      let positionsChecked = 0;
+      try {
+        const openPositions = await paperTrading.listOpenPositionSymbols();
+        if (openPositions.status !== "READY" || openPositions.symbols.length === 0) {
+          const reason = openPositions.status === "READY"
+            ? "NO_OPEN_POSITIONS"
+            : "SYSTEM_PORTFOLIO_NOT_PROVISIONED";
+          recordPositionExitMonitor({
+            status: "SKIPPED",
+            positionsChecked: 0,
+            automaticExits: 0,
+            reason
+          });
+          logger.info(JSON.stringify({
+            event: "runtime_position_exit_check_skipped",
+            reason,
+            scheduledAt: slot.toISOString()
+          }));
+          positionExitErrorNotificationActive = false;
+          return Object.freeze({
+            status: "SKIPPED",
+            reason
+          });
+        }
+        positionsChecked = openPositions.symbols.length;
+
+        const ingestion = await runPositionExitIngestionStage({
+          config,
+          env,
+          Pool,
+          fetchImpl,
+          logger,
+          symbols: openPositions.symbols
+        });
+        if (ingestion.status === "failed") {
+          const error = new Error("Targeted market data for open positions could not be refreshed.");
+          error.code = "POSITION_EXIT_DATA_REFRESH_FAILED";
+          error.component = "runtime-position-exit-monitor";
+          throw error;
+        }
+        if (ingestion.snapshots.status !== "completed") {
+          recordPositionExitMonitor({
+            status: "SKIPPED",
+            positionsChecked,
+            automaticExits: 0,
+            reason: "CURRENT_MARK_UNAVAILABLE"
+          });
+          logger.warn(JSON.stringify({
+            event: "runtime_position_exit_check_skipped",
+            reason: "CURRENT_MARK_UNAVAILABLE",
+            symbols: openPositions.symbols,
+            snapshotStatus: ingestion.snapshots.status
+          }));
+          return Object.freeze({
+            status: "SKIPPED",
+            reason: "CURRENT_MARK_UNAVAILABLE",
+            ingestionStatus: ingestion.status
+          });
+        }
+
+        await ownershipLock.assertHeld();
+        const trading = await paperTrading.run({ exitOnly: true });
+        if (!["COMPLETED", "SKIPPED"].includes(trading.status)) {
+          const error = new Error("The exit-only paper trading pass returned an invalid status.");
+          error.code = "POSITION_EXIT_EXECUTION_FAILED";
+          error.component = "runtime-position-exit-monitor";
+          throw error;
+        }
+        positionExitErrorNotificationActive = false;
+        logger.info(JSON.stringify({
+          event: "runtime_position_exit_check_completed",
+          scheduledAt: slot.toISOString(),
+          symbols: openPositions.symbols,
+          ingestionStatus: ingestion.status,
+          tradingStatus: trading.status,
+          tradesExecuted: trading.tradesExecuted,
+          automaticExits: trading.automaticExits
+        }));
+        recordPositionExitMonitor({
+          status: "COMPLETED",
+          positionsChecked,
+          automaticExits: trading.automaticExits,
+          reason: null
+        });
+        return Object.freeze({
+          status: trading.status,
+          ingestionStatus: ingestion.status,
+          symbols: openPositions.symbols,
+          tradesExecuted: trading.tradesExecuted,
+          automaticExits: trading.automaticExits
+        });
+      } catch (error) {
+        recordPositionExitMonitor({
+          status: "FAILED",
+          positionsChecked,
+          automaticExits: 0,
+          reason: "MONITOR_FAILED"
+        });
+        if (error?.code !== "RUNTIME_OWNERSHIP_LOCK_LOST") {
+          const occurredAt = new Date();
+          let errorStatusPersisted = false;
+          try {
+            await paperTrading.updateAgentStatus({
+              status: "ERROR",
+              lastRunAt: null,
+              errorMessage: "Runtime position exit monitor failed.",
+              updatedAt: occurredAt
+            });
+            errorStatusPersisted = true;
+          } catch (statusError) {
+            logger.error(JSON.stringify({
+              event: "runtime_position_exit_status_update_failed",
+              code: safeErrorCode(statusError)
+            }));
+          }
+          if (errorStatusPersisted && backendErrorNotifier
+            && !positionExitErrorNotificationActive) {
+            positionExitErrorNotificationActive = true;
+            try {
+              await backendErrorNotifier({
+                stage: "position-exit-monitor",
+                code: safeErrorCode(error),
+                occurredAt: occurredAt.toISOString()
+              });
+            } catch (notificationError) {
+              logger.error(JSON.stringify({
+                event: "runtime_error_notification_failed",
+                stage: "position-exit-monitor",
+                code: safeErrorCode(notificationError)
+              }));
+            }
+          }
+        }
+        throw error;
+      } finally {
+        runtimeHealth.currentStage = null;
+      }
     };
     scheduler = createRuntimeScheduler({
       runCycle: async (cycle) => {
@@ -209,6 +359,7 @@ export async function startRuntime(config, {
         runtimeHealth.lastCycle = result;
         return result;
       },
+      runPositionExitCheck,
       onFatal: (error) => {
         runtimeHealth.scheduler = "error";
         runtimeHealth.currentStage = null;

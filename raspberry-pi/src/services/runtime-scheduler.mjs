@@ -1,4 +1,5 @@
 export const RUNTIME_CYCLE_INTERVAL_MS = 5 * 60 * 1000;
+export const RUNTIME_POSITION_EXIT_INTERVAL_MS = 60 * 1000;
 export const RUNTIME_OWNERSHIP_LOCK_ID = 882018082;
 export const RUNTIME_SHUTDOWN_TIMEOUT_MS = 120 * 1000;
 
@@ -146,6 +147,7 @@ export function dueCandleIntervals(slot) {
 
 export function createRuntimeScheduler({
   runCycle,
+  runPositionExitCheck,
   now = Date.now,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -154,6 +156,7 @@ export function createRuntimeScheduler({
   cycleIntervalMs = RUNTIME_CYCLE_INTERVAL_MS
 } = {}) {
   if (typeof runCycle !== "function"
+    || runPositionExitCheck !== undefined && typeof runPositionExitCheck !== "function"
     || typeof now !== "function"
     || typeof setTimer !== "function"
     || typeof clearTimer !== "function"
@@ -162,10 +165,13 @@ export function createRuntimeScheduler({
     throw new TypeError("A runtime cycle and the fixed five-minute scheduler are required.");
   }
   let timer = null;
+  let positionExitTimer = null;
   let activeCycle = null;
+  let activePositionExitCheck = null;
   let started = false;
   let stopping = false;
   let nextSlot = null;
+  let nextPositionExitSlot = null;
 
   return Object.freeze({
     start() {
@@ -174,6 +180,7 @@ export function createRuntimeScheduler({
       }
       started = true;
       scheduleNext();
+      scheduleNextPositionExitCheck();
     },
     async stop({ timeoutMs = RUNTIME_SHUTDOWN_TIMEOUT_MS } = {}) {
       if (!Number.isInteger(timeoutMs) || timeoutMs < 0
@@ -185,12 +192,18 @@ export function createRuntimeScheduler({
         clearTimer(timer);
         timer = null;
       }
-      if (!activeCycle) {
+      if (positionExitTimer !== null) {
+        clearTimer(positionExitTimer);
+        positionExitTimer = null;
+      }
+      const activeTasks = [activeCycle, activePositionExitCheck].filter(Boolean);
+      if (activeTasks.length === 0) {
         return true;
       }
       let timeout;
       const stopped = await Promise.race([
-        activeCycle.then(() => true),
+        Promise.all(activeTasks.map((task) => task.then(() => true, () => true)))
+          .then(() => true),
         new Promise((resolve) => {
           timeout = setTimer(() => resolve(false), timeoutMs);
         })
@@ -201,16 +214,20 @@ export function createRuntimeScheduler({
       if (!stopped) {
         logger.error(JSON.stringify({
           event: "runtime_shutdown_cycle_timeout",
-          timeoutMs
+          timeoutMs,
+          positionExitMonitorRunning: activePositionExitCheck !== null
         }));
       }
       return stopped;
     },
     get running() {
-      return activeCycle !== null;
+      return activeCycle !== null || activePositionExitCheck !== null;
     },
     get nextCycleAt() {
       return nextSlot === null ? null : new Date(nextSlot);
+    },
+    get nextPositionExitCheckAt() {
+      return nextPositionExitSlot === null ? null : new Date(nextPositionExitSlot);
     }
   });
 
@@ -227,21 +244,24 @@ export function createRuntimeScheduler({
         return;
       }
       const scheduledSlot = new Date(nextSlot);
-      activeCycle = Promise.resolve()
-        .then(() => runCycle({
-          slot: scheduledSlot,
-          intervals: dueCandleIntervals(scheduledSlot)
-        }))
+      const pendingPositionExitCheck = activePositionExitCheck;
+      activeCycle = Promise.resolve(pendingPositionExitCheck)
+        .then(() => {
+          if (stopping) {
+            return;
+          }
+          return runCycle({
+            slot: scheduledSlot,
+            intervals: dueCandleIntervals(scheduledSlot)
+          });
+        })
         .catch((error) => {
           logger.error(JSON.stringify({
             event: "runtime_cycle_unhandled_failure",
             code: safeCode(error?.code),
             component: safeComponent(error?.component)
           }));
-          if (error?.code === "RUNTIME_OWNERSHIP_LOCK_LOST") {
-            stopping = true;
-            onFatal?.(error);
-          }
+          stopAfterOwnershipLoss(error);
         })
         .finally(() => {
           activeCycle = null;
@@ -249,6 +269,62 @@ export function createRuntimeScheduler({
         });
     }, Math.max(0, nextSlot - currentTime));
     timer?.unref?.();
+  }
+
+  function scheduleNextPositionExitCheck() {
+    if (stopping || !runPositionExitCheck) {
+      return;
+    }
+    const currentTime = readClock(now);
+    nextPositionExitSlot = (Math.floor(currentTime / RUNTIME_POSITION_EXIT_INTERVAL_MS) + 1)
+      * RUNTIME_POSITION_EXIT_INTERVAL_MS;
+    positionExitTimer = setTimer(() => {
+      positionExitTimer = null;
+      if (stopping) {
+        return;
+      }
+      if (activeCycle || activePositionExitCheck) {
+        logger.info(JSON.stringify({
+          event: "runtime_position_exit_check_skipped",
+          reason: activeCycle ? "FULL_CYCLE_RUNNING" : "EXIT_CHECK_RUNNING",
+          scheduledAt: new Date(nextPositionExitSlot).toISOString()
+        }));
+        scheduleNextPositionExitCheck();
+        return;
+      }
+      const scheduledSlot = new Date(nextPositionExitSlot);
+      activePositionExitCheck = Promise.resolve()
+        .then(() => runPositionExitCheck({ slot: scheduledSlot }))
+        .catch((error) => {
+          logger.error(JSON.stringify({
+            event: "runtime_position_exit_check_unhandled_failure",
+            code: safeCode(error?.code),
+            component: safeComponent(error?.component)
+          }));
+          stopAfterOwnershipLoss(error);
+        })
+        .finally(() => {
+          activePositionExitCheck = null;
+          scheduleNextPositionExitCheck();
+        });
+    }, Math.max(0, nextPositionExitSlot - currentTime));
+    positionExitTimer?.unref?.();
+  }
+
+  function stopAfterOwnershipLoss(error) {
+    if (error?.code !== "RUNTIME_OWNERSHIP_LOCK_LOST") {
+      return;
+    }
+    stopping = true;
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+    if (positionExitTimer !== null) {
+      clearTimer(positionExitTimer);
+      positionExitTimer = null;
+    }
+    onFatal?.(error);
   }
 }
 

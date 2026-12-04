@@ -211,6 +211,62 @@ function makeService(repository, logs = [], tradeNotifier = null) {
   });
 }
 
+test("exit-only paper pass evaluates open positions without loading decisions or opening positions", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-000000000003",
+    symbol: SYMBOL,
+    amount: "2",
+    entry_price: "100",
+    entry_cost_basis: "200",
+    current_price: "100",
+    unrealized_pnl: "0",
+    high_water_price: "100",
+    trailing_stop_price: null,
+    strategy_version: EMA_VERSION,
+    profit_partial_taken: false,
+    last_exit_checked_at: new Date(NOW.getTime() - 60_000),
+    created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
+  };
+  const repository = makeRepository({
+    listLatestDecisions: async () => {
+      throw new Error("exit-only pass must not load AI decisions");
+    },
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      captured_at: NOW
+    }],
+    quoteBuy: async () => {
+      throw new Error("exit-only pass must never quote a buy");
+    }
+  });
+
+  const result = await makeService(repository).run({ exitOnly: true });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(result.decisionsProcessed, 0);
+  assert.equal(result.tradesExecuted, 0);
+  assert.deepEqual(result.openPositions.map(({ symbol }) => symbol), [SYMBOL]);
+  assert.equal(repository.exitEvaluations.length, 1);
+  assert.deepEqual(repository.calls, []);
+});
+
+test("position-symbol lookup reports only open system-portfolio markets", async () => {
+  const repository = makeRepository({
+    listOpenPositions: async () => [
+      { symbol: "ETH-EUR" },
+      { symbol: "BTC-EUR" },
+      { symbol: "ETH-EUR" }
+    ]
+  });
+
+  assert.deepEqual(await makeService(repository).listOpenPositionSymbols(), {
+    status: "READY",
+    symbols: ["BTC-EUR", "ETH-EUR"]
+  });
+});
+
 function makeExitCandles() {
   const intervalMs = CANDLE_INTERVAL_MS["4h"];
   const latestStart = Math.floor(NOW.getTime() / intervalMs) * intervalMs - intervalMs;
@@ -718,6 +774,10 @@ test("a delayed one-minute stop uses the current fresh mark instead of its histo
   assert.equal(result.automaticExits, 1);
   assert.equal(quotedMarketPrice, "104.8");
   assert.equal(sellInput.marketPrice, "104.8");
+  assert.equal(
+    new Date(repository.exitEvaluations[0].triggerCandleAt).toISOString(),
+    staleTriggerCandle.timestamp.toISOString()
+  );
 });
 
 test("a delayed one-minute stop waits without advancing its cursor when market data is stale", async () => {

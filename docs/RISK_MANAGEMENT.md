@@ -167,7 +167,10 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   uses a fresh market mark only if that mark still meets the target; otherwise
   it records the checked candle and waits for a later trigger. When an old
   trigger has stale market data, the exit is deferred and the cursor retained.
-  This is not a one-minute scheduler or exchange order-book execution.
+  For a delayed stop, a fresh mark below the modeled stop can produce a larger
+  loss (or give back XSMOM's modeled profit floor); the stop is not a guaranteed
+  realized-price boundary. This is not a one-minute scheduler or exchange
+  order-book execution.
 - Strategy-generated SELL conditions are:
   - **EMA 4h:** the closed-candle EMA(12) crosses below EMA(26).
   - **Donchian:** either the BTC/ETH daily regime is off or unavailable (both

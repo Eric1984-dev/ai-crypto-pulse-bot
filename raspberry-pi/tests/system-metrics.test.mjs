@@ -21,7 +21,7 @@ function createSystemMetricsOptions({
     now,
     fsRef: {
       async statfs() {
-        return { blocks: 10, bsize: 100, bavail: 4 };
+        return { blocks: 10, bsize: 100, bfree: 5, bavail: 4 };
       },
       async readFile(path) {
         if (path === "/proc/device-tree/model") {
@@ -46,6 +46,22 @@ test("system metrics read and normalize the Raspberry Pi model", async () => {
 
   assert.equal(metrics.model, "Raspberry Pi 5 Model B Rev 1.0");
   assert.equal(metrics.temperatureC, 42);
+  assert.deepEqual(metrics.disk, {
+    totalBytes: 1000,
+    usedBytes: 500,
+    availableBytes: 400,
+    usedPercent: 60
+  });
+});
+
+test("system metrics leave used disk space unavailable when free blocks are missing", async () => {
+  const options = createSystemMetricsOptions();
+  options.fsRef.statfs = async () => ({ blocks: 10, bsize: 100, bavail: 4 });
+
+  const metrics = await collectSystemMetrics(options);
+
+  assert.equal(metrics.disk.totalBytes, 1000);
+  assert.equal(metrics.disk.usedBytes, null);
 });
 
 test("system metrics report a missing device model as unavailable", async () => {

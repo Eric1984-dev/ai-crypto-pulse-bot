@@ -692,10 +692,15 @@ test("analytics endpoint returns the page's chart and metric contract", async ()
     }]
   });
   let requestedPeriod;
+  let recommendationHistoryCountRequests = 0;
   const repositories = createRepositories(createPool(), undefined, {
     async getAnalytics(options) {
       requestedPeriod = options.period;
       return analytics;
+    },
+    async getRecommendationHistoryExportCount() {
+      recommendationHistoryCountRequests += 1;
+      throw new Error("Recommendation-history export counts must not block Analytics.");
     }
   });
 
@@ -717,6 +722,8 @@ test("analytics endpoint returns the page's chart and metric contract", async ()
     assert.ok(Array.isArray(body.data.portfolio.drawdownHistory));
     assert.ok(Array.isArray(body.data.portfolio.dailyPerformance));
     assert.ok(body.data.exportCounts);
+    assert.equal(recommendationHistoryCountRequests, 0);
+    assert.equal(Object.hasOwn(body.data.exportCounts, "recommendation-history"), false);
   });
 });
 
@@ -1015,14 +1022,23 @@ test("monitoring route returns runtime, system, and estimated database metrics",
   const pool = createPool();
   await withServer({
     dataRepositories: createRepositories(pool),
-    getOperationalHealth: () => ({ status: "healthy" }),
+    getOperationalHealth: () => ({
+      status: "healthy",
+      positionExitMonitor: {
+        status: "COMPLETED",
+        checkedAt: "2026-11-10T18:59:00.000Z",
+        positionsChecked: 2,
+        automaticExits: 1,
+        reason: null
+      }
+    }),
     getSystemMetrics: async () => ({
       model: "Raspberry Pi 5 Model B Rev 1.0",
       cpuUsagePercent: 12.5,
       loadAverage: [0.1, 0.2, 0.3],
       memory: { totalBytes: 1000, availableBytes: 400, usedPercent: 60 },
       temperatureC: 42.5,
-      disk: { totalBytes: 2000, availableBytes: 500, usedPercent: 75 }
+      disk: { totalBytes: 2000, usedBytes: 1000, availableBytes: 500, usedPercent: 75 }
     }),
     now: () => new Date("2026-11-10T19:00:00.000Z")
   }, async (baseUrl) => {
@@ -1036,14 +1052,23 @@ test("monitoring route returns runtime, system, and estimated database metrics",
       diskUsage: 75,
       databaseSize: "1.0 KB",
       lastHealthCheck: "2026-11-10T19:00:00.000Z",
-      runtime: { status: "healthy" },
+      runtime: {
+        status: "healthy",
+        positionExitMonitor: {
+          status: "COMPLETED",
+          checkedAt: "2026-11-10T18:59:00.000Z",
+          positionsChecked: 2,
+          automaticExits: 1,
+          reason: null
+        }
+      },
       system: {
         model: "Raspberry Pi 5 Model B Rev 1.0",
         cpuUsagePercent: 12.5,
         loadAverage: [0.1, 0.2, 0.3],
         memory: { totalBytes: 1000, availableBytes: 400, usedPercent: 60 },
         temperatureC: 42.5,
-        disk: { totalBytes: 2000, availableBytes: 500, usedPercent: 75 }
+        disk: { totalBytes: 2000, usedBytes: 1000, availableBytes: 500, usedPercent: 75 }
       },
       databaseSizeBytes: 1024,
       tableRowsAreEstimated: true,

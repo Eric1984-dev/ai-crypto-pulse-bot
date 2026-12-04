@@ -93,8 +93,43 @@ export function createPaperTradingService({
   }
 
   return Object.freeze({
-    async run({ analysisRunId = null } = {}) {
+    async listOpenPositionSymbols() {
+      return repository.withTransaction(async (client) => {
+        const systemAccount = await repository.getSystemPortfolio(client);
+        if (!systemAccount
+          || !["READY", "PROFILE_MISSING", "PORTFOLIO_MISSING"].includes(systemAccount.status)) {
+          throw new PaperTradingServiceError(
+            "PAPER_TRADING_SYSTEM_PROFILE_INVALID",
+            "The system profile repository returned an invalid state."
+          );
+        }
+        if (systemAccount.status !== "READY") {
+          return Object.freeze({ status: systemAccount.status, symbols: Object.freeze([]) });
+        }
+        const positions = await repository.listOpenPositions(
+          client,
+          systemAccount.portfolio.id
+        );
+        if (positions.length > PAPER_TRADING_RULES.maxOpenPositions) {
+          throw new PaperTradingServiceError(
+            "PAPER_TRADING_POSITION_LIMIT_EXCEEDED",
+            "The open-position count exceeds the configured monitor limit."
+          );
+        }
+        return Object.freeze({
+          status: "READY",
+          symbols: Object.freeze(
+            [...new Set(positions.map(({ symbol }) => symbol))].sort()
+          )
+        });
+      });
+    },
+
+    async run({ analysisRunId = null, exitOnly = false } = {}) {
       const currentTime = readTime(now());
+      if (typeof exitOnly !== "boolean") {
+        throw new TypeError("The paper-trading exit-only mode must be a boolean.");
+      }
       if (analysisRunId !== null && !UUID_PATTERN.test(analysisRunId)) {
         throw new PaperTradingServiceError(
           "PAPER_TRADING_ANALYSIS_RUN_ID_INVALID",
@@ -141,7 +176,9 @@ export function createPaperTradingService({
             return skipped(code);
           }
           const portfolios = [systemAccount.portfolio];
-          const decisions = await repository.listLatestDecisions(client);
+          const decisions = exitOnly
+            ? []
+            : await repository.listLatestDecisions(client);
           const openPositionsByPortfolio = new Map();
           const symbols = new Set(decisions.map(({ symbol }) => symbol));
           for (const portfolio of portfolios) {
@@ -221,17 +258,19 @@ export function createPaperTradingService({
             }
 
             let openPositions = await repository.listOpenPositions(client, portfolio.id);
-            const idempotencyKeys = decisions.map(({ id }) =>
-              createTradeIdempotencyKey(portfolio.id, id));
-            const existingKeys = await repository.listExistingTradeKeys(
-              client,
-              idempotencyKeys
-            );
-            const cooldowns = await repository.listCooldowns(
-              client,
-              portfolio.id,
-              [...new Set(decisions.map(({ symbol }) => symbol))].sort()
-            );
+            const existingKeys = exitOnly
+              ? new Map()
+              : await repository.listExistingTradeKeys(
+                client,
+                decisions.map(({ id }) => createTradeIdempotencyKey(portfolio.id, id))
+              );
+            const cooldowns = exitOnly
+              ? new Map()
+              : await repository.listCooldowns(
+                client,
+                portfolio.id,
+                [...new Set(decisions.map(({ symbol }) => symbol))].sort()
+              );
 
             const exitCandles = openPositions.length > 0
               ? await repository.listPositionExitCandles(client, openPositions, currentTime)

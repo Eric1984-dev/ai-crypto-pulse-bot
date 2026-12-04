@@ -103,6 +103,27 @@ test("the initial stop caps modeled net loss at five percent of entry cost basis
   assert.equal(triggered.exitReason, "MAX_POSITION_LOSS_EXIT");
 });
 
+test("a one-minute stop records the candle that triggered the exit", () => {
+  const triggerCandle = oneMinuteCandle({
+    open: "108",
+    high: "109",
+    low: "105",
+    close: "106"
+  })[0];
+  const result = assessPositionExit(
+    position({ trailing_stop_price: "106" }),
+    "108",
+    [triggerCandle],
+    fourHourCandles(),
+    NOW
+  );
+
+  assert.equal(result.shouldExit, true);
+  assert.equal(result.triggerSource, "1M_CANDLE");
+  assert.equal(new Date(result.triggerCandleAt).toISOString(), triggerCandle.timestamp.toISOString());
+  assert.equal(new Date(result.lastExitCheckedAt).toISOString(), triggerCandle.timestamp.toISOString());
+});
+
 test("the one-time partial take-profit price covers modeled fees and slippage", () => {
   const activePosition = position({
     amount: "1",

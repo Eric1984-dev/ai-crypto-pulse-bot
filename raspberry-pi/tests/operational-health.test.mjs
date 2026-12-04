@@ -17,6 +17,13 @@ test("operational health exposes bounded outcomes for each completed runtime sta
           paperTrading: "SKIPPED",
           positionExits: "COMPLETED"
         }
+      },
+      positionExitMonitor: {
+        status: "COMPLETED",
+        checkedAt: "2026-11-11T09:01:00.000Z",
+        positionsChecked: 2,
+        automaticExits: 1,
+        reason: null
       }
     },
     processRef: {
@@ -32,6 +39,13 @@ test("operational health exposes bounded outcomes for each completed runtime sta
     aiAnalysis: "completed",
     paperTrading: "SKIPPED",
     positionExits: "COMPLETED"
+  });
+  assert.deepEqual(health.positionExitMonitor, {
+    status: "COMPLETED",
+    checkedAt: "2026-11-11T09:01:00.000Z",
+    positionsChecked: 2,
+    automaticExits: 1,
+    reason: null
   });
 });
 
@@ -49,6 +63,13 @@ test("operational health drops unrecognized stage status values", () => {
           paperTrading: "SKIPPED",
           positionExits: "unexpected"
         }
+      },
+      positionExitMonitor: {
+        status: "unexpected",
+        checkedAt: "not-a-time",
+        positionsChecked: -1,
+        automaticExits: "1",
+        reason: "raw-error-detail"
       }
     },
     processRef: {
@@ -60,4 +81,11 @@ test("operational health drops unrecognized stage status values", () => {
 
   assert.equal(health.lastCycle.stages.ingestion, null);
   assert.equal(health.lastCycle.stages.positionExits, null);
+  assert.deepEqual(health.positionExitMonitor, {
+    status: null,
+    checkedAt: null,
+    positionsChecked: null,
+    automaticExits: null,
+    reason: null
+  });
 });

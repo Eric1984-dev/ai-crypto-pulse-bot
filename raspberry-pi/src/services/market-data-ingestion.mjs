@@ -14,6 +14,7 @@ import { createIngestionFailureDiagnostic } from "./ingestion-diagnostics.mjs";
 export const SUPPORTED_INGESTION_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
 export const MAX_INGESTION_WORKERS = 4;
 export const INITIAL_CANDLE_BOOTSTRAP_LIMIT = 150;
+export const MAX_POSITION_EXIT_MARKETS = 9;
 const MAX_CANDLE_CATCH_UP_LIMIT = MAX_CANDLES_PER_MARKET_REQUEST;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const GLOBAL_PROVIDER_FAILURES = new Set([
@@ -73,7 +74,7 @@ export function createMarketDataIngestionService({
     throw new RangeError("Market ingestion batch and concurrency limits cannot be increased.");
   }
 
-  return Object.freeze({ run });
+  return Object.freeze({ run, refreshPositionExitData });
 
   async function run({ intervals = SUPPORTED_INGESTION_INTERVALS } = {}) {
     validateIntervals(intervals);
@@ -130,6 +131,163 @@ export function createMarketDataIngestionService({
       result.status = "partial";
     }
     return result;
+  }
+
+  async function refreshPositionExitData({ symbols } = {}) {
+    validatePositionExitSymbols(symbols);
+    if (typeof bitvavoClient.fetchTicker !== "function") {
+      throw new TypeError("The Bitvavo client must support single-market ticker requests.");
+    }
+
+    const markets = symbols.map((symbol) => Object.freeze({ symbol }));
+    const result = {
+      status: "completed",
+      markets: markets.length,
+      batchSize,
+      batchCount: Math.ceil(markets.length / batchSize),
+      snapshots: {
+        status: "completed",
+        attempted: markets.length,
+        persisted: 0,
+        missing: 0,
+        failed: 0,
+        skipped: 0
+      },
+      candles: [],
+      providerRequests: 0,
+      warnings: []
+    };
+    if (markets.length === 0) {
+      return result;
+    }
+
+    const snapshotStage = await ingestPositionSnapshots(markets, result);
+    if (snapshotStage.databaseUnavailable || snapshotStage.providerUnavailable) {
+      result.candles.push(skippedInterval(
+        "1m",
+        markets.length,
+        snapshotStage.databaseUnavailable ? "DATABASE_UNAVAILABLE" : "PROVIDER_UNAVAILABLE"
+      ));
+      result.status = snapshotStage.databaseUnavailable ? "failed" : "partial";
+      return result;
+    }
+
+    const intervalResult = await ingestInterval(markets, "1m", result);
+    result.candles.push(intervalResult);
+    if (intervalResult.databaseUnavailable) {
+      result.status = "failed";
+    } else if (result.snapshots.failed
+      || result.snapshots.missing
+      || result.snapshots.skipped
+      || intervalResult.providerUnavailable
+      || intervalResult.failed
+      || intervalResult.missing
+      || intervalResult.skipped) {
+      result.status = "partial";
+    }
+    return result;
+  }
+
+  async function ingestPositionSnapshots(markets, result) {
+    let providerUnavailable = false;
+    let databaseUnavailable = false;
+    const marketBatches = chunks(markets, batchSize);
+    for (let batchIndex = 0; batchIndex < marketBatches.length; batchIndex += 1) {
+      const batch = marketBatches[batchIndex];
+      const outcomes = await mapLimited(batch, concurrency, async (market) => {
+        try {
+          result.providerRequests += 1;
+          const ticker = await bitvavoClient.fetchTicker(market.symbol);
+          const parsed = ticker?.market === market.symbol
+            ? parseTickerSnapshot(ticker, currentTimestamp())
+            : null;
+          if (!parsed) {
+            throw new BitvavoProviderError(
+              "INVALID_PROVIDER_RESPONSE",
+              "Bitvavo returned an invalid 24-hour ticker for this open position."
+            );
+          }
+          return { status: "valid", row: parsed };
+        } catch (error) {
+          if (error instanceof BitvavoProviderError
+            && GLOBAL_PROVIDER_FAILURES.has(error.code)) {
+            providerUnavailable = true;
+          }
+          return { status: "failed", error };
+        }
+      });
+
+      const validRows = [];
+      const failureEvents = [];
+      for (let index = 0; index < outcomes.length; index += 1) {
+        const market = batch[index];
+        const outcome = outcomes[index];
+        if (outcome.status === "valid") {
+          validRows.push(outcome.row);
+          continue;
+        }
+        result.snapshots.failed += 1;
+        failureEvents.push(scannerEvent(
+          market.symbol,
+          safeErrorCode(outcome.error),
+          "The current ticker for this open position could not be validated."
+        ));
+        recordFailure(outcome.error, {
+          stage: "position-exit-snapshot",
+          symbol: market.symbol
+        });
+      }
+
+      if (validRows.length > 0) {
+        try {
+          result.snapshots.persisted += await ingestionRepository.upsertSnapshots(validRows);
+        } catch (error) {
+          if (isFatalDatabaseError(error)) {
+            databaseUnavailable = true;
+            result.snapshots.failed += validRows.length;
+            recordFailure(error, {
+              stage: "position-exit-snapshot-storage",
+              batch: batchIndex
+            });
+          } else {
+            for (const row of validRows) {
+              try {
+                result.snapshots.persisted += await ingestionRepository.upsertSnapshots([row]);
+              } catch (marketError) {
+                result.snapshots.failed += 1;
+                failureEvents.push(scannerEvent(
+                  row.symbol,
+                  "MARKET_DATA_STORAGE_ERROR",
+                  "The validated position ticker could not be stored."
+                ));
+                recordFailure(marketError, {
+                  stage: "position-exit-snapshot-storage",
+                  symbol: row.symbol
+                });
+                if (isFatalDatabaseError(marketError)) {
+                  databaseUnavailable = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      await writeFailureEvents(failureEvents);
+      if (providerUnavailable || databaseUnavailable) {
+        result.snapshots.skipped += markets.length - (batchIndex + 1) * batchSize;
+        break;
+      }
+    }
+
+    if (result.snapshots.failed || result.snapshots.skipped) {
+      result.snapshots.status = databaseUnavailable ? "failed" : "partial";
+    }
+    if (providerUnavailable) {
+      result.warnings.push("A targeted ticker request failed globally; the 1m candle refresh was skipped.");
+    }
+    return { providerUnavailable, databaseUnavailable };
   }
 
   async function ingestSnapshots(markets, result) {
@@ -274,6 +432,7 @@ export function createMarketDataIngestionService({
       providerUnavailable: false,
       databaseUnavailable: false
     };
+    const candleObservations = [];
     const marketBatches = chunks(markets, batchSize);
 
     for (let batchIndex = 0; batchIndex < marketBatches.length; batchIndex += 1) {
@@ -372,6 +531,7 @@ export function createMarketDataIngestionService({
             limit,
             start: fetchStart ?? null
           });
+          const observedAtMs = currentTimeMs();
           providerRequestCompleted = true;
           const candles = parseCandleRows(providerRows, {
             symbol: market.symbol,
@@ -419,11 +579,19 @@ export function createMarketDataIngestionService({
             responseComplete: Array.isArray(providerRows) && providerRows.length < limit
           });
           intervalResult.gapsRecorded += await ingestionRepository.recordCandleGaps(gaps);
+          const latestCandle = candles[candles.length - 1];
           return {
             status: "refreshed",
             candlesPersisted: persisted,
             gapsRecorded: gaps.length,
-            gapRetried: retryGapTimestamp !== undefined
+            gapRetried: retryGapTimestamp !== undefined,
+            candleObservation: interval === "1m" ? {
+              symbol: market.symbol,
+              candleAt: latestCandle.timestamp,
+              observedAt: new Date(observedAtMs).toISOString(),
+              ageSinceCloseMs: observedAtMs
+                - (Date.parse(latestCandle.timestamp) + intervalDuration)
+            } : null
           };
         } catch (error) {
           if (!providerRequestCompleted || error instanceof BitvavoProviderError) {
@@ -462,6 +630,9 @@ export function createMarketDataIngestionService({
         if (outcome.status === "refreshed") {
           intervalResult.refreshed += 1;
           intervalResult.candlesPersisted += outcome.candlesPersisted;
+          if (outcome.candleObservation) {
+            candleObservations.push(outcome.candleObservation);
+          }
           if (outcome.gapRetried) {
             intervalResult.gapRetries += 1;
           }
@@ -507,6 +678,33 @@ export function createMarketDataIngestionService({
       intervalResult.status = "partial";
     } else if (intervalResult.unchanged === markets.length) {
       intervalResult.status = "up-to-date";
+    }
+    if (interval === "1m") {
+      const sortedAges = candleObservations
+        .map(({ ageSinceCloseMs }) => ageSinceCloseMs)
+        .sort((left, right) => left - right);
+      const nearestRank = (percentile) => sortedAges.length
+        ? sortedAges[Math.ceil(sortedAges.length * percentile) - 1]
+        : null;
+      const oldestObserved = [...candleObservations]
+        .sort((left, right) => right.ageSinceCloseMs - left.ageSinceCloseMs)
+        .slice(0, 5);
+      logProgress("market_candle_observation_summary", {
+        interval,
+        observedAt: currentTimestamp(),
+        requestedMarkets: markets.length,
+        refreshed: intervalResult.refreshed,
+        unchanged: intervalResult.unchanged,
+        missing: intervalResult.missing,
+        failed: intervalResult.failed,
+        observationCount: candleObservations.length,
+        ageSinceCloseMs: {
+          p50: nearestRank(0.5),
+          p95: nearestRank(0.95),
+          max: sortedAges.length ? sortedAges[sortedAges.length - 1] : null
+        },
+        oldestObserved
+      });
     }
     return intervalResult;
   }
@@ -683,6 +881,16 @@ function optionalTickerNumber(value) {
   }
   const number = finiteNumber(value);
   return number !== null && number > 0 ? number : null;
+}
+
+function validatePositionExitSymbols(symbols) {
+  if (!Array.isArray(symbols)
+    || symbols.length > MAX_POSITION_EXIT_MARKETS
+    || symbols.some((symbol) => typeof symbol !== "string"
+      || !/^[A-Z0-9]+-EUR$/.test(symbol))
+    || new Set(symbols).size !== symbols.length) {
+    throw new TypeError("Position-exit refresh requires at most nine unique EUR market symbols.");
+  }
 }
 
 export function parseCandleRows(rows, { symbol, interval, limit, nowMs }) {

@@ -55,6 +55,7 @@ function createHarness({
   retryableGaps = new Map(),
   tickers = markets.map(({ symbol }) => ticker(symbol)),
   fetchCandles,
+  fetchTicker,
   failSnapshotWriteFor,
   loggerOverride = logger
 } = {}) {
@@ -65,6 +66,7 @@ function createHarness({
     candles: [],
     events: [],
     candleRequests: [],
+    targetedTickerRequests: [],
     gaps: [],
     gapRetries: []
   };
@@ -128,6 +130,13 @@ function createHarness({
     async fetchTickers() {
       return tickers;
     },
+    async fetchTicker(symbol) {
+      calls.targetedTickerRequests.push(symbol);
+      if (fetchTicker) {
+        return fetchTicker(symbol, calls);
+      }
+      return tickers.find((item) => item.market === symbol);
+    },
     async fetchCandles(symbol, interval, options) {
       calls.candleRequests.push({ symbol, interval, ...options });
       if (fetchCandles) {
@@ -169,6 +178,61 @@ test("full 102-market ingestion completes every snapshot and interval batch with
     assert.equal(result.status, "completed");
     assert.equal(result.snapshots.persisted, 2);
     assert.deepEqual(result.candles, []);
+    assert.equal(harness.calls.candleRequests.length, 0);
+  });
+
+  test("position exit refresh requests only the open-position symbols and 1m candles", async () => {
+    const markets = watchedMarkets(3);
+    const harness = createHarness({ markets });
+    const symbol = markets[1].symbol;
+
+    const result = await harness.service.refreshPositionExitData({ symbols: [symbol] });
+
+    assert.equal(result.status, "completed");
+    assert.equal(result.markets, 1);
+    assert.equal(result.providerRequests, 2);
+    assert.deepEqual(harness.calls.targetedTickerRequests, [symbol]);
+    assert.equal(harness.calls.marketReads, 0);
+    assert.deepEqual(harness.calls.snapshots.map(({ symbol: stored }) => stored), [symbol]);
+    assert.deepEqual(harness.calls.candleRequests.map(({ symbol: requested, interval }) =>
+      ({ symbol: requested, interval })), [{ symbol, interval: "1m" }]);
+    assert.equal(harness.calls.candles.length, 1);
+  });
+
+  test("position exit refresh rejects duplicate, invalid, and excessive symbol lists", async () => {
+    const harness = createHarness();
+    await assert.rejects(
+      harness.service.refreshPositionExitData({ symbols: ["BTC-EUR", "BTC-EUR"] }),
+      TypeError
+    );
+    await assert.rejects(
+      harness.service.refreshPositionExitData({ symbols: ["BAD/SYMBOL"] }),
+      TypeError
+    );
+    await assert.rejects(
+      harness.service.refreshPositionExitData({
+        symbols: Array.from({ length: 10 }, (_, index) => `MKT${index}-EUR`)
+      }),
+      TypeError
+    );
+    assert.equal(harness.calls.targetedTickerRequests.length, 0);
+  });
+
+  test("position exit refresh does not request candles after a global current-ticker failure", async () => {
+    const harness = createHarness({
+      markets: watchedMarkets(1),
+      fetchTicker: async () => {
+        throw new BitvavoProviderError("RATE_LIMITED", "rate limited");
+      }
+    });
+
+    const result = await harness.service.refreshPositionExitData({
+      symbols: [watchedMarkets(1)[0].symbol]
+    });
+
+    assert.equal(result.status, "partial");
+    assert.equal(result.snapshots.status, "partial");
+    assert.equal(result.candles[0].errorCode, "PROVIDER_UNAVAILABLE");
     assert.equal(harness.calls.candleRequests.length, 0);
   });
 
@@ -349,6 +413,40 @@ test("existing markets catch up in bounded pages without missing or duplicating 
   const timestamps = harness.calls.candles.map(({ timestamp }) => Date.parse(timestamp)).sort((a, b) => a - b);
   const expected = Array.from({ length: 1001 }, (_, index) => firstTimestamp + index * duration);
   assert.deepEqual(timestamps, expected);
+});
+
+test("one-minute ingestion logs candle close age and local observation time", async () => {
+  const markets = watchedMarkets(2);
+  const progressLogs = [];
+  const harness = createHarness({
+    markets,
+    fetchCandles: async (symbol, interval) => [
+      rawCandle(interval, nowMs - (symbol === markets[0].symbol ? 6 : 2) * 60_000)
+    ],
+    loggerOverride: {
+      info(message) {
+        progressLogs.push(JSON.parse(message));
+      },
+      error() {}
+    }
+  });
+
+  await harness.service.run({ intervals: ["1m"] });
+
+  const summary = progressLogs.find(({ event }) =>
+    event === "market_candle_observation_summary");
+  assert.equal(summary.interval, "1m");
+  assert.equal(summary.observedAt, now.toISOString());
+  assert.equal(summary.observationCount, 2);
+  assert.equal(summary.ageSinceCloseMs.p50, 60_000);
+  assert.equal(summary.ageSinceCloseMs.p95, 300_000);
+  assert.equal(summary.ageSinceCloseMs.max, 300_000);
+  assert.deepEqual(summary.oldestObserved[0], {
+    symbol: markets[0].symbol,
+    candleAt: new Date(nowMs - 6 * 60_000).toISOString(),
+    observedAt: now.toISOString(),
+    ageSinceCloseMs: 300_000
+  });
 });
 
 test("invalid candle checkpoints log a complete diagnostic instead of UNKNOWN", async () => {

@@ -37,7 +37,6 @@
               <a data-nav-link data-admin-nav href="/admin.html" hidden>Admin</a>
               <a data-nav-link href="/recommendations.html">AI Recommendations</a>
               <a data-nav-link href="/analytics.html">Analytics</a>
-              <a data-nav-link href="/exports.html">Exports</a>
               <a data-nav-link href="/scanner.html">Market Scanner</a>
               <a data-nav-link href="/portfolio.html">Portfolio</a>
               <a data-nav-link href="/settings.html">Settings</a>
@@ -97,26 +96,6 @@
           </div>
           <div class="metric-card">
             <dt>
-              <span class="metric-label">Realized P&amp;L</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl" aria-describedby="kpi-info-realized-pnl" aria-expanded="false">
-                <span aria-hidden="true">ⓘ</span>
-              </button>
-              <span class="kpi-info-popover" id="kpi-info-realized-pnl" role="tooltip" hidden>Profit or loss recorded on completed sell trades.</span>
-            </dt>
-            <dd data-dashboard-value="realizedPnl">—</dd>
-          </div>
-          <div class="metric-card">
-            <dt>
-              <span class="metric-label">Open Positions Gain/Loss</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain gain or loss on open positions" aria-controls="kpi-info-unrealized-pnl" aria-describedby="kpi-info-unrealized-pnl" aria-expanded="false">
-                <span aria-hidden="true">ⓘ</span>
-              </button>
-              <span class="kpi-info-popover" id="kpi-info-unrealized-pnl" role="tooltip" hidden>Estimated gain or loss on positions you still hold, based on current prices. It is not realized profit or loss from a completed sale.</span>
-            </dt>
-            <dd data-dashboard-value="unrealizedPnl">—</dd>
-          </div>
-          <div class="metric-card">
-            <dt>
               <span class="metric-label">Daily P&amp;L <span class="metric-detail">(realized, UTC)</span></span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Daily P&amp;L" aria-controls="kpi-info-daily-pnl" aria-describedby="kpi-info-daily-pnl" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
@@ -135,10 +114,6 @@
             </dt>
             <dd data-dashboard-value="winRate">—</dd>
           </div>
-        </dl>
-        <details class="dashboard-extra-metrics">
-          <summary>Show additional metrics</summary>
-          <dl class="dashboard-metrics">
           <div class="metric-card">
             <dt>
               <span class="metric-label">Open Positions</span>
@@ -189,6 +164,30 @@
             </dt>
             <dd data-dashboard-value="trackedMarkets">—</dd>
           </div>
+        </dl>
+        <details class="dashboard-extra-metrics">
+          <summary>Show detailed P&amp;L</summary>
+          <dl class="dashboard-metrics">
+            <div class="metric-card">
+              <dt>
+                <span class="metric-label">Realized P&amp;L</span>
+                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl" aria-describedby="kpi-info-realized-pnl" aria-expanded="false">
+                  <span aria-hidden="true">ⓘ</span>
+                </button>
+                <span class="kpi-info-popover" id="kpi-info-realized-pnl" role="tooltip" hidden>Profit or loss recorded on completed sell trades.</span>
+              </dt>
+              <dd data-dashboard-value="realizedPnl">—</dd>
+            </div>
+            <div class="metric-card">
+              <dt>
+                <span class="metric-label">Open Positions Gain/Loss</span>
+                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain gain or loss on open positions" aria-controls="kpi-info-unrealized-pnl" aria-describedby="kpi-info-unrealized-pnl" aria-expanded="false">
+                  <span aria-hidden="true">ⓘ</span>
+                </button>
+                <span class="kpi-info-popover" id="kpi-info-unrealized-pnl" role="tooltip" hidden>Estimated gain or loss on positions you still hold, based on current prices. It is not realized profit or loss from a completed sale.</span>
+              </dt>
+              <dd data-dashboard-value="unrealizedPnl">—</dd>
+            </div>
           </dl>
         </details>
       </section>
@@ -217,8 +216,15 @@
             <dt>Last paper trade</dt>
             <dd><time data-dashboard-activity="paper-trade">—</time></dd>
           </div>
+          <div>
+            <dt>Open-position check</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
+              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
+            </dd>
+          </div>
         </dl>
-        <p class="activity-note">Analysis and paper-trading times show the scheduled cycle time; individual stage timestamps are not recorded.</p>
+        <p class="activity-note">Analysis and paper-trading times show the scheduled cycle time. The open-position check looks for sell conditions on positions you already hold; it never opens a trade.</p>
       </section>
 
       <section class="dashboard-grid dashboard-grid-status" aria-label="Agent status">
@@ -269,8 +275,9 @@
               </div>
               <div>
                 <dt>Disk usage</dt>
-                <dd>
+                <dd class="archive-health-disk">
                   <span data-archive-health="disk-usage">—</span>
+                  <span class="archive-health-disk-sizes" data-archive-health="disk-sizes">—</span>
                   <meter data-archive-health-meter min="0" max="100" value="0" aria-label="Disk usage" hidden></meter>
                 </dd>
               </div>
@@ -328,10 +335,10 @@
               <h2 id="paper-strategies-heading">Current strategies</h2>
             </div>
           </div>
-          <ul class="dashboard-list">
-            <li><strong>EMA 1h · 3.1.0-ema-1h</strong><span>EMA(12/26) cross with volume confirmation; the daily close must be above EMA50.</span></li>
-            <li><strong>Donchian 1h · 3.1.0-donchian-1h</strong><span>Break above the previous 55 hourly candles; BTC and ETH must both be above daily EMA50.</span></li>
-            <li><strong>XSMOM daily · 3.1.0-xsmom-daily</strong><span>Rank positive 3-day/7-day momentum daily; enter the top 5 and hold through rank 8.</span></li>
+          <ul class="dashboard-list strategy-list">
+            <li class="strategy-item strategy-item-ema"><strong>EMA 1h · 3.1.0-ema-1h</strong><span>Looks for the hourly price trend to turn upward. A buy signal also needs trading volume to be at least as high as its recent average and the daily price to be above its 50-day trend line.</span></li>
+            <li class="strategy-item strategy-item-donchian"><strong>Donchian 1h · 3.1.0-donchian-1h</strong><span>Looks for the price to rise above its recent 55-hour high. It only signals a possible buy when Bitcoin and Ethereum are both above their own 50-day trend lines.</span></li>
+            <li class="strategy-item strategy-item-xsmom"><strong>XSMOM daily · 3.1.0-xsmom-daily</strong><span>Once a day, compares coins that have risen over both the past 3 and 7 days. It can signal a buy for the five strongest and hold a position while it stays in the top eight.</span></li>
           </ul>
           <p class="dashboard-muted">Signals use closed 1-hour and daily candles plus fresh market data. Exit monitoring separately uses 1-minute candles and 4-hour ATR. All strategies share the paper portfolio: position caps, cooldown, and risk checks can block a BUY signal.</p>
           <a class="dashboard-link" href="/analytics.html">View the strategy signal-to-trade funnel</a>
@@ -362,7 +369,7 @@
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
-            <div><p class="eyebrow">Position monitoring</p><h2>Open Position AI Status <span class="dashboard-panel-count">(<span data-dashboard-value="openPositionAiStatus">0</span>)</span></h2></div>
+            <div>            <p class="eyebrow">Latest AI signal</p><h2>Current signals for open positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositionAiStatus">0</span>)</span></h2></div>
           </summary>
           <p class="dashboard-muted">Latest stored signal for this market, not necessarily the signal that opened the position. Paper BUY/SELL execution is handled separately and remains subject to risk checks.</p>
           <ul class="dashboard-list" data-dashboard-list="position-ai-status" hidden></ul>
