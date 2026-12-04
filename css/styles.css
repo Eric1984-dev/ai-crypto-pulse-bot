@@ -585,6 +585,10 @@ a:focus-visible {
   margin: 0;
 }
 
+.dashboard-tracked-markets {
+  margin-top: 10px;
+}
+
 .dashboard-extra-metrics {
   margin-top: 10px;
   border: 1px solid var(--border);

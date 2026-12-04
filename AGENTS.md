@@ -119,7 +119,7 @@ AI Decisions
 
 Paper Trades
 
-Tracked Markets
+The Tracked Markets count must appear inside the initially collapsed detailed P&L section.
 
 ---
 

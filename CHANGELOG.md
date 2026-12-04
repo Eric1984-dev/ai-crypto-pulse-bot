@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show actual AI-analysis and paper-trading completion times instead of presenting the five-minute scheduled slot as a completion time; explicitly mark fallback scheduled times. Count all paper-trade execution rows in the KPI, keep the recent-list count separate, and place Tracked Markets inside the initially collapsed P&L details.
+- Trace the Analytics HTTP 503 to an expensive decision-summary query: its read-only live plan took 7.97 seconds and spilled temporary data. Replace repeated materialized-CTE scans with one `GROUPING SETS` pass and add an operator-applied Phase 8.22 covering-index migration. Local tests pass; Pi migration and runtime rollout remain pending. See the [investigation report](docs/reports/ANALYTICS_503_INVESTIGATION_2026-12-04.md).
 - Keep Analytics page loading independent from the unused recommendation-history export count, retry one HTTP 429 according to `Retry-After`, and show the HTTP status/request reference on load failures. The operator reports the Pi API change deployed; the browser-side update remains a separate Vercel rollout.
 - Give each v3.1 paper strategy a distinct color, use smaller explanatory text, and describe its signal rules in plain language. No trading behavior changed; the dashboard change is Vercel-served.
 - Show the Raspberry Pi filesystem's used and total capacity in decimal GB in the collapsed dashboard Infrastructure panel, while retaining the existing disk-usage percentage and monitoring endpoint. The operator reports the Pi-side metrics change deployed; the dashboard rollout is separate.

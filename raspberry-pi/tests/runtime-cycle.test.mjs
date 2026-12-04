@@ -36,7 +36,15 @@ function makeCycle(overrides = {}) {
 }
 
 test("runtime cycle allows per-market partial ingestion and preserves stage order", async () => {
-  const { cycle, calls, paperRunIds, statusUpdates } = makeCycle();
+  const stageClock = [
+    "2026-01-01T12:03:30.000Z",
+    "2026-01-01T12:03:44.000Z",
+    "2026-01-01T12:03:45.000Z",
+    "2026-01-01T12:03:48.000Z"
+  ];
+  const { cycle, calls, paperRunIds, statusUpdates } = makeCycle({
+    now: () => new Date(stageClock.shift())
+  });
 
   const result = await cycle.run({
     slot: new Date("2026-01-01T12:00:00.000Z"),
@@ -49,6 +57,16 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
     aiAnalysis: "completed",
     paperTrading: "COMPLETED",
     positionExits: "COMPLETED"
+  });
+  assert.deepEqual(result.stageTimes, {
+    aiAnalysis: {
+      startedAt: "2026-01-01T12:03:30.000Z",
+      completedAt: "2026-01-01T12:03:44.000Z"
+    },
+    paperTrading: {
+      startedAt: "2026-01-01T12:03:45.000Z",
+      completedAt: "2026-01-01T12:03:48.000Z"
+    }
   });
   assert.deepEqual(calls, ["ingestion", "analysis", "paper"]);
   assert.deepEqual(paperRunIds, [ANALYSIS_RUN_ID]);

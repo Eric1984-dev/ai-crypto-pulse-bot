@@ -28,6 +28,10 @@ The historical Phase 03 description adds the application schema through versione
 
 The archived migrations describe a former Supabase deployment, including its managed `auth.users` integration. They deliberately do not use `IF NOT EXISTS`; a conflicting object stopped that historical migration for review instead of hiding a schema mismatch.
 
+### Phase 8.22 Analytics summary index
+
+The Analytics decision summary reads `symbol`, `decision`, `confidence`, `strategy_name`, and `strategy_version` for decisions in the selected time window. The additive [Phase 8.22 migration](../raspberry-pi/migrations/phase-8.22-analytics-decision-summary-index.sql) creates a covering index on `created_at` with those columns included, allowing PostgreSQL to avoid reading the wider decision heap where visibility permits. The decision-group calculation also uses a single `GROUPING SETS` aggregation instead of repeatedly scanning a materialized result. The migration is local and has not been applied to production; follow the [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md). No table data or privileges change.
+
 ## Naming
 
 All application tables, functions, triggers, policies, and explicitly named indexes use the required `AI_Crypto_Bot_` prefix. Table and object identifiers preserve the required mixed-case spelling and therefore must be double-quoted in PostgreSQL SQL and PostgREST table names. Unquoted PostgreSQL identifiers fold to lowercase.

@@ -424,6 +424,9 @@
     setText(documentRef, "availableBalance", formatCurrency(portfolio.availableBalance));
     setText(documentRef, "aiDecisions", formatCount(aiDecisions.count));
     setText(documentRef, "paperTrades", formatCount(
+      recentTrades.count
+    ));
+    setText(documentRef, "recentTradeItems", formatCount(
       Array.isArray(recentTrades.items) ? recentTrades.items.length : 0
     ));
     setText(
@@ -1217,6 +1220,11 @@
       const timeElement = documentRef.querySelector(
         `[data-dashboard-activity="${timeActivity}"]`
       );
+      const timing = cycle && cycle.stageTimes && cycle.stageTimes[stage];
+      const completedAt = timing && typeof timing.completedAt === "string"
+        && Number.isFinite(Date.parse(timing.completedAt))
+        ? timing.completedAt
+        : "";
       const stageStatus = stages[stage];
       const mappedStatus = typeof stageStatus === "string"
         && Object.hasOwn(statusLabels, stageStatus)
@@ -1230,8 +1238,20 @@
         statusElement.dataset.state = state;
       }
       if (timeElement) {
-        timeElement.textContent = cycleAt ? formatters.formatTimestamp(cycleAt) : "—";
-        timeElement.dateTime = cycleAt;
+        const timestamp = completedAt || cycleAt;
+        const formattedTime = timestamp ? formatters.formatTimestamp(timestamp) : "";
+        timeElement.textContent = completedAt
+          ? formattedTime
+          : cycleAt
+            ? `${formattedTime} (scheduled)`
+            : "—";
+        timeElement.dateTime = timestamp;
+        timeElement.dataset.timestampKind = completedAt ? "completion" : cycleAt ? "scheduled" : "unavailable";
+        timeElement.title = completedAt
+          ? "Actual stage completion time"
+          : cycleAt
+            ? "Scheduled cycle time; actual stage timing is unavailable"
+            : "";
       }
     }
 

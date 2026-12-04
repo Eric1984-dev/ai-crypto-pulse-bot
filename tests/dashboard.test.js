@@ -81,6 +81,7 @@ function createDashboardDocument() {
     "[data-dashboard-value=\"availableBalance\"]",
     "[data-dashboard-value=\"aiDecisions\"]",
     "[data-dashboard-value=\"paperTrades\"]",
+    "[data-dashboard-value=\"recentTradeItems\"]",
     "[data-dashboard-value=\"trackedMarkets\"]",
     "[data-dashboard-value=\"portfolioCount\"]",
     "[data-dashboard-activity=\"ai-analysis\"]",
@@ -127,8 +128,7 @@ function createDashboardDocument() {
   const elements = new Map(selectors.map((selector) => [selector, [createElement()]]));
   elements.set("[data-dashboard-value=\"openPositions\"]", [createElement(), createElement()]);
   elements.set("[data-dashboard-value=\"nearBuyMarkets\"]", [createElement()]);
-  elements.set("[data-dashboard-value=\"paperTrades\"]", [createElement(), createElement()]);
-  elements.set("[data-dashboard-value=\"trackedMarkets\"]", [createElement(), createElement()]);
+  elements.set("[data-dashboard-value=\"recentTradeItems\"]", [createElement()]);
   elements.set("[data-dashboard-value=\"aiDecisions\"]", [createElement(), createElement()]);
   const dashboardDocument = {
     body: { dataset: { authPage: "protected" } },
@@ -180,7 +180,17 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
     runtime: {
       lastCycle: {
         cycleAt: "2026-11-06T11:55:00.000Z",
-        stages: { aiAnalysis: "completed", paperTrading: "SKIPPED" }
+        stages: { aiAnalysis: "completed", paperTrading: "SKIPPED" },
+        stageTimes: {
+          aiAnalysis: {
+            startedAt: "2026-11-06T11:55:03.000Z",
+            completedAt: "2026-11-06T11:55:17.000Z"
+          },
+          paperTrading: {
+            startedAt: "2026-11-06T11:55:17.000Z",
+            completedAt: "2026-11-06T11:55:21.000Z"
+          }
+        }
       },
       positionExitMonitor: {
         status: "COMPLETED",
@@ -194,11 +204,22 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
 
   assert.equal(elements.get("[data-dashboard-activity-status=\"ai-analysis\"]")[0].textContent, "Completed");
   assert.equal(elements.get("[data-dashboard-activity-status=\"paper-trading\"]")[0].textContent, "Skipped");
-  assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].dateTime, "2026-11-06T11:55:00.000Z");
-  assert.equal(elements.get("[data-dashboard-activity=\"paper-trading-run\"]")[0].dateTime, "2026-11-06T11:55:00.000Z");
+  assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].dateTime, "2026-11-06T11:55:17.000Z");
+  assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].dataset.timestampKind, "completion");
+  assert.equal(elements.get("[data-dashboard-activity=\"paper-trading-run\"]")[0].dateTime, "2026-11-06T11:55:21.000Z");
+  assert.equal(elements.get("[data-dashboard-activity=\"paper-trading-run\"]")[0].dataset.timestampKind, "completion");
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Checked 2 positions · 1 automatic sale");
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].dataset.state, "completed");
   assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "2026-11-06T11:56:00.000Z");
+  dashboard.renderArchiveHealth({
+    ...health,
+    runtime: {
+      ...health.runtime,
+      lastCycle: { ...health.runtime.lastCycle, stageTimes: null }
+    }
+  }, dashboardDocument);
+  assert.match(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].textContent, /scheduled/);
+  assert.equal(elements.get("[data-dashboard-activity=\"ai-analysis\"]")[0].dataset.timestampKind, "scheduled");
   dashboard.renderArchiveHealth({
     ...health,
     runtime: {
@@ -349,7 +370,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
       items: [{ symbol: "SOL-EUR" }]
     },
     recentTrades: {
-      count: 4,
+      count: 15,
       items: [
         {
           side: "SELL",
@@ -417,8 +438,8 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-value=\"totalPnl\"]")[0].dataset.valueTone, "negative");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[0].textContent, "2");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[1].textContent, "2");
-  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "4");
-  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[1].textContent, "4");
+  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "15");
+  assert.equal(elements.get("[data-dashboard-value=\"recentTradeItems\"]")[0].textContent, "4");
   assert.equal(elements.get("[data-dashboard-status=\"agent\"]")[0].textContent, "ANALYZING");
   assert.equal(elements.get("[data-dashboard-activity-strip]")[0].dataset.agentState, "analyzing");
   assert.equal(elements.get("[data-dashboard-status=\"emergency\"]")[0].dataset.state, "paused");
@@ -1040,7 +1061,7 @@ test("BUY and SELL labels use the shared positive and negative colors", () => {
   assert.match(styles, /\.history-filters option\[value="sell"\]\s*\{[^}]*color:\s*var\(--negative\);/s);
 });
 
-test("dashboard keeps required metrics visible and collapses detailed P&L by default", () => {
+test("dashboard keeps core metrics visible and places tracked markets in collapsed P&L details", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const winRateIndex = html.indexOf('data-dashboard-value="winRate"');
   const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics">');
@@ -1060,12 +1081,21 @@ test("dashboard keeps required metrics visible and collapses detailed P&L by def
     "openPositions",
     "availableBalance",
     "aiDecisions",
-    "paperTrades",
-    "trackedMarkets"
+    "paperTrades"
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
   }
   assert.doesNotMatch(primaryMetrics[1], /data-dashboard-value="realizedPnl"|data-dashboard-value="unrealizedPnl"/);
+  const trackedMarketsRow = summarySection[1].match(
+    /<dl class="dashboard-metrics dashboard-tracked-markets">([\s\S]*?)<\/dl>/
+  );
+  assert.ok(trackedMarketsRow);
+  assert.match(trackedMarketsRow[1], /data-dashboard-value="trackedMarkets"/);
+  const detailsStart = summarySection[1].indexOf('<details class="dashboard-extra-metrics">');
+  const detailsEnd = summarySection[1].indexOf("</details>", detailsStart);
+  const trackedMarketsIndex = summarySection[1].indexOf('data-dashboard-value="trackedMarkets"');
+  assert.ok(trackedMarketsIndex > detailsStart && trackedMarketsIndex < detailsEnd);
+  assert.equal((summarySection[1].match(/data-dashboard-value="trackedMarkets"/g) || []).length, 1);
 });
 
 test("dashboard list panels start collapsed and clarify latest AI signals for open positions", () => {
@@ -1089,7 +1119,7 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   for (const [title, value] of [
     ["Near Buy", "nearBuyMarkets"],
     ["Open Positions", "openPositions"],
-    ["Recent Trades", "paperTrades"],
+    ["Recent Trades", "recentTradeItems"],
     ["Current signals for open positions", "openPositionAiStatus"]
   ]) {
     assert.match(
@@ -1127,11 +1157,14 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Open Positions", "openPositions"],
     ["Available Balance", "availableBalance"],
     ["AI Decisions", "aiDecisions"],
-    ["Paper Trades", "paperTrades"],
-    ["Tracked Markets", "trackedMarkets"]
+    ["Paper Trades", "paperTrades"]
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
   }
+  assert.match(
+    summarySection[1],
+    /<dl class="dashboard-metrics dashboard-tracked-markets">[\s\S]*Tracked Markets[\s\S]*data-dashboard-value="trackedMarkets"[\s\S]*<\/dl>/
+  );
   assert.match(summarySection[1], /<summary>Show detailed P&amp;L<\/summary>/);
   assert.match(
     styles,

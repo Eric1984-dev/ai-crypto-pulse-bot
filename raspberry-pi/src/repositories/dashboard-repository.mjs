@@ -194,107 +194,138 @@ const ANALYTICS_TRADES_SQL = `
   LIMIT $4
 `;
 const ANALYTICS_DECISION_SUMMARY_SQL = `
-  WITH decisions AS MATERIALIZED (
-    SELECT symbol, decision, confidence, strategy_name, strategy_version
+  WITH decisions AS (
+    SELECT symbol, decision, confidence, strategy_name, strategy_version,
+           CASE
+             WHEN confidence >= 50 AND confidence <= 100 THEN CASE
+               WHEN confidence < 60 THEN '[50,60)'
+               WHEN confidence < 70 THEN '[60,70)'
+               WHEN confidence < 80 THEN '[70,80)'
+               WHEN confidence < 90 THEN '[80,90)'
+               ELSE '[90,100]'
+             END
+           END AS confidence_band,
+           CASE
+             WHEN confidence >= 70 AND confidence <= 100 THEN CASE
+               WHEN confidence < 75 THEN '70–75'
+               WHEN confidence < 80 THEN '75–80'
+               WHEN confidence < 85 THEN '80–85'
+               ELSE '85+'
+             END
+           END AS legacy_band,
+           (
+             decision IS NULL
+             OR decision NOT IN ('BUY', 'SELL', 'HOLD', 'WAIT')
+             OR confidence IS NULL
+             OR confidence < 0
+             OR confidence > 100
+             OR symbol IS NULL
+             OR symbol = ''
+             OR ((strategy_name IS NULL) <> (strategy_version IS NULL))
+             OR strategy_name = ''
+             OR strategy_version = ''
+           ) AS is_invalid
     FROM public."AI_Crypto_Bot_AI_Decisions"
     WHERE created_at >= $1::timestamptz
       AND created_at <= $2::timestamptz
+  ),
+  grouped AS (
+    SELECT GROUPING(decision) AS group_decision,
+           GROUPING(confidence_band) AS group_confidence,
+           GROUPING(legacy_band) AS group_legacy,
+           GROUPING(strategy_name) AS group_strategy,
+           GROUPING(strategy_version) AS group_version,
+           GROUPING(symbol) AS group_symbol,
+           decision,
+           confidence_band,
+           legacy_band,
+           strategy_name,
+           strategy_version,
+           symbol,
+           COUNT(*) AS decision_count,
+           COUNT(*) FILTER (WHERE confidence < 50) AS below50_count,
+           COUNT(*) FILTER (WHERE confidence < 70) AS below70_count,
+           COUNT(*) FILTER (WHERE is_invalid) AS invalid_count
+    FROM decisions
+    GROUP BY GROUPING SETS (
+      (),
+      (decision),
+      (confidence_band),
+      (decision, confidence_band),
+      (legacy_band),
+      (strategy_name, strategy_version),
+      (strategy_name, strategy_version, decision),
+      (symbol)
+    )
   )
-  SELECT 'total'::text AS dimension, NULL::text AS label, COUNT(*)::text AS decision_count
-  FROM decisions
+  SELECT 'total'::text AS dimension, NULL::text AS label, decision_count::text AS decision_count
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
   UNION ALL
-  SELECT 'below50', NULL::text, COUNT(*)::text
-  FROM decisions
-  WHERE confidence < 50
+  SELECT 'below50', NULL::text, below50_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
   UNION ALL
-  SELECT 'below70', NULL::text, COUNT(*)::text
-  FROM decisions
-  WHERE confidence < 70
+  SELECT 'below70', NULL::text, below70_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
   UNION ALL
-  SELECT 'invalid', NULL::text, COUNT(*)::text
-  FROM decisions
-  WHERE decision IS NULL
-     OR decision NOT IN ('BUY', 'SELL', 'HOLD', 'WAIT')
-     OR confidence IS NULL
-     OR confidence < 0
-     OR confidence > 100
-     OR symbol IS NULL
-     OR symbol = ''
-     OR ((strategy_name IS NULL) <> (strategy_version IS NULL))
-     OR strategy_name = ''
-     OR strategy_version = ''
+  SELECT 'invalid', NULL::text, invalid_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
   UNION ALL
-  SELECT 'action', decision, COUNT(*)::text
-  FROM decisions
-  GROUP BY decision
+  SELECT 'action', decision, decision_count::text
+  FROM grouped
+  WHERE group_decision = 0 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
   UNION ALL
-  SELECT
-    'confidence',
-    CASE
-      WHEN confidence < 60 THEN '[50,60)'
-      WHEN confidence < 70 THEN '[60,70)'
-      WHEN confidence < 80 THEN '[70,80)'
-      WHEN confidence < 90 THEN '[80,90)'
-      ELSE '[90,100]'
-    END,
-    COUNT(*)::text
-  FROM decisions
-  WHERE confidence >= 50 AND confidence <= 100
-  GROUP BY 2
+  SELECT 'confidence', confidence_band, decision_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 0 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
+    AND confidence_band IS NOT NULL
   UNION ALL
-  SELECT
-    'confidence-action',
-    decision || '|' || CASE
-      WHEN confidence < 60 THEN '[50,60)'
-      WHEN confidence < 70 THEN '[60,70)'
-      WHEN confidence < 80 THEN '[70,80)'
-      WHEN confidence < 90 THEN '[80,90)'
-      ELSE '[90,100]'
-    END,
-    COUNT(*)::text
-  FROM decisions
-  WHERE confidence >= 50 AND confidence <= 100
-  GROUP BY decision, 2
+  SELECT 'confidence-action', decision || '|' || confidence_band, decision_count::text
+  FROM grouped
+  WHERE group_decision = 0 AND group_confidence = 0 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
+    AND confidence_band IS NOT NULL
   UNION ALL
-  SELECT
-    'legacy-confidence',
-    CASE
-      WHEN confidence < 75 THEN '70–75'
-      WHEN confidence < 80 THEN '75–80'
-      WHEN confidence < 85 THEN '80–85'
-      ELSE '85+'
-    END,
-    COUNT(*)::text
-  FROM decisions
-  WHERE confidence >= 70 AND confidence <= 100
-  GROUP BY 2
+  SELECT 'legacy-confidence', legacy_band, decision_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 0
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 1
+    AND legacy_band IS NOT NULL
   UNION ALL
-  SELECT 'strategy', strategy_name || ' · ' || strategy_version, COUNT(*)::text
-  FROM decisions
-  WHERE strategy_name IS NOT NULL AND strategy_version IS NOT NULL
-  GROUP BY strategy_name, strategy_version
+  SELECT 'strategy', strategy_name || ' · ' || strategy_version, decision_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 0 AND group_version = 0 AND group_symbol = 1
+    AND strategy_name IS NOT NULL AND strategy_version IS NOT NULL
   UNION ALL
-  SELECT
-    'strategy-version',
-    strategy_name || ' · ' || strategy_version,
-    COUNT(*)::text
-  FROM decisions
-  WHERE strategy_name IS NOT NULL AND strategy_version IS NOT NULL
-  GROUP BY strategy_name, strategy_version
+  SELECT 'strategy-version', strategy_name || ' · ' || strategy_version,
+         decision_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 0 AND group_version = 0 AND group_symbol = 1
+    AND strategy_name IS NOT NULL AND strategy_version IS NOT NULL
   UNION ALL
-  SELECT
-    'strategy-version-buy',
-    strategy_name || ' · ' || strategy_version,
-    COUNT(*)::text
-  FROM decisions
-  WHERE strategy_name IS NOT NULL
-    AND strategy_version IS NOT NULL
+  SELECT 'strategy-version-buy', strategy_name || ' · ' || strategy_version,
+         decision_count::text
+  FROM grouped
+  WHERE group_decision = 0 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 0 AND group_version = 0 AND group_symbol = 1
+    AND strategy_name IS NOT NULL AND strategy_version IS NOT NULL
     AND decision = 'BUY'
-  GROUP BY strategy_name, strategy_version
   UNION ALL
-  SELECT 'symbol', symbol, COUNT(*)::text
-  FROM decisions
-  GROUP BY symbol
+  SELECT 'symbol', symbol, decision_count::text
+  FROM grouped
+  WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
+    AND group_strategy = 1 AND group_version = 1 AND group_symbol = 0
 `;
 const ANALYTICS_STRATEGY_ACTIVITY_SQL = `
   WITH evaluated_buys AS (

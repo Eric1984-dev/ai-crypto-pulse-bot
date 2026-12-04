@@ -16,6 +16,16 @@ test("operational health exposes bounded outcomes for each completed runtime sta
           aiAnalysis: "completed",
           paperTrading: "SKIPPED",
           positionExits: "COMPLETED"
+        },
+        stageTimes: {
+          aiAnalysis: {
+            startedAt: "2026-11-11T09:00:20.000Z",
+            completedAt: "2026-11-11T09:00:34.000Z"
+          },
+          paperTrading: {
+            startedAt: "2026-11-11T09:00:34.000Z",
+            completedAt: "2026-11-11T09:00:39.000Z"
+          }
         }
       },
       positionExitMonitor: {
@@ -40,6 +50,16 @@ test("operational health exposes bounded outcomes for each completed runtime sta
     paperTrading: "SKIPPED",
     positionExits: "COMPLETED"
   });
+  assert.deepEqual(health.lastCycle.stageTimes, {
+    aiAnalysis: {
+      startedAt: "2026-11-11T09:00:20.000Z",
+      completedAt: "2026-11-11T09:00:34.000Z"
+    },
+    paperTrading: {
+      startedAt: "2026-11-11T09:00:34.000Z",
+      completedAt: "2026-11-11T09:00:39.000Z"
+    }
+  });
   assert.deepEqual(health.positionExitMonitor, {
     status: "COMPLETED",
     checkedAt: "2026-11-11T09:01:00.000Z",
@@ -62,6 +82,13 @@ test("operational health drops unrecognized stage status values", () => {
           aiAnalysis: "completed",
           paperTrading: "SKIPPED",
           positionExits: "unexpected"
+        },
+        stageTimes: {
+          aiAnalysis: {
+            startedAt: "not-a-time",
+            completedAt: "2026-11-11T09:00:34.000Z"
+          },
+          paperTrading: "raw-error-detail"
         }
       },
       positionExitMonitor: {
@@ -81,6 +108,13 @@ test("operational health drops unrecognized stage status values", () => {
 
   assert.equal(health.lastCycle.stages.ingestion, null);
   assert.equal(health.lastCycle.stages.positionExits, null);
+  assert.deepEqual(health.lastCycle.stageTimes, {
+    aiAnalysis: {
+      startedAt: null,
+      completedAt: "2026-11-11T09:00:34.000Z"
+    },
+    paperTrading: null
+  });
   assert.deepEqual(health.positionExitMonitor, {
     status: null,
     checkedAt: null,

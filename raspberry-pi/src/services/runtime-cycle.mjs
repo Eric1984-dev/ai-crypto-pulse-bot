@@ -49,6 +49,10 @@ export function createRuntimeCycle({
         paperTrading: null,
         positionExits: null
       };
+      const stageTimes = {
+        aiAnalysis: { startedAt: null, completedAt: null },
+        paperTrading: { startedAt: null, completedAt: null }
+      };
       try {
         await assertOwnership();
         await updateAgentStatus({
@@ -73,7 +77,9 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await assertOwnership();
+        stageTimes.aiAnalysis.startedAt = readTime(now()).toISOString();
         const analysis = await analyzeMarkets();
+        stageTimes.aiAnalysis.completedAt = readTime(now()).toISOString();
         if (analysis?.status !== "completed"
           || typeof analysis.analysisRunId !== "string"
           || !UUID_PATTERN.test(analysis.analysisRunId)) {
@@ -90,9 +96,11 @@ export function createRuntimeCycle({
         });
         stage = "paper-trading";
         await assertOwnership();
+        stageTimes.paperTrading.startedAt = readTime(now()).toISOString();
         const trading = await runPaperTrading({
           analysisRunId: analysis.analysisRunId
         });
+        stageTimes.paperTrading.completedAt = readTime(now()).toISOString();
         if (!["COMPLETED", "SKIPPED"].includes(trading?.status)) {
           throw new RuntimeCycleError(stage);
         }
@@ -113,6 +121,7 @@ export function createRuntimeCycle({
           status: "COMPLETED",
           cycleAt: cycleTime.toISOString(),
           stages: Object.freeze({ ...stages }),
+          stageTimes: freezeStageTimes(stageTimes),
           ingestion,
           analysis,
           trading,
@@ -132,6 +141,14 @@ export function createRuntimeCycle({
         const failure = error instanceof RuntimeCycleError
           ? error
           : new RuntimeCycleError(stage, error);
+        const failedStageTiming = failure.stage === "ai-analysis"
+          ? stageTimes.aiAnalysis
+          : failure.stage === "paper-trading"
+            ? stageTimes.paperTrading
+            : null;
+        if (failedStageTiming?.startedAt && !failedStageTiming.completedAt) {
+          failedStageTiming.completedAt = readTime(now()).toISOString();
+        }
         let errorStatusPersisted = false;
         let errorOccurredAt;
         if (failure.code !== "RUNTIME_OWNERSHIP_LOCK_LOST") {
@@ -185,10 +202,19 @@ export function createRuntimeCycle({
             ...(failure.stage === "market-ingestion" ? { ingestion: "FAILED" } : {}),
             ...(failure.stage === "ai-analysis" ? { aiAnalysis: "FAILED" } : {}),
             ...(failure.stage === "paper-trading" ? { paperTrading: "FAILED" } : {})
-          })
+          }),
+          cycleAt: cycleTime.toISOString(),
+          stageTimes: freezeStageTimes(stageTimes)
         });
       }
     }
+  });
+}
+
+function freezeStageTimes(stageTimes) {
+  return Object.freeze({
+    aiAnalysis: Object.freeze({ ...stageTimes.aiAnalysis }),
+    paperTrading: Object.freeze({ ...stageTimes.paperTrading })
   });
 }
 

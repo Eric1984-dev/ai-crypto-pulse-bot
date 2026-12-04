@@ -150,19 +150,9 @@
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" aria-controls="kpi-info-paper-trades" aria-describedby="kpi-info-paper-trades" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden>The number of simulated buy and sell trades recorded for your account.</span>
+              <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden>The total number of recorded BUY and SELL execution rows. A position may include more than one SELL.</span>
             </dt>
             <dd data-dashboard-value="paperTrades">—</dd>
-          </div>
-          <div class="metric-card">
-            <dt>
-              <span class="metric-label">Tracked Markets</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Tracked Markets" aria-controls="kpi-info-tracked-markets" aria-describedby="kpi-info-tracked-markets" aria-expanded="false">
-                <span aria-hidden="true">ⓘ</span>
-              </button>
-              <span class="kpi-info-popover" id="kpi-info-tracked-markets" role="tooltip" hidden>The number of markets currently enabled for tracking.</span>
-            </dt>
-            <dd data-dashboard-value="trackedMarkets">—</dd>
           </div>
         </dl>
         <details class="dashboard-extra-metrics">
@@ -187,6 +177,18 @@
                 <span class="kpi-info-popover" id="kpi-info-unrealized-pnl" role="tooltip" hidden>Estimated gain or loss on positions you still hold, based on current prices. It is not realized profit or loss from a completed sale.</span>
               </dt>
               <dd data-dashboard-value="unrealizedPnl">—</dd>
+            </div>
+          </dl>
+          <dl class="dashboard-metrics dashboard-tracked-markets">
+            <div class="metric-card">
+              <dt>
+                <span class="metric-label">Tracked Markets</span>
+                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Tracked Markets" aria-controls="kpi-info-tracked-markets" aria-describedby="kpi-info-tracked-markets" aria-expanded="false">
+                  <span aria-hidden="true">ⓘ</span>
+                </button>
+                <span class="kpi-info-popover" id="kpi-info-tracked-markets" role="tooltip" hidden>The number of markets currently enabled for tracking.</span>
+              </dt>
+              <dd data-dashboard-value="trackedMarkets">—</dd>
             </div>
           </dl>
         </details>
@@ -224,7 +226,7 @@
             </dd>
           </div>
         </dl>
-        <p class="activity-note">Analysis and paper-trading times show the scheduled cycle time. The open-position check looks for sell conditions on positions you already hold; it never opens a trade.</p>
+        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The separate open-position check runs each minute when the full cycle is not active, checks positions you already hold, and never opens a trade.</p>
       </section>
 
       <section class="dashboard-grid dashboard-grid-status" aria-label="Agent status">
@@ -359,7 +361,7 @@
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
-            <div><p class="eyebrow">Activity</p><h2>Recent Trades <span class="dashboard-panel-count">(<span data-dashboard-value="paperTrades">0</span>)</span></h2></div>
+            <div><p class="eyebrow">Activity</p><h2>Recent Trades <span class="dashboard-panel-count">(<span data-dashboard-value="recentTradeItems">0</span>)</span></h2></div>
           </summary>
           <div class="dashboard-list-panel-actions">
             <a class="dashboard-link" href="/history.html">View history</a>

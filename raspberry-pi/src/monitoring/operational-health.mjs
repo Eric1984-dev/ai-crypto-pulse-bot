@@ -45,6 +45,7 @@ function safeCycle(cycle) {
   if (!cycle || typeof cycle !== "object") {
     return null;
   }
+  const stageTimes = safeStageTimes(cycle.stageTimes);
   const stages = cycle.stages && typeof cycle.stages === "object"
     ? Object.freeze({
       ingestion: safeStatus(cycle.stages.ingestion, ["completed", "partial", "FAILED"]),
@@ -61,7 +62,24 @@ function safeCycle(cycle) {
     ...(typeof cycle.cycleAt === "string" ? { cycleAt: cycle.cycleAt } : {}),
     ...(typeof cycle.stage === "string" ? { stage: cycle.stage } : {}),
     ...(typeof cycle.code === "string" ? { code: cycle.code } : {}),
-    ...(stages ? { stages } : {})
+    ...(stages ? { stages } : {}),
+    ...(stageTimes ? { stageTimes } : {})
+  });
+}
+
+function safeStageTimes(stageTimes) {
+  if (!stageTimes || typeof stageTimes !== "object") {
+    return null;
+  }
+  const safeStageTime = (value) => value && typeof value === "object"
+    ? Object.freeze({
+      startedAt: safeTimestamp(value.startedAt),
+      completedAt: safeTimestamp(value.completedAt)
+    })
+    : null;
+  return Object.freeze({
+    aiAnalysis: safeStageTime(stageTimes.aiAnalysis),
+    paperTrading: safeStageTime(stageTimes.paperTrading)
   });
 }
 

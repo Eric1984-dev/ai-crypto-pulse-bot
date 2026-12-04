@@ -116,7 +116,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.18-shared-portfolio-strategy-experiment.sql \
   migrations/phase-8.19-partial-profit-taking.sql \
   migrations/phase-8.20-faster-paper-strategy-metrics.sql \
-  migrations/phase-8.21-historical-analysis-context.sql
+  migrations/phase-8.21-historical-analysis-context.sql \
+  migrations/phase-8.22-analytics-decision-summary-index.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -686,3 +687,31 @@ migration, code rollout, or production checks have occurred.
 De Phase 8.13- en 8.14-migraties zijn schemawijzigingen, geen
 paper-trading-reset. Zie [de aparte resetprocedure](paper-trading-reset.md)
 alleen als je bewust een nieuwe paper-tradingrun wilt starten.
+
+## Phase 8.22 Analytics decision-summary index
+
+The 2026-12-04 Analytics 503 investigation found that the decision-summary
+query exceeded the Pi runtime's 5-second default query timeout. Phase 8.22 adds
+one covering index; it changes no table data or privileges. The matching
+runtime update replaces repeated materialized-result scans with one
+`GROUPING SETS` aggregation. Pull the commit containing both files before
+applying the migration, and do not deploy the runtime change until the index
+has been verified.
+
+After following the stop, backup, and checkout checks above, apply the
+migration as the PostgreSQL schema owner:
+
+```powershell
+ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.22-analytics-decision-summary-index.sql'
+```
+
+Verify the index definition. Expect exactly one row with the included summary
+columns:
+
+```powershell
+ssh eric@192.168.0.121 'sudo -u postgres psql -X --dbname=ai_crypto_bot_store --command="SELECT indexname, indexdef FROM pg_catalog.pg_indexes WHERE schemaname = ''public'' AND tablename = ''AI_Crypto_Bot_AI_Decisions'' AND indexname = ''AI_Crypto_Bot_AI_Decisions_analytics_summary_idx'';"'
+```
+
+If the migration fails or the index already exists, stop and inspect the
+catalog; do not retry blindly. Restart the runtime only after the index
+verification succeeds and the matching runtime code is installed.
