@@ -705,12 +705,30 @@ migration as the PostgreSQL schema owner:
 ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.22-analytics-decision-summary-index.sql'
 ```
 
-Verify the index definition. Expect exactly one row with the included summary
-columns:
+Verify the index definition interactively to avoid PowerShell/SSH quote
+rewriting. Expect exactly one row with the included summary columns:
 
 ```powershell
-ssh eric@192.168.0.121 'sudo -u postgres psql -X --dbname=ai_crypto_bot_store --command="SELECT indexname, indexdef FROM pg_catalog.pg_indexes WHERE schemaname = ''public'' AND tablename = ''AI_Crypto_Bot_AI_Decisions'' AND indexname = ''AI_Crypto_Bot_AI_Decisions_analytics_summary_idx'';"'
+ssh -t eric@192.168.0.121
 ```
+
+At the Pi shell, open `psql`:
+
+```bash
+sudo -u postgres psql -X --dbname=ai_crypto_bot_store
+```
+
+Run this query at the `psql` prompt:
+
+```sql
+SELECT indexname, indexdef
+FROM pg_catalog.pg_indexes
+WHERE schemaname = 'public'
+  AND tablename = 'AI_Crypto_Bot_AI_Decisions'
+  AND indexname = 'AI_Crypto_Bot_AI_Decisions_analytics_summary_idx';
+```
+
+Exit `psql` with `\q`, then exit the Pi shell with `exit`.
 
 If the migration fails or the index already exists, stop and inspect the
 catalog; do not retry blindly. Restart the runtime only after the index
