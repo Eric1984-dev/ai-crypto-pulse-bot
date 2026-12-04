@@ -63,9 +63,44 @@ test("operational health exposes bounded outcomes for each completed runtime sta
   assert.deepEqual(health.positionExitMonitor, {
     status: "COMPLETED",
     checkedAt: "2026-11-11T09:01:00.000Z",
+    deferredAt: null,
+    scheduledAt: null,
     positionsChecked: 2,
     automaticExits: 1,
     reason: null
+  });
+});
+
+test("operational health exposes a bounded deferred position-exit check", () => {
+  const health = createOperationalHealthSnapshot({
+    pool: { totalCount: 0, idleCount: 0, waitingCount: 0 },
+    requestMetrics: { getSnapshot: () => ({}) },
+    runtimeStatus: {
+      positionExitMonitor: {
+        status: "DEFERRED",
+        checkedAt: "2026-11-11T09:00:00.000Z",
+        deferredAt: "2026-11-11T09:01:05.000Z",
+        scheduledAt: "2026-11-11T09:01:00.000Z",
+        positionsChecked: 2,
+        automaticExits: 0,
+        reason: "FULL_CYCLE_RUNNING"
+      }
+    },
+    processRef: {
+      memoryUsage: () => ({ rss: 1, heapUsed: 1 }),
+      uptime: () => 1
+    },
+    osRef: { freemem: () => 1, totalmem: () => 1 }
+  });
+
+  assert.deepEqual(health.positionExitMonitor, {
+    status: "DEFERRED",
+    checkedAt: "2026-11-11T09:00:00.000Z",
+    deferredAt: "2026-11-11T09:01:05.000Z",
+    scheduledAt: "2026-11-11T09:01:00.000Z",
+    positionsChecked: 2,
+    automaticExits: 0,
+    reason: "FULL_CYCLE_RUNNING"
   });
 });
 
@@ -118,6 +153,8 @@ test("operational health drops unrecognized stage status values", () => {
   assert.deepEqual(health.positionExitMonitor, {
     status: null,
     checkedAt: null,
+    deferredAt: null,
+    scheduledAt: null,
     positionsChecked: null,
     automaticExits: null,
     reason: null

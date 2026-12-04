@@ -92,15 +92,18 @@ function safePositionExitMonitor(monitor) {
     return null;
   }
   return Object.freeze({
-    status: safeStatus(monitor.status, ["COMPLETED", "SKIPPED", "FAILED"]),
+    status: safeStatus(monitor.status, ["COMPLETED", "SKIPPED", "FAILED", "DEFERRED"]),
     checkedAt: safeTimestamp(monitor.checkedAt),
+    deferredAt: safeTimestamp(monitor.deferredAt),
+    scheduledAt: safeTimestamp(monitor.scheduledAt),
     positionsChecked: safeCount(monitor.positionsChecked),
     automaticExits: safeCount(monitor.automaticExits),
     reason: safeStatus(monitor.reason, [
       "NO_OPEN_POSITIONS",
       "SYSTEM_PORTFOLIO_NOT_PROVISIONED",
       "CURRENT_MARK_UNAVAILABLE",
-      "MONITOR_FAILED"
+      "MONITOR_FAILED",
+      "FULL_CYCLE_RUNNING"
     ])
   });
 }

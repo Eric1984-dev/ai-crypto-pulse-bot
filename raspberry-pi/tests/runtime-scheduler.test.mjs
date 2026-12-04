@@ -77,10 +77,13 @@ test("minute position-exit checks are serialized with the full five-minute cycle
   const timers = new Map();
   const logs = [];
   let nextTimerId = 0;
-  let finishExitCheck;
+  const finishExitChecks = [];
+  const exitSlots = [];
   let finishCycle;
   let exitChecks = 0;
   let cycles = 0;
+  let cycleContext;
+  const deferredChecks = [];
   const scheduler = createRuntimeScheduler({
     now: () => currentTime,
     setTimer(callback, delay) {
@@ -91,18 +94,21 @@ test("minute position-exit checks are serialized with the full five-minute cycle
     clearTimer(id) {
       timers.delete(id);
     },
-    runCycle: () => {
+    runCycle: (cycle) => {
       cycles += 1;
+      cycleContext = cycle;
       return new Promise((resolve) => {
         finishCycle = resolve;
       });
     },
-    runPositionExitCheck: () => {
+    runPositionExitCheck: ({ slot }) => {
       exitChecks += 1;
+      exitSlots.push(slot);
       return new Promise((resolve) => {
-        finishExitCheck = resolve;
+        finishExitChecks.push(resolve);
       });
     },
+    onPositionExitCheckDeferred: (check) => deferredChecks.push(check),
     logger: {
       info: (message) => logs.push(JSON.parse(message)),
       error() {}
@@ -131,18 +137,88 @@ test("minute position-exit checks are serialized with the full five-minute cycle
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(cycles, 0);
 
-  finishExitCheck();
+  finishExitChecks[0]();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(cycles, 1);
   fireAt(Date.parse("2026-01-01T12:06:00.000Z"));
   assert.equal(exitChecks, 1);
-  assert.equal(logs.at(-1).event, "runtime_position_exit_check_skipped");
+  assert.equal(logs.at(-1).event, "runtime_position_exit_check_deferred");
   assert.equal(logs.at(-1).reason, "FULL_CYCLE_RUNNING");
+  assert.deepEqual(deferredChecks, [{
+    scheduledAt: "2026-01-01T12:06:00.000Z",
+    deferredAt: "2026-01-01T12:06:00.000Z",
+    reason: "FULL_CYCLE_RUNNING"
+  }]);
+
+  fireAt(Date.parse("2026-01-01T12:07:00.000Z"));
+  assert.equal(deferredChecks.length, 2);
+  assert.equal(deferredChecks.at(-1).scheduledAt, "2026-01-01T12:07:00.000Z");
+  const firstDeferredCheck = cycleContext.runPendingPositionExitCheck();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exitChecks, 2);
+  assert.equal(exitSlots[1].toISOString(), "2026-01-01T12:07:00.000Z");
+  finishExitChecks[1]();
+  await firstDeferredCheck;
+
+  fireAt(Date.parse("2026-01-01T12:08:00.000Z"));
+  const secondDeferredCheck = cycleContext.runPendingPositionExitCheck();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exitChecks, 3);
+  assert.equal(exitSlots[2].toISOString(), "2026-01-01T12:08:00.000Z");
+  finishExitChecks[2]();
+  await secondDeferredCheck;
 
   finishCycle();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await scheduler.stop(), true);
   assert.equal(timers.size, 0);
+});
+
+test("scheduler runs a deferred exit check after a cycle ends without a safe checkpoint", async () => {
+  let currentTime = Date.parse("2026-01-01T12:04:30.000Z");
+  const timers = new Map();
+  const exitSlots = [];
+  let nextTimerId = 0;
+  let finishCycle;
+  const scheduler = createRuntimeScheduler({
+    now: () => currentTime,
+    setTimer(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, dueAt: currentTime + delay });
+      return id;
+    },
+    clearTimer(id) {
+      timers.delete(id);
+    },
+    runCycle: () => new Promise((resolve) => {
+      finishCycle = resolve;
+    }),
+    runPositionExitCheck: async ({ slot }) => {
+      exitSlots.push(slot);
+    },
+    logger: { info() {}, error() {} }
+  });
+  const fireAt = (timestamp) => {
+    const entry = [...timers.entries()].find(([, timer]) => timer.dueAt === timestamp);
+    assert.ok(entry, `expected a timer at ${new Date(timestamp).toISOString()}`);
+    timers.delete(entry[0]);
+    currentTime = timestamp;
+    entry[1].callback();
+  };
+
+  scheduler.start();
+  fireAt(Date.parse("2026-01-01T12:05:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  fireAt(Date.parse("2026-01-01T12:05:00.000Z"));
+  finishCycle();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(
+    exitSlots.map((slot) => slot.toISOString()),
+    ["2026-01-01T12:05:00.000Z"]
+  );
+  assert.equal(await scheduler.stop(), true);
 });
 
 test("runtime owner lock is held for the client session and released explicitly", async () => {

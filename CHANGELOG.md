@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Defer and coalesce one-minute position-exit checks that become due during the full runtime cycle, then run them at safe boundaries between stages without concurrent paper trading. Expose deferred status and scheduled time in monitoring/dashboard; Pi rollout remains operator-managed.
 - Remove the capped AI Decisions KPI and move Available Balance into the initially collapsed detailed P&L section; API decision data remains unchanged.
 - Distinguish logical paper trade counts from execution-row counts on Dashboard, Portfolio, and Trade History. Group SELL outcomes by `position_id` for trade counts and win/loss statistics, while retaining every execution row in history and using row counts for pagination. Pi API and static dashboard rollouts remain pending.
 - Fix Analytics pairing for fractional asset quantities by ignoring floating-point rounding residue, and count all SELL legs for one `position_id` as a single trade outcome while preserving ledger-level realized P&L and fees. Increment the calculation version to `phase-11.2`; the operator reports the Pi rollout deployed on 2026-12-04, but post-rollout behavior has not been independently verified. See the [fix report](docs/reports/ANALYTICS_SPLIT_SELL_FIX_2026-12-04.md).

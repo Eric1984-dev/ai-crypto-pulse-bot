@@ -51,14 +51,27 @@ does not load AI decisions or execute BUYs. If any current ticker is missing or
 invalid, that monitor pass is skipped rather than allowing a delayed exit to
 use a potentially stale snapshot.
 
-The full cycle and monitor share the same scheduler and cannot overlap. A
-monitor slot is skipped while the full cycle is active; if a monitor has
-already started at a shared slot, the full cycle waits for it. Missed monitor
-slots are not replayed. The database paper-trading lock and position-exit
-idempotency keys remain in force. When all nine position slots are occupied,
-the monitor adds at most nine targeted ticker and nine 1m candle requests per
-minute; this is separate from the existing 156-market ingestion load. No
-production capacity benchmark has been performed.
+The full cycle and monitor share the same scheduler and never perform paper
+trading concurrently. If a one-minute monitor slot arrives during a full cycle,
+the runtime records it as deferred and coalesces multiple due slots into one
+pending check. It services that check at safe stage boundaries after ingestion,
+analysis, paper trading, and retention, while holding the runtime cycle open;
+if a cycle fails before reaching a boundary, the pending check runs after that
+cycle releases ownership. A cycle waits for any standalone monitor already in
+progress. This avoids silently discarding every monitor slot during a long
+cycle without replaying a burst of stale checks. The dashboard reports when a
+check is waiting for the next safe point. The database paper-trading lock and
+position-exit idempotency keys remain in force. When all nine position slots
+are occupied, the monitor adds at most nine targeted ticker and nine 1m candle
+requests for each due check; this is separate from the existing 156-market
+ingestion load. No production capacity benchmark has been performed.
+
+The operator-shared logs on 2026-12-04 showed repeated `FULL_CYCLE_RUNNING`
+skips. The safe-boundary/coalescing behavior and its dashboard state are a local
+follow-up; Pi deployment and post-deployment cadence have not been verified.
+After deployment, the journal reports waiting checks as
+`runtime_position_exit_check_deferred`; include `deferred` when filtering these
+events alongside completed, skipped, and failed checks.
 
 This reduces local polling and processing delay, but does not make an exact
 peak sale possible. The monitor still depends on Bitvavo publication timing,

@@ -79,6 +79,31 @@ paper-fill model. Further giveback rules should be evaluated with fee- and
 slippage-aware replay and a larger forward-paper sample, not tuned to ACU
 alone.
 
+## Follow-up: checks deferred during full cycles
+
+Operator-shared journal output on 2026-12-04 showed that the minute timer fired,
+but several checks were skipped with `FULL_CYCLE_RUNNING`. That meant the
+one-minute monitor was not guaranteed while the 156-market full cycle ran.
+
+The local follow-up coalesces monitor slots that become due while a full cycle
+is active and runs the exit-only check at safe boundaries after ingestion,
+analysis, paper trading, and retention. It never overlaps the AI or paper
+trading stages. Multiple due slots become one check rather than a burst of
+catch-up work. If the cycle fails before reaching a safe boundary, the pending
+check runs after the cycle releases the runtime. The monitoring response and
+dashboard distinguish a deferred check from a completed one.
+
+The follow-up is local and has not been deployed or verified on the Pi. No
+positions were open in the reported log sample, so it does not demonstrate a
+missed exit; it does demonstrate that the previous scheduler could skip due
+checks during a long full cycle. The five-minute full-cycle cadence, exit rules,
+database schema, and trading idempotency are unchanged.
+
+Focused follow-up validation:
+
+- `node --test raspberry-pi\tests\runtime-scheduler.test.mjs raspberry-pi\tests\runtime-cycle.test.mjs raspberry-pi\tests\runtime-bootstrap.test.mjs raspberry-pi\tests\operational-health.test.mjs raspberry-pi\tests\data-api.test.mjs tests\dashboard.test.js` — 79 passed, 0 failed.
+- `git diff --check` — passed.
+
 ## Validation and rollout
 
 Focused local tests cover the single-market Bitvavo request, targeted data

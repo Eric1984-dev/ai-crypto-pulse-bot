@@ -40,7 +40,10 @@ export function createRuntimeCycle({
   let errorNotificationActive = initialErrorNotificationSent;
 
   return Object.freeze({
-    async run({ slot, intervals }) {
+    async run({ slot, intervals, runPendingPositionExitCheck = async () => {} }) {
+      if (typeof runPendingPositionExitCheck !== "function") {
+        throw new TypeError("The pending position-exit check must be callable.");
+      }
       const cycleTime = readTime(slot ?? now());
       let stage = "market-ingestion";
       const stages = {
@@ -67,6 +70,7 @@ export function createRuntimeCycle({
           throw new RuntimeCycleError(stage);
         }
         stages.ingestion = ingestion.status;
+        await runPendingPositionExitCheck();
 
         stage = "ai-analysis";
         await assertOwnership();
@@ -94,6 +98,7 @@ export function createRuntimeCycle({
           errorMessage: null,
           updatedAt: cycleTime
         });
+        await runPendingPositionExitCheck();
         stage = "paper-trading";
         await assertOwnership();
         stageTimes.paperTrading.startedAt = readTime(now()).toISOString();
@@ -106,6 +111,7 @@ export function createRuntimeCycle({
         }
         stages.paperTrading = trading.status;
         stages.positionExits = trading.status === "COMPLETED" ? "COMPLETED" : null;
+        await runPendingPositionExitCheck();
 
         stage = "data-retention";
         const retention = retentionService.plan();
@@ -116,6 +122,7 @@ export function createRuntimeCycle({
           errorMessage: null,
           updatedAt: cycleTime
         });
+        await runPendingPositionExitCheck();
         errorNotificationActive = false;
         const result = Object.freeze({
           status: "COMPLETED",

@@ -153,6 +153,7 @@ export function createRuntimeScheduler({
   clearTimer = clearTimeout,
   logger = console,
   onFatal,
+  onPositionExitCheckDeferred,
   cycleIntervalMs = RUNTIME_CYCLE_INTERVAL_MS
 } = {}) {
   if (typeof runCycle !== "function"
@@ -161,6 +162,8 @@ export function createRuntimeScheduler({
     || typeof setTimer !== "function"
     || typeof clearTimer !== "function"
     || onFatal !== undefined && typeof onFatal !== "function"
+    || onPositionExitCheckDeferred !== undefined
+      && typeof onPositionExitCheckDeferred !== "function"
     || cycleIntervalMs !== RUNTIME_CYCLE_INTERVAL_MS) {
     throw new TypeError("A runtime cycle and the fixed five-minute scheduler are required.");
   }
@@ -172,6 +175,7 @@ export function createRuntimeScheduler({
   let stopping = false;
   let nextSlot = null;
   let nextPositionExitSlot = null;
+  let pendingPositionExitSlot = null;
 
   return Object.freeze({
     start() {
@@ -252,7 +256,8 @@ export function createRuntimeScheduler({
           }
           return runCycle({
             slot: scheduledSlot,
-            intervals: dueCandleIntervals(scheduledSlot)
+            intervals: dueCandleIntervals(scheduledSlot),
+            runPendingPositionExitCheck
           });
         })
         .catch((error) => {
@@ -265,6 +270,11 @@ export function createRuntimeScheduler({
         })
         .finally(() => {
           activeCycle = null;
+          if (pendingPositionExitSlot !== null && !stopping) {
+            const deferredSlot = pendingPositionExitSlot;
+            pendingPositionExitSlot = null;
+            startPositionExitCheck(deferredSlot, false);
+          }
           scheduleNext();
         });
     }, Math.max(0, nextSlot - currentTime));
@@ -278,37 +288,76 @@ export function createRuntimeScheduler({
     const currentTime = readClock(now);
     nextPositionExitSlot = (Math.floor(currentTime / RUNTIME_POSITION_EXIT_INTERVAL_MS) + 1)
       * RUNTIME_POSITION_EXIT_INTERVAL_MS;
+    const scheduledSlot = new Date(nextPositionExitSlot);
     positionExitTimer = setTimer(() => {
       positionExitTimer = null;
       if (stopping) {
         return;
       }
       if (activeCycle || activePositionExitCheck) {
+        if (activeCycle) {
+          pendingPositionExitSlot = scheduledSlot;
+          onPositionExitCheckDeferred?.({
+            scheduledAt: scheduledSlot.toISOString(),
+            deferredAt: new Date(readClock(now)).toISOString(),
+            reason: "FULL_CYCLE_RUNNING"
+          });
+          logger.info(JSON.stringify({
+            event: "runtime_position_exit_check_deferred",
+            reason: "FULL_CYCLE_RUNNING",
+            scheduledAt: scheduledSlot.toISOString()
+          }));
+          scheduleNextPositionExitCheck();
+          return;
+        }
         logger.info(JSON.stringify({
           event: "runtime_position_exit_check_skipped",
-          reason: activeCycle ? "FULL_CYCLE_RUNNING" : "EXIT_CHECK_RUNNING",
-          scheduledAt: new Date(nextPositionExitSlot).toISOString()
+          reason: "EXIT_CHECK_RUNNING",
+          scheduledAt: scheduledSlot.toISOString()
         }));
         scheduleNextPositionExitCheck();
         return;
       }
-      const scheduledSlot = new Date(nextPositionExitSlot);
-      activePositionExitCheck = Promise.resolve()
-        .then(() => runPositionExitCheck({ slot: scheduledSlot }))
-        .catch((error) => {
-          logger.error(JSON.stringify({
-            event: "runtime_position_exit_check_unhandled_failure",
-            code: safeCode(error?.code),
-            component: safeComponent(error?.component)
-          }));
-          stopAfterOwnershipLoss(error);
-        })
-        .finally(() => {
-          activePositionExitCheck = null;
-          scheduleNextPositionExitCheck();
-        });
+      startPositionExitCheck(scheduledSlot);
     }, Math.max(0, nextPositionExitSlot - currentTime));
     positionExitTimer?.unref?.();
+  }
+
+  async function runPendingPositionExitCheck() {
+    if (stopping || pendingPositionExitSlot === null || !runPositionExitCheck) {
+      return;
+    }
+    const scheduledSlot = pendingPositionExitSlot;
+    pendingPositionExitSlot = null;
+    try {
+      await runPositionExitCheck({ slot: scheduledSlot });
+    } catch (error) {
+      logger.error(JSON.stringify({
+        event: "runtime_position_exit_check_unhandled_failure",
+        code: safeCode(error?.code),
+        component: safeComponent(error?.component)
+      }));
+      stopAfterOwnershipLoss(error);
+    }
+  }
+
+  function startPositionExitCheck(scheduledSlot, scheduleNext = true) {
+    activePositionExitCheck = Promise.resolve()
+      .then(() => runPositionExitCheck({ slot: scheduledSlot }))
+      .catch((error) => {
+        logger.error(JSON.stringify({
+          event: "runtime_position_exit_check_unhandled_failure",
+          code: safeCode(error?.code),
+          component: safeComponent(error?.component)
+        }));
+        stopAfterOwnershipLoss(error);
+      })
+      .finally(() => {
+        activePositionExitCheck = null;
+        if (scheduleNext) {
+          scheduleNextPositionExitCheck();
+        }
+      });
   }
 
   function stopAfterOwnershipLoss(error) {

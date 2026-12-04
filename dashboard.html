@@ -216,7 +216,7 @@
             </dd>
           </div>
         </dl>
-        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The separate open-position check runs each minute when the full cycle is not active, checks positions you already hold, and never opens a trade.</p>
+        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
       </section>
 
       <section class="dashboard-grid dashboard-grid-status" aria-label="Agent status">

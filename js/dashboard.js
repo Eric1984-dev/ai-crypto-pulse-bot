@@ -1295,6 +1295,10 @@
     } else if (monitor && monitor.status === "FAILED") {
       monitorLabel = "Check failed";
       monitorState = "failed";
+    } else if (monitor && monitor.status === "DEFERRED"
+      && monitor.reason === "FULL_CYCLE_RUNNING") {
+      monitorLabel = "Waiting for the main cycle to reach a safe point";
+      monitorState = "deferred";
     }
 
     if (statusElement) {
@@ -1302,12 +1306,23 @@
       statusElement.dataset.state = monitorState;
     }
     if (timeElement) {
-      const checkedAt = !isRunning && monitor && typeof monitor.checkedAt === "string"
+      const deferredAt = monitor && monitor.status === "DEFERRED"
+        && typeof monitor.scheduledAt === "string"
+        && Number.isFinite(Date.parse(monitor.scheduledAt))
+        ? monitor.scheduledAt
+        : "";
+      const lastCheckedAt = !isRunning && monitor && typeof monitor.checkedAt === "string"
         && Number.isFinite(Date.parse(monitor.checkedAt))
         ? monitor.checkedAt
         : "";
-      timeElement.textContent = checkedAt ? formatters.formatTimestamp(checkedAt) : "—";
-      timeElement.dateTime = checkedAt;
+      const displayTimestamp = deferredAt || lastCheckedAt;
+      timeElement.textContent = displayTimestamp
+        ? `${formatters.formatTimestamp(displayTimestamp)}${deferredAt ? " (due)" : ""}`
+        : "—";
+      timeElement.dateTime = displayTimestamp;
+      timeElement.title = deferredAt
+        ? "Scheduled check time; waiting for a safe point in the main cycle"
+        : lastCheckedAt ? "Last check time" : "";
     }
   }
 

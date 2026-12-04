@@ -241,6 +241,33 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
     }
   }, dashboardDocument);
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "No open positions at this check");
+  dashboard.renderArchiveHealth({
+    ...health,
+    runtime: {
+      ...health.runtime,
+      positionExitMonitor: {
+        status: "DEFERRED",
+        checkedAt: "2026-11-06T11:57:00.000Z",
+        deferredAt: "2026-11-06T11:58:02.000Z",
+        scheduledAt: "2026-11-06T11:58:00.000Z",
+        positionsChecked: 0,
+        automaticExits: 0,
+        reason: "FULL_CYCLE_RUNNING"
+      }
+    }
+  }, dashboardDocument);
+  assert.equal(
+    elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent,
+    "Waiting for the main cycle to reach a safe point"
+  );
+  assert.equal(
+    elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].dataset.state,
+    "deferred"
+  );
+  assert.equal(
+    elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime,
+    "2026-11-06T11:58:00.000Z"
+  );
   assert.equal(elements.get("[data-archive-health=\"model\"]")[0].textContent, "Raspberry Pi 5 Model B Rev 1.0");
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Online");
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].dataset.state, "online");

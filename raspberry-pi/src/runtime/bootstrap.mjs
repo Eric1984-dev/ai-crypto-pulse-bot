@@ -205,12 +205,27 @@ export async function startRuntime(config, {
     const recordPositionExitMonitor = (result) => {
       runtimeHealth.positionExitMonitor = {
         checkedAt: new Date().toISOString(),
+        deferredAt: null,
+        scheduledAt: null,
         ...result
+      };
+    };
+    const recordDeferredPositionExitCheck = ({ scheduledAt, deferredAt, reason }) => {
+      const previous = runtimeHealth.positionExitMonitor;
+      runtimeHealth.positionExitMonitor = {
+        status: "DEFERRED",
+        checkedAt: previous?.checkedAt || null,
+        positionsChecked: previous?.positionsChecked ?? null,
+        automaticExits: previous?.automaticExits ?? null,
+        reason,
+        deferredAt,
+        scheduledAt
       };
     };
     let positionExitErrorNotificationActive = false;
     const runPositionExitCheck = async ({ slot }) => {
       await ownershipLock.assertHeld();
+      const previousStage = runtimeHealth.currentStage;
       runtimeHealth.currentStage = "position-exit-monitor";
       let positionsChecked = 0;
       try {
@@ -347,7 +362,7 @@ export async function startRuntime(config, {
         }
         throw error;
       } finally {
-        runtimeHealth.currentStage = null;
+        runtimeHealth.currentStage = previousStage;
       }
     };
     scheduler = createRuntimeScheduler({
@@ -360,6 +375,7 @@ export async function startRuntime(config, {
         return result;
       },
       runPositionExitCheck,
+      onPositionExitCheckDeferred: recordDeferredPositionExitCheck,
       onFatal: (error) => {
         runtimeHealth.scheduler = "error";
         runtimeHealth.currentStage = null;

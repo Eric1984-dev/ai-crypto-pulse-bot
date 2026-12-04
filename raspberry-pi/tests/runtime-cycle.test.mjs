@@ -78,6 +78,33 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
   ]);
 });
 
+test("runtime cycle services deferred exit checks at serialized stage boundaries", async () => {
+  const { cycle, calls, statusUpdates } = makeCycle();
+
+  await cycle.run({
+    slot: new Date("2026-01-01T12:00:00.000Z"),
+    runPendingPositionExitCheck: async () => {
+      calls.push("exit-check");
+    }
+  });
+
+  assert.deepEqual(calls, [
+    "ingestion",
+    "exit-check",
+    "analysis",
+    "exit-check",
+    "paper",
+    "exit-check",
+    "exit-check"
+  ]);
+  assert.deepEqual(statusUpdates.map(({ status }) => status), [
+    "ACTIVE",
+    "ANALYZING",
+    "ACTIVE",
+    "ACTIVE"
+  ]);
+});
+
 test("position exits complete within the paper-trading stage", async () => {
   const { cycle } = makeCycle({
     runPaperTrading: async () => ({
