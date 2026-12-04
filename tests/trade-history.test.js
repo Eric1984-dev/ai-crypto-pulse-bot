@@ -51,6 +51,7 @@ test("trade history renders all required fields as text and treats buys as unrea
     "averageLoss",
     "bestTrade",
     "worstTrade",
+    "tradeCount",
     "totalCount",
     "pageNumber"
   ];
@@ -71,6 +72,8 @@ test("trade history renders all required fields as text and treats buys as unrea
   const empty = { hidden: true };
   const previous = { disabled: false };
   const next = { disabled: false };
+  const footerTradeCount = { textContent: "" };
+  const footerTotalCount = { textContent: "" };
   const documentRef = {
     querySelector(selector) {
       return elements.get(selector) || ({
@@ -80,6 +83,19 @@ test("trade history renders all required fields as text and treats buys as unrea
         "[data-history-previous]": previous,
         "[data-history-next]": next
       })[selector] || null;
+    },
+    querySelectorAll(selector) {
+      const element = this.querySelector(selector);
+      if (!element) {
+        return [];
+      }
+      if (selector === '[data-history-value="tradeCount"]') {
+        return [element, footerTradeCount];
+      }
+      if (selector === '[data-history-value="totalCount"]') {
+        return [element, footerTotalCount];
+      }
+      return [element];
     },
     createElement() {
       return {
@@ -100,6 +116,7 @@ test("trade history renders all required fields as text and treats buys as unrea
     page: 2,
     pageSize: 25,
     totalCount: 26,
+    tradeCount: 25,
     totalPages: 2,
     items: [
       createTradeRow({
@@ -154,6 +171,10 @@ test("trade history renders all required fields as text and treats buys as unrea
   assert.equal(empty.hidden, true);
   assert.equal(rows.children.length, 6);
   assert.equal(elements.get('[data-history-value="closedTrades"]').textContent, "1");
+  assert.equal(elements.get('[data-history-value="tradeCount"]').textContent, "25");
+  assert.equal(elements.get('[data-history-value="totalCount"]').textContent, "26");
+  assert.equal(footerTradeCount.textContent, "25");
+  assert.equal(footerTotalCount.textContent, "26");
   assert.match(rows.children[0].children[0].textContent, /12:00/);
   assert.equal(rows.children[0].children[1].textContent, "<img src=x>");
   assert.equal(rows.children[0].children[1].children[0].className, "market-symbol");

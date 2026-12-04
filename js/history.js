@@ -78,6 +78,8 @@
       && data.pageSize === pageSize
       && Number.isInteger(data.totalCount)
       && data.totalCount >= 0
+      && (data.tradeCount === undefined
+        || Number.isInteger(data.tradeCount) && data.tradeCount >= 0)
       && Number.isInteger(data.totalPages)
       && data.totalPages >= 0
       && stats
@@ -100,6 +102,9 @@
     setText(documentRef, "bestTrade", formatCurrency(stats.bestTrade), stats.bestTrade);
     setText(documentRef, "worstTrade", formatCurrency(stats.worstTrade), stats.worstTrade);
     setText(documentRef, "totalCount", formatCount(data.totalCount));
+    setText(documentRef, "tradeCount", formatCount(
+      data.tradeCount === undefined ? data.totalCount : data.tradeCount
+    ));
     setText(documentRef, "pageNumber", data.totalPages ? `${data.page} / ${data.totalPages}` : "0 / 0");
 
     const previousButton = documentRef.querySelector("[data-history-previous]");
@@ -448,8 +453,14 @@
   }
 
   function setText(documentRef, name, value, toneValue) {
-    const element = documentRef.querySelector(`[data-history-value="${name}"]`);
-    if (element) {
+    const selector = `[data-history-value="${name}"]`;
+    const elements = typeof documentRef.querySelectorAll === "function"
+      ? documentRef.querySelectorAll(selector)
+      : [documentRef.querySelector(selector)];
+    for (const element of elements) {
+      if (!element) {
+        continue;
+      }
       element.textContent = value;
       if (arguments.length > 3) {
         formatters.setValueTone(element, toneValue);

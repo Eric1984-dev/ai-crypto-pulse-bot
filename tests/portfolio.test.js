@@ -89,6 +89,7 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
     },
     recentTrades: {
       count: 1,
+      tradeCount: 1,
       items: [{
         side: "SELL",
         symbol: "BTC-EUR",
@@ -104,6 +105,7 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
   assert.match(elements.get("[data-portfolio-value=\"portfolioValue\"]").textContent, /10,100/);
   assert.match(elements.get("[data-portfolio-value=\"realizedPnl\"]").textContent, /50\.00/);
   assert.equal(elements.get("[data-portfolio-value=\"openPositions\"]").textContent, "2");
+  assert.equal(elements.get("[data-portfolio-value=\"paperTrades\"]").textContent, "1");
   assert.equal(elements.get("[data-portfolio-list=\"positions\"]").children[0].children[0].textContent, "<img src=x> · 0.01 units");
   assert.equal(
     elements.get("[data-portfolio-list=\"positions\"]").children[0].children[0].children[1].className,

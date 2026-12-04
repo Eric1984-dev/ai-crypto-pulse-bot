@@ -323,6 +323,8 @@ test("analytics counts split SELL rows as one position-level trade", async () =>
     }, { logger: { error() {} } });
 
     const analytics = await repository.getAnalytics({ period: "30d", now: new Date() });
+    const dashboard = await repository.getSystemDashboardData();
+    const history = await repository.getTradeHistory({ period: "all", now: new Date() });
 
     assert.equal(analytics.tradePerformance.closedTrades, 2);
     assert.equal(analytics.tradePerformance.winningTrades, 2);
@@ -332,6 +334,12 @@ test("analytics counts split SELL rows as one position-level trade", async () =>
         .closedTrades,
       1
     );
+    assert.equal(dashboard.recentTrades.count, 4);
+    assert.equal(dashboard.recentTrades.tradeCount, 3);
+    assert.equal(dashboard.portfolio.winRateTradeCount, 2);
+    assert.equal(history.totalCount, 4);
+    assert.equal(history.tradeCount, 3);
+    assert.equal(history.stats.closedTrades, 2);
   } finally {
     await database.close();
   }

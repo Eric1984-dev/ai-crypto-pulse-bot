@@ -59,7 +59,11 @@
     setText(documentRef, "dailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
     setText(documentRef, "winRate", formatPercent(portfolio.winRate));
     setText(documentRef, "openPositions", formatCount(data.openPositions.count));
-    setText(documentRef, "paperTrades", formatCount(data.recentTrades.count));
+    setText(documentRef, "paperTrades", formatCount(
+      data.recentTrades.tradeCount === undefined
+        ? data.recentTrades.count
+        : data.recentTrades.tradeCount
+    ));
 
     renderCollection(documentRef, "positions", data.openPositions.items, (item) => {
       const currentPrice = item.current_market_price === undefined

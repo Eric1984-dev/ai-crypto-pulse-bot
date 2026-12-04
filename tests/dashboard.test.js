@@ -371,6 +371,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
     },
     recentTrades: {
       count: 15,
+      tradeCount: 14,
       items: [
         {
           side: "SELL",
@@ -438,7 +439,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-value=\"totalPnl\"]")[0].dataset.valueTone, "negative");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[0].textContent, "2");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[1].textContent, "2");
-  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "15");
+  assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "14");
   assert.equal(elements.get("[data-dashboard-value=\"recentTradeItems\"]")[0].textContent, "4");
   assert.equal(elements.get("[data-dashboard-status=\"agent\"]")[0].textContent, "ANALYZING");
   assert.equal(elements.get("[data-dashboard-activity-strip]")[0].dataset.agentState, "analyzing");

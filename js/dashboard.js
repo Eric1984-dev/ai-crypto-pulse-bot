@@ -424,7 +424,7 @@
     setText(documentRef, "availableBalance", formatCurrency(portfolio.availableBalance));
     setText(documentRef, "aiDecisions", formatCount(aiDecisions.count));
     setText(documentRef, "paperTrades", formatCount(
-      recentTrades.count
+      recentTrades.tradeCount === undefined ? recentTrades.count : recentTrades.tradeCount
     ));
     setText(documentRef, "recentTradeItems", formatCount(
       Array.isArray(recentTrades.items) ? recentTrades.items.length : 0

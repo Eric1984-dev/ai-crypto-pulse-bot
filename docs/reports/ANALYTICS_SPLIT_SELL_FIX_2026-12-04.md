@@ -22,3 +22,7 @@ Analytics also counted each SELL row as a separate closed trade, even when both 
 ## Rollout
 
 The operator reports that the `phase-11.2` Analytics fix was deployed to the Raspberry Pi runtime on 2026-12-04. The deployed build and post-rollout production behavior have not been independently verified from this workspace.
+
+A follow-up now extends position-level SELL grouping to Dashboard, Portfolio, and Trade History counts and win/loss statistics. History still displays every execution row and paginates by execution-row count. This follow-up is local; Pi API and static dashboard rollout are pending.
+
+Follow-up verification: `node --test raspberry-pi/tests/dashboard-repository.test.mjs tests/dashboard.test.js tests/portfolio.test.js tests/trade-history.test.js` passed (53 tests); `git diff --check` passed.

@@ -99,19 +99,38 @@ const PORTFOLIO_SNAPSHOTS_SQL = `
 `;
 
 const PORTFOLIO_METRICS_SQL = `
+  WITH sell_outcomes AS (
+    SELECT
+      COALESCE(trade.position_id::text, 'trade:' || trade.id::text) AS outcome_key,
+      SUM(trade.realized_pnl) AS realized_pnl,
+      SUM(trade.realized_pnl) FILTER (
+        WHERE trade.created_at >=
+          date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+      ) AS daily_realized_pnl,
+      BOOL_OR(trade.created_at >=
+        date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+      ) AS has_daily_sell
+    FROM public."AI_Crypto_Bot_Trades" AS trade
+    WHERE trade.portfolio_id = $1::uuid AND trade.side = 'SELL'
+    GROUP BY 1
+  )
   SELECT
-    COALESCE(SUM(trade.realized_pnl) FILTER (WHERE trade.side = 'SELL'), 0) AS realized_pnl,
-    COUNT(*) FILTER (WHERE trade.side = 'SELL' AND trade.realized_pnl > 0)::integer AS wins,
-    COUNT(*) FILTER (WHERE trade.side = 'SELL')::integer AS closed_trades,
-    COUNT(*)::integer AS trade_count,
-    COALESCE(SUM(trade.realized_pnl) FILTER (
-      WHERE trade.side = 'SELL' AND trade.created_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-    ), 0) AS daily_pnl,
-    COUNT(*) FILTER (
-      WHERE trade.side = 'SELL' AND trade.created_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-    )::integer AS daily_pnl_trade_count
-  FROM public."AI_Crypto_Bot_Trades" AS trade
-  WHERE trade.portfolio_id = $1::uuid
+    COALESCE(SUM(outcome.realized_pnl), 0) AS realized_pnl,
+    COUNT(*) FILTER (WHERE outcome.realized_pnl > 0)::integer AS wins,
+    COUNT(*)::integer AS closed_trades,
+    (
+      SELECT COUNT(*)::integer
+      FROM public."AI_Crypto_Bot_Trades"
+      WHERE portfolio_id = $1::uuid
+    ) AS execution_count,
+    (
+      (SELECT COUNT(*) FROM public."AI_Crypto_Bot_Trades"
+       WHERE portfolio_id = $1::uuid AND side = 'BUY')
+      + COUNT(*)
+    )::integer AS trade_count,
+    COALESCE(SUM(outcome.daily_realized_pnl), 0) AS daily_pnl,
+    COUNT(*) FILTER (WHERE outcome.has_daily_sell)::integer AS daily_pnl_trade_count
+  FROM sell_outcomes AS outcome
 `;
 
 const LATEST_EMERGENCY_SQL = `
@@ -1062,6 +1081,7 @@ export class DashboardRepository {
     const realizedPnl = readFiniteNumber(metrics.realized_pnl ?? 0, "realized P&L");
     const wins = readCount(metrics.wins, "winning trade count");
     const closedTrades = readCount(metrics.closed_trades, "closed trade count");
+    const executionCount = readCount(metrics.execution_count, "trade execution count");
     const tradeCount = readCount(metrics.trade_count, "trade count");
     const latestEmergency = emergencyResult.rows[0];
     const currentMarketAt = marketResult.rows[0]?.captured_at;
@@ -1106,7 +1126,7 @@ export class DashboardRepository {
             : null
         }))
       },
-      recentTrades: { count: tradeCount, items: trades },
+      recentTrades: { count: executionCount, tradeCount, items: trades },
       portfolioSnapshots: snapshots,
       emergencyState: latestEmergency
         ? {
@@ -1188,28 +1208,49 @@ export class DashboardRepository {
     const [countResult, statsResult] = await Promise.all([
       queryReadOnly(
         this.pool,
-        `SELECT COUNT(*)::integer AS total_count
-         FROM public."AI_Crypto_Bot_Trades"
-         WHERE ${where}`,
+        `WITH filtered_trades AS (
+           SELECT id, position_id, side
+           FROM public."AI_Crypto_Bot_Trades"
+           WHERE ${where}
+         ),
+         sell_outcomes AS (
+           SELECT COALESCE(position_id::text, 'trade:' || id::text) AS outcome_key
+           FROM filtered_trades
+           WHERE side = 'SELL'
+           GROUP BY 1
+         )
+         SELECT
+           (SELECT COUNT(*)::integer FROM filtered_trades) AS total_count,
+           (
+             (SELECT COUNT(*) FROM filtered_trades WHERE side = 'BUY')
+             + (SELECT COUNT(*) FROM sell_outcomes)
+           )::integer AS trade_count`,
         filters,
         { logger: this.logger }
       ),
       queryReadOnly(
         this.pool,
-        `SELECT COUNT(*) FILTER (WHERE side = 'SELL')::integer AS closed_trades,
-                COUNT(*) FILTER (WHERE side = 'SELL' AND realized_pnl > 0)::integer AS winning_trades,
-                COUNT(*) FILTER (WHERE side = 'SELL' AND realized_pnl < 0)::integer AS losing_trades,
-                AVG(realized_pnl) FILTER (WHERE side = 'SELL' AND realized_pnl > 0) AS average_profit,
-                AVG(realized_pnl) FILTER (WHERE side = 'SELL' AND realized_pnl < 0) AS average_loss,
-                MAX(realized_pnl) FILTER (WHERE side = 'SELL') AS best_trade,
-                MIN(realized_pnl) FILTER (WHERE side = 'SELL') AS worst_trade
-         FROM public."AI_Crypto_Bot_Trades"
-         WHERE portfolio_id = $1::uuid`,
+        `WITH sell_outcomes AS (
+           SELECT COALESCE(position_id::text, 'trade:' || id::text) AS outcome_key,
+                  SUM(realized_pnl) AS realized_pnl
+           FROM public."AI_Crypto_Bot_Trades"
+           WHERE portfolio_id = $1::uuid AND side = 'SELL'
+           GROUP BY 1
+         )
+         SELECT COUNT(*)::integer AS closed_trades,
+                COUNT(*) FILTER (WHERE realized_pnl > 0)::integer AS winning_trades,
+                COUNT(*) FILTER (WHERE realized_pnl < 0)::integer AS losing_trades,
+                AVG(realized_pnl) FILTER (WHERE realized_pnl > 0) AS average_profit,
+                AVG(realized_pnl) FILTER (WHERE realized_pnl < 0) AS average_loss,
+                MAX(realized_pnl) AS best_trade,
+                MIN(realized_pnl) AS worst_trade
+         FROM sell_outcomes`,
         [portfolioId],
         { logger: this.logger }
       )
     ]);
     const totalCount = readCount(countResult.rows[0]?.total_count ?? 0, "trade history count");
+    const tradeCount = readCount(countResult.rows[0]?.trade_count ?? 0, "trade history trade count");
     const offset = (page - 1) * pageSize;
     const itemsResult = await queryReadOnly(
       this.pool,
@@ -1227,6 +1268,7 @@ export class DashboardRepository {
       page,
       pageSize,
       totalCount,
+      tradeCount,
       totalPages: totalCount === 0 ? 0 : Math.ceil(totalCount / pageSize),
       items: itemsResult.rows.map(normalizeTrade),
       stats: {
@@ -1928,6 +1970,7 @@ function emptyTradeHistory(page, pageSize) {
     page,
     pageSize,
     totalCount: 0,
+    tradeCount: 0,
     totalPages: 0,
     items: [],
     stats: {
