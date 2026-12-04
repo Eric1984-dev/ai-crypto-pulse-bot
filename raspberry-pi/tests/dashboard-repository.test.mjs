@@ -286,6 +286,57 @@ test("dashboard repository reads only the standalone system portfolio and bounde
   }
 });
 
+test("analytics counts split SELL rows as one position-level trade", async () => {
+  const database = await createDatabase();
+  try {
+    await database.exec(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, current_price,
+         unrealized_pnl, status, strategy_version, created_at)
+      VALUES ('00000000-0000-4000-8000-000000001101',
+        '00000000-0000-4000-8000-000000000200', 'ALGO-EUR', 0, 100, 100,
+        0, 'CLOSED', 'test-1', NOW());
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, portfolio_id, position_id, symbol, side, price, quantity,
+         fees, realized_pnl, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000001102',
+         '00000000-0000-4000-8000-000000000200',
+         '00000000-0000-4000-8000-000000001101',
+         'ALGO-EUR', 'BUY', 100, 2, 0, 0, NOW()),
+        ('00000000-0000-4000-8000-000000001103',
+         '00000000-0000-4000-8000-000000000200',
+         '00000000-0000-4000-8000-000000001101',
+         'ALGO-EUR', 'SELL', 101, 1, 0, 1, NOW()),
+        ('00000000-0000-4000-8000-000000001104',
+         '00000000-0000-4000-8000-000000000200',
+         '00000000-0000-4000-8000-000000001101',
+         'ALGO-EUR', 'SELL', 117, 1, 0, 17, NOW());
+    `);
+    const repository = new DashboardRepository({
+      async connect() {
+        return {
+          query: database.query.bind(database),
+          release() {}
+        };
+      }
+    }, { logger: { error() {} } });
+
+    const analytics = await repository.getAnalytics({ period: "30d", now: new Date() });
+
+    assert.equal(analytics.tradePerformance.closedTrades, 2);
+    assert.equal(analytics.tradePerformance.winningTrades, 2);
+    assert.equal(analytics.tradePerformance.realizedPnl, 27);
+    assert.equal(
+      analytics.tradePerformance.bySymbol.find(({ symbol }) => symbol === "ALGO-EUR")
+        .closedTrades,
+      1
+    );
+  } finally {
+    await database.close();
+  }
+});
+
 test("dashboard repository returns tracked positions, scenario states, and recent events", async () => {
   const database = await createDatabase();
   try {

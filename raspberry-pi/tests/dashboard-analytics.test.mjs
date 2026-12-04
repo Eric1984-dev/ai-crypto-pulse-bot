@@ -28,10 +28,20 @@ function decision(id, confidence, action = "WAIT", strategyName = null, strategy
   };
 }
 
-function trade(id, side, decisionId, quantity, realizedPnl, createdAt) {
+function trade(
+  id,
+  side,
+  decisionId,
+  quantity,
+  realizedPnl,
+  createdAt,
+  symbol = "BTC-EUR",
+  positionId = null
+) {
   return {
     id,
-    symbol: "BTC-EUR",
+    symbol,
+    position_id: positionId,
     side,
     ai_decision_id: decisionId,
     quantity,
@@ -70,7 +80,7 @@ test("analytics attributes outcomes to BUY and SELL decisions, not HOLD or WAIT"
     ]
   });
 
-  assert.equal(analytics.calculationVersion, "phase-11.1");
+  assert.equal(analytics.calculationVersion, "phase-11.2");
   assert.equal(analytics.tradePerformance.closedTrades, 2);
   assert.equal(analytics.tradePerformance.sampleSize, 2);
   assert.equal(analytics.tradePerformance.winRate, 50);
@@ -148,6 +158,61 @@ test("analytics attributes outcomes to BUY and SELL decisions, not HOLD or WAIT"
   assert.equal(analytics.portfolio.maxDrawdown, 10);
   assert.equal(analytics.portfolio.maxDrawdownStatus, "CALCULATED_WITH_PERIOD_BASELINE");
   assert.equal(analytics.strategyVersionPerformance.versions[0].comparisonEligible, false);
+});
+
+test("analytics pairs partial and final sells without a floating-point phantom BUY", () => {
+  const analytics = buildDashboardAnalytics({
+    period: "30d",
+    now,
+    portfolio: null,
+    positions: [{ status: "CLOSED", symbol: "ALGO-EUR", unrealized_pnl: 0 }],
+    trades: [
+      trade("algo-buy", "BUY", null, 2688.341112205161, 0,
+        "2026-03-05T00:00:00.000Z", "ALGO-EUR",
+        "74377646-ec70-4f29-9a94-25ac42b8feeb"),
+      trade("algo-partial-sell", "SELL", null, 1344.170556102580, 1,
+        "2026-03-05T01:00:00.000Z", "ALGO-EUR",
+        "74377646-ec70-4f29-9a94-25ac42b8feeb"),
+      trade("algo-final-sell", "SELL", null, 1344.170556102581, 17,
+        "2026-03-05T02:00:00.000Z", "ALGO-EUR",
+        "74377646-ec70-4f29-9a94-25ac42b8feeb")
+    ],
+    decisions: [],
+    snapshots: []
+  });
+
+  assert.equal(analytics.tradePerformance.unpairedBuyTrades, 0);
+  assert.equal(analytics.tradePerformance.unmatchedSellTrades, 0);
+  assert.equal(analytics.tradePerformance.openTradesWithoutPosition, 0);
+  assert.equal(analytics.tradePerformance.closedTrades, 1);
+  assert.equal(analytics.tradePerformance.winningTrades, 1);
+  assert.equal(analytics.tradePerformance.realizedPnl, 18);
+  assert.equal(analytics.tradePerformance.bySymbol[0].closedTrades, 1);
+  assert.equal(analytics.dataQuality.unpairedBuyTrades, 0);
+  assert.equal(analytics.dataQuality.openTradesWithoutPosition, 0);
+});
+
+test("analytics preserves a real residual BUY quantity after SELL legs", () => {
+  const analytics = buildDashboardAnalytics({
+    period: "30d",
+    now,
+    portfolio: null,
+    positions: [{ status: "OPEN", symbol: "ALGO-EUR", unrealized_pnl: 0 }],
+    trades: [
+      trade("algo-buy", "BUY", null, 2688.341112205161, 0,
+        "2026-03-05T00:00:00.000Z", "ALGO-EUR",
+        "74377646-ec70-4f29-9a94-25ac42b8feeb"),
+      trade("algo-partial-sell", "SELL", null, 2688.341112204161, 1,
+        "2026-03-05T01:00:00.000Z", "ALGO-EUR",
+        "74377646-ec70-4f29-9a94-25ac42b8feeb")
+    ],
+    decisions: [],
+    snapshots: []
+  });
+
+  assert.equal(analytics.tradePerformance.unpairedBuyTrades, 1);
+  assert.equal(analytics.tradePerformance.openTradesWithoutPosition, 0);
+  assert.equal(analytics.dataQuality.unpairedBuyTrades, 1);
 });
 
 test("equal-timestamp snapshots use insertion sequence for equity and drawdown order", () => {

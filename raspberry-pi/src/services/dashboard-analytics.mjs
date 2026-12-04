@@ -4,7 +4,7 @@ const PERIOD_MS = Object.freeze({
   "365d": 365 * 24 * 60 * 60 * 1000
 });
 export const SUPPORTED_DASHBOARD_ANALYTICS_PERIODS = Object.freeze(Object.keys(PERIOD_MS));
-export const ANALYTICS_CALCULATION_VERSION = "phase-11.1";
+export const ANALYTICS_CALCULATION_VERSION = "phase-11.2";
 export const MIN_STRATEGY_VERSION_SAMPLE_SIZE = 5;
 const ACTIONS = Object.freeze(["BUY", "SELL", "HOLD", "WAIT"]);
 const BUCKETS = Object.freeze([
@@ -79,15 +79,16 @@ export function buildDashboardAnalytics({
 }
 
 function createTradePerformance({ sellTrades, positions, trades, portfolio }) {
-  const winningTrades = sellTrades.filter((trade) => trade.realized_pnl > 0);
-  const losingTrades = sellTrades.filter((trade) => trade.realized_pnl < 0);
-  const breakevenTrades = sellTrades.filter((trade) => trade.realized_pnl === 0);
+  const closedTrades = summarizeClosedTrades(sellTrades);
+  const winningTrades = closedTrades.filter((trade) => trade.realized_pnl > 0);
+  const losingTrades = closedTrades.filter((trade) => trade.realized_pnl < 0);
+  const breakevenTrades = closedTrades.filter((trade) => trade.realized_pnl === 0);
   const realizedPnl = sum(sellTrades, (trade) => trade.realized_pnl);
   const grossProfit = sum(winningTrades, (trade) => trade.realized_pnl);
   const grossLoss = Math.abs(sum(losingTrades, (trade) => trade.realized_pnl));
-  const symbols = summarizeSymbols(sellTrades);
+  const symbols = summarizeSymbols(closedTrades);
   const holdData = getHoldDurations(trades);
-  const closedTradeCount = sellTrades.length;
+  const closedTradeCount = closedTrades.length;
   const winRate = closedTradeCount ? winningTrades.length / closedTradeCount : null;
   const lossRate = closedTradeCount ? losingTrades.length / closedTradeCount : null;
   const averageWin = average(winningTrades, (trade) => trade.realized_pnl);
@@ -124,8 +125,8 @@ function createTradePerformance({ sellTrades, positions, trades, portfolio }) {
     slippageOnAllTrades: sum(trades, (trade) => trade.slippage ?? 0),
     netRealizedPnlIncludesFees: true,
     unrealizedPnlScope: "current open positions at generation time",
-    bestTrade: extremeTrade(sellTrades, "max"),
-    worstTrade: extremeTrade(sellTrades, "min"),
+    bestTrade: extremeTrade(closedTrades, "max"),
+    worstTrade: extremeTrade(closedTrades, "min"),
     largestWinner: extremeTrade(winningTrades, "max"),
     largestLoser: extremeTrade(losingTrades, "min"),
     averageHoldTimeSeconds: holdData.durationCount
@@ -142,6 +143,22 @@ function createTradePerformance({ sellTrades, positions, trades, portfolio }) {
     unmatchedSellTrades: holdData.unmatchedSellTrades,
     openTradesWithoutPosition: [...openTradeSymbols].filter((symbol) => !openSymbols.has(symbol)).length
   };
+}
+
+function summarizeClosedTrades(sellTrades) {
+  const groups = new Map();
+  for (const trade of sellTrades) {
+    const key = trade.position_id
+      ? `position:${trade.position_id}`
+      : `sell:${trade.id}`;
+    const groupedTrade = groups.get(key);
+    if (groupedTrade) {
+      groupedTrade.realized_pnl += trade.realized_pnl;
+    } else {
+      groups.set(key, { ...trade });
+    }
+  }
+  return [...groups.values()];
 }
 
 function summarizeSymbols(trades) {
@@ -195,14 +212,15 @@ function getHoldDurations(trades) {
     let matched = false;
     while (remaining > 0 && queue.length > 0) {
       const buy = queue[0];
-      const matchedQuantity = Math.min(remaining, buy.quantity);
+      const buyQuantity = buy.quantity;
+      const matchedQuantity = Math.min(remaining, buyQuantity);
       const seconds = Math.max(0, (Date.parse(trade.created_at) - buy.createdAt) / 1000);
       durationSeconds += seconds * matchedQuantity;
       durationCount += matchedQuantity;
       remaining -= matchedQuantity;
-      buy.quantity -= matchedQuantity;
+      buy.quantity = buyQuantity - matchedQuantity;
       matched = true;
-      if (buy.quantity <= Number.EPSILON) {
+      if (buy.quantity <= quantityRoundingTolerance(buyQuantity, matchedQuantity)) {
         queue.shift();
       }
     }
@@ -225,6 +243,10 @@ function getHoldDurations(trades) {
     unmatchedSellTrades,
     openSymbols
   };
+}
+
+function quantityRoundingTolerance(left, right) {
+  return Number.EPSILON * Math.max(1, Math.abs(left), Math.abs(right));
 }
 
 function createAiPerformance(decisions, trades, decisionSummary = null) {

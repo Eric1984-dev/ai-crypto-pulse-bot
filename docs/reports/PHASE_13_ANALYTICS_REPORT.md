@@ -24,10 +24,11 @@ The original Phase 13 validation passed 196 tests. The production-loading follow
 
 ## Calculation Methodology
 
-- Win and loss rates use SELL trades within the selected period as the denominator. Breakeven trades count as closed but neither a win nor a loss. Average loss remains signed.
+- Win and loss rates use position-level SELL outcomes within the selected period as the denominator: SELL legs sharing a `position_id` are one trade, with their realized P&L summed. Rows without a `position_id` remain separate outcomes. Breakeven trades count as closed but neither a win nor a loss. Average loss remains signed.
 - Profit factor is gross positive realized P&L divided by the absolute value of gross negative realized P&L. It is unavailable when there are no realized losses.
 - Realized P&L is the sum of stored SELL `realized_pnl` in the selected period; unrealized P&L is the sum of stored `unrealized_pnl` for current OPEN positions. Total P&L is the sum of current portfolio values less combined starting balances and remains an all-time metric.
-- Average hold time is calculated from paired BUY/SELL timestamps; it is unavailable when there are no pairs.
+- Average hold time is calculated from paired BUY/SELL quantities and timestamps; floating-point residue within a scale-sensitive rounding tolerance is ignored. It is unavailable when there are no pairs.
+- Realized P&L and fees continue to sum all SELL ledger rows. Analytics calculation version `phase-11.2` records the position-level trade-count methodology.
 - Confidence ranges are non-overlapping: `70 <= confidence < 75`, `75 <= confidence < 80`, `80 <= confidence < 85`, and `85 <= confidence <= 100`. Decisions below 70 are counted separately.
 - BUY decisions are scored against a paired subsequent SELL result. SELL decisions use their stored realized P&L. HOLD decisions are scored only when an open position exists, using its subsequent realized result or current unrealized P&L if still open. Unattributable decisions remain unscored.
 - AI outcome attribution is not a counterfactual analysis: it does not estimate what the market would have done if a different decision had been made.

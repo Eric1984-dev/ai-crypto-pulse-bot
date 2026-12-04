@@ -10,10 +10,11 @@ import {
   createAnalyticsWriterConfig,
   parseAnalyticsGenerationOptions
 } from "../src/generate-analytics.mjs";
+import { ANALYTICS_CALCULATION_VERSION } from "../src/services/dashboard-analytics.mjs";
 
 const migrationUrl = new URL("../migrations/phase-11-analytics-history.sql", import.meta.url);
 const analytics = Object.freeze({
-  calculationVersion: "phase-11.1",
+  calculationVersion: ANALYTICS_CALCULATION_VERSION,
   period: "30d",
   periodStart: "2026-03-01T00:00:00.000Z",
   generatedAt: "2026-03-31T00:00:00.000Z",
@@ -22,7 +23,7 @@ const analytics = Object.freeze({
   strategyVersionPerformance: { versions: [] }
 });
 const insights = Object.freeze({
-  calculationVersion: "phase-11.1",
+  calculationVersion: ANALYTICS_CALCULATION_VERSION,
   generatedAt: analytics.generatedAt,
   recommendations: []
 });
@@ -105,7 +106,7 @@ test("Phase 11 migration creates prefixed history with isolated role privileges"
         + 'FROM public."AI_Crypto_Bot_Analytics_Runs"'
     );
     assert.equal(saved.rows.length, 1);
-    assert.equal(saved.rows[0].calculation_version, "phase-11.1");
+    assert.equal(saved.rows[0].calculation_version, ANALYTICS_CALCULATION_VERSION);
     assert.equal(saved.rows[0].period, "30d");
     assert.equal(saved.rows[0].source_counts.trades, 4);
   } finally {

@@ -184,7 +184,7 @@ const ANALYTICS_POSITIONS_SQL = `
   LIMIT $2
 `;
 const ANALYTICS_TRADES_SQL = `
-  SELECT id, ai_decision_id, symbol, side, price, quantity, fees, slippage,
+  SELECT id, ai_decision_id, position_id, symbol, side, price, quantity, fees, slippage,
          realized_pnl, execution_reason, created_at
   FROM public."AI_Crypto_Bot_Trades"
   WHERE portfolio_id = $1::uuid
@@ -2165,6 +2165,10 @@ function readExportCount(value, field) {
 function normalizeTrade(row) {
   for (const field of ["price", "quantity", "fees", "realized_pnl"]) {
     row[field] = readFiniteNumber(row[field], `trade ${field}`);
+  }
+  if (row.position_id !== undefined && row.position_id !== null
+    && (typeof row.position_id !== "string" || !UUID_PATTERN.test(row.position_id))) {
+    throw new RepositoryDataError("invalid trade position identifier");
   }
   if (row.slippage !== undefined) {
     row.slippage = readFiniteNumber(row.slippage, "trade slippage");
