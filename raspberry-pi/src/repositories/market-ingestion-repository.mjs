@@ -173,7 +173,7 @@ export class MarketIngestionRepository {
           gapStartAt,
           retriedAt
         ]),
-        { logger: this.logger }
+        { logger: this.logger, operationName: "mark_candle_gap_retried" }
       );
       if (result.rowCount !== 1) {
         throw new MarketCheckpointError("retryable candle gap disappeared before retry");
@@ -197,7 +197,8 @@ export class MarketIngestionRepository {
       SNAPSHOT_UPSERT_SQL,
       SNAPSHOT_LOCK_SQL,
       buildSnapshotValues,
-      fallbackSnapshotUpsert
+      fallbackSnapshotUpsert,
+      "upsert_snapshots"
     );
   }
 
@@ -215,7 +216,8 @@ export class MarketIngestionRepository {
         CANDLE_UPSERT_SQL,
         CANDLE_LOCK_SQL,
         buildCandleValues,
-        fallbackCandleUpsert
+        fallbackCandleUpsert,
+        "upsert_candles"
       );
     }
     await this.resolveCandleGaps(rows);
@@ -249,7 +251,10 @@ export class MarketIngestionRepository {
               ),
               last_detected_at = EXCLUDED.last_detected_at
           WHERE public."AI_Crypto_Bot_Candle_Gaps".resolved_at IS NULL
-        `, values.parameters), { logger: this.logger });
+        `, values.parameters), {
+          logger: this.logger,
+          operationName: "record_candle_gaps"
+        });
         persisted += result.rowCount;
       } catch (error) {
         this.logWriteFailure(error, "candle_gaps");
@@ -289,7 +294,8 @@ export class MarketIngestionRepository {
               WHERE candle.symbol IS NULL
             )
         `, [interval, [...symbols], intervalDurationSeconds(interval)]), {
-          logger: this.logger
+          logger: this.logger,
+          operationName: "resolve_candle_gaps"
         });
       } catch (error) {
         this.logWriteFailure(error, "candle_gap_resolution");
@@ -326,7 +332,7 @@ export class MarketIngestionRepository {
             (symbol, event_type, reason)
           VALUES ${values.sql}
         `, values.parameters)).rowCount,
-        { logger: this.logger }
+        { logger: this.logger, operationName: "insert_scanner_events" }
       );
     } catch (error) {
       this.logWriteFailure(error, "scanner_events");
@@ -334,7 +340,14 @@ export class MarketIngestionRepository {
     }
   }
 
-  async writeWithConstraintFallback(rows, upsertSql, lockSql, buildValuesForRows, fallback) {
+  async writeWithConstraintFallback(
+    rows,
+    upsertSql,
+    lockSql,
+    buildValuesForRows,
+    fallback,
+    operationName = "upsert_market_data"
+  ) {
     const values = buildValuesForRows(rows);
     try {
       return await withWriteTransaction(
@@ -343,7 +356,7 @@ export class MarketIngestionRepository {
           upsertSql.replace("%VALUES%", values.sql),
           values.parameters
         )).rowCount,
-        { logger: this.logger }
+        { logger: this.logger, operationName }
       );
     } catch (error) {
       if (error?.code !== "42P10") {
@@ -359,7 +372,10 @@ export class MarketIngestionRepository {
           await client.query(lockSql);
           return fallback(client, values);
         },
-        { logger: this.logger }
+        {
+          logger: this.logger,
+          operationName: `${operationName}_legacy_fallback`
+        }
       );
     } catch (error) {
       this.logWriteFailure(error, "market_data_legacy_constraint_fallback");

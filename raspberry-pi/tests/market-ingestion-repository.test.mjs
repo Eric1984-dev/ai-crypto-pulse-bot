@@ -30,6 +30,16 @@ function createPool({ query } = {}) {
   };
 }
 
+function createLogCapture() {
+  const errors = [];
+  return {
+    errors,
+    error(message) {
+      errors.push(JSON.parse(message));
+    }
+  };
+}
+
 function snapshot(symbol = "BTC-EUR") {
   return {
     symbol,
@@ -76,6 +86,73 @@ test("write transactions explicitly enable writes, commit success, and roll back
   });
   await assert.rejects(withWriteTransaction(failurePool, (client) => client.query("SELECT 1"), { logger }));
   assert.ok(failurePool.calls.some(({ sql }) => sql === "ROLLBACK"));
+});
+
+test("write transaction logs safe pool-acquisition diagnostics and timing", async () => {
+  const logger = createLogCapture();
+  const error = Object.assign(new Error("timeout password=do-not-log"), {
+    code: "ETIMEDOUT"
+  });
+  const pool = {
+    async connect() {
+      throw error;
+    }
+  };
+
+  await assert.rejects(
+    withWriteTransaction(pool, async () => {}, {
+      logger,
+      operationName: "resolve_candle_gaps"
+    }),
+    (caught) => caught === error
+  );
+
+  assert.equal(logger.errors.length, 1);
+  const [diagnostic] = logger.errors;
+  assert.equal(diagnostic.event, "postgres_write_transaction_failed");
+  assert.equal(diagnostic.operationName, "resolve_candle_gaps");
+  assert.equal(diagnostic.phase, "pool_acquire");
+  assert.equal(diagnostic.code, "POSTGRES_CONNECTION_TIMEOUT");
+  assert.equal(diagnostic.category, "timeout");
+  assert.equal(diagnostic.causeCode, "ETIMEDOUT");
+  assert.ok(Number.isInteger(diagnostic.poolAcquireMs));
+  assert.ok(Number.isInteger(diagnostic.phaseDurationMs));
+  assert.ok(Number.isInteger(diagnostic.transactionElapsedMs));
+  assert.doesNotMatch(JSON.stringify(diagnostic), /do-not-log|password=/i);
+});
+
+test("write transaction logs query-phase SQLSTATE and timings without SQL or parameters", async () => {
+  const logger = createLogCapture();
+  const failurePool = createPool({
+    query: async (sql) => {
+      if (sql === "SELECT 1") {
+        throw Object.assign(new Error("permission denied; token=do-not-log"), {
+          code: "42501"
+        });
+      }
+      return { rows: [], rowCount: 0 };
+    }
+  });
+
+  await assert.rejects(
+    withWriteTransaction(
+      failurePool,
+      (client) => client.query("SELECT 1"),
+      { logger, operationName: "resolve_candle_gaps" }
+    )
+  );
+
+  assert.equal(logger.errors.length, 1);
+  const [diagnostic] = logger.errors;
+  assert.equal(diagnostic.event, "postgres_write_transaction_failed");
+  assert.equal(diagnostic.operationName, "resolve_candle_gaps");
+  assert.equal(diagnostic.phase, "operation");
+  assert.equal(diagnostic.code, "POSTGRES_PERMISSION_DENIED");
+  assert.equal(diagnostic.causeCode, "42501");
+  assert.ok(Number.isInteger(diagnostic.poolAcquireMs));
+  assert.ok(Number.isInteger(diagnostic.phaseDurationMs));
+  assert.ok(Number.isInteger(diagnostic.transactionElapsedMs));
+  assert.doesNotMatch(JSON.stringify(diagnostic), /do-not-log|token=|SELECT 1/i);
 });
 
 test("candle checkpoint reads are bounded, parameterized, and accept missing history", async () => {
