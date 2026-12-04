@@ -113,13 +113,11 @@ Win Rate
 
 Open Positions
 
-Available Balance
-
-AI Decisions
-
 Paper Trades
 
-The Tracked Markets count must appear inside the initially collapsed detailed P&L section.
+Available Balance and the Tracked Markets count must appear inside the initially collapsed detailed P&L section.
+
+Do not display an AI Decisions KPI on the dashboard.
 
 ---
 
@@ -655,7 +653,6 @@ Display:
 - Active Strategy
 - Strategy Version
 - Strategy Score
-- Decisions Today
 - Tracked Markets
 - Daily Performance
 - Weekly Performance

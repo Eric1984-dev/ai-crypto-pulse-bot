@@ -126,31 +126,11 @@
           </div>
           <div class="metric-card">
             <dt>
-              <span class="metric-label">Available Balance</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Available Balance" aria-controls="kpi-info-available-balance" aria-describedby="kpi-info-available-balance" aria-expanded="false">
-                <span aria-hidden="true">ⓘ</span>
-              </button>
-              <span class="kpi-info-popover" id="kpi-info-available-balance" role="tooltip" hidden>Cash currently available in your simulated portfolios.</span>
-            </dt>
-            <dd data-dashboard-value="availableBalance">—</dd>
-          </div>
-          <div class="metric-card">
-            <dt>
-              <span class="metric-label">AI Decisions</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain AI Decisions" aria-controls="kpi-info-ai-decisions" aria-describedby="kpi-info-ai-decisions" aria-expanded="false">
-                <span aria-hidden="true">ⓘ</span>
-              </button>
-              <span class="kpi-info-popover" id="kpi-info-ai-decisions" role="tooltip" hidden>Recorded BUY, SELL, HOLD, and WAIT signals across strategies. A BUY signal is not the same as an executed paper entry.</span>
-            </dt>
-            <dd data-dashboard-value="aiDecisions">—</dd>
-          </div>
-          <div class="metric-card">
-            <dt>
               <span class="metric-label">Paper Trades</span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" aria-controls="kpi-info-paper-trades" aria-describedby="kpi-info-paper-trades" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit; recent trade lists still show each execution row.</span>
+              <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit; recent trade lists still show each execution row. A BUY signal is not the same as an executed paper entry.</span>
             </dt>
             <dd data-dashboard-value="paperTrades">—</dd>
           </div>
@@ -158,6 +138,16 @@
         <details class="dashboard-extra-metrics">
           <summary>Show detailed P&amp;L</summary>
           <dl class="dashboard-metrics">
+            <div class="metric-card">
+              <dt>
+                <span class="metric-label">Available Balance</span>
+                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Available Balance" aria-controls="kpi-info-available-balance" aria-describedby="kpi-info-available-balance" aria-expanded="false">
+                  <span aria-hidden="true">ⓘ</span>
+                </button>
+                <span class="kpi-info-popover" id="kpi-info-available-balance" role="tooltip" hidden>Cash currently available in your simulated portfolios.</span>
+              </dt>
+              <dd data-dashboard-value="availableBalance">—</dd>
+            </div>
             <div class="metric-card">
               <dt>
                 <span class="metric-label">Realized P&amp;L</span>

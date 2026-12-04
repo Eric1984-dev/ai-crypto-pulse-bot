@@ -410,7 +410,6 @@
     const nearBuyMarkets = view.nearBuyMarkets || { count: 0, items: [] };
     const recentTrades = view.recentTrades || { count: 0, items: [] };
     const watchedMarkets = view.watchedMarkets || { count: 0, items: [] };
-    const aiDecisions = view.aiDecisions || { count: 0, items: [] };
 
     setText(documentRef, "portfolioValue", formatCurrency(portfolio.portfolioValue));
     setText(documentRef, "totalPnl", formatCurrency(portfolio.totalPnl), portfolio.totalPnl);
@@ -422,7 +421,6 @@
     setText(documentRef, "openPositionAiStatus", formatCount(openPositionAiStatus.count));
     setText(documentRef, "nearBuyMarkets", formatCount(nearBuyMarkets.items.length));
     setText(documentRef, "availableBalance", formatCurrency(portfolio.availableBalance));
-    setText(documentRef, "aiDecisions", formatCount(aiDecisions.count));
     setText(documentRef, "paperTrades", formatCount(
       recentTrades.tradeCount === undefined ? recentTrades.count : recentTrades.tradeCount
     ));

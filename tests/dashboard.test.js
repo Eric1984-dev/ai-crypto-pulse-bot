@@ -79,7 +79,6 @@ function createDashboardDocument() {
     "[data-dashboard-value=\"openPositionAiStatus\"]",
     "[data-dashboard-value=\"nearBuyMarkets\"]",
     "[data-dashboard-value=\"availableBalance\"]",
-    "[data-dashboard-value=\"aiDecisions\"]",
     "[data-dashboard-value=\"paperTrades\"]",
     "[data-dashboard-value=\"recentTradeItems\"]",
     "[data-dashboard-value=\"trackedMarkets\"]",
@@ -129,7 +128,6 @@ function createDashboardDocument() {
   elements.set("[data-dashboard-value=\"openPositions\"]", [createElement(), createElement()]);
   elements.set("[data-dashboard-value=\"nearBuyMarkets\"]", [createElement()]);
   elements.set("[data-dashboard-value=\"recentTradeItems\"]", [createElement()]);
-  elements.set("[data-dashboard-value=\"aiDecisions\"]", [createElement(), createElement()]);
   const dashboardDocument = {
     body: { dataset: { authPage: "protected" } },
     visibilityState: "visible",
@@ -1018,7 +1016,6 @@ test("dashboard KPI information is accessible, English-only, and covers all port
     ["win-rate", "Win Rate"],
     ["open-positions", "Open Positions"],
     ["available-balance", "Available Balance"],
-    ["ai-decisions", "AI Decisions"],
     ["paper-trades", "Paper Trades"],
     ["tracked-markets", "Tracked Markets"]
   ];
@@ -1062,7 +1059,7 @@ test("BUY and SELL labels use the shared positive and negative colors", () => {
   assert.match(styles, /\.history-filters option\[value="sell"\]\s*\{[^}]*color:\s*var\(--negative\);/s);
 });
 
-test("dashboard keeps core metrics visible and places tracked markets in collapsed P&L details", () => {
+test("dashboard keeps core metrics visible and collapses balance and tracked markets", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const winRateIndex = html.indexOf('data-dashboard-value="winRate"');
   const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics">');
@@ -1080,13 +1077,15 @@ test("dashboard keeps core metrics visible and places tracked markets in collaps
     "dailyPnl",
     "winRate",
     "openPositions",
-    "availableBalance",
-    "aiDecisions",
     "paperTrades"
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
   }
-  assert.doesNotMatch(primaryMetrics[1], /data-dashboard-value="realizedPnl"|data-dashboard-value="unrealizedPnl"/);
+  assert.doesNotMatch(
+    primaryMetrics[1],
+    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="realizedPnl"|data-dashboard-value="unrealizedPnl"/
+  );
+  assert.doesNotMatch(summarySection[1], /<span class="metric-label">AI Decisions<\/span>/);
   const trackedMarketsRow = summarySection[1].match(
     /<dl class="dashboard-metrics dashboard-tracked-markets">([\s\S]*?)<\/dl>/
   );
@@ -1096,6 +1095,8 @@ test("dashboard keeps core metrics visible and places tracked markets in collaps
   const detailsEnd = summarySection[1].indexOf("</details>", detailsStart);
   const trackedMarketsIndex = summarySection[1].indexOf('data-dashboard-value="trackedMarkets"');
   assert.ok(trackedMarketsIndex > detailsStart && trackedMarketsIndex < detailsEnd);
+  const availableBalanceIndex = summarySection[1].indexOf('data-dashboard-value="availableBalance"');
+  assert.ok(availableBalanceIndex > detailsStart && availableBalanceIndex < detailsEnd);
   assert.equal((summarySection[1].match(/data-dashboard-value="trackedMarkets"/g) || []).length, 1);
 });
 
@@ -1156,8 +1157,6 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Daily P&amp;L", "dailyPnl"],
     ["Win Rate", "winRate"],
     ["Open Positions", "openPositions"],
-    ["Available Balance", "availableBalance"],
-    ["AI Decisions", "aiDecisions"],
     ["Paper Trades", "paperTrades"]
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
@@ -1423,7 +1422,6 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   const { dashboardDocument, elements } = createDashboardDocument();
   const dashboardData = dashboard.emptyDashboardData();
   dashboardData.agentStatus = { status: "ACTIVE" };
-  dashboardData.aiDecisions = { count: 1, items: [] };
   const requests = [];
   const intervals = new Map();
   let nextIntervalId = 0;
@@ -1511,11 +1509,11 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   const archiveInterval = [...intervals.values()].find(({ delay }) => delay === 60000);
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Online");
 
-  dashboardData.aiDecisions.count = 2;
+  dashboardData.watchedMarkets.count = 2;
   await dashboardInterval.callback();
   assert.equal(requests.filter((url) => url === "/api/v1/dashboard-data").length, 2);
   assert.equal(requests.some((url) => url.includes("market-summary")), false);
-  assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "2");
+  assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "2");
 
   holdNextDashboardRequest = true;
   const heldRefresh = dashboardInterval.callback();
@@ -1530,7 +1528,7 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   await dashboardInterval.callback();
   assert.equal(requests.length, requestCountWhileHidden);
 
-  dashboardData.aiDecisions.count = 4;
+  dashboardData.watchedMarkets.count = 4;
   dashboardDocument.visibilityState = "visible";
   dashboardDocument.listeners.visibilitychange();
   assert.equal(intervals.size, 3);
@@ -1539,7 +1537,7 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   await flushDashboardLoad();
   assert.equal(requests.filter((url) => url === "/api/v1/dashboard-data").length, 4);
   assert.equal(requests.some((url) => url.includes("market-summary")), false);
-  assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "4");
+  assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "4");
 
   dashboardDocument.visibilityState = "hidden";
   dashboardDocument.listeners.visibilitychange();
@@ -1548,24 +1546,24 @@ test("dashboard refreshes all data periodically and when returning to the foregr
   await dashboardInterval.callback();
   assert.equal(requests.length, requestCountAfterBackgrounding);
 
-  dashboardData.aiDecisions.count = 5;
+  dashboardData.watchedMarkets.count = 5;
   dashboardDocument.visibilityState = "visible";
   dashboardDocument.listeners.visibilitychange();
   await flushDashboardLoad();
   assert.equal(requests.filter((url) => url === "/api/v1/dashboard-data").length, 5);
   assert.equal(requests.some((url) => url.includes("market-summary")), false);
-  assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "5");
+  assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "5");
   assert.equal(intervals.size, 3);
 
   failNextArchiveRequest = true;
   await archiveInterval.callback();
   assert.equal(elements.get("[data-archive-health=\"server\"]")[0].textContent, "Unknown");
   assert.equal(elements.get("[data-dashboard-error]")[0].hidden, true);
-  assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "5");
+  assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "5");
 
   failNextDashboardRequest = true;
   await dashboardInterval.callback();
-  assert.equal(elements.get("[data-dashboard-value=\"aiDecisions\"]")[0].textContent, "5");
+  assert.equal(elements.get("[data-dashboard-value=\"trackedMarkets\"]")[0].textContent, "5");
   assert.equal(elements.get("[data-dashboard-error]")[0].hidden, false);
   assert.equal(elements.get("[data-dashboard-retry]")[0].hidden, false);
 
