@@ -21,4 +21,4 @@ Analytics also counted each SELL row as a separate closed trade, even when both 
 
 ## Rollout
 
-The source change is not deployed to the Raspberry Pi runtime. Production behavior remains unchanged until the operator-managed Pi rollout; no post-change production validation has been performed.
+The operator reports that the `phase-11.2` Analytics fix was deployed to the Raspberry Pi runtime on 2026-12-04. The deployed build and post-rollout production behavior have not been independently verified from this workspace.
