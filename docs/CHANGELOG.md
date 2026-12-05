@@ -20,7 +20,7 @@ All notable project changes should be documented here.
 - Add a dashboard Near Buy watchlist for qualified current BUY/near-threshold signals across enabled markets, excluding open positions; reuse the existing dashboard API and decision index without schema or Vercel-function changes.
 - Add a Pi-specific migration runbook and separate guarded scripts for clearing selected paper history and initializing a €2,000 system portfolio.
 
-### Paper position exit policy
+### Historical initial paper position exit policy (superseded by v3)
 
 - Add an initial stop targeting a 5% maximum modeled net loss per position, after modeled entry/exit fees and slippage
 - Retain the 1.5 × closed 5-minute-ATR trailing exit with a fee/slippage-adjusted +€3 net floor

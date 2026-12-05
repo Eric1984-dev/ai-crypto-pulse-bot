@@ -1012,7 +1012,7 @@
     const cadence = indicators.rebalanceDue === false
       ? "Next daily rebalance is not due"
       : "Daily rebalance";
-    return `${cadence}: ${rank}${returnSummary}; enter the top 5 and hold through rank 8.`;
+    return `${cadence}: ${rank}${returnSummary}; enter the top 5, hold ranks 1-8, and exit at rank 9 or worse.`;
   }
 
   function formatStrategyReturn(value) {
@@ -1160,7 +1160,8 @@
         XSMOM_TOP_5: "This market ranks in the top five for positive 3-day and 7-day momentum.",
         XSMOM_HYSTERESIS_HOLD: "The position remains within the top-eight hold range."
       };
-      if (reasonCode === "XSMOM_OUTSIDE_TOP_10") {
+      if (reasonCode === "XSMOM_OUTSIDE_TOP_8"
+        || reasonCode === "XSMOM_OUTSIDE_TOP_10") {
         return Number.isSafeInteger(indicators.rank) && indicators.rank > 8
           ? `Rank #${indicators.rank} is outside the top-eight hold range; an exit is signaled.`
           : "The market no longer qualifies for ranking on positive 3-day and 7-day momentum; an exit is signaled.";

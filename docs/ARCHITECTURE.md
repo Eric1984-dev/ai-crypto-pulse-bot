@@ -25,8 +25,9 @@ The local code replaces new v3.0 entries with three strategy-versioned
 streams: `3.1.0-ema-1h` uses a 1h EMA(12/26) cross, volume confirmation, and a
 positive daily EMA50 regime; `3.1.0-donchian-1h` uses a 1h Donchian-55 breakout
 with BTC/ETH daily EMA50 regime; `3.1.0-xsmom-daily` ranks positive 3d/7d
-momentum and rebalances daily, entering the top five and exiting below rank
-eight. All decisions use the watched-market list and share one system portfolio
+momentum and rebalances at least 24 hours after an executed XSMOM trade,
+entering the top five and exiting outside the top eight (rank 9 or worse). All
+decisions use the watched-market list and share one system portfolio
 and cash balance.
 
 The paper executor still processes signals EMA → Donchian → XSMOM, with nine
@@ -89,8 +90,9 @@ floor/1.5 × 4h ATR trail after estimated net profit reaches 0.5% of entry cost.
 Persisted high-water and stop
 values allow existing XSMOM positions to use the rule after runtime rollout.
 Closed 1m candle lows are evaluated during the existing five-minute cycle,
-not continuously. The simulated stop is not a real exchange order or fill
-guarantee. The public-data strategy screen did not show a robust edge; v3 is a
+not continuously. A separate one-minute exit-only monitor also evaluates
+positions; the scheduler defers and coalesces checks that overlap a full cycle.
+The simulated stop is not a real exchange order or fill guarantee. The public-data strategy screen did not show a robust edge; v3 is a
 prospectively evaluated paper experiment only. The verified trades establish
 runtime execution, not profitability. See the
 [implementation report](reports/new_strategy_2026-12-02.md).
@@ -460,13 +462,13 @@ Simulated BUY, AI SELL, 5% net-loss-stop SELL, or position-aware ATR-trailing SE
 ↓
 Position, trade, portfolio balance/value, and snapshot writes in one transaction
 
-The AI engine's BUY label does not require daily/hourly EMA alignment; alignment affects its score and confidence. Opening a paper long position has a separate executor gate: the stored BUY must have explicit daily/hourly alignment, confidence >= 70, and pass freshness, position, cooldown, balance, drawdown, and emergency checks. V2.1.0 momentum and volume filters apply earlier during AI BUY selection. SELL remains available to close existing positions regardless of alignment or BUY filters. HOLD and WAIT do not trade. A PAPER position policy protects each open position with a modeled maximum net-loss trigger at 5% of the fee/slippage-inclusive entry cost basis and the existing +€3 net-floor ATR trail. Automatic SELL trades use `execution_reason = MAX_POSITION_LOSS_EXIT` or `ATR_TRAILING_EXIT` and have no AI-decision link, so actual trade outcomes are retained without being misattributed as AI SELL decisions. The executor does not contact Bitvavo or any exchange and cannot place a real order.
+**Historical V2.1 baseline:** The AI engine's BUY label did not require daily/hourly EMA alignment; alignment affected its score and confidence. Opening a paper long position had a separate executor gate: the stored BUY needed explicit daily/hourly alignment, confidence >= 70, and freshness, position, cooldown, balance, drawdown, and emergency checks. V2.1.0 momentum and volume filters applied earlier during AI BUY selection. SELL remained available to close existing positions regardless of alignment or BUY filters. HOLD and WAIT did not trade. Its PAPER position policy used a modeled maximum net-loss trigger at 5% of the fee/slippage-inclusive entry cost basis and a +€3 net-floor ATR trail; this legacy policy was replaced by the active v3 exit policy below. The executor does not contact Bitvavo or any exchange and cannot place a real order.
 
-Each user profile without a portfolio is provisioned with a €10,000 simulated balance and an initial stored snapshot. Buy notional is capped at 10% of current portfolio value, with no more than nine open positions and a 15-minute per-market entry cooldown. New entries stop at 5% daily drawdown or 15% peak drawdown; 20% peak drawdown appends `EMERGENCY_STOP` and sets Agent Status to `STOPPED`. Fresh SELL decisions may close positions during a pause to reduce exposure.
+Each V2.1 user profile without a portfolio was provisioned with a €10,000 simulated balance and an initial stored snapshot. Buy notional was capped at 10% of current portfolio value, with no more than nine open positions and a 15-minute per-market entry cooldown. New entries stopped at 5% daily drawdown or 15% peak drawdown; 20% peak drawdown appended `EMERGENCY_STOP` and set Agent Status to `STOPPED`. Fresh SELL decisions could close positions during a pause to reduce exposure.
 
 ## Active Position Exit Policy
 
-The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to lock at least 0.25% modeled net profit, and then trails the high-water price by 1.5 × closed 4h ATR. In addition, each v3 position sells 50% once when estimated net profit reaches 1.0%; its remainder keeps the existing strategy exits and stops. Fees and slippage are included in the modeled target, but a gap can still cause lower proceeds. The operator reports the Phase 8.19 runtime and migration deployed; a read-only production catalog check confirms its execution-reason constraint, indexes, and closed-position metric aggregation. No partial-profit event has yet been observed in production. The runtime checks valid closed 1m candles across missing-minute gaps; a delayed partial-profit trigger uses a fresh mark only if it remains above the target, otherwise it advances the checked candle cursor and waits for a new trigger. A stale mark defers an old trigger without advancing the cursor. These checks run in the existing five-minute cycle, not continuously.
+The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to lock at least 0.25% modeled net profit, and then trails the high-water price by 1.5 × closed 4h ATR. In addition, each v3 position sells 50% once when estimated net profit reaches 1.0%; its remainder keeps the existing strategy exits and stops. Fees and slippage are included in the modeled target, but a gap can still cause lower proceeds. The operator reports the Phase 8.19 runtime and migration deployed; a read-only production catalog check confirms its execution-reason constraint, indexes, and closed-position metric aggregation. No partial-profit event has yet been observed in production. The runtime checks valid closed 1m candles across missing-minute gaps; a delayed partial-profit trigger uses a fresh mark only if it remains above the target, otherwise it advances the checked candle cursor and waits for a new trigger. A stale mark defers an old trigger without advancing the cursor. The separate one-minute exit-only monitor also evaluates open positions; the scheduler defers and coalesces checks that overlap a full runtime cycle. Checks are not continuous, and the full runtime cycle remains five minutes.
 
 ## Shadow Exit Scenarios
 

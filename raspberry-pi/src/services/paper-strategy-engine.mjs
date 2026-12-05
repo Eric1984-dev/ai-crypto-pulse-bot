@@ -347,7 +347,7 @@ function analyzeXsmomStrategy(context, heldPosition, state) {
         XSMOM_STRATEGY,
         context,
         "SELL",
-        "XSMOM_OUTSIDE_TOP_10",
+        "XSMOM_OUTSIDE_TOP_8",
         indicators
       );
     }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Align the v3.1 XSMOM exit reason and dashboard wording with the implemented top-eight hold range; clarify the 24-hour rebalance interval and synchronize active paper-exit documentation. No strategy thresholds, exit parameters, database state, or deployment settings changed.
 - Serialize market-ingestion database writes through the existing single-connection worker pool while retaining up to four concurrent provider requests, preventing concurrent per-market writes from timing out while acquiring a pool client. Label AI decision-batch write diagnostics for faster production fault isolation.
 - Defer and coalesce one-minute position-exit checks that become due during the full runtime cycle, then run them at safe boundaries between stages without concurrent paper trading. Expose deferred status and scheduled time in monitoring/dashboard; Pi rollout remains operator-managed.
 - Remove the capped AI Decisions KPI and move Available Balance into the initially collapsed detailed P&L section; API decision data remains unchanged.
@@ -60,5 +61,5 @@
 - Exclude in-progress or misaligned candle intervals from ingestion and AI indicators, with explicit stale/missing/incomplete data-quality reporting and regressions around UTC daily candle closure.
 - Order equal-timestamp portfolio snapshots with an insertion sequence in analytics and exports. The additive Pi migration is a proposal only and has not been applied.
 - Clarify that the current Pi paper BUY confidence gate remains 70; the historical SQL executor's 67 experiment is not the active Pi setting.
-- Add one active PAPER-only position exit: a fee/slippage-adjusted +€3 net floor ratcheted by 1.5 × fresh closed 5-minute ATR, with persisted high-water/stop state and auditable automatic SELLs. The shadow candidate grid is no longer evaluated during paper-trading cycles.
+- Add the initial PAPER-only position-exit policy with a fee/slippage-adjusted +€3 net floor ratcheted by 1.5 × fresh closed 5-minute ATR; this initial policy is superseded by the current v3 exits documented in [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md).
 - Add the local Phase 8.14 position-exit schema migration proposal; no migration, database reset, deployment, or live verification was performed.

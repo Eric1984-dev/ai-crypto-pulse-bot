@@ -162,7 +162,7 @@ test("1h Donchian breakout entries require both BTC and ETH daily EMA50 regimes"
   assert.match(blocked.reason, /BTC_ETH_REGIME_OFF/);
 });
 
-test("daily cross-sectional momentum ranks positive 3d/7d returns and exits below rank 8", () => {
+test("daily cross-sectional momentum holds the top eight and exits at rank 9 or worse", () => {
   const rows = Array.from({ length: 12 }, (_, index) =>
     createMarketData(`COIN${String(index + 1).padStart(2, "0")}-EUR`, {
       daily: "up"
@@ -184,17 +184,21 @@ test("daily cross-sectional momentum ranks positive 3d/7d returns and exits belo
     strategy_version === crossVersion
   );
   const rankSix = crossDecisions.find(({ indicators }) => indicators.rank === 6).symbol;
+  const rankEight = crossDecisions.find(({ indicators }) => indicators.rank === 8).symbol;
   const rankNine = crossDecisions.find(({ indicators }) => indicators.rank === 9).symbol;
   const held = analyze(rows, {
     openPositions: [
       { symbol: rankSix, strategy_version: crossVersion },
+      { symbol: rankEight, strategy_version: crossVersion },
       { symbol: rankNine, strategy_version: crossVersion }
     ]
   });
 
   assert.equal(decisionFor(held, crossVersion, rankSix).decision, "HOLD");
   assert.match(decisionFor(held, crossVersion, rankSix).reason, /HYSTERESIS/);
+  assert.equal(decisionFor(held, crossVersion, rankEight).decision, "HOLD");
   assert.equal(decisionFor(held, crossVersion, rankNine).decision, "SELL");
+  assert.match(decisionFor(held, crossVersion, rankNine).reason, /XSMOM_OUTSIDE_TOP_8/);
   assert.equal(
     crossDecisions.filter(({ decision }) => decision === "BUY").length,
     5

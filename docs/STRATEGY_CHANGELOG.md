@@ -41,8 +41,9 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
 
 - Move EMA(12/26) and Donchian-55 entries/exits to closed 1h candles while
   retaining volume and daily BTC/ETH regime filters.
-- Rebalance cross-sectional momentum daily using 3d/7d returns; enter the top
-  five and exit below rank eight.
+- Rebalance cross-sectional momentum at least 24 hours after an executed XSMOM
+  trade using 3d/7d returns; enter the top five, hold ranks 1-8, and exit at
+  rank 9 or worse.
 - Keep all position, portfolio, cooldown, fee/slippage, drawdown, emergency,
   and exit controls unchanged. Count legacy v3.0 positions against the same
   three-position strategy-family limit.

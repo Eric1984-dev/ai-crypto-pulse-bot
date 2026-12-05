@@ -4,7 +4,7 @@
 
 The package is an isolated Node.js runtime for the existing Raspberry Pi PostgreSQL database. The Phase 4 API remains read-only. Phase 5's one-shot Bitvavo ingestion and Phase 6's one-shot AI command remain available for explicit operation; Phase 7 also wires them into the long-running Node.js runtime with paper-only trade processing.
 
-The runtime uses only the existing `AI_Crypto_Bot_Watched_Markets` universe and existing PostgreSQL tables. The paper worker applies stored AI decisions and one position-aware ATR trailing exit; it does not invoke the experimental shadow-exit evaluator, database AI, or exchange order functions. The paper role reads 5-minute candles for the exit ATR and updates persisted high-water/stop state. The API, ingestion, AI, and paper-trading roles are separately validated; the latter three use bounded worker connections. No schema creation, migration, seed, live trade, or private exchange API is performed by the runtime.
+The runtime uses only the existing `AI_Crypto_Bot_Watched_Markets` universe and existing PostgreSQL tables. The paper worker applies stored AI decisions and the current versioned PAPER exit policy; it does not invoke the experimental shadow-exit evaluator, database AI, or exchange order functions. For v3 positions, closed 1-minute candles drive stop and partial-exit triggers, while closed 4-hour candles provide ATR for trailing stops. The worker updates persisted high-water/stop state. The API, ingestion, AI, and paper-trading roles are separately validated; the latter three use bounded worker connections. No schema creation, migration, seed, live trade, or private exchange API is performed by the runtime.
 
 ## Lifecycle and database access
 

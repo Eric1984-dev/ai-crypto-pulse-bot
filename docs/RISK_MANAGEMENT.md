@@ -10,7 +10,8 @@ The operator reports the active decision streams are `3.1.0-ema-1h` (1h EMA 12/2
 volume confirmation, daily close above EMA50), `3.1.0-donchian-1h` (1h
 Donchian-55 breakout with BTC/ETH daily-EMA50 regime), and
 `3.1.0-xsmom-daily` (positive 3d/7d cross-sectional momentum, top-five entries,
-rank-eight exits, daily rebalance). They use one portfolio and shared cash.
+holds ranks 1-8 and exits at rank 9 or worse, with a rebalance due every 24
+hours after an executed XSMOM trade). They use one portfolio and shared cash.
 The operator reports the v3.1 runtime and Phase 8.20 metrics-view migration
 deployed/applied on the Pi; the exact runtime build has not been independently
 fingerprinted. The shared metrics query showed zero closed v3.1 positions at
@@ -31,8 +32,9 @@ The 10%-of-portfolio position-notional cap, five-percent daily drawdown block,
 15% portfolio drawdown block, 20% emergency stop, 0.25% fee, and 0.10%
 slippage per side remain. The hard position stop targets a 5% modeled net loss.
 EMA/Donchian positions additionally use a 2.5 × closed 4h ATR trailing stop;
-EMA cross-down and Donchian 20-bar-low/regime exits are decision-driven. Closed
-1m-candle lows are checked during the existing five-minute runtime cycle.
+EMA cross-down and Donchian 20-bar-low/regime exits are decision-driven. Closed 1m-candle triggers are evaluated by the separate one-minute exit-only
+monitor and during the full paper cycle. The scheduler defers and coalesces
+monitor checks that overlap a full cycle, then runs them at safe boundaries.
 Missing minute bars are reported but do not prevent checking other valid bars.
 A trigger discovered more than one runtime cycle after its candle is not filled
 at that historical candle's open: a fresh current mark is used, otherwise the
@@ -176,9 +178,10 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   - **Donchian:** either the BTC/ETH daily regime is off or unavailable (both
     BTC and ETH daily closes must be above their EMA(50)), or the held market's
     closed 4h candle closes below the lowest low of the preceding 20 bars.
-  - **XSMOM:** at a due rebalance (at least three days after the latest executed
-    XSMOM trade), an otherwise eligible held market is unranked or falls below
-    rank 10. An ineligible market produces WAIT before this rank-exit check.
+  - **XSMOM:** at a due rebalance (at least 24 hours after the latest executed
+    XSMOM trade), an otherwise eligible held market is unranked or outside the
+    top eight (rank 9 or worse). An ineligible market produces WAIT before this
+    rank-exit check.
     Separately, the automatic net-profit stop activates at +0.5% of entry cost,
     then protects at least 0.25% estimated net profit and follows the
     high-water mark at 1.5 × closed 4h ATR.

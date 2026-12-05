@@ -755,7 +755,7 @@ test("position AI status explains v3.1 signal rules and candle exclusions", () =
       version: "3.1.0-xsmom-daily",
       name: "CryptoPulse Cross-Sectional Momentum Daily",
       decision: "SELL",
-      reason: "XSMOM_OUTSIDE_TOP_10: exit.",
+      reason: "XSMOM_OUTSIDE_TOP_8: exit.",
       indicators: {
         universeEligible: true,
         marketData: { available: true },

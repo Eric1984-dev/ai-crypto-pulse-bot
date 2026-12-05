@@ -415,21 +415,28 @@ No Phase 16.1 implementation or production rollout has started.
 
 ## Paper Position Exit Policy
 
-Status:
-One active PAPER policy; the separate shadow candidate grid is no longer evaluated during paper-trading cycles.
+The current repository's v3 paper executor honors fresh AI SELL decisions and
+also applies these simulated, versioned position exits:
 
-The executor still honors fresh AI SELL decisions and also runs a position-aware stop policy:
+- Every v3 position has a hard stop targeting a 5% modeled net loss after
+  entry and exit fees and slippage.
+- EMA and Donchian positions use a 2.5 × ATR trail based on 15 consecutive,
+  closed 4h candles.
+- XSMOM protection arms after estimated net profit reaches 0.5% of entry
+  cost, then protects at least 0.25% modeled net profit and trails by 1.5 ×
+  closed 4h ATR.
+- Every v3 position can take one 50% partial exit at a 1.0% estimated net
+  profit; the remainder retains its stop and strategy exits.
+- Closed 1m candles drive stop and partial-exit triggers. A separate
+  one-minute exit-only monitor evaluates open positions; the scheduler
+  defers/coalesces checks that overlap a full runtime cycle.
 
-- Maintain a modeled maximum net-loss trigger at 5% of the fee/slippage-inclusive entry cost basis, including modeled exit costs.
-- Arm after the position's high-water mark could realize at least €3 net after entry cost basis, exit fee, and slippage.
-- Ratchet the exit floor to the greater of the +€3 net floor or high-water mark minus 1.5 × ATR from 15 consecutive, closed 5-minute candles.
-- Close on a fresh stored market mark at or below the more protective active stop.
-- Do not create or advance the ATR trail when candle history is missing, stale, incomplete, misaligned, or gapped; the modeled maximum-loss stop remains active.
-- Do not use a fixed take-profit. Price gaps or execution beyond modeled costs can exceed the 5% trigger.
-
-This is an initial paper-trading configuration, not a validated profitability claim. The export replay was limited and did not establish that these rules improve profitability. Review outcomes after a meaningful sample of closed trades before tuning thresholds. The [Phase 8.14 migration](raspberry-pi/migrations/phase-8.14-position-aware-trailing-exits.sql) and [Phase 8.17 migration](raspberry-pi/migrations/phase-8.17-paper-entry-alignment-and-loss-stop.sql) must be reviewed and applied by the operator after the required audit migrations and before deploying the updated Pi runtime; this task has not applied them.
-- Break-even Protection
-- Partial Exits
+These are paper-only modeled outcomes, not exchange orders or guaranteed fills.
+Gaps, stale data, and execution delay can exceed modeled thresholds. The
+settings remain experimental and do not establish profitability. See
+[`docs/RISK_MANAGEMENT.md`](docs/RISK_MANAGEMENT.md) for the full safeguards
+and limitations. The operator reports the v3 runtime and relevant migrations
+deployed; the active Pi build has not been independently fingerprinted.
 
 Important:
 
