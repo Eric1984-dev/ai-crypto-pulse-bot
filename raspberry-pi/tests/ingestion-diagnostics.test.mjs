@@ -90,6 +90,37 @@ test("diagnostics distinguish PostgreSQL connection and query failures", () => {
   assert.equal(queryDiagnostic.causeCode, "23505");
 });
 
+test("diagnostics classify node-postgres timeouts that have no error code", () => {
+  const queryTimeout = createIngestionFailureDiagnostic(
+    new Error("Query read timeout"),
+    { component: "postgres-write-transaction" }
+  );
+  const connectionTimeout = createIngestionFailureDiagnostic(
+    new Error("timeout exceeded when trying to connect"),
+    { component: "postgres-write-transaction" }
+  );
+
+  assert.equal(queryTimeout.code, "POSTGRES_QUERY_TIMEOUT");
+  assert.equal(queryTimeout.category, "database_query_timeout");
+  assert.equal(queryTimeout.message, "PostgreSQL query exceeded the client-side query timeout.");
+  assert.equal(connectionTimeout.code, "POSTGRES_CONNECTION_TIMEOUT");
+  assert.equal(connectionTimeout.category, "database_connection_timeout");
+  assert.equal(
+    connectionTimeout.message,
+    "PostgreSQL connection-pool acquisition timed out."
+  );
+});
+
+test("unexpected PostgreSQL errors include a sanitized bounded cause message", () => {
+  const diagnostic = createIngestionFailureDiagnostic(
+    new Error("Unexpected failure; password=do-not-log"),
+    { component: "postgres-write-transaction" }
+  );
+
+  assert.equal(diagnostic.causeMessage, "Unexpected failure; password=[REDACTED]");
+  assert.ok(!diagnostic.causeMessage.includes("do-not-log"));
+});
+
 test("configuration and unexpected failures always have a meaningful non-UNKNOWN code", () => {
   const configurationError = withIngestionDiagnosticComponent(
     new Error("Missing required runtime setting: DATABASE_PASSWORD"),

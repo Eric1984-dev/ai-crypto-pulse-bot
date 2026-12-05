@@ -56,7 +56,12 @@ export function createIngestionFailureDiagnostic(error, {
     component: resolvedComponent,
     ...(classification.causeCode ? { causeCode: classification.causeCode } : {}),
     ...(Number.isInteger(httpStatus) ? { httpStatus } : {}),
-    ...(root?.name ? { causeName: sanitizeDiagnosticText(root.name) } : {})
+    ...(root?.name ? { causeName: sanitizeDiagnosticText(root.name) } : {}),
+    ...(resolvedComponent.includes("postgres")
+      && classification.category === "unexpected"
+      && rootMessage
+      ? { causeMessage: sanitizeDiagnosticText(rootMessage) }
+      : {})
   };
 
   if (env.NODE_ENV === "development") {
@@ -91,6 +96,22 @@ function classifyFailure({ chain, codes, component, httpStatus }) {
   const isPostgres = component.includes("postgres")
     || errorNames.some((name) => name.startsWith("RepositoryUnavailableError")
       || name.startsWith("MarketIngestionStorageError"));
+  const errorMessages = chain.map((item) => readMessage(item).toLowerCase());
+
+  if (isPostgres && errorMessages.some((message) => message.includes("query read timeout"))) {
+    return {
+      code: "POSTGRES_QUERY_TIMEOUT",
+      category: "database_query_timeout"
+    };
+  }
+
+  if (isPostgres && errorMessages.some((message) =>
+    message.includes("timeout exceeded when trying to connect"))) {
+    return {
+      code: "POSTGRES_CONNECTION_TIMEOUT",
+      category: "database_connection_timeout"
+    };
+  }
 
   if (Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599) {
     return {
@@ -319,6 +340,10 @@ function safeDiagnosticMessage(classification, component, rootMessage) {
       return component.includes("bitvavo")
         ? "Bitvavo connection failed."
         : "PostgreSQL connection failed.";
+    case "database_connection_timeout":
+      return "PostgreSQL connection-pool acquisition timed out.";
+    case "database_query_timeout":
+      return "PostgreSQL query exceeded the client-side query timeout.";
     case "database_query":
       return `PostgreSQL query failed${sqlState}.`;
     case "database_write":

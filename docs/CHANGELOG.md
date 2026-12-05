@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Raise the per-query timeout for scheduled AI decision-batch writes to a bounded 15-second minimum, classify node-postgres query/pool timeouts that lack error codes, and include sanitized cause text for otherwise-unclassified PostgreSQL failures. The 2026-12-05 Pi evidence points to client-side query timeouts; post-rollout verification remains pending.
 - Prune the unused Raspberry Pi health handler and retired Supabase project config, refresh stale phase/instruction text, and clarify focused test selection; retain Near Buy because the dashboard and Pi API still use it.
 - Clarify the dashboard's v3.1 strategies, signal-versus-entry distinction, strategy-specific context, and candle-data exclusions; document the active data tables. No signal logic or risk controls changed.
 - Add a per-strategy-version Analytics funnel for BUY decisions, audited execution attempts, executed entries, global/per-strategy position-limit and occupied-market blocks, other skips, duplicates, current open positions, and distinct closures in the selected period. Reuse existing APIs/tables; no migration or Vercel function added. Pi/dashboard rollout remains operator-managed.

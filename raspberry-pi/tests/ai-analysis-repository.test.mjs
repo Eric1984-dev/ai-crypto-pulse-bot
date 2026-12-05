@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  AI_DECISION_WRITE_QUERY_TIMEOUT_MS,
   AI_DECISION_WRITE_BATCH_SIZE,
   AiAnalysisRepository
 } from "../src/repositories/ai-analysis-repository.mjs";
@@ -8,13 +9,23 @@ import {
 const logger = { error() {} };
 const ANALYSIS_RUN_ID = "00000000-0000-4000-8000-000000000099";
 
-function createPool({ query } = {}) {
+function createPool({ query, queryTimeoutMs } = {}) {
   const calls = [];
   const client = {
-    async query(sql, values = []) {
-      calls.push({ sql, values });
+    ...(queryTimeoutMs === undefined
+      ? {}
+      : { connectionParameters: { query_timeout: queryTimeoutMs } }),
+    async query(input, values = []) {
+      const queryConfig = typeof input === "object" ? input : null;
+      const sql = queryConfig ? queryConfig.text : input;
+      const queryValues = queryConfig ? queryConfig.values || [] : values;
+      calls.push({
+        sql,
+        values: queryValues,
+        ...(queryConfig ? { queryConfig } : {})
+      });
       if (query) {
-        return query(sql, values);
+        return query(sql, queryValues);
       }
       return { rows: [], rowCount: 0 };
     },
@@ -153,9 +164,33 @@ test("AI decision writes use one bounded transaction and the existing primary ke
   assert.equal(insert.values[8], input[0].timestamp);
   assert.equal(insert.values[9], ANALYSIS_RUN_ID);
   assert.equal(insert.values[10], input[0].market_price);
+  const decisionWriteCalls = pool.calls.filter(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')
+    || sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"'));
+  assert.equal(decisionWriteCalls.length, 2);
+  assert.ok(decisionWriteCalls.every(({ queryConfig }) =>
+    queryConfig.query_timeout === AI_DECISION_WRITE_QUERY_TIMEOUT_MS));
   assert.ok(pool.calls.some(({ sql }) =>
     sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"')));
   assert.doesNotMatch(insert.sql, /BTC-EUR|Daily trend/);
+});
+
+test("AI decision writes retain a configured query timeout above the minimum", async () => {
+  const pool = createPool({
+    queryTimeoutMs: 20_000,
+    query: async (sql, values) => sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')
+      ? { rows: [{ id: values[0] }], rowCount: 1 }
+      : { rows: [], rowCount: 0 }
+  });
+  const repository = new AiAnalysisRepository(pool, { logger });
+
+  await repository.insertDecisions([decision()], { analysisRunId: ANALYSIS_RUN_ID });
+
+  const decisionWriteCalls = pool.calls.filter(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')
+    || sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"'));
+  assert.ok(decisionWriteCalls.every(({ queryConfig }) =>
+    queryConfig.query_timeout === 20_000));
 });
 
 test("failed AI decision writes identify their PostgreSQL operation", async () => {
@@ -163,7 +198,7 @@ test("failed AI decision writes identify their PostgreSQL operation", async () =
   const pool = createPool({
     query: async (sql) => {
       if (sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')) {
-        throw new Error("query failed");
+        throw new Error("Query read timeout");
       }
       return { rows: [], rowCount: 0 };
     }
@@ -179,6 +214,10 @@ test("failed AI decision writes identify their PostgreSQL operation", async () =
   assert.equal(
     logs.find(({ event }) => event === "postgres_write_transaction_failed").operationName,
     "ai_decision_batch"
+  );
+  assert.equal(
+    logs.find(({ event }) => event === "postgres_write_transaction_failed").code,
+    "POSTGRES_QUERY_TIMEOUT"
   );
 });
 

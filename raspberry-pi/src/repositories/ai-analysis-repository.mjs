@@ -18,6 +18,7 @@ import {
 export const MAX_AI_ANALYSIS_MARKETS = 500;
 export const MAX_AI_ANALYSIS_DECISIONS = MAX_AI_ANALYSIS_MARKETS * PAPER_STRATEGIES.length;
 export const AI_DECISION_WRITE_BATCH_SIZE = 50;
+export const AI_DECISION_WRITE_QUERY_TIMEOUT_MS = 15_000;
 
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -367,7 +368,7 @@ export class AiAnalysisRepository {
               + `$${firstParameter + 12}::timestamptz, $${firstParameter + 13}::numeric, `
               + `$${firstParameter + 14}::numeric)`;
           });
-          const insertResult = await client.query(`
+          const insertResult = await queryDecisionWrite(client, `
             INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
               (id, symbol, decision, confidence, indicators, reason,
                strategy_name, strategy_version, created_at, analysis_run_id,
@@ -381,7 +382,8 @@ export class AiAnalysisRepository {
 
           const duplicateDecisions = batch.filter(({ id }) => !insertedIds.has(id));
           if (duplicateDecisions.length) {
-            const existingResult = await client.query(
+            const existingResult = await queryDecisionWrite(
+              client,
               EXISTING_DECISIONS_SQL,
               [duplicateDecisions.map(({ id }) => id)]
             );
@@ -403,7 +405,7 @@ export class AiAnalysisRepository {
             linkValues.push(analysisRunId, decision.id);
             return `($${parameterOffset + 1}::uuid, $${parameterOffset + 2}::uuid)`;
           });
-          await client.query(`
+          await queryDecisionWrite(client, `
             INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"
               (analysis_run_id, decision_id)
             VALUES ${linkRows.join(", ")}
@@ -426,6 +428,17 @@ export class AiAnalysisRepository {
       );
     }
   }
+}
+
+function queryDecisionWrite(client, text, values) {
+  return client.query({
+    text,
+    values,
+    query_timeout: Math.max(
+      AI_DECISION_WRITE_QUERY_TIMEOUT_MS,
+      client.connectionParameters?.query_timeout || 0
+    )
+  });
 }
 
 function validateAnalysisRunStart({ analysisRunId, startedAt, strategyHash, strategyVersions }) {
