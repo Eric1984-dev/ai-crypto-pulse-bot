@@ -57,6 +57,7 @@ function createHarness({
   fetchCandles,
   fetchTicker,
   failSnapshotWriteFor,
+  writeDelayMs = 0,
   loggerOverride = logger
 } = {}) {
   const calls = {
@@ -68,8 +69,25 @@ function createHarness({
     candleRequests: [],
     targetedTickerRequests: [],
     gaps: [],
-    gapRetries: []
+    gapRetries: [],
+    activeWrites: 0,
+    maxConcurrentWrites: 0
   };
+  async function trackedWrite(operation) {
+    calls.activeWrites += 1;
+    calls.maxConcurrentWrites = Math.max(
+      calls.maxConcurrentWrites,
+      calls.activeWrites
+    );
+    try {
+      if (writeDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, writeDelayMs));
+      }
+      return await operation();
+    } finally {
+      calls.activeWrites -= 1;
+    }
+  }
   const watchedMarketsRepository = {
     async listEnabled() {
       calls.marketReads += 1;
@@ -89,41 +107,51 @@ function createHarness({
         .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)]));
     },
     async markCandleGapRetried(symbol, interval, gapStartAt, retriedAt) {
-      calls.gapRetries.push({ symbol, interval, gapStartAt, retriedAt });
+      await trackedWrite(async () => {
+        calls.gapRetries.push({ symbol, interval, gapStartAt, retriedAt });
+      });
     },
     async recordCandleGaps(rows) {
-      calls.gaps.push(...rows);
-      return rows.length;
+      return trackedWrite(async () => {
+        calls.gaps.push(...rows);
+        return rows.length;
+      });
     },
     async upsertSnapshots(rows) {
-      if (failSnapshotWriteFor && rows.some(({ symbol }) => symbol === failSnapshotWriteFor)) {
-        throw Object.assign(new Error("constraint failure"), { code: "23514" });
-      }
-      calls.snapshotBatches.push(rows.length);
-      calls.snapshots.push(...rows);
-      return rows.length;
+      return trackedWrite(async () => {
+        if (failSnapshotWriteFor && rows.some(({ symbol }) => symbol === failSnapshotWriteFor)) {
+          throw Object.assign(new Error("constraint failure"), { code: "23514" });
+        }
+        calls.snapshotBatches.push(rows.length);
+        calls.snapshots.push(...rows);
+        return rows.length;
+      });
     },
     async upsertCandles(rows) {
-      for (const row of rows) {
-        const key = `${row.symbol}\u0000${row.interval}\u0000${row.timestamp}`;
-        const existingIndex = calls.candles.findIndex((candle) =>
-          `${candle.symbol}\u0000${candle.interval}\u0000${candle.timestamp}` === key);
-        if (existingIndex === -1) {
-          calls.candles.push(row);
-        } else {
-          calls.candles[existingIndex] = row;
+      return trackedWrite(async () => {
+        for (const row of rows) {
+          const key = `${row.symbol}\u0000${row.interval}\u0000${row.timestamp}`;
+          const existingIndex = calls.candles.findIndex((candle) =>
+            `${candle.symbol}\u0000${candle.interval}\u0000${candle.timestamp}` === key);
+          if (existingIndex === -1) {
+            calls.candles.push(row);
+          } else {
+            calls.candles[existingIndex] = row;
+          }
+          const checkpointKey = `${row.symbol}:${row.interval}`;
+          const timestamp = Date.parse(row.timestamp);
+          if (timestamp > (checkpoints.get(checkpointKey) ?? -1)) {
+            checkpoints.set(checkpointKey, timestamp);
+          }
         }
-        const checkpointKey = `${row.symbol}:${row.interval}`;
-        const timestamp = Date.parse(row.timestamp);
-        if (timestamp > (checkpoints.get(checkpointKey) ?? -1)) {
-          checkpoints.set(checkpointKey, timestamp);
-        }
-      }
-      return rows.length;
+        return rows.length;
+      });
     },
     async insertScannerEvents(events) {
-      calls.events.push(...events);
-      return events.length;
+      return trackedWrite(async () => {
+        calls.events.push(...events);
+        return events.length;
+      });
     }
   };
   const bitvavoClient = {
@@ -255,6 +283,29 @@ test("full 102-market ingestion completes every snapshot and interval batch with
     ({ interval, batchCount: 21, refreshed: 102 })));
   assert.ok(harness.calls.candleRequests.every(({ limit, start }) => limit === 150 && start === null));
   assert.equal(harness.calls.events.length, 0);
+});
+
+test("candle requests stay concurrent while single-connection database writes are serialized", async () => {
+  const markets = watchedMarkets(5);
+  let activeRequests = 0;
+  let maximumConcurrentRequests = 0;
+  const harness = createHarness({
+    markets,
+    writeDelayMs: 2,
+    fetchCandles: async (_symbol, interval) => {
+      activeRequests += 1;
+      maximumConcurrentRequests = Math.max(maximumConcurrentRequests, activeRequests);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      activeRequests -= 1;
+      return [rawCandle(interval)];
+    }
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"] });
+
+  assert.equal(result.status, "completed");
+  assert.equal(maximumConcurrentRequests, 4);
+  assert.equal(harness.calls.maxConcurrentWrites, 1);
 });
 
 test("a new market bootstraps at most 150 closed candles for its interval", async () => {

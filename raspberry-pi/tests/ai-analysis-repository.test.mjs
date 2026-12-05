@@ -158,6 +158,30 @@ test("AI decision writes use one bounded transaction and the existing primary ke
   assert.doesNotMatch(insert.sql, /BTC-EUR|Daily trend/);
 });
 
+test("failed AI decision writes identify their PostgreSQL operation", async () => {
+  const logs = [];
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')) {
+        throw new Error("query failed");
+      }
+      return { rows: [], rowCount: 0 };
+    }
+  });
+  const repository = new AiAnalysisRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.insertDecisions([decision()], {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), { code: "AI_DECISION_WRITE_FAILED" });
+
+  assert.equal(
+    logs.find(({ event }) => event === "postgres_write_transaction_failed").operationName,
+    "ai_decision_batch"
+  );
+});
+
 test("decision primary-key conflicts are accepted only for identical payloads", async () => {
   const original = decision(7);
   const pool = createPool({

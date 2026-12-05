@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Serialize market-ingestion database writes through the existing single-connection worker pool while retaining up to four concurrent provider requests, preventing concurrent per-market writes from timing out while acquiring a pool client. Label AI decision-batch write diagnostics for faster production fault isolation.
 - Defer and coalesce one-minute position-exit checks that become due during the full runtime cycle, then run them at safe boundaries between stages without concurrent paper trading. Expose deferred status and scheduled time in monitoring/dashboard; Pi rollout remains operator-managed.
 - Remove the capped AI Decisions KPI and move Available Balance into the initially collapsed detailed P&L section; API decision data remains unchanged.
 - Distinguish logical paper trade counts from execution-row counts on Dashboard, Portfolio, and Trade History. Group SELL outcomes by `position_id` for trade counts and win/loss statistics, while retaining every execution row in history and using row counts for pagination. Pi API and static dashboard rollouts remain pending.

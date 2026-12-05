@@ -13,7 +13,7 @@ npm run ingest:market-data -- --intervals=1m
 npm run ingest:market-data -- --intervals=all
 ```
 
-An interval must be selected explicitly. The command handles every enabled market in batches of at most five, uses at most four concurrent provider requests, bootstraps a new market/interval with at most 150 historical candles, and retains a separate catch-up request limit of 500 candles. Writes are chunked at 100 candles. It exits after one pass and does not start a scheduler. A first `--intervals=all` run can request up to 91,800 candles for 102 markets; start with selected intervals and monitor Pi resources.
+An interval must be selected explicitly. The command handles every enabled market in batches of at most five and uses at most four concurrent provider requests. Database writes are serialized through the bounded worker connection so concurrent market workers cannot contend for a pool slot. New markets bootstrap at most 150 historical candles per interval; existing markets retain a separate catch-up request limit of 500 candles. Writes are chunked at 100 candles. It exits after one pass and does not start a scheduler. A first `--intervals=all` run can request up to 91,800 candles for 102 markets; start with selected intervals and monitor Pi resources.
 
 The existing `AI_Crypto_Bot_Market_Data` schema has a unique key on `symbol`, so it can retain only the latest snapshot per market. Ingestion upserts that row; snapshot history cannot be retained without changing the existing schema, which this phase prohibits. Candle rows remain historical and are checkpointed incrementally. No Supabase migration, schema change, market mutation, AI run, paper trade, or dashboard cutover is performed.
 

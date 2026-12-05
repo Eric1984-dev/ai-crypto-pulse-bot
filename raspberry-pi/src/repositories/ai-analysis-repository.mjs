@@ -411,7 +411,10 @@ export class AiAnalysisRepository {
           `, linkValues);
         }
         return Object.freeze({ stored, duplicates });
-      }, { logger: this.logger });
+      }, {
+        logger: this.logger,
+        operationName: "ai_decision_batch"
+      });
     } catch (error) {
       if (error instanceof AiAnalysisRepositoryError) {
         throw error;
