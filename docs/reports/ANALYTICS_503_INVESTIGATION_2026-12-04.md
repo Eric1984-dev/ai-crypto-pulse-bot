@@ -152,7 +152,43 @@ coverage. It does not execute a vacuum when applied, guarantee immediate
 cleanup, or prove that autovacuum lag caused the earlier intermittent
 five-second AI read timeout.
 
-The additive migration and operator verification steps are documented in the
-[Pi migration runbook](../../raspberry-pi/docs/database-migrations-on-pi.md).
-The migration has not been applied to production, and no production write was
-performed by this session.
+The operator subsequently reported applying the migration. Shared Pi output
+at approximately 2026-12-06 20:51 +01 showed all four configured options,
+592,723 estimated live tuples, 8,818 estimated dead tuples,
+`last_autovacuum=2026-12-06 20:47:24.609207+01`, and
+`autovacuum_count=1`. This confirms the reported configuration and a recorded
+autovacuum run, but does not prove that vacuum alone caused or will prevent
+the intermittent timeout. The output was shared by the operator and was not
+independently queried from this workspace. See the [Pi migration
+runbook](../../raspberry-pi/docs/database-migrations-on-pi.md).
+
+## Evidence to capture if an AI read times out again
+
+The current Pi runtime logs `postgres_read_api_failed` with a safe
+`operationName`, elapsed `durationMs`, and a classified failure code/category.
+For candle reads, the operation name includes the interval and zero-based
+batch number/size (for example, `ai_analysis_candles_1d_batch_4_size_4`). The
+AI analysis service also persists failed runs, including their failure code
+and market-universe order. This is sufficient to map the failed batch back to
+its symbols without logging SQL, parameters, or every market symbol in the
+journal.
+
+If another timeout occurs, preserve the complete journal output around the
+timestamp, including the `postgres_read_api_failed`,
+`ai_analysis_command_failed`, and `runtime_cycle_failed` events. Record the
+timestamp with timezone and the `operationName`, `durationMs`, `code`, and
+`category` fields. Then inspect the newest failed run and use its
+`market_universe` plus the batch number/size to identify the affected markets:
+
+```sql
+SELECT analysis_run_id, started_at, completed_at, failure_code, market_universe
+FROM public."AI_Crypto_Bot_Analysis_Runs"
+WHERE status = 'FAILED'
+ORDER BY started_at DESC
+LIMIT 5;
+```
+
+No additional runtime instrumentation is currently required for this
+investigation. Adding an analysis-run ID to each failure log could make
+correlation more direct, but the persisted failed-run record and timestamp
+already provide a practical correlation path.

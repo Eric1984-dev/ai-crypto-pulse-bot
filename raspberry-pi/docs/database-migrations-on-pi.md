@@ -780,3 +780,14 @@ interval, check `n_dead_tup`, `last_autovacuum`, and `autovacuum_count` in
 `pg_stat_user_tables` to confirm that maintenance is running. If the migration
 fails or the options do not match, stop and inspect the catalog; do not retry
 blindly.
+
+### Operator-reported verification (2026-12-06)
+
+The operator-shared Pi query output showed all four configured `reloptions`,
+592,723 estimated live tuples, 8,818 estimated dead tuples,
+`last_autovacuum=2026-12-06 20:47:24.609207+01`, and
+`autovacuum_count=1` at approximately 20:51 +01. This confirms the settings
+were present and an autovacuum run was recorded. The output was supplied by
+the operator and was not independently queried from this workspace; it does
+not establish that autovacuum alone caused or permanently resolves the prior
+timeout.
