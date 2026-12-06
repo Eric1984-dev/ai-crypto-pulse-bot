@@ -1022,7 +1022,7 @@ export class DashboardRepository {
       this.pool,
       PORTFOLIO_SQL,
       [SYSTEM_PROFILE_ID],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "analytics_portfolio" }
     );
     if (portfolioResult.rows.length > 1) {
       throw new RepositoryDataError("multiple system portfolios");
@@ -1319,23 +1319,27 @@ export class DashboardRepository {
     // parallel queues two behind the default four connections and can exceed
     // PG_CONNECTION_TIMEOUT_MS before those queries begin.
     const analyticsQueries = [
-      [ANALYTICS_POSITIONS_SQL, [portfolioRow.id, MAX_ANALYTICS_ROWS + 1]],
-      [ANALYTICS_TRADES_SQL, [portfolioRow.id, periodStart, periodEnd, MAX_ANALYTICS_ROWS + 1]],
-      [ANALYTICS_DECISION_SUMMARY_SQL, [periodStart, periodEnd]],
-      [ANALYTICS_STRATEGY_ACTIVITY_SQL, [portfolioRow.id, periodStart, periodEnd]],
-      [ANALYTICS_SNAPSHOTS_SQL, [portfolioRow.id, periodStart, periodEnd,
+      ["analytics_positions", ANALYTICS_POSITIONS_SQL,
+        [portfolioRow.id, MAX_ANALYTICS_ROWS + 1]],
+      ["analytics_trades", ANALYTICS_TRADES_SQL,
+        [portfolioRow.id, periodStart, periodEnd, MAX_ANALYTICS_ROWS + 1]],
+      ["analytics_decision_summary", ANALYTICS_DECISION_SUMMARY_SQL, [periodStart, periodEnd]],
+      ["analytics_strategy_activity", ANALYTICS_STRATEGY_ACTIVITY_SQL,
+        [portfolioRow.id, periodStart, periodEnd]],
+      ["analytics_snapshots", ANALYTICS_SNAPSHOTS_SQL, [portfolioRow.id, periodStart, periodEnd,
         MAX_ANALYTICS_ROWS + 1, MAX_ANALYTICS_ROWS + 1]],
-      [ANALYTICS_SOURCE_COUNTS_SQL, [portfolioRow.id, periodStart, periodEnd]],
-      [ANALYTICS_SHADOW_EXIT_SQL, [portfolioRow.id, periodStart, periodEnd,
+      ["analytics_source_counts", ANALYTICS_SOURCE_COUNTS_SQL,
+        [portfolioRow.id, periodStart, periodEnd]],
+      ["analytics_shadow_exits", ANALYTICS_SHADOW_EXIT_SQL, [portfolioRow.id, periodStart, periodEnd,
         MAX_ANALYTICS_ROWS + 1]]
     ];
     const analyticsResults = [];
-    for (const [sql, values] of analyticsQueries) {
+    for (const [operationName, sql, values] of analyticsQueries) {
       analyticsResults.push(await queryReadOnly(
         this.pool,
         sql,
         values,
-        { logger: this.logger }
+        { logger: this.logger, operationName }
       ));
     }
     const [positionsResult, tradesResult, decisionSummaryResult, strategyActivityResult,
@@ -1382,7 +1386,7 @@ export class DashboardRepository {
         this.pool,
         ANALYTICS_LINKED_DECISIONS_SQL,
         [decisionIds, periodStart, periodEnd, MAX_ANALYTICS_ROWS + 1],
-        { logger: this.logger }
+        { logger: this.logger, operationName: "analytics_linked_decisions" }
       );
     const decisions = decisionsResult.rows.slice(0, MAX_ANALYTICS_ROWS)
       .map(normalizeAnalyticsDecision);
@@ -1440,7 +1444,7 @@ export class DashboardRepository {
       this.pool,
       ANALYTICS_RUN_HISTORY_SQL,
       [cutoff, now.toISOString(), limit + 1],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "analytics_run_history" }
     );
     if (result.rows.length > limit) {
       return Object.freeze({
@@ -1465,7 +1469,7 @@ export class DashboardRepository {
       this.pool,
       LATEST_ANALYTICS_RUN_SQL,
       [period, before.toISOString()],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "analytics_latest_run" }
     );
     return result.rows[0] ? normalizeAnalyticsRun(result.rows[0]) : null;
   }

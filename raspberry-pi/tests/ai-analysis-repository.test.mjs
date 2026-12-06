@@ -95,6 +95,30 @@ test("AI reads use bounded parameterized queries with explicit source columns", 
   assert.ok(pool.calls.every(({ sql }) => !/SELECT\s+\*/i.test(sql)));
 });
 
+test("AI read failures identify the operation without logging query values", async () => {
+  const logs = [];
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market')) {
+        throw Object.assign(new Error("private query details"), {
+          code: "POSTGRES_QUERY_TIMEOUT"
+        });
+      }
+      return { rows: [] };
+    }
+  });
+  const repository = new AiAnalysisRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.listSnapshots(["BTC-EUR"]));
+
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].operationName, "ai_analysis_market_snapshots");
+  assert.ok(Number.isInteger(logs[0].durationMs));
+  assert.doesNotMatch(JSON.stringify(logs[0]), /BTC-EUR|private query details/);
+});
+
 test("analysis run lifecycle persists the strategy fingerprint and explicit terminal state", async () => {
   const pool = createPool({
     query: async (sql) => sql.includes("UPDATE public.\"AI_Crypto_Bot_Analysis_Runs\"")

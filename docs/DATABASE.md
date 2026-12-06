@@ -7,13 +7,13 @@
 For development diagnostics, the operator can open a local SSH tunnel to the Raspberry Pi:
 
 ```bash
-ssh -N -L 5433:localhost:5432 eric@192.168.0.121
+ssh -N -L 5433:localhost:5432 eric@192.168.0.50
 ```
 
 While that tunnel is open, connect to the existing PostgreSQL database at `localhost:5433` using the configured PostgreSQL client and the existing local database name and credentials. The SSH tunnel forwards the connection; it does not supply database credentials. The operator starts and stops the tunnel. Copilot must not manage the tunnel, and should ask the operator to open it if database access is unavailable.
 
 For operator-run schema migrations, the preferred workflow is Windows
-PowerShell invoking SSH to `eric@192.168.0.121`; run the checked-in migration
+PowerShell invoking SSH to `eric@192.168.0.50`; run the checked-in migration
 from the Pi checkout with `sudo -u postgres psql --file=...`. This avoids
 Windows-side PostgreSQL credentials and copying migration files when the
 operator has already pulled the repository on the Pi. See the

@@ -446,6 +446,44 @@ test("analytics aggregates large decision histories without loading every decisi
   }
 });
 
+test("analytics decision-summary failures are identified in safe PostgreSQL logs", async () => {
+  const logs = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql) {
+          if (sql === "BEGIN READ ONLY" || sql === "COMMIT" || sql === "ROLLBACK") {
+            return { rows: [] };
+          }
+          if (sql.includes('public."AI_Crypto_Bot_Portfolios"')) {
+            return { rows: [{ id: "00000000-0000-4000-8000-000000000001" }] };
+          }
+          if (sql.includes("WITH decisions AS")) {
+            throw Object.assign(new Error("private query details"), {
+              code: "POSTGRES_QUERY_TIMEOUT"
+            });
+          }
+          return { rows: [] };
+        },
+        release() {}
+      };
+    }
+  };
+  const repository = new DashboardRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.getAnalytics({
+    period: "30d",
+    now: new Date("2026-12-06T03:00:00.000Z")
+  }));
+
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].operationName, "analytics_decision_summary");
+  assert.ok(Number.isInteger(logs[0].durationMs));
+  assert.doesNotMatch(JSON.stringify(logs[0]), /private query details/);
+});
+
 test("analytics repository performs source reads sequentially to fit the bounded pool", async () => {
   const database = await createDatabase();
   let activeConnections = 0;

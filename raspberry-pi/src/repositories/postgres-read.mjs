@@ -1,5 +1,8 @@
+import { performance } from "node:perf_hooks";
 import { withReadOnlyTransaction } from "../database/read-only-transaction.mjs";
 import { createIngestionFailureDiagnostic } from "../services/ingestion-diagnostics.mjs";
+
+const OPERATION_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
 export class RepositoryUnavailableError extends Error {
   constructor(cause) {
@@ -18,7 +21,17 @@ export class RepositoryDataError extends Error {
   }
 }
 
-export async function queryReadOnly(pool, sql, values = [], { logger = console } = {}) {
+export async function queryReadOnly(
+  pool,
+  sql,
+  values = [],
+  { logger = console, operationName } = {}
+) {
+  if (operationName !== undefined
+    && (typeof operationName !== "string" || !OPERATION_NAME_PATTERN.test(operationName))) {
+    throw new TypeError("A safe PostgreSQL read operation name is required.");
+  }
+  const startedAt = performance.now();
   try {
     return await withReadOnlyTransaction(
       pool,
@@ -29,11 +42,17 @@ export async function queryReadOnly(pool, sql, values = [], { logger = console }
     if (logger && typeof logger.error === "function") {
       logger.error(JSON.stringify({
         event: "postgres_read_api_failed",
+        ...(operationName ? { operationName } : {}),
+        durationMs: elapsedMs(startedAt),
         ...createIngestionFailureDiagnostic(error, { component: "postgres-read" })
       }));
     }
     throw new RepositoryUnavailableError(error);
   }
+}
+
+function elapsedMs(startedAt) {
+  return Math.max(0, Math.round(performance.now() - startedAt));
 }
 
 export function readPositiveLimit(value, max, fallback) {

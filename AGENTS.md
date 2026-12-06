@@ -1010,7 +1010,7 @@ Copilot may:
 The operator can provide local database access by opening this SSH tunnel:
 
 ```bash
-ssh -N -L 5433:localhost:5432 eric@192.168.0.121
+ssh -N -L 5433:localhost:5432 eric@192.168.0.50
 ```
 
 While the tunnel is open, connect to `localhost:5433` using the existing configured PostgreSQL client and credentials. The user manages the tunnel; do not start, stop, or leave it running on the user's behalf. If the database is unreachable, ask whether the tunnel is open before assuming a database or migration problem. Use read-only queries by default; production writes and migrations require explicit user authorization and the documented migration procedure.

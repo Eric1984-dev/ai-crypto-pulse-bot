@@ -248,7 +248,7 @@ export class AiAnalysisRepository {
       this.pool,
       MARKET_SNAPSHOTS_SQL,
       [symbols, MAX_AI_ANALYSIS_MARKETS],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "ai_analysis_market_snapshots" }
     );
     return result.rows;
   }
@@ -258,7 +258,7 @@ export class AiAnalysisRepository {
       this.pool,
       PAPER_STRATEGY_POSITIONS_SQL,
       [SYSTEM_PROFILE_ID],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "ai_analysis_strategy_context" }
     );
     const portfolioIds = new Set(portfolioResult.rows.map(({ portfolio_id }) => portfolio_id));
     if (portfolioIds.size > 1) {
@@ -294,7 +294,7 @@ export class AiAnalysisRepository {
       this.pool,
       LATEST_XSMOM_TRADE_SQL,
       [portfolioId, ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily"]],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "ai_analysis_latest_xsmom_trade" }
     );
     const latestXsmomTradeAt = tradeResult.rows[0]?.latest_trade_at ?? null;
     if (latestXsmomTradeAt !== null && !Number.isFinite(new Date(latestXsmomTradeAt).getTime())) {
@@ -322,7 +322,10 @@ export class AiAnalysisRepository {
       this.pool,
       LATEST_CANDLES_SQL,
       [symbols, interval, boundedLimit],
-      { logger: this.logger }
+      {
+        logger: this.logger,
+        operationName: `ai_analysis_candles_${interval}_batch_${symbols.length}`
+      }
     );
     return result.rows;
   }

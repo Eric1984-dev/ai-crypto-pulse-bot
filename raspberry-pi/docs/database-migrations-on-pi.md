@@ -9,10 +9,10 @@ voer ieder bestand afzonderlijk uit.
 ## Voorkeursworkflow vanaf Windows PowerShell
 
 De operator start de opdrachten lokaal in Windows PowerShell en gebruikt SSH
-om ze op de Pi uit te voeren. Na `ssh eric@192.168.0.121` zonder remote
+om ze op de Pi uit te voeren. Na `ssh eric@192.168.0.50` zonder remote
 opdracht zit de terminal in de Linux-shell van de Pi; typ daar geen
 PowerShell-syntaxis zoals `$Repo`, `Join-Path` of `Test-Path`. Gebruik voor
-remote opdrachten de vorm `ssh eric@192.168.0.121 '...'`. De PowerShell-shell
+remote opdrachten de vorm `ssh eric@192.168.0.50 '...'`. De PowerShell-shell
 blijft dan lokaal; de geciteerde opdracht wordt op de Pi uitgevoerd.
 
 De voorkeur is de migratie na de operator-beheerde `git pull` vanaf de
@@ -25,7 +25,7 @@ terwijl de runtime actief is.
 Controleer vanuit Windows PowerShell de Pi-checkout, commit en het migratiebestand:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short --branch && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot && git status --short --branch && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
 ```
 
 Als het bestand of de gewenste commit ontbreekt, stop dan eerst de runtime,
@@ -33,22 +33,22 @@ controleer dat `git status --short` geen lokale wijzigingen toont en voer
 vervolgens de Pi-update uit:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git status --short'
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot && git pull --ff-only && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot && git status --short'
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot && git pull --ff-only && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
 ```
 
 Ga alleen door als de pull slaagt en `MIGRATION_FILE_OK` verschijnt. Stop daarna
 de runtime als die nog actief is. De uitvoer hoort `inactive` te zijn:
 
 ```powershell
-ssh eric@192.168.0.121 'sudo systemctl stop cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+ssh eric@192.168.0.50 'sudo systemctl stop cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
 ```
 
 Maak daarna een beveiligde databasebackup op de Pi. Ga alleen verder als
 `BACKUP_OK` verschijnt:
 
 ```powershell
-ssh eric@192.168.0.121 'umask 077; backup="$HOME/ai_crypto_bot_store-before-migration-$(date -u +%Y%m%dT%H%M%SZ).dump"; sudo -u postgres pg_dump -Fc --dbname=ai_crypto_bot_store > "$backup" && test -s "$backup" && pg_restore --list "$backup" >/dev/null && echo "BACKUP_OK:$backup"'
+ssh eric@192.168.0.50 'umask 077; backup="$HOME/ai_crypto_bot_store-before-migration-$(date -u +%Y%m%dT%H%M%SZ).dump"; sudo -u postgres pg_dump -Fc --dbname=ai_crypto_bot_store > "$backup" && test -s "$backup" && pg_restore --list "$backup" >/dev/null && echo "BACKUP_OK:$backup"'
 ```
 
 Voer vervolgens één migratiebestand per keer uit. `ON_ERROR_STOP` laat `psql`
@@ -58,7 +58,7 @@ hieronder is alleen voor migraties zonder verplichte sessie-instellingen.
 PowerShell/SSH/`psql`-stappen verderop:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.21-historical-analysis-context.sql'
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.21-historical-analysis-context.sql'
 ```
 
 Gebruik voor latere migraties hetzelfde commando en vervang alleen de
@@ -67,7 +67,7 @@ interactieve `psql`-sessie uit, zodat PowerShell en SSH geen aanhalingstekens
 uit mixed-case PostgreSQL-identifiers kunnen verwijderen:
 
 ```powershell
-ssh eric@192.168.0.121
+ssh eric@192.168.0.50
 ```
 
 Voer daarna op de Pi uit:
@@ -85,7 +85,7 @@ Start de runtime pas na een geslaagde migratie en verificatie en wanneer de
 bijbehorende runtimecode is geïnstalleerd:
 
 ```powershell
-ssh eric@192.168.0.121 'sudo systemctl start cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+ssh eric@192.168.0.50 'sudo systemctl start cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
 ```
 
 Verwacht `active`. Controleer daarna de runtime-status/logs volgens de
@@ -537,7 +537,7 @@ Do not substitute the same role for multiple identities. First open SSH from
 Windows PowerShell:
 
 ```powershell
-ssh eric@192.168.0.121
+ssh eric@192.168.0.50
 ```
 
 If the prompt already reads `eric@raspberrypi:~ $`, you are already in the Pi
@@ -702,14 +702,14 @@ After following the stop, backup, and checkout checks above, apply the
 migration as the PostgreSQL schema owner:
 
 ```powershell
-ssh eric@192.168.0.121 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.22-analytics-decision-summary-index.sql'
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.22-analytics-decision-summary-index.sql'
 ```
 
 Verify the index definition interactively to avoid PowerShell/SSH quote
 rewriting. Expect exactly one row with the included summary columns:
 
 ```powershell
-ssh -t eric@192.168.0.121
+ssh -t eric@192.168.0.50
 ```
 
 At the Pi shell, open `psql`:

@@ -64,3 +64,44 @@ Pi.
   optimized query 4,462 ms without temporary I/O.
 - Focused local repository tests: 16 passed.
 - Phase 8.22 PGlite migration test: 1 passed.
+
+## Follow-up: Current AI and Analytics timeouts
+
+Date: 2026-12-06
+
+A later read-only production check measured the current 30-day decision-summary
+query at **56.7 seconds** across 422,289 decision rows. It used the covering
+index-only scan, but still performed 113,619 heap fetches and read 13,453 shared
+blocks. This directly exceeds the confirmed `PG_QUERY_TIMEOUT_MS=5000` and
+explains the Analytics page failure. The earlier 4.462-second measurement was
+from a smaller dataset and no longer represents current performance.
+
+There are no stored rows in `AI_Crypto_Bot_Analytics_Runs`, so the API cannot
+use an existing persisted analytics result as a fast fallback. `pg_stat_statements`
+is unavailable, and the historical AI-analysis failure had no query label;
+the exact AI read that timed out therefore remains unverified.
+
+Additional read-only table statistics showed autovacuum enabled with no
+table-specific `reloptions`, `autovacuum_count=0`, `last_autovacuum=NULL`, and
+4,050 estimated dead tuples. Only 21,498 of 28,064 table pages were marked
+all-visible (about 76.6%), which is consistent with the 113,619 heap fetches
+and may contribute to the slow index-only scan. It does not prove that vacuum
+alone will bring the query below five seconds. The 61,086 `n_tup_ins` value
+cannot be interpreted as inserts since the last vacuum because the statistics
+reset timestamp is null.
+
+The read-only repository now logs a validated `operationName` and elapsed
+`durationMs` for failures, without SQL text or parameter values. AI-analysis
+reads and each Analytics source query have explicit operation names, so a
+subsequent failure will identify the slow read. This instrumentation does not
+reduce the 56.7-second Analytics query time. A one-time production
+`VACUUM (ANALYZE)` was authorized but could not be executed through the
+available read-only PostgreSQL integration; the operator then ran it manually.
+A subsequent read-only check confirmed `last_vacuum` at 2026-12-06 07:39 UTC,
+`last_analyze` at 07:39 UTC, and all-visible pages improved to 29,435 of 29,751
+(98.9%). The estimated dead-tuple count remained 4,050. The Analytics endpoint
+has not yet been revalidated after vacuum. No production write was performed
+by this session, and no migration or runtime/Vercel deployment was performed.
+
+Focused validation: 31 tests passed across the PostgreSQL read helper,
+AI-analysis repository, and dashboard repository; `git diff --check` passed.
