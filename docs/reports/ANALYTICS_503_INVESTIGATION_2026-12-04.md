@@ -105,3 +105,28 @@ by this session, and no migration or runtime/Vercel deployment was performed.
 
 Focused validation: 31 tests passed across the PostgreSQL read helper,
 AI-analysis repository, and dashboard repository; `git diff --check` passed.
+
+## Follow-up: AI daily-candle read timeout
+
+Date: 2026-12-06
+
+A later AI-analysis run failed at 2026-12-06 13:22 UTC. Its journal event
+identified `ai_analysis_candles_1d_batch_4`, with `POSTGRES_QUERY_TIMEOUT` after
+5,070 ms against the configured 5,000 ms client timeout. The preceding analysis
+runs completed. This is a separate issue from the Analytics decision-summary
+query: the failing read retrieves 1d candles for four markets.
+
+The candle table had 564,566 estimated live rows and 33,166 estimated dead
+tuples. Its composite `(symbol, interval, timestamp)` index exists. The table's
+last `autoanalyze` completed about 11 seconds before the failed run. These facts
+make transient database I/O or maintenance contention plausible, but they do
+not prove why that execution took five seconds. The failure label only recorded
+the batch size, not the batch ordinal, so the four symbols cannot be recovered
+from this historical event.
+
+The AI service now passes a zero-based batch ordinal into the candle-read
+operation name (for example, `ai_analysis_candles_1d_batch_12_size_4`). This
+does not log market symbols; the ordinal can be matched against the
+`market_universe` saved with the failed analysis run. The focused AI-analysis
+and repository tests passed: 17 passed; `git diff --check` passed. No
+production write or deployment was performed for this follow-up.

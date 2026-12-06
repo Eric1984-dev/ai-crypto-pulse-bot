@@ -93,10 +93,12 @@ export function createAiAnalysisService({
         for (let offset = 0; offset < markets.length; offset += AI_MARKET_BATCH_SIZE) {
           const marketBatch = markets.slice(offset, offset + AI_MARKET_BATCH_SIZE);
           const batchSymbols = marketBatch.map(({ symbol }) => symbol);
+          const batchIndex = offset / AI_MARKET_BATCH_SIZE;
 
           for (const interval of PAPER_STRATEGY_INTERVALS) {
             const rows = await aiAnalysisRepository.listLatestCandles(batchSymbols, interval, {
-              limit: MAX_CANDLES_PER_INTERVAL
+              limit: MAX_CANDLES_PER_INTERVAL,
+              batchIndex
             });
             appendCandleRows(candlesBySymbol, rows, batchSymbols, interval);
           }

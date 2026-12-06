@@ -309,10 +309,17 @@ export class AiAnalysisRepository {
     });
   }
 
-  async listLatestCandles(symbols, interval, { limit = MAX_CANDLES_PER_INTERVAL } = {}) {
+  async listLatestCandles(
+    symbols,
+    interval,
+    { limit = MAX_CANDLES_PER_INTERVAL, batchIndex } = {}
+  ) {
     validateSymbols(symbols);
     if (!AI_ANALYSIS_INTERVALS.includes(interval)) {
       throw new TypeError("A supported AI analysis interval is required.");
+    }
+    if (batchIndex !== undefined && (!Number.isSafeInteger(batchIndex) || batchIndex < 0)) {
+      throw new TypeError("A nonnegative AI candle batch index is required.");
     }
     const boundedLimit = readPositiveLimit(limit, MAX_CANDLES_PER_INTERVAL, MAX_CANDLES_PER_INTERVAL);
     if (symbols.length === 0) {
@@ -324,7 +331,9 @@ export class AiAnalysisRepository {
       [symbols, interval, boundedLimit],
       {
         logger: this.logger,
-        operationName: `ai_analysis_candles_${interval}_batch_${symbols.length}`
+        operationName: `ai_analysis_candles_${interval}_batch_${
+          batchIndex === undefined ? "unknown" : batchIndex
+        }_size_${symbols.length}`
       }
     );
     return result.rows;

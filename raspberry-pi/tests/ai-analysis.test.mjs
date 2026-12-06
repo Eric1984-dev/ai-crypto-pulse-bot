@@ -87,8 +87,8 @@ function createFixture({
       }
       return { openPositions: [], latestXsmomTradeAt };
     },
-    async listLatestCandles(requestedSymbols, interval, { limit }) {
-      calls.push({ symbols: [...requestedSymbols], interval, limit });
+    async listLatestCandles(requestedSymbols, interval, { limit, batchIndex }) {
+      calls.push({ symbols: [...requestedSymbols], interval, limit, batchIndex });
       if (interval === failInterval) {
         throw new Error("database failure");
       }
@@ -142,6 +142,10 @@ test("AI service analyzes enabled markets in bounded 1h/1d batches and stores th
   assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
   assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)), new Set(["1h", "1d"]));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
+  assert.deepEqual(
+    [...new Set(fixture.calls.map(({ batchIndex }) => batchIndex))],
+    Array.from({ length: Math.ceil(MARKET_SYMBOLS.length / 4) }, (_, index) => index)
+  );
   assert.equal(fixture.persistCalls, 1);
   const { decisions, context } = fixture.persisted[0];
   assert.equal(decisions.length, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);

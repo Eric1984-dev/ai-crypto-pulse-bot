@@ -119,6 +119,30 @@ test("AI read failures identify the operation without logging query values", asy
   assert.doesNotMatch(JSON.stringify(logs[0]), /BTC-EUR|private query details/);
 });
 
+test("candle read failures identify interval and batch ordinal without logging symbols", async () => {
+  const logs = [];
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes("FROM unnest($1::text[])")) {
+        throw Object.assign(new Error("private query details"), {
+          code: "POSTGRES_QUERY_TIMEOUT"
+        });
+      }
+      return { rows: [] };
+    }
+  });
+  const repository = new AiAnalysisRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.listLatestCandles(["BTC-EUR"], "1d", { batchIndex: 12 }));
+
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].operationName, "ai_analysis_candles_1d_batch_12_size_1");
+  assert.ok(Number.isInteger(logs[0].durationMs));
+  assert.doesNotMatch(JSON.stringify(logs[0]), /BTC-EUR|private query details/);
+});
+
 test("analysis run lifecycle persists the strategy fingerprint and explicit terminal state", async () => {
   const pool = createPool({
     query: async (sql) => sql.includes("UPDATE public.\"AI_Crypto_Bot_Analysis_Runs\"")
@@ -365,6 +389,10 @@ test("invalid AI decision input is rejected before opening a database transactio
     code: "INVALID_STORED_DATA"
   });
   await assert.rejects(repository.listLatestCandles(["BTC-EUR"], "2h"), /supported AI analysis interval/);
+  await assert.rejects(
+    repository.listLatestCandles(["BTC-EUR"], "1d", { batchIndex: -1 }),
+    /nonnegative AI candle batch index/
+  );
   assert.equal(pool.calls.length, 0);
 });
 
