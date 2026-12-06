@@ -130,3 +130,29 @@ does not log market symbols; the ordinal can be matched against the
 `market_universe` saved with the failed analysis run. The focused AI-analysis
 and repository tests passed: 17 passed; `git diff --check` passed. No
 production write or deployment was performed for this follow-up.
+
+## Follow-up: Candle-table autovacuum backlog
+
+Date: 2026-12-06
+
+A later read-only statistics snapshot showed 594,222 estimated live candle
+rows and 59,751 estimated dead tuples in a 182 MB table. PostgreSQL autovacuum
+was enabled globally, but the candle table had no custom settings and had
+never recorded an autovacuum. With the observed global defaults, the regular
+vacuum trigger was approximately 118,894 dead tuples, so the estimate had not
+yet reached that trigger.
+
+The local Phase 8.23 migration sets both regular and insert-triggered vacuum
+thresholds to a 1,000-row base plus a 0.05 scale factor for this table only.
+At the observed live-row estimate, the regular trigger is approximately
+30,711 dead tuples, making the current estimate eligible on a subsequent
+autovacuum worker check. This should prevent the backlog from growing as far
+before PostgreSQL schedules maintenance and may improve visibility-map
+coverage. It does not execute a vacuum when applied, guarantee immediate
+cleanup, or prove that autovacuum lag caused the earlier intermittent
+five-second AI read timeout.
+
+The additive migration and operator verification steps are documented in the
+[Pi migration runbook](../../raspberry-pi/docs/database-migrations-on-pi.md).
+The migration has not been applied to production, and no production write was
+performed by this session.

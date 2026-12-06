@@ -117,7 +117,8 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.19-partial-profit-taking.sql \
   migrations/phase-8.20-faster-paper-strategy-metrics.sql \
   migrations/phase-8.21-historical-analysis-context.sql \
-  migrations/phase-8.22-analytics-decision-summary-index.sql
+  migrations/phase-8.22-analytics-decision-summary-index.sql \
+  migrations/phase-8.23-candle-autovacuum-tuning.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -733,3 +734,49 @@ Exit `psql` with `\q`, then exit the Pi shell with `exit`.
 If the migration fails or the index already exists, stop and inspect the
 catalog; do not retry blindly. Restart the runtime only after the index
 verification succeeds and the matching runtime code is installed.
+
+## Phase 8.23 Candle autovacuum thresholds
+
+The candle table's estimated dead tuples exceeded the default regular-vacuum
+trigger at the observed table size, and the table had no custom autovacuum
+options. Phase 8.23 lowers the regular and insert-triggered vacuum thresholds
+for `AI_Crypto_Bot_Candles` only. It changes no table data, schema, indexes,
+grants, or runtime code. PostgreSQL schedules autovacuum asynchronously, so
+applying the settings does not run a vacuum immediately and no runtime restart
+is needed.
+
+After the stop, backup, and checkout checks above, apply the migration as the
+PostgreSQL schema owner:
+
+```powershell
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.23-candle-autovacuum-tuning.sql'
+```
+
+Verify the four table-specific options interactively:
+
+```powershell
+ssh -t eric@192.168.0.50
+```
+
+At the Pi shell, open `psql`:
+
+```bash
+sudo -u postgres psql -X --dbname=ai_crypto_bot_store
+```
+
+Run this query at the `psql` prompt; expect exactly the four configured
+options:
+
+```sql
+SELECT option
+FROM pg_catalog.pg_class AS relation
+CROSS JOIN LATERAL unnest(relation.reloptions) AS option
+WHERE relation.oid = 'public."AI_Crypto_Bot_Candles"'::regclass
+ORDER BY option;
+```
+
+Exit `psql` with `\q`, then exit the Pi shell with `exit`. After a suitable
+interval, check `n_dead_tup`, `last_autovacuum`, and `autovacuum_count` in
+`pg_stat_user_tables` to confirm that maintenance is running. If the migration
+fails or the options do not match, stop and inspect the catalog; do not retry
+blindly.
