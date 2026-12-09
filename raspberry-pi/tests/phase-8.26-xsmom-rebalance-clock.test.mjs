@@ -155,7 +155,7 @@ test("Phase 8.26 leaves rebalance state empty without historical proof", async (
     const state = await database.query(
       'SELECT last_rebalance_at FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"'
     );
-    assert.deepEqual(state.rows, [{ last_rebalance_at: null }]);
+    assert.deepEqual(state.rows, []);
   } finally {
     await database.close();
   }
@@ -190,7 +190,7 @@ test("persistent XSMOM state is database-backed across repository restarts", asy
   }
 });
 
-test("completed XSMOM analysis persists the clock atomically; an incomplete set does not", async () => {
+test("completed XSMOM analysis persists the clock; incomplete runs and SELLs do not change it", async () => {
   const database = await createDatabase({ includeHistoricalRebalance: false });
   try {
     const pool = {
@@ -202,18 +202,18 @@ test("completed XSMOM analysis persists the clock atomically; an incomplete set 
       }
     };
     const repository = new AiAnalysisRepository(pool, { logger: { error() {} } });
-    const runId = "00000000-0000-4000-8000-000000000401";
+    const completeRunId = "00000000-0000-4000-8000-000000000401";
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Analysis_Runs"
         (analysis_run_id, started_at, status, strategy_hash, strategy_versions,
          analyzed_markets)
       VALUES ($1, '2026-03-20T11:00:00.000Z', 'RUNNING', $2, $3::jsonb, 1)
-    `, [runId, "a".repeat(64), JSON.stringify([{ version: XSMOM_VERSION }])]);
+    `, [completeRunId, "a".repeat(64), JSON.stringify([{ version: XSMOM_VERSION }])]);
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
         (id, analysis_run_id, strategy_version, indicators)
       VALUES ('00000000-0000-4000-8000-000000000410', $1, $2, $3::jsonb)
-    `, [runId, XSMOM_VERSION, JSON.stringify({
+    `, [completeRunId, XSMOM_VERSION, JSON.stringify({
       universeEligible: true,
       rebalanceDue: true
     })]);
@@ -221,20 +221,61 @@ test("completed XSMOM analysis persists the clock atomically; an incomplete set 
       INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"
         (analysis_run_id, decision_id)
       VALUES ($1, '00000000-0000-4000-8000-000000000410')
-    `, [runId]);
+    `, [completeRunId]);
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Trades"
         (id, portfolio_id, side, strategy_version, created_at)
-      VALUES ('00000000-0000-4000-8000-000000000411', $1, 'SELL', $2, '2026-03-20T11:30:00.000Z')
+      VALUES ('00000000-0000-4000-8000-000000000411', $1, 'SELL', $2, '2026-03-20T12:30:00.000Z')
     `, [PORTFOLIO_ID, XSMOM_VERSION]);
 
-    await assert.rejects(repository.completeAnalysisRun({
-      analysisRunId: runId,
+    await repository.completeAnalysisRun({
+      analysisRunId: completeRunId,
       completedAt: new Date("2026-03-20T12:00:00.000Z"),
       marketUniverse: ["BTC-EUR"],
       analyzedMarkets: 1,
       decisionsGenerated: 4,
       decisionsStored: 4,
+      xsmomRebalance: {
+        clockMode: "persistent",
+        strategyVersion: XSMOM_VERSION,
+        rebalanceDue: true,
+        decisionCount: 1
+      }
+    });
+
+    const afterRestart = await new AiAnalysisRepository(pool, {
+      logger: { error() {} }
+    }).listPaperStrategyContext({ xsmomRebalanceClockMode: "persistent" });
+    assert.equal(afterRestart.lastXsmomRebalanceAt.toISOString(), "2026-03-20T12:00:00.000Z");
+    assert.equal(afterRestart.latestXsmomTradeAt, undefined);
+
+    const incompleteRunId = "00000000-0000-4000-8000-000000000402";
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Analysis_Runs"
+        (analysis_run_id, started_at, status, strategy_hash, strategy_versions,
+         analyzed_markets)
+      VALUES ($1, '2026-03-20T12:01:00.000Z', 'RUNNING', $2, $3::jsonb, 2)
+    `, [incompleteRunId, "a".repeat(64), JSON.stringify([{ version: XSMOM_VERSION }])]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+        (id, analysis_run_id, strategy_version, indicators)
+      VALUES ('00000000-0000-4000-8000-000000000420', $1, $2, $3::jsonb)
+    `, [incompleteRunId, XSMOM_VERSION, JSON.stringify({
+      universeEligible: true,
+      rebalanceDue: true
+    })]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"
+        (analysis_run_id, decision_id)
+      VALUES ($1, '00000000-0000-4000-8000-000000000420')
+    `, [incompleteRunId]);
+    await assert.rejects(repository.completeAnalysisRun({
+      analysisRunId: incompleteRunId,
+      completedAt: new Date("2026-03-20T12:02:00.000Z"),
+      marketUniverse: ["BTC-EUR", "ETH-EUR"],
+      analyzedMarkets: 2,
+      decisionsGenerated: 8,
+      decisionsStored: 8,
       xsmomRebalance: {
         clockMode: "persistent",
         strategyVersion: XSMOM_VERSION,
@@ -246,22 +287,26 @@ test("completed XSMOM analysis persists the clock atomically; an incomplete set 
     const unchanged = await database.query(`
       SELECT status FROM public."AI_Crypto_Bot_Analysis_Runs"
       WHERE analysis_run_id = $1
-    `, [runId]);
+    `, [incompleteRunId]);
     const state = await database.query(
-      'SELECT last_rebalance_at FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"'
+      'SELECT last_rebalance_at, last_analysis_run_id '
+        + 'FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"'
     );
     assert.equal(unchanged.rows[0].status, "RUNNING");
-    assert.deepEqual(state.rows, []);
+    assert.deepEqual(state.rows, [{
+      last_rebalance_at: new Date("2026-03-20T12:00:00.000Z"),
+      last_analysis_run_id: completeRunId
+    }]);
 
     await repository.failAnalysisRun({
-      analysisRunId: runId,
-      completedAt: new Date("2026-03-20T12:00:01.000Z"),
+      analysisRunId: incompleteRunId,
+      completedAt: new Date("2026-03-20T12:02:01.000Z"),
       failureCode: "AI_ANALYSIS_REBALANCE_STATE_UPDATE_FAILED"
     });
     const failed = await database.query(`
       SELECT status, failure_code FROM public."AI_Crypto_Bot_Analysis_Runs"
       WHERE analysis_run_id = $1
-    `, [runId]);
+    `, [incompleteRunId]);
     assert.deepEqual(failed.rows[0], {
       status: "FAILED",
       failure_code: "AI_ANALYSIS_REBALANCE_STATE_UPDATE_FAILED"
