@@ -36,6 +36,7 @@ function createFixture({
   latestXsmomTradeAt = null,
   lastXsmomRebalanceAt = null,
   xsmomRebalanceClockMode = "legacy",
+  persistResult = null,
   snapshotAgeMs = 30_000,
   nowValues = null
 } = {}) {
@@ -109,7 +110,7 @@ function createFixture({
     async insertDecisions(decisions, context) {
       persistCalls += 1;
       persisted.push({ decisions, context });
-      return { stored: decisions.length, duplicates: 0 };
+      return persistResult || { stored: decisions.length, duplicates: 0 };
     }
   };
   return {
@@ -291,6 +292,19 @@ test("failed analysis does not complete or advance the persistent XSMOM clock", 
   });
 
   await assert.rejects(fixture.service.run(), /database failure/);
+
+  assert.equal(fixture.completedRuns.length, 0);
+  assert.equal(fixture.failedRuns.length, 1);
+});
+
+test("incomplete persisted decision set fails instead of advancing the XSMOM clock", async () => {
+  const fixture = createFixture({
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: null,
+    persistResult: { stored: PAPER_STRATEGIES.length - 1, duplicates: 0 }
+  });
+
+  await assert.rejects(fixture.service.run(), { code: "AI_ANALYSIS_DECISION_SET_INCOMPLETE" });
 
   assert.equal(fixture.completedRuns.length, 0);
   assert.equal(fixture.failedRuns.length, 1);
