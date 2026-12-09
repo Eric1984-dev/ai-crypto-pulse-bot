@@ -18,12 +18,6 @@ CREATE TABLE public."AI_Crypto_Bot_Strategy_Rebalance_State" (
     )
 );
 
-INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"
-  (portfolio_id, strategy_version, last_rebalance_at, last_analysis_run_id)
-SELECT portfolio.id, '3.1.1-xsmom-daily', NULL, NULL
-FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
-WHERE portfolio.user_id = '00000000-0000-4000-8000-000000000100'::uuid;
-
 WITH complete_rebalances AS (
   SELECT portfolio.id AS portfolio_id,
          run.analysis_run_id,
