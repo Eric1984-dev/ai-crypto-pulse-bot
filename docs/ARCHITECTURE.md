@@ -24,7 +24,7 @@ The operator's live-state report is not an independent production check. See [de
 The code-defined v3.1 streams are `3.1.0-ema-1h` (1h EMA(12/26), volume, and
 daily EMA50), `3.1.0-donchian-1h` (1h Donchian-55 with BTC/ETH daily EMA50),
 `3.1.1-xsmom-daily` (positive 3d/7d momentum, top-five entries, top-eight
-holds, and a 30% maximum 3-day return for new entries), and the local
+holds, and a 40% maximum 3-day return for new entries), and the
 `3.1.0-meanrev-15m` extension (Wilder RSI(14) below 30
 and 15m volume above its previous 20-candle average). The first three retain
 their shared stablecoin, median-20-day-turnover, and fresh 1h/1d-history
@@ -34,9 +34,11 @@ fresh 24h turnover above €500,000, a midpoint-relative bid/ask spread below
 50-day trend filter.
 
 The prior `3.1.0-xsmom-daily` version remains recognized for existing
-positions; the `3.1.1` entry filter is a local paper-trial candidate and has
-not been deployed. Its small retrospective sample is described in the
-[loss-review report](reports/STRATEGY_LOSS_REVIEW_2026-12-09.md).
+positions. The operator reports the `3.1.1` entry-filter code is on the Pi;
+shared PostgreSQL output verified the Phase 8.24 exit-reason constraint and
+Phase 8.25 metrics row. The service's active state and forward results have
+not been independently verified. Its small retrospective sample is described
+in the [loss-review report](reports/STRATEGY_LOSS_REVIEW_2026-12-09.md).
 
 The local executor priority is mean reversion, EMA, Donchian, then XSMOM. All
 strategies share one portfolio and the existing global risk/emergency controls.
@@ -48,16 +50,18 @@ per-market cooldown; the other strategies retain their existing one-hour
 cooldown. A regular-strategy position already open in a market still prevents
 a mean-reversion entry.
 
+The operator reports the mean-reversion code is also present on the Pi.
 Mean-reversion positions use the existing 1m exit monitor with a 0.6% hard
 price stop and a trailing stop that arms at +0.7% from the simulated entry fill
 and ratchets 0.25% below the high-water price. They do not use the generic
 50% partial take-profit or 4h ATR exit. The entry fee assumption is 0.15%
 maker; automatic exits retain the existing 0.25% taker fee and 0.10% adverse
 slippage per side. Paper fills are immediate simulations, not resting limit
-orders. The additive Phase 8.24 database migration for the two exit reasons is
-local and has not been reported applied to production. The one-time historical
-signal/exit screen was negative and is explicitly not a robust backtest; see
-the [mean-reversion report](reports/REPORT_3.1.0_MEANREV.md).
+orders. The operator-shared Phase 8.24 verification output contains both new
+exit reasons. The one-time historical signal/exit screen was negative and is
+explicitly not a robust backtest; see the
+[mean-reversion report](reports/REPORT_3.1.0_MEANREV.md). The runtime's active
+state and prospective results remain unverified.
 
 Strategy definitions are code-based, not loaded from
 `AI_Crypto_Bot_Strategies`. All strategies use

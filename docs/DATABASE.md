@@ -38,11 +38,11 @@ The [Phase 8.23 migration](../raspberry-pi/migrations/phase-8.23-candle-autovacu
 
 ### Phase 8.24 Mean-reversion exit reasons
 
-The additive [Phase 8.24 migration](../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql) extends the `AI_Crypto_Bot_Trades_execution_reason_valid` CHECK constraint with `MEANREV_STOP_LOSS_EXIT` and `MEANREV_TRAILING_TP_EXIT`. It changes no rows, columns, indexes, or grants. The migration is local and has not been applied to production; apply it through the operator-managed [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md) before deploying runtime code that can write either exit reason.
+The additive [Phase 8.24 migration](../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql) extends the `AI_Crypto_Bot_Trades_execution_reason_valid` CHECK constraint with `MEANREV_STOP_LOSS_EXIT` and `MEANREV_TRAILING_TP_EXIT`. It changes no rows, columns, indexes, or grants. The operator reports it was applied on the Pi; shared `psql` output confirms both reasons are present in the constraint. Runtime service state is not independently verified. See the operator-managed [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
 
 ### Phase 8.25 XSMOM forward metrics
 
-The additive [Phase 8.25 migration](../raspberry-pi/migrations/phase-8.25-xsmom-overextension-metrics.sql) updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to include `3.1.1-xsmom-daily` while retaining all existing versions. It changes no rows, tables, grants, or indexes. The migration is local and unapplied; apply it after Phase 8.24 and before deploying the matching XSMOM candidate.
+The additive [Phase 8.25 migration](../raspberry-pi/migrations/phase-8.25-xsmom-overextension-metrics.sql) updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to include `3.1.1-xsmom-daily` while retaining all existing versions. It changes no rows, tables, grants, or indexes. The operator reports it was applied after Phase 8.24; shared `psql` output returned exactly one row for `3.1.1-xsmom-daily`. The Pi runtime's active state and prospective results are not independently verified.
 
 ## Naming
 

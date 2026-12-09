@@ -53,13 +53,14 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
 
 ### Status and Limitations
 
-The code and focused tests are local. Production migration and deployment were
-not performed. Phase 8.24 only extends the trade execution-reason constraint
-for the two new automatic exit reasons. A one-time historical screen was
-negative and is not a robust backtest: current market eligibility is used
-historically, historical spread data is unavailable, minute candles do not
-reveal intra-candle order, and entries without a modeled exit in the finite
-window are omitted. See the [one-time report](reports/REPORT_3.1.0_MEANREV.md).
+The operator reports the strategy code is on the Pi and Phase 8.24 was
+applied; shared `psql` output verified both exit reasons in the constraint.
+The runtime's active state and post-update behavior are not independently
+confirmed. A one-time historical screen was negative and is not a robust
+backtest: current market eligibility is used historically, historical spread
+data is unavailable, minute candles do not reveal intra-candle order, and
+entries without a modeled exit in the finite window are omitted. See the
+[one-time report](reports/REPORT_3.1.0_MEANREV.md).
 
 ### Experiment: Faster Shared-Portfolio Strategies (v3.1)
 
@@ -94,16 +95,21 @@ window are omitted. See the [one-time report](reports/REPORT_3.1.0_MEANREV.md).
 
 - Replace new XSMOM entries with `3.1.1-xsmom-daily`; retain
   `3.1.0-xsmom-daily` for existing positions and their original exit policy.
-- Block only new top-five entries when the positive 3-day return exceeds 30%.
+- Block only new top-five entries when the positive 3-day return is strictly
+  above 40%. The original 30% cap would have blocked a known +32.28% winner,
+  so it was raised before any `3.1.1` decisions were recorded.
   Ranking, daily rebalance, top-eight holds, exits, fees, sizing, and other
   strategies are unchanged.
-- The read-only historical sample was negative in both the skipped
-  >30%-return cohort (4 positions, -€18.8411) and the remaining cohort (7
-  positions, -€19.9589). Because the threshold was selected after observing
-  this small sample, it is an exploratory, prospective paper trial—not a
-  backtest result or profitability claim.
+- In the read-only historical sample, the >40%-return cohort contained one
+  hard-stop loss (-€10.0225), while the <=40% cohort contained ten positions,
+  four winners, and net -€28.7775. The 40% threshold was selected after
+  inspecting this small sample; preserving its observed winners is not
+  evidence of future winner preservation or profitability. This remains an
+  exploratory paper trial, not a backtest result.
 - Phase 8.25 registers the new strategy version in the forward-metrics view.
-  The migration and runtime changes are local and not deployed.
+  The operator reports that the code is on the Pi and Phase 8.25 was applied;
+  shared `psql` output verified the metrics row. Active runtime state and
+  prospective results are not independently confirmed.
 
 ### Runtime data sources
 

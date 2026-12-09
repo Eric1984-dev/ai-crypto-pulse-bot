@@ -38,7 +38,7 @@ export const ALL_PAPER_STRATEGIES = Object.freeze([
 export const PAPER_STRATEGY_INTERVALS = Object.freeze(["15m", "1h", "1d"]);
 export const MIN_DAILY_TURNOVER_EUR = 100_000;
 export const XSMOM_REBALANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
-export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 30;
+export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 40;
 export const MEANREV_MIN_DAILY_TURNOVER_EUR = 500_000;
 export const MEANREV_MAX_SPREAD_PERCENT = 0.15;
 

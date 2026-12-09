@@ -33,11 +33,12 @@ The Pi runtime is the sole application API and validates the session, request, a
 | `GET /api/v1/dashboard-data?view=analysis-export-page&source=trades&asOf=<UTC timestamp>&cursor=<opaque>` | Authenticated bounded keyset page for one allowlisted export source; pages are read sequentially by the browser. `paperExecutionAttempts` pages export the system portfolio's complete per-evaluation directional BUY/SELL audit rows with `evaluated_at <= asOf` and a trade ID when available. Cursor timestamps preserve PostgreSQL microsecond precision, with symbol tie-breakers for anchor pages. `candleWindows` pages return up to ten trade anchors and their linked AI-decision anchors, and at most 1,200 unique candle rows, each with its page-local anchor timestamps. The browser deduplicates across pages and writes separate anchor-to-candle links. |
 
 The analysis-export manifest's `riskSettings.strategyAllocations` reports the
-local mean-reversion €900/two-position reserve and the €1,100/seven-position
+mean-reversion €900/two-position reserve and the €1,100/seven-position
 regular-strategy allocation. Mean-reversion entries report a 0.15% maker-fee
 assumption; automatic exits use the existing 0.25% taker-fee and 0.10%
-slippage model. These fields describe local code and do not establish that the
-Phase 8.24 migration or strategy has been deployed.
+slippage model. The operator reports the Pi code update and Phase 8.24
+migration; shared `psql` output confirms the exit-reason constraint. The
+runtime's active state and API response have not been independently verified.
 | `GET /api/v1/markets`, `/api/v1/market`, `/api/v1/market-summary` | Watched markets, market detail, and scanner rankings. |
 | `GET /api/v1/agent-status` | Current agent status. |
 | `GET /api/v1/monitoring` | Pi model, host boot time, main runtime service start time, scheduler, process, host, database, and the latest open-position exit-check summary. `runtime.lastCycle.cycleAt` is the scheduled cycle slot. `runtime.lastCycle.stageTimes.aiAnalysis` and `.paperTrading` provide bounded actual start/completion timestamps for those stages; this data is in memory and resets when the runtime restarts. `runtime.positionExitMonitor` is also in-memory and contains bounded status/time/count/reason data, including `DEFERRED` with its scheduled and deferred timestamps while a due check waits for a safe cycle boundary; it resets when the runtime restarts. |

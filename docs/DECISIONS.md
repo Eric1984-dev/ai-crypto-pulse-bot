@@ -83,15 +83,17 @@ afzonderlijk versiebeheerbare paperstrategieën:
 
 **2026-12-09 — XSMOM overextension paper trial**
 
-Voeg lokaal `3.1.1-xsmom-daily` toe als opvolgende, omkeerbare paper-versie.
-Blokkeer alleen nieuwe entries waarvan het positieve 3-daagse rendement boven
-30% ligt; behoud ranking, exits, positiegrootte en alle overige strategieën.
+Voeg `3.1.1-xsmom-daily` toe als opvolgende, omkeerbare paper-versie.
+Blokkeer alleen nieuwe entries waarvan het positieve 3-daagse rendement
+strikt boven 40% ligt; behoud ranking, exits, positiegrootte en alle overige
+strategieën. De oorspronkelijke 30%-grens zou een bekende winnaar met 32,28%
+3-daags rendement hebben geblokkeerd.
 Behoud `3.1.0-xsmom-daily` als herkenbare legacy-versie voor open posities.
-De read-only steekproef van 11 gesloten XSMOM-posities toonde een negatief
-resultaat in zowel de >30%-groep (-€18,8411 over vier posities) als de
-<=30%-groep (-€19,9589 over zeven posities). Dit is een exploratieve
-hypothese, geen bewezen verbetering; geen productie-uitrol of databasewijziging
-is uitgevoerd. Phase 8.25 registreert de nieuwe versie in de metrics-view.
+De read-only steekproef van 11 gesloten XSMOM-posities bevatte één >40%-trade,
+een verlieslatende hard stop (-€10,0225), en tien <=40%-trades met vier
+winnaars maar samen -€28,7775. Omdat de grens achteraf op deze kleine sample
+is afgestemd, is dit een exploratieve paperhypothese, geen bewezen verbetering
+of garantie dat toekomstige winnaars behouden blijven.
 
 Behoud de bestaande 10%-positiegrootte, maximaal negen open posities, maximaal
 drie posities per strategie-familie (ook over oude/nieuwe versies), één positie
@@ -108,14 +110,19 @@ Dit voorkomt een portfolio-reset of herschrijven van historische trades.
 
 Status:
 
-De operator meldt dat het paper-experiment op de Pi is uitgerold en Phase 8.20
-is toegepast. Een latere read-only metricsquery vond 15 gesloten v3.1-posities met negatieve
-gecombineerde netto-P&L. Dit kleine sample bewijst geen edge en wijzigt de
-bestaande strategievoorwaarden niet. Het exacte runtime-build is niet
-onafhankelijk gefingerprint; de vierweken/30-gesloten-posities-evaluatie blijft
-een meetdoel, geen gegarandeerde tradefrequentie of winstverwachting.
+De operator rapporteert dat de Pi-checkout de nieuwe XSMOM-code bevat en dat
+Phase 8.24 en 8.25 zijn toegepast. Gedeelde `psql`-uitvoer bevestigde beide
+mean-reversion exit-redenen in de trade constraint en één
+`3.1.1-xsmom-daily`-rij in de metrics-view. De actieve runtime-status en de
+eerste post-update analyse zijn niet onafhankelijk bevestigd. Een latere
+read-only controle vond geen `3.1.1`-beslissingen; de laatste opgeslagen
+analyse-run gebruikte nog `3.1.0-xsmom-daily`. De gecorrigeerde 40%-grens
+behoudt alle vier winnaars in de historische sample, maar de overige tien
+trades blijven samen negatief; dit bewijst geen edge. De vierweken/
+30-gesloten-posities-evaluatie blijft een meetdoel, geen gegarandeerde
+tradefrequentie of winstverwachting.
 
-### Lokale `3.1.0-meanrev-15m` paperstrategie
+### `3.1.0-meanrev-15m` paperstrategie
 
 Besluit:
 
@@ -143,12 +150,11 @@ backtestmodule, aanbevelingshistorie of dashboardkoppeling.
 
 Status:
 
-De strategie en risicocontroles zijn lokaal geïmplementeerd; deployment of
-productieschemawijziging is niet uitgevoerd. De additive Phase 8.24-migratie
-breidt alleen de toegestane automatische exit-reasons uit en moet volgens de
-operatorprocedure worden toegepast vóór runtime-rollout. De eenmalige
-historische screen was negatief en heeft duidelijke selectie- en
-1m-candlebeperkingen; zie het
+De operator rapporteert dat de strategiecode op de Pi staat en Phase 8.24 is
+toegepast. Gedeelde `psql`-uitvoer bevestigde beide nieuwe exit-reasons in de
+constraint. De runtime-service-status en forward-resultaten zijn niet
+onafhankelijk bevestigd. De eenmalige historische screen was negatief en heeft
+duidelijke selectie- en 1m-candlebeperkingen; zie het
 [mean-reversionrapport](./reports/REPORT_3.1.0_MEANREV.md).
 
 ### Eenmalige gedeeltelijke winstneming

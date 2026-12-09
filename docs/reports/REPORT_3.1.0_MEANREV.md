@@ -2,15 +2,17 @@
 
 ## Status
 
-The strategy implementation and focused tests are local. No production code was
-deployed and no production migration was applied. The production database was
-queried read-only for the analysis below; no database rows or schema objects
-were changed.
+The operator reports that the strategy code is on the Pi and Phase 8.24 was
+applied. Shared `psql` output confirms the trade constraint contains both
+mean-reversion exit reasons. The runtime's active state and post-update
+behavior have not been independently verified. The production database was
+queried read-only for the historical analysis below; that analysis made no
+database changes.
 
-The new trade reasons require the operator-managed
-[Phase 8.24 migration](../../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql)
-before runtime deployment. The migration only extends the existing
-`AI_Crypto_Bot_Trades_execution_reason_valid` constraint.
+The new trade reasons are enabled by the operator-managed
+[Phase 8.24 migration](../../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql),
+which only extends the existing `AI_Crypto_Bot_Trades_execution_reason_valid`
+constraint.
 
 ## Strategy parameters
 

@@ -18,15 +18,21 @@ fingerprinted. A later read-only metrics query found 15 closed v3.1 positions
 with negative combined net P&L. This sample is too small to establish an edge
 or tune the existing strategies.
 
-The local `3.1.1-xsmom-daily` paper-trial candidate adds one entry-only rule:
-skip a new XSMOM entry when its positive 3-day return exceeds 30%. Existing
-`3.1.0-xsmom-daily` positions retain their prior exits. In the read-only
-2026-12-09 sample, four of 11 closed XSMOM positions had a 3-day return above
-30%; that group netted -€18.8411 (two hard stops, one profitable position),
-while the seven at or below 30% netted -€19.9589 (two hard stops, three
-profitable positions). Both groups lost money. This retrospective split was
-observed after outcomes and is not evidence that the filter improves expected
-returns; the new version is local and awaits prospective paper evaluation.
+The operator reports that the Pi checkout contains the
+`3.1.1-xsmom-daily` paper-trial code. Its entry-only rule now skips a new
+XSMOM entry only when its positive 3-day return is strictly above 40%;
+existing `3.1.0-xsmom-daily` positions retain their prior exits. The original
+30% cap would have blocked a known historical winner (+32.28%, +€1.2520 net),
+so the threshold was corrected before any `3.1.1` decisions were recorded.
+At 40%, the read-only 2026-12-09 sample contains one >40% position (a hard
+stop, -€10.0225) and ten positions at or below 40% (four profitable,
+-€28.7775 net). This outcome-informed split preserves all four observed
+winners but remains a tiny retrospective sample; it does not show that the
+filter improves expected returns or will preserve future winners. A later
+read-only check found zero `3.1.1` decisions, and the latest recorded analysis
+run still used `3.1.0-xsmom-daily`. Shared `psql` output verifies the Phase
+8.25 metrics row; active runtime state and prospective results remain
+unconfirmed.
 
 The previous `3.0.0-*` versions remain recognized for existing positions but
 receive no new AI signal decisions. Those positions continue to use their
@@ -64,7 +70,7 @@ is valid behavior. Shared cash, slots, and drawdown controls make strategy
 attribution imperfect. If a candidate fails, change the hypothesis instead
 of tuning it against the same observations.
 
-### Local `3.1.0-meanrev-15m` paper allocation
+### `3.1.0-meanrev-15m` paper allocation
 
 The local code adds a fourth watched-market strategy; it is not confirmed
 deployed. It has no 50-day trend or stablecoin exclusion. New entries require
@@ -96,10 +102,11 @@ emergency, freshness, and one-position-per-market checks continue to apply.
 
 The exit-reason database CHECK update is in the additive
 [Phase 8.24 migration](../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql).
-It has not been applied to production. Do not treat this local strategy as
-active on the Pi until the operator-managed migration and runtime rollout are
-completed. The one-time historical screen was negative and has substantial
-selection and candle-fill limitations; details are in the
+The operator reports the code is on the Pi and Phase 8.24 was applied; shared
+`psql` output confirms the constraint includes both exit reasons. The
+runtime's active state and strategy results are not independently confirmed.
+The one-time historical screen was negative and has substantial selection and
+candle-fill limitations; details are in the
 [mean-reversion report](reports/REPORT_3.1.0_MEANREV.md).
 
 No v3 candidate has demonstrated positive out-of-sample expectancy. The

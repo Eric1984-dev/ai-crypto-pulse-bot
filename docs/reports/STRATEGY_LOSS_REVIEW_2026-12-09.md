@@ -2,10 +2,15 @@
 
 ## Status
 
-This review uses a read-only PostgreSQL trade query performed on 2026-12-09.
-No database rows or schema objects were changed. The `3.1.1-xsmom-daily`
-change and Phase 8.25 migration are local only; neither production migration
-nor runtime/dashboard deployment was performed. The existing
+This review uses a read-only PostgreSQL trade query performed on 2026-12-09;
+that analysis changed no database rows or schema objects. The operator now
+reports the strategy code is on the Pi and Phases 8.24/8.25 were applied.
+Shared `psql` output confirms both mean-reversion exit reasons in the trade
+constraint and exactly one `3.1.1-xsmom-daily` row in the forward-metrics
+view. A subsequent read-only check found zero `3.1.1-xsmom-daily` decisions;
+the latest saved analysis run still listed `3.1.0-xsmom-daily`. Runtime
+activation, dashboard deployment, and post-update strategy outcomes have not
+been independently verified. The existing
 [mean-reversion report](./REPORT_3.1.0_MEANREV.md) contains the separate
 one-time candle screen and its limitations.
 
@@ -40,21 +45,26 @@ return at entry:
 
 | Entry cohort | Closed positions | Profitable positions | Win rate | Hard-stop exits | Net P&L |
 |---|---:|---:|---:|---:|---:|
-| 3-day return >30% | 4 | 1 | 25.0% | 2 | -€18.8411 |
-| 3-day return <=30% | 7 | 3 | 42.9% | 2 | -€19.9589 |
+| 3-day return >40% | 1 | 0 | 0.0% | 1 | -€10.0225 |
+| 3-day return <=40% | 10 | 4 | 40.0% | 3 | -€28.7775 |
 | **Total** | **11** | **4** | **36.4%** | **4** | **-€38.8000** |
 
-Both groups lost money. The small, outcome-informed split is not an
-out-of-sample comparison and does not show that removing the >30% cohort
-improves expectancy. It motivates only a cautious prospective experiment.
+The original >30% cap would have blocked four historical entries, including
+the profitable ALGO-EUR entry with a 32.2762% 3-day return and +€1.2520 net
+P&L. Raising the cap preserves that observed winner; the >40% cohort removes
+only one historical hard-stop loss. The remaining ten trades are still
+negative, and the threshold was chosen after observing outcomes. This
+outcome-informed split is not an out-of-sample comparison and does not
+establish improved expectancy or future winner preservation.
 
 ## Reversible paper-trial candidate
 
-The local candidate advances new XSMOM decisions to
+The trial advances new XSMOM decisions to
 `3.1.1-xsmom-daily`. It retains the existing positive 3d/7d ranking and top
 five entry selection, but turns a new top-five BUY into HOLD with reason
 `XSMOM_3D_RETURN_OVEREXTENDED` when the positive 3-day return is strictly
-above 30%.
+above 40%. The cap was corrected before the database recorded any
+`3.1.1-xsmom-daily` decisions.
 
 The cap is applied after ranking: it does not promote rank six into the
 vacated slot. It does not change held-position decisions, exits, fees,
@@ -63,19 +73,30 @@ sizing, cooldowns, portfolio limits, or EMA/Donchian rules. Existing
 clock and existing exit policy. This is an entry-only paper hypothesis, not a
 validated fix.
 
+## Expected effect
+
+Expect fewer XSMOM BUY attempts when a top-five market has already risen more
+than 40% over three days. This retains the known historical winner at 32.28%,
+but can still skip future winners above 40%; it does not promote rank six,
+close or alter existing positions, change any exit, or prevent losses on
+entries that pass the filter. EMA and Donchian behavior is unchanged. The
+remaining historical positions still netted -€28.7775, so no improvement in
+win rate, P&L, or drawdown can be promised.
+
 The [Phase 8.25 migration](../../raspberry-pi/migrations/phase-8.25-xsmom-overextension-metrics.sql)
 registers the new version in the existing forward-metrics view. The operator
-runbook documents applying Phase 8.25 after Phase 8.24 and verifying the
-metrics row; both migrations remain unapplied here.
+runbook documents applying Phase 8.25 after Phase 8.24. Both verification
+queries have been shared by the operator and returned the expected results.
 
 ## Prospective evaluation
 
-Do not judge the filter from the retrospective split. After operator-managed
-rollout, evaluate `3.1.1-xsmom-daily` separately over the existing four-week
-and 30-closed-position review window. Track entry blocks, executed entries,
-closed-position net expectancy, win rate, profit factor, and drawdown. Fewer
-than 30 closures is insufficient evidence, not success. Preserve exit support
-for any open `3.1.1` positions if reverting new-entry behavior.
+Do not judge the filter from the retrospective split. Once the operator
+confirms the Pi runtime is active, evaluate `3.1.1-xsmom-daily` separately
+over the existing four-week and 30-closed-position review window. Track entry
+blocks, executed entries, closed-position net expectancy, win rate, profit
+factor, and drawdown. Fewer than 30 closures is insufficient evidence, not
+success. Preserve exit support for any open `3.1.1` positions if reverting
+new-entry behavior.
 
 ## Relevant local files
 
@@ -87,6 +108,17 @@ for any open `3.1.1` positions if reverting new-entry behavior.
 
 ## Checks and boundaries
 
+For the threshold correction, the focused strategy-engine test command
+completed with **9 tests passed, 0 failed**:
+
+```powershell
+node --test .\tests\paper-strategy-engine.test.mjs
+```
+
+`git diff --check` also passed. The earlier 139-test result below records
+validation of the original implementation, before changing the cap from 30%
+to 40%; it is not the test result for this correction.
+
 The focused command below completed with **139 tests passed, 0 failed**:
 
 ```powershell
@@ -95,5 +127,7 @@ node --test .\raspberry-pi\tests\paper-strategy-engine.test.mjs .\raspberry-pi\t
 
 The first run exposed an invalid-OHLC fixture in the new overextension test;
 the fixture was corrected and the focused command rerun successfully. The
-repository-wide suite, production migration, deployment, and post-deployment
-paper results were not checked.
+repository-wide suite was not run. The operator applied Phases 8.24/8.25 and
+shared the expected verification output, but this workspace did not run those
+production migrations or independently verify runtime state, dashboard
+deployment, or post-update paper results.

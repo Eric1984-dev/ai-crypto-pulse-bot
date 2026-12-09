@@ -859,3 +859,13 @@ WHERE strategy_version = '3.1.1-xsmom-daily';
 
 Expect exactly one row. If the migration fails or the version is absent, stop
 and inspect the view; do not retry blindly. No portfolio reset is required.
+
+### Operator-reported verification (2026-12-09)
+
+The operator reports that the strategy code is on the Pi and both Phase 8.24
+and Phase 8.25 were applied. Shared `psql` output showed the execution-reason
+constraint includes `MEANREV_STOP_LOSS_EXIT` and
+`MEANREV_TRAILING_TP_EXIT`, and the forward-metrics query returned exactly
+one `3.1.1-xsmom-daily` row. This is operator-provided output, not an
+independent query from this workspace. The runtime's post-migration active
+state and strategy behavior have not been independently verified.

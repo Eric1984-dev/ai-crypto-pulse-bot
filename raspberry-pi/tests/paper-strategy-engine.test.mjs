@@ -210,33 +210,43 @@ test("daily cross-sectional momentum holds the top eight and exits at rank 9 or 
   );
 });
 
-test("XSMOM blocks new entries after a 3-day return exceeds the experimental cap", () => {
-  const data = createMarketData("PUMP-EUR");
-  const dailyCandles = data.candles.filter(({ interval }) => interval === "1d");
-  Object.assign(dailyCandles.at(-4), {
-    open: 100,
-    high: 100,
-    low: 100,
-    close: 100
-  });
-  Object.assign(dailyCandles.at(-1), {
-    open: 140,
-    high: 140,
-    low: 140,
-    close: 140
-  });
+test("XSMOM preserves the observed 32% winner and blocks only above the 40% entry cap", () => {
+  function decisionAtReturn(finalClose) {
+    const data = createMarketData("PUMP-EUR");
+    const dailyCandles = data.candles.filter(({ interval }) => interval === "1d");
+    Object.assign(dailyCandles.at(-4), {
+      open: 100,
+      high: 100,
+      low: 100,
+      close: 100
+    });
+    Object.assign(dailyCandles.at(-1), {
+      open: finalClose,
+      high: finalClose,
+      low: finalClose,
+      close: finalClose
+    });
 
-  const decision = decisionFor(
-    analyze([data]),
-    PAPER_STRATEGIES[2].version,
-    "PUMP-EUR"
-  );
+    return decisionFor(
+      analyze([data]),
+      PAPER_STRATEGIES[2].version,
+      "PUMP-EUR"
+    );
+  }
 
-  assert.equal(decision.decision, "HOLD", decision.reason);
-  assert.match(decision.reason, /XSMOM_3D_RETURN_OVEREXTENDED/);
-  assert.equal(decision.indicators.return3dPct, 40);
+  const observedWinner = decisionAtReturn(132.276);
+  assert.equal(observedWinner.decision, "BUY", observedWinner.reason);
+  assert.equal(observedWinner.indicators.return3dPct, 32.276);
+
+  const atCap = decisionAtReturn(140);
+  assert.equal(atCap.decision, "BUY", atCap.reason);
+
+  const overCap = decisionAtReturn(140.01);
+  assert.equal(overCap.decision, "HOLD", overCap.reason);
+  assert.match(overCap.reason, /XSMOM_3D_RETURN_OVEREXTENDED/);
+  assert.equal(overCap.indicators.return3dPct, 40.01);
   assert.equal(
-    decision.indicators.maxEntryReturn3dPct,
+    overCap.indicators.maxEntryReturn3dPct,
     XSMOM_MAX_ENTRY_RETURN_3D_PCT
   );
 });
