@@ -14,9 +14,12 @@ holds ranks 1-8 and exits at rank 9 or worse, with a rebalance due every 24
 hours after an executed XSMOM trade). They use one portfolio and shared cash.
 The operator reports the v3.1 runtime and Phase 8.20 metrics-view migration
 deployed/applied on the Pi; the exact runtime build has not been independently
-fingerprinted. A later read-only metrics query found 15 closed v3.1 positions
-with negative combined net P&L. This sample is too small to establish an edge
-or tune the existing strategies.
+fingerprinted. A later read-only query found 21 closed positions since the v3
+reset: six EMA, eleven `3.1.0` XSMOM, one Mean Reversion, and three legacy
+`3.0.0` XSMOM positions; no Donchian positions had closed. Seven regular
+strategy outcomes near the configured hard stop and one separate stale-entry
+Mean Reversion outcome warrant replay, but this small sample does not establish
+an edge or justify tuning active strategy rules.
 
 The operator reports that the Pi checkout contains the
 `3.1.1-xsmom-daily` paper-trial code. Its entry-only rule now skips a new
@@ -28,11 +31,15 @@ At 40%, the read-only 2026-12-09 sample contains one >40% position (a hard
 stop, -€10.0225) and ten positions at or below 40% (four profitable,
 -€28.7775 net). This outcome-informed split preserves all four observed
 winners but remains a tiny retrospective sample; it does not show that the
-filter improves expected returns or will preserve future winners. A later
-read-only check found zero `3.1.1` decisions, and the latest recorded analysis
-run still used `3.1.0-xsmom-daily`. Shared `psql` output verifies the Phase
-8.25 metrics row; active runtime state and prospective results remain
-unconfirmed.
+filter improves expected returns or will preserve future winners. The
+operator confirms the local source is deployed on the Pi, and later read-only
+records include `3.1.1-xsmom-daily` analysis runs but no `3.1.1` BUY position.
+The recorded production hash differs from the local source fingerprint; this
+does not contradict deployment, but does not prove byte-for-byte build
+identity. The latest `3.1.1` decisions remained behind the 24-hour XSMOM
+rebalance clock, and the execution-time freshness check has not been
+independently demonstrated. Shared `psql` output verifies the Phase 8.25
+metrics row; prospective results remain unconfirmed.
 
 The previous `3.0.0-*` versions remain recognized for existing positions but
 receive no new AI signal decisions. Those positions continue to use their

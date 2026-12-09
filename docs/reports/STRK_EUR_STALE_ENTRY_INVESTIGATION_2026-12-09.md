@@ -4,7 +4,14 @@
 
 Production investigation used read-only PostgreSQL queries through the
 operator-opened tunnel. No production rows or schema objects were changed.
-The local safeguard described below has not been deployed to the Raspberry Pi.
+The operator confirms the local safeguard code is on the Pi. Later production
+decisions recorded `WAIT / STALE_MARKET_DATA`, consistent with the
+signal-generation freshness gate. The production/local fingerprint difference
+does not contradict deployment, but does not establish byte-for-byte build
+identity. The repeated stale decisions also show that snapshots are already
+several minutes old by analysis time; refresh them after candle ingestion
+rather than relaxing the one-minute limit. This does not independently verify
+the execution-time check.
 
 ## Incident evidence
 
