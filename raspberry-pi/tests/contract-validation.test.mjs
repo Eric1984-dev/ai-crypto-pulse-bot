@@ -22,6 +22,8 @@ import { validateAIAnalysisRuntimeContracts } from "../src/services/ai-analysis-
 import { inspectDatabaseContract } from "../src/repositories/contract-repository.mjs";
 import { readRuntimeConfig } from "../src/config/runtime-config.mjs";
 
+const XSMOM_REBALANCE_STATE_TABLE = "AI_Crypto_Bot_Strategy_Rebalance_State";
+
 const config = readRuntimeConfig({
   DATABASE_HOST: "127.0.0.1",
   DATABASE_NAME: "cryptopulse",
@@ -59,7 +61,9 @@ function createContractPool({
   canCreatePublic = false,
   roleName = "runtime_reader",
   noSelectTables = [],
-  noPaperAuditSelectColumns = []
+  noPaperAuditSelectColumns = [],
+  includeXsmomRebalanceState = false,
+  allowXsmomRebalanceWrites = false
 } = {}) {
   const queries = [];
   const columns = Object.entries(REQUIRED_COLUMN_CONTRACTS).flatMap(([table_name, values]) =>
@@ -67,7 +71,24 @@ function createContractPool({
       table_name,
       column_name,
       data_type
-    })));
+    }))).concat(includeXsmomRebalanceState ? [
+      { table_name: XSMOM_REBALANCE_STATE_TABLE, column_name: "portfolio_id", data_type: "uuid" },
+      {
+        table_name: XSMOM_REBALANCE_STATE_TABLE,
+        column_name: "strategy_version",
+        data_type: "text"
+      },
+      {
+        table_name: XSMOM_REBALANCE_STATE_TABLE,
+        column_name: "last_rebalance_at",
+        data_type: "timestamp with time zone"
+      },
+      {
+        table_name: XSMOM_REBALANCE_STATE_TABLE,
+        column_name: "last_analysis_run_id",
+        data_type: "uuid"
+      }
+    ] : []);
   const functions = REQUIRED_FUNCTION_CONTRACTS.map((contract) => ({
     function_name: contract.name,
     argument_types: contract.argumentTypes,
@@ -120,7 +141,12 @@ function createContractPool({
       relation_name: "AI_Crypto_Bot_Paper_Exit_Evaluations",
       constraint_type: constraint.type,
       columns: [...constraint.columns]
-    }))
+    })),
+    ...(includeXsmomRebalanceState ? [{
+      relation_name: XSMOM_REBALANCE_STATE_TABLE,
+      constraint_type: "p",
+      columns: ["portfolio_id", "strategy_version"]
+    }] : [])
   ];
 
   const client = {
@@ -155,14 +181,19 @@ function createContractPool({
         };
       }
       if (sql.includes("has_table_privilege")) {
-        const rows = REQUIRED_TABLES.map((relation_name) => {
+        const rows = [
+          ...REQUIRED_TABLES,
+          ...(includeXsmomRebalanceState ? [XSMOM_REBALANCE_STATE_TABLE] : [])
+        ].map((relation_name) => {
           const isOwner = relation_name === ownerTable;
           return {
             relation_name,
             is_owner: isOwner,
             can_select: (DASHBOARD_READ_TABLES.includes(relation_name)
               || REQUIRED_READ_TABLES.includes(relation_name)
-              || PAPER_TRADING_READ_TABLES.includes(relation_name))
+              || PAPER_TRADING_READ_TABLES.includes(relation_name)
+              || (includeXsmomRebalanceState
+                && relation_name === XSMOM_REBALANCE_STATE_TABLE))
               && !noSelectTables.includes(relation_name),
             can_insert: allowIngestionWrites
               && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles",
@@ -170,12 +201,14 @@ function createContractPool({
               || allowAiAnalysisWrites
                 && ["AI_Crypto_Bot_AI_Decisions", "AI_Crypto_Bot_Analysis_Runs",
                   "AI_Crypto_Bot_Analysis_Run_Decisions"].includes(relation_name)
+              || allowXsmomRebalanceWrites && relation_name === XSMOM_REBALANCE_STATE_TABLE
               || extraWriterRole && relation_name === "AI_Crypto_Bot_Trades"
               || isOwner,
             can_update: allowIngestionWrites
               && ["AI_Crypto_Bot_Market_Data", "AI_Crypto_Bot_Candles",
                 "AI_Crypto_Bot_Candle_Gaps"].includes(relation_name)
               || allowAiAnalysisWrites && relation_name === "AI_Crypto_Bot_Analysis_Runs"
+              || allowXsmomRebalanceWrites && relation_name === XSMOM_REBALANCE_STATE_TABLE
               || isOwner,
             can_delete: isOwner || relation_name === unsafeTable,
             can_truncate: isOwner || relation_name === unsafeTable
@@ -210,7 +243,10 @@ function createContractPool({
       }
       if (sql.includes("relation.relkind IN ('r', 'p')")) {
         return {
-          rows: REQUIRED_TABLES
+          rows: [
+            ...REQUIRED_TABLES,
+            ...(includeXsmomRebalanceState ? [XSMOM_REBALANCE_STATE_TABLE] : [])
+          ]
             .filter((name) => name !== omitTable)
             .map((relation_name) => ({ relation_name }))
         };
@@ -444,6 +480,62 @@ test("AI writer preflight recognizes catalog constraints and permits only decisi
     query.includes("ARRAY_AGG(attribute.attname::text ORDER BY key_column.ordinality)")));
   assert.ok(pool.queries.every((query) =>
     query === "BEGIN READ ONLY" || query === "COMMIT" || /^\s*SELECT\b/i.test(query)));
+});
+
+test("AI writer requires persistent XSMOM state access only after explicit opt-in", async () => {
+  const aiConfig = {
+    ...config,
+    database: Object.freeze({ ...config.database, user: "ai_writer" })
+  };
+  const migratedLegacyResult = await validateAIAnalysisRuntimeContracts(
+    createContractPool({
+      allowAiAnalysisWrites: true,
+      includeXsmomRebalanceState: true,
+      allowXsmomRebalanceWrites: true,
+      roleName: "ai_writer"
+    }),
+    aiConfig
+  );
+  assert.equal(migratedLegacyResult.contracts, "valid");
+
+  const persistentConfig = {
+    ...aiConfig,
+    xsmomRebalanceClockMode: "persistent"
+  };
+  const persistentResult = await validateAIAnalysisRuntimeContracts(
+    createContractPool({
+      allowAiAnalysisWrites: true,
+      includeXsmomRebalanceState: true,
+      allowXsmomRebalanceWrites: true,
+      roleName: "ai_writer"
+    }),
+    persistentConfig
+  );
+  assert.equal(persistentResult.contracts, "valid");
+
+  await assert.rejects(
+    validateAIAnalysisRuntimeContracts(
+      createContractPool({
+        allowAiAnalysisWrites: true,
+        roleName: "ai_writer"
+      }),
+      persistentConfig
+    ),
+    (error) => error.code === "AI_ANALYSIS_CONTRACT_INVALID"
+      && error.errors.includes("MISSING_AI_REBALANCE_CLOCK_TABLE")
+  );
+  await assert.rejects(
+    validateAIAnalysisRuntimeContracts(
+      createContractPool({
+        allowAiAnalysisWrites: true,
+        includeXsmomRebalanceState: true,
+        roleName: "ai_writer"
+      }),
+      persistentConfig
+    ),
+    (error) => error.code === "AI_ANALYSIS_CONTRACT_INVALID"
+      && error.errors.includes("MISSING_AI_REBALANCE_CLOCK_WRITE_PRIVILEGE")
+  );
 });
 
 test("AI writer preflight rejects missing decision inserts, table ownership, and unrelated writes", async () => {
