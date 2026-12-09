@@ -90,12 +90,17 @@ export function analyzePaperStrategies({
   snapshotsBySymbol,
   openPositions = [],
   latestXsmomTradeAt = null,
+  lastXsmomRebalanceAt = null,
+  xsmomRebalanceClockMode = "legacy",
   now = new Date()
 }) {
   const analysisTime = readTime(now);
   if (!Array.isArray(markets) || !(candlesBySymbol instanceof Map)
     || !(snapshotsBySymbol instanceof Map) || !Array.isArray(openPositions)) {
     throw new TypeError("Paper strategy inputs are invalid.");
+  }
+  if (!["legacy", "persistent"].includes(xsmomRebalanceClockMode)) {
+    throw new TypeError("The XSMOM rebalance clock mode is invalid.");
   }
 
   const openPositionByStrategy = new Map(openPositions.map((position) => [
@@ -119,7 +124,9 @@ export function analyzePaperStrategies({
     try {
       let strategyState = Object.freeze({ marketContexts });
       if (strategy.version === XSMOM_STRATEGY.version) {
-        xsmomRebalanceDue = isXsmomRebalanceDue(latestXsmomTradeAt, analysisTime);
+        xsmomRebalanceDue = xsmomRebalanceClockMode === "persistent"
+          ? isPersistentXsmomRebalanceDue(lastXsmomRebalanceAt, analysisTime)
+          : isXsmomRebalanceDue(latestXsmomTradeAt, analysisTime);
         strategyState = Object.freeze({
           ranks: rankXsmomMarkets(eligible),
           rebalanceDue: xsmomRebalanceDue,
@@ -710,6 +717,22 @@ function isXsmomRebalanceDue(lastTradeAt, now) {
     : Date.parse(lastTradeAt);
   if (!Number.isFinite(timestamp) || timestamp > now.getTime()) {
     throw new TypeError("The latest cross-sectional momentum trade timestamp is invalid.");
+  }
+  return now.getTime() - timestamp >= XSMOM_REBALANCE_INTERVAL_MS;
+}
+
+function isPersistentXsmomRebalanceDue(lastRebalanceAt, now) {
+  if (lastRebalanceAt === null) {
+    return true;
+  }
+  const timestamp = lastRebalanceAt instanceof Date
+    ? lastRebalanceAt.getTime()
+    : Date.parse(lastRebalanceAt);
+  if (!Number.isFinite(timestamp)) {
+    throw new TypeError("The persistent XSMOM rebalance timestamp is invalid.");
+  }
+  if (timestamp > now.getTime()) {
+    return false;
   }
   return now.getTime() - timestamp >= XSMOM_REBALANCE_INTERVAL_MS;
 }

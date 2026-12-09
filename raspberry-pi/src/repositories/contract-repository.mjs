@@ -1,12 +1,13 @@
 import {
   REQUIRED_TABLES,
+  XSMOM_REBALANCE_STATE_TABLE,
   REQUIRED_FUNCTION_CONTRACTS,
   OPTIONAL_FUNCTION_CONTRACTS,
   REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS
 } from "../services/database-contracts.mjs";
 import { withReadOnlyTransaction } from "../database/read-only-transaction.mjs";
 
-const TABLE_NAMES = Object.freeze([...REQUIRED_TABLES]);
+const TABLE_NAMES = Object.freeze([...REQUIRED_TABLES, XSMOM_REBALANCE_STATE_TABLE]);
 const FUNCTION_NAMES = Object.freeze([
   ...REQUIRED_FUNCTION_CONTRACTS,
   ...OPTIONAL_FUNCTION_CONTRACTS

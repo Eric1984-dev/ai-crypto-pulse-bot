@@ -105,6 +105,33 @@ const LATEST_XSMOM_TRADE_SQL = `
     AND trade.strategy_version = ANY($2::text[])
 `;
 
+const XSMOM_REBALANCE_STATE_SQL = `
+  SELECT last_rebalance_at
+  FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"
+  WHERE portfolio_id = $1::uuid
+    AND strategy_version = $2::text
+`;
+
+const UPSERT_XSMOM_REBALANCE_STATE_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"
+    (portfolio_id, strategy_version, last_rebalance_at, last_analysis_run_id)
+  SELECT portfolio.id, $2::text, $3::timestamptz, $1::uuid
+  FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
+  WHERE portfolio.user_id = $4::uuid
+    AND (
+      SELECT COUNT(*)
+      FROM public."AI_Crypto_Bot_Analysis_Run_Decisions" AS run_decision
+      JOIN public."AI_Crypto_Bot_AI_Decisions" AS decision
+        ON decision.id = run_decision.decision_id
+      WHERE run_decision.analysis_run_id = $1::uuid
+        AND decision.strategy_version = $2::text
+    ) = $5::integer
+  ON CONFLICT (portfolio_id, strategy_version) DO UPDATE
+  SET last_rebalance_at = EXCLUDED.last_rebalance_at,
+      last_analysis_run_id = EXCLUDED.last_analysis_run_id
+  RETURNING portfolio_id
+`;
+
 export class AiAnalysisRepositoryError extends Error {
   constructor(code, message, cause) {
     super(message, { cause });
@@ -155,7 +182,8 @@ export class AiAnalysisRepository {
     marketUniverse,
     analyzedMarkets,
     decisionsGenerated,
-    decisionsStored
+    decisionsStored,
+    xsmomRebalance
   }) {
     validateAnalysisRunCompletion({
       analysisRunId,
@@ -163,33 +191,60 @@ export class AiAnalysisRepository {
       marketUniverse,
       analyzedMarkets,
       decisionsGenerated,
-      decisionsStored
+      decisionsStored,
+      xsmomRebalance
     });
     try {
-      const result = await withWriteTransaction(this.pool, async (client) => client.query(`
-        UPDATE public."AI_Crypto_Bot_Analysis_Runs"
-        SET status = 'COMPLETED',
-            completed_at = $2::timestamptz,
-            market_universe = $3::jsonb,
-            analyzed_markets = $4::integer,
-            decisions_generated = $5::integer,
-            decisions_stored = $6::integer
-        WHERE analysis_run_id = $1::uuid
-          AND status = 'RUNNING'
-        RETURNING analysis_run_id
-      `, [
-        analysisRunId,
-        completedAt,
-        JSON.stringify(marketUniverse),
-        analyzedMarkets,
-        decisionsGenerated,
-        decisionsStored
-      ]), { logger: this.logger });
-      if (result.rows.length !== 1) {
-        throw new AiAnalysisRepositoryError(
-          "AI_ANALYSIS_RUN_STATE_INVALID",
-          "The AI analysis run could not transition from RUNNING to COMPLETED."
-        );
+      await withWriteTransaction(this.pool, async (client) => {
+        const result = await client.query(`
+          UPDATE public."AI_Crypto_Bot_Analysis_Runs"
+          SET status = 'COMPLETED',
+              completed_at = $2::timestamptz,
+              market_universe = $3::jsonb,
+              analyzed_markets = $4::integer,
+              decisions_generated = $5::integer,
+              decisions_stored = $6::integer
+          WHERE analysis_run_id = $1::uuid
+            AND status = 'RUNNING'
+          RETURNING analysis_run_id
+        `, [
+          analysisRunId,
+          completedAt,
+          JSON.stringify(marketUniverse),
+          analyzedMarkets,
+          decisionsGenerated,
+          decisionsStored
+        ]);
+        if (result.rows.length !== 1) {
+          throw new AiAnalysisRepositoryError(
+            "AI_ANALYSIS_RUN_STATE_INVALID",
+            "The AI analysis run could not transition from RUNNING to COMPLETED."
+          );
+        }
+        if (xsmomRebalance) {
+          const stateResult = await client.query(UPSERT_XSMOM_REBALANCE_STATE_SQL, [
+            analysisRunId,
+            xsmomRebalance.strategyVersion,
+            completedAt,
+            SYSTEM_PROFILE_ID,
+            xsmomRebalance.decisionCount
+          ]);
+          if (stateResult.rows.length !== 1) {
+            throw new AiAnalysisRepositoryError(
+              "AI_ANALYSIS_REBALANCE_STATE_UPDATE_FAILED",
+              "The complete XSMOM decision set could not advance its persistent rebalance clock."
+            );
+          }
+        }
+      }, { logger: this.logger });
+      if (xsmomRebalance) {
+        this.logger?.info?.(JSON.stringify({
+          event: "ai_xsmom_rebalance_clock_updated",
+          component: "ai-analysis-repository",
+          analysisRunId,
+          strategyVersion: xsmomRebalance.strategyVersion,
+          lastRebalanceAt: new Date(completedAt).toISOString()
+        }));
       }
     } catch (error) {
       if (error instanceof AiAnalysisRepositoryError) {
@@ -253,7 +308,10 @@ export class AiAnalysisRepository {
     return result.rows;
   }
 
-  async listPaperStrategyContext() {
+  async listPaperStrategyContext({ xsmomRebalanceClockMode = "legacy" } = {}) {
+    if (!["legacy", "persistent"].includes(xsmomRebalanceClockMode)) {
+      throw new TypeError("The XSMOM rebalance clock mode is invalid.");
+    }
     const portfolioResult = await queryReadOnly(
       this.pool,
       PAPER_STRATEGY_POSITIONS_SQL,
@@ -287,7 +345,35 @@ export class AiAnalysisRepository {
     }
     const portfolioId = portfolioIds.values().next().value;
     if (!portfolioId) {
-      return Object.freeze({ openPositions: Object.freeze([]), latestXsmomTradeAt: null });
+      return xsmomRebalanceClockMode === "persistent"
+        ? Object.freeze({
+          openPositions: Object.freeze([]),
+          lastXsmomRebalanceAt: null
+        })
+        : Object.freeze({ openPositions: Object.freeze([]), latestXsmomTradeAt: null });
+    }
+
+    if (xsmomRebalanceClockMode === "persistent") {
+      const stateResult = await queryReadOnly(
+        this.pool,
+        XSMOM_REBALANCE_STATE_SQL,
+        [portfolioId, "3.1.1-xsmom-daily"],
+        { logger: this.logger, operationName: "ai_analysis_xsmom_rebalance_state" }
+      );
+      const lastXsmomRebalanceAt = stateResult.rows[0]?.last_rebalance_at ?? null;
+      if (lastXsmomRebalanceAt !== null
+        && !Number.isFinite(new Date(lastXsmomRebalanceAt).getTime())) {
+        throw new AiAnalysisRepositoryError(
+          "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
+          "The persistent cross-sectional momentum rebalance timestamp is invalid."
+        );
+      }
+      return Object.freeze({
+        openPositions: Object.freeze(openPositions),
+        lastXsmomRebalanceAt: lastXsmomRebalanceAt === null
+          ? null
+          : new Date(lastXsmomRebalanceAt)
+      });
     }
 
     const tradeResult = await queryReadOnly(
@@ -475,7 +561,8 @@ function validateAnalysisRunCompletion({
   marketUniverse,
   analyzedMarkets,
   decisionsGenerated,
-  decisionsStored
+  decisionsStored,
+  xsmomRebalance
 }) {
   if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)
     || !Number.isFinite(new Date(completedAt).getTime())
@@ -486,7 +573,14 @@ function validateAnalysisRunCompletion({
     || !Number.isSafeInteger(analyzedMarkets) || analyzedMarkets !== marketUniverse.length
     || !Number.isSafeInteger(decisionsGenerated) || decisionsGenerated < 0
     || !Number.isSafeInteger(decisionsStored) || decisionsStored < 0
-    || decisionsStored > decisionsGenerated) {
+    || decisionsStored > decisionsGenerated
+    || (xsmomRebalance !== undefined && xsmomRebalance !== null
+      && (xsmomRebalance.clockMode !== "persistent"
+        || xsmomRebalance.strategyVersion !== "3.1.1-xsmom-daily"
+        || xsmomRebalance.rebalanceDue !== true
+        || !Number.isSafeInteger(xsmomRebalance.decisionCount)
+        || xsmomRebalance.decisionCount !== analyzedMarkets
+        || analyzedMarkets < 1))) {
     throw new RepositoryDataError("invalid AI analysis run completion");
   }
 }

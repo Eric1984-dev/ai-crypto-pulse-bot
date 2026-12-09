@@ -24,6 +24,7 @@ export const REQUIRED_TABLES = Object.freeze([
   "AI_Crypto_Bot_Candle_Gaps",
   "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
+export const XSMOM_REBALANCE_STATE_TABLE = "AI_Crypto_Bot_Strategy_Rebalance_State";
 
 export const REQUIRED_READ_TABLES = Object.freeze([
   "AI_Crypto_Bot_Watched_Markets",
@@ -574,7 +575,9 @@ export function evaluateDatabaseContract(snapshot, expectedDatabaseName, {
   });
 }
 
-export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseName) {
+export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseName, {
+  xsmomRebalanceClockMode = "legacy"
+} = {}) {
   const base = evaluateDatabaseContract(snapshot, expectedDatabaseName);
   const errors = base.errors.filter((error) =>
     !error.startsWith("DATABASE_ROLE_CAN_WRITE_TABLE:")
@@ -582,6 +585,13 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
   const decisionTable = "AI_Crypto_Bot_AI_Decisions";
   const runTable = "AI_Crypto_Bot_Analysis_Runs";
   const runDecisionTable = "AI_Crypto_Bot_Analysis_Run_Decisions";
+  const allowedInsertTables = [
+    decisionTable,
+    runTable,
+    runDecisionTable,
+    XSMOM_REBALANCE_STATE_TABLE
+  ];
+  const allowedUpdateTables = [runTable, XSMOM_REBALANCE_STATE_TABLE];
   const decisionPrivileges = snapshot.tablePrivileges.find(({ relation_name }) =>
     relation_name === decisionTable
   );
@@ -612,13 +622,50 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
     if (table.is_owner) {
       errors.push(`AI_DATABASE_ROLE_TABLE_OWNER_NOT_ALLOWED:${table.relation_name}`);
     }
-    if (table.can_insert
-      && ![decisionTable, runTable, runDecisionTable].includes(table.relation_name)) {
+    if (table.can_insert && !allowedInsertTables.includes(table.relation_name)) {
       errors.push(`AI_DATABASE_ROLE_UNSAFE_INSERT_PRIVILEGE:${table.relation_name}`);
     }
-    if ((table.can_update && table.relation_name !== runTable)
+    if ((table.can_update && !allowedUpdateTables.includes(table.relation_name))
       || table.can_delete || table.can_truncate) {
       errors.push(`AI_DATABASE_ROLE_UNSAFE_TABLE_PRIVILEGE:${table.relation_name}`);
+    }
+  }
+
+  if (xsmomRebalanceClockMode === "persistent") {
+    const tableExists = snapshot.tables.some(({ relation_name }) =>
+      relation_name === XSMOM_REBALANCE_STATE_TABLE);
+    if (!tableExists) {
+      errors.push("MISSING_AI_REBALANCE_CLOCK_TABLE");
+    }
+
+    const expectedColumns = {
+      portfolio_id: "uuid",
+      strategy_version: "text",
+      last_rebalance_at: "timestamp with time zone",
+      last_analysis_run_id: "uuid"
+    };
+    const stateColumns = new Map(snapshot.columns
+      .filter(({ table_name }) => table_name === XSMOM_REBALANCE_STATE_TABLE)
+      .map(({ column_name, data_type }) => [column_name, data_type]));
+    for (const [columnName, dataType] of Object.entries(expectedColumns)) {
+      if (stateColumns.get(columnName) !== dataType) {
+        errors.push(`INVALID_AI_REBALANCE_CLOCK_COLUMN:${columnName}`);
+      }
+    }
+    if (!hasConstraint(snapshot.constraints, XSMOM_REBALANCE_STATE_TABLE, {
+      type: "p",
+      columns: ["portfolio_id", "strategy_version"]
+    })) {
+      errors.push("MISSING_AI_REBALANCE_CLOCK_PRIMARY_KEY");
+    }
+
+    const statePrivileges = snapshot.tablePrivileges.find(({ relation_name }) =>
+      relation_name === XSMOM_REBALANCE_STATE_TABLE);
+    if (!statePrivileges?.can_select) {
+      errors.push("MISSING_AI_REBALANCE_CLOCK_SELECT_PRIVILEGE");
+    }
+    if (!statePrivileges?.can_insert || !statePrivileges?.can_update) {
+      errors.push("MISSING_AI_REBALANCE_CLOCK_WRITE_PRIVILEGE");
     }
   }
 

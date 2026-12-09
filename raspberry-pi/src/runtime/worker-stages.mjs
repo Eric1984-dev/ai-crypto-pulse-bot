@@ -72,7 +72,8 @@ export async function runAiAnalysisStage({
     await validateAIAnalysisRuntimeContracts(pool, stageConfig, { logger });
     const analysis = createAiAnalysisService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
-      aiAnalysisRepository: new AiAnalysisRepository(pool, { logger })
+      aiAnalysisRepository: new AiAnalysisRepository(pool, { logger }),
+      xsmomRebalanceClockMode: stageConfig.xsmomRebalanceClockMode
     });
     return analysis.run();
   });

@@ -67,6 +67,7 @@ export async function runAIAnalysisCommand({
     const service = createAiAnalysisService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
       aiAnalysisRepository: new AiAnalysisRepository(pool, { logger }),
+      xsmomRebalanceClockMode: config.xsmomRebalanceClockMode,
       ...(now ? { now } : {})
     });
     const result = await service.run();
