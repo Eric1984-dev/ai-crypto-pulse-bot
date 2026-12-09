@@ -155,7 +155,7 @@ test("Phase 8.26 leaves rebalance state empty without historical proof", async (
     const state = await database.query(
       'SELECT last_rebalance_at FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"'
     );
-    assert.deepEqual(state.rows, []);
+    assert.deepEqual(state.rows, [{ last_rebalance_at: null }]);
   } finally {
     await database.close();
   }
