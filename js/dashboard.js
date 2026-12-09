@@ -1163,7 +1163,7 @@
         XSMOM_REBALANCE_NOT_DUE: "Cross-sectional momentum entries and exits are evaluated once per day.",
         XSMOM_OUTSIDE_TOP_5: "This market is not in the top-five entry ranks for positive 3-day and 7-day momentum.",
         XSMOM_TOP_5: "This market ranks in the top five for positive 3-day and 7-day momentum.",
-        XSMOM_3D_RETURN_OVEREXTENDED: "The 3-day return exceeds the experimental 30% entry cap.",
+        XSMOM_3D_RETURN_OVEREXTENDED: "The 3-day return exceeds the experimental 40% entry cap.",
         XSMOM_HYSTERESIS_HOLD: "The position remains within the top-eight hold range."
       };
       if (reasonCode === "XSMOM_OUTSIDE_TOP_8"

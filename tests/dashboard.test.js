@@ -777,7 +777,7 @@ test("position AI status explains v3.1 signal rules and candle exclusions", () =
         return3dPct: 40,
         positiveAbsoluteMomentum: true,
         rebalanceDue: true,
-        maxEntryReturn3dPct: 30
+        maxEntryReturn3dPct: 40
       }
     },
     {
@@ -822,8 +822,8 @@ test("position AI status explains v3.1 signal rules and candle exclusions", () =
   assert.match(cards[1].textContent, /1-hour Donchian-55; BTC and ETH are above their daily EMA50/);
   assert.match(cards[1].textContent, /previous 55 one-hour-candle highs/);
   assert.match(cards[2].textContent, /rank #1 among positive-momentum markets \(3-day \+40\.00%\)/);
-  assert.match(cards[2].textContent, /3-day return at or below 30%/);
-  assert.match(cards[2].textContent, /3-day return exceeds the experimental 30% entry cap/);
+  assert.match(cards[2].textContent, /3-day return at or below 40%/);
+  assert.match(cards[2].textContent, /3-day return exceeds the experimental 40% entry cap/);
   assert.match(cards[3].textContent, /latest closed daily candle is older than the 72-hour freshness limit/);
   assert.doesNotMatch(cards[3].textContent, /market conditions are unavailable/i);
 });
@@ -844,14 +844,17 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
   assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
   assert.match(strategyOverview[1], /3\.1\.1-xsmom-daily/);
+  assert.match(strategyOverview[1], /3\.1\.0-meanrev-15m/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  for (const strategy of ["ema", "donchian", "xsmom"]) {
+  for (const strategy of ["ema", "donchian", "xsmom", "meanrev"]) {
     assert.match(strategyOverview[1], new RegExp(`strategy-item-${strategy}`));
   }
   assert.match(strategyOverview[1], /hourly price trend to turn upward/);
   assert.match(strategyOverview[1], /recent 55-hour high/);
   assert.match(strategyOverview[1], /risen over both the past 3 and 7 days/);
-  assert.match(strategyOverview[1], /3-day gain is no more than 30%/);
+  assert.match(strategyOverview[1], /3-day gain is no more than 40%/);
+  assert.match(strategyOverview[1], /Wilder RSI\(14\) below 30/);
+  assert.match(strategyOverview[1], /turnover above €500,000 and spread below 0\.15%/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(strategyOverview[1], /1-minute candles and 4-hour ATR/);

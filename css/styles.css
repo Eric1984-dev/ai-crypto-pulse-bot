@@ -1332,6 +1332,10 @@ a:focus-visible {
   --strategy-color: #f6bd5b;
 }
 
+.strategy-item-meanrev {
+  --strategy-color: #75d6a5;
+}
+
 .strategy-list > .strategy-item > strong {
   color: var(--strategy-color);
 }
