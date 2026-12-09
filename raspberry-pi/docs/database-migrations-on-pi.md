@@ -860,6 +860,151 @@ WHERE strategy_version = '3.1.1-xsmom-daily';
 Expect exactly one row. If the migration fails or the version is absent, stop
 and inspect the view; do not retry blindly. No portfolio reset is required.
 
+## Phase 8.26 persistent XSMOM rebalance clock
+
+Phase 8.26 adds a persistent clock for `3.1.1-xsmom-daily`. It follows the
+Phase 8.21 analysis-run/decision-link tables and does not change strategy
+thresholds, stops, or cooldowns. The backfill accepts only the newest completed
+run with a complete linked decision set and explicit `rebalanceDue=true` for
+every eligible XSMOM decision. It does not infer a rebalance from BUY/SELL
+trades. The production read-only check before preparing this migration found
+79 completed Phase 8.21 XSMOM runs, with 6,763 eligible XSMOM decisions and
+zero whose stored `rebalanceDue` was true; therefore no historical timestamp
+was backfilled. If newer qualifying evidence exists
+when you apply the migration, inspect its linked run before accepting the
+result. An empty table is valid and means the first persistent-mode analysis
+is due.
+
+The runtime remains in `legacy` mode unless you explicitly set
+`XSMOM_REBALANCE_CLOCK_MODE=persistent`. Keep it at the safe default while
+installing and verifying the migration. The migration must be applied by the
+schema owner while the runtime is stopped, after the checkout contains the
+Phase 8.26 SQL and matching runtime code, with a verified backup. No portfolio
+reset is required.
+
+Open one `psql` session from the Pi checkout:
+
+```powershell
+ssh eric@192.168.0.50
+```
+
+At the Pi Linux-shell prompt:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+```
+
+At the `psql` prompt, set the exact AI runtime role name from the operator-
+managed `.env` (role name only, never its password), then include the migration
+in the same session:
+
+```sql
+SELECT pg_catalog.set_config('cryptopulse.ai_database_user', 'REPLACE_WITH_AI_DATABASE_USER', false);
+\i migrations/phase-8.26-xsmom-rebalance-clock.sql
+```
+
+Do not submit the placeholder literally. The setting must return the actual
+configured AI role. The migration must finish with `COMMIT`; on any error,
+stop, run `ROLLBACK;` if the session remains open, and inspect the schema
+before retrying.
+
+Verify the table, any evidence-backed state, and the AI role's narrowly scoped
+privileges in `psql`:
+
+```sql
+SELECT to_regclass('public."AI_Crypto_Bot_Strategy_Rebalance_State"') AS state_table;
+SELECT portfolio_id, strategy_version, last_rebalance_at, last_analysis_run_id
+FROM public."AI_Crypto_Bot_Strategy_Rebalance_State";
+SELECT
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Strategy_Rebalance_State"', 'SELECT') AS can_select,
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Strategy_Rebalance_State"', 'INSERT') AS can_insert,
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Strategy_Rebalance_State"', 'UPDATE') AS can_update,
+  has_table_privilege('REPLACE_WITH_AI_DATABASE_USER',
+    'public."AI_Crypto_Bot_Strategy_Rebalance_State"', 'DELETE') AS can_delete;
+```
+
+Substitute the same actual role name in the privilege query. The table lookup
+must return the quoted table name; SELECT/INSERT/UPDATE must be true and DELETE
+must be false. An empty state query is expected if no complete due run existed
+at migration time. If a row exists, verify its source run and completeness:
+
+```sql
+SELECT state.last_rebalance_at, run.analysis_run_id, run.status,
+       run.analyzed_markets, count(decision.id) AS linked_xsmom_decisions,
+       count(decision.id) FILTER (
+         WHERE decision.indicators ->> 'universeEligible' = 'true'
+       ) AS eligible_decisions,
+       count(decision.id) FILTER (
+         WHERE decision.indicators ->> 'universeEligible' = 'true'
+           AND decision.indicators ->> 'rebalanceDue' = 'true'
+       ) AS due_eligible_decisions
+FROM public."AI_Crypto_Bot_Strategy_Rebalance_State" AS state
+JOIN public."AI_Crypto_Bot_Analysis_Runs" AS run
+  ON run.analysis_run_id = state.last_analysis_run_id
+JOIN public."AI_Crypto_Bot_Analysis_Run_Decisions" AS link
+  ON link.analysis_run_id = run.analysis_run_id
+JOIN public."AI_Crypto_Bot_AI_Decisions" AS decision
+  ON decision.id = link.decision_id
+ AND decision.strategy_version = state.strategy_version
+GROUP BY state.last_rebalance_at, run.analysis_run_id, run.status, run.analyzed_markets;
+```
+
+For each state row, `run.status` must be `COMPLETED`,
+`linked_xsmom_decisions` must equal `run.analyzed_markets`,
+`eligible_decisions` must be positive, and `due_eligible_decisions` must equal
+`eligible_decisions`. Stop and investigate any mismatch. Do not manually seed
+or repair the state from trade timestamps.
+
+### Explicitly activating persistent mode
+
+Only after migration and verification succeed, explicitly set this line in the
+Pi runtime's operator-managed `raspberry-pi/.env`:
+
+```dotenv
+XSMOM_REBALANCE_CLOCK_MODE=persistent
+```
+
+Edit the file on the Pi, save it, and restart the service:
+
+```bash
+nano ~/ai-crypto-pulse-bot/raspberry-pi/.env
+sudo systemctl restart cryptopulse-runtime.service
+sudo systemctl show -p ActiveState --value cryptopulse-runtime.service
+```
+
+Proceed only when the service reports `active`. The first cycle can be due
+when the state is empty; if it is due, the state advances only after the
+complete successful decision set is persisted. A failed or partial run must
+not advance it. Later SELLs, including stop/exit SELLs, must leave
+`last_rebalance_at` unchanged.
+
+Inspect structured events in the systemd journal:
+
+```bash
+sudo journalctl -u cryptopulse-runtime.service --since "15 minutes ago" --no-pager \
+  | grep -E '"event":"ai_xsmom_rebalance_clock(_updated|_future_timestamp)?"'
+```
+
+For `ai_xsmom_rebalance_clock`, verify `mode` is `persistent`, inspect
+`lastClockTimestamp` and `rebalanceDue`, and require `completeDecisionSet=true`.
+`stateUpdateRequested=true` means a due complete decision set is being advanced.
+After a successful run, `ai_xsmom_rebalance_clock_updated` should report the
+same analysis run, strategy version, and new `lastRebalanceAt`. A
+`ai_xsmom_rebalance_clock_future_timestamp` warning is unexpected and means the
+clock failed closed; stop and inspect the stored timestamp and system clock.
+For a non-due run, no update event is expected. Confirm any SELLs do not change
+the state row with the read-only query above.
+
+If runtime preflight or analysis fails, restore
+`XSMOM_REBALANCE_CLOCK_MODE=legacy` and restart using the operator procedure;
+do not delete the migration or infer a replacement timestamp. Persistent mode
+can change rebalance frequency; performance impact is unknown and this change
+does not establish profitability.
+
 ### Operator-reported verification (2026-12-09)
 
 The operator reports that the strategy code is on the Pi and both Phase 8.24

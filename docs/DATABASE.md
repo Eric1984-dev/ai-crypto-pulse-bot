@@ -44,6 +44,10 @@ The additive [Phase 8.24 migration](../raspberry-pi/migrations/phase-8.24-meanre
 
 The additive [Phase 8.25 migration](../raspberry-pi/migrations/phase-8.25-xsmom-overextension-metrics.sql) updates `AI_Crypto_Bot_Strategy_Forward_Metrics` to include `3.1.1-xsmom-daily` while retaining all existing versions. It changes no rows, tables, grants, or indexes. The operator reports it was applied after Phase 8.24; shared `psql` output returned exactly one row for `3.1.1-xsmom-daily`. The Pi runtime's active state and prospective results are not independently verified.
 
+### Phase 8.26 persistent XSMOM rebalance clock
+
+The additive [Phase 8.26 migration](../raspberry-pi/migrations/phase-8.26-xsmom-rebalance-clock.sql) creates `AI_Crypto_Bot_Strategy_Rebalance_State`, conditionally backfills only a fully completed `3.1.1-xsmom-daily` run with a complete linked decision set where every eligible decision explicitly records `rebalanceDue=true`, and grants the AI runtime role only SELECT/INSERT/UPDATE on that table. It never uses trade timestamps as backfill evidence. Without qualifying evidence the table stays empty; the persistent runtime treats missing state as due on its first successful analysis. The runtime default remains `XSMOM_REBALANCE_CLOCK_MODE=legacy`; persistent mode requires this migration and explicit operator configuration. A SELL does not update the clock. Only a complete, successful rebalance decision set advances it in the same transaction that marks its analysis run complete. The changed clock can increase rebalance/trading frequency; its return impact is unknown and no profitability improvement is claimed. See the [operator migration and activation procedure](../raspberry-pi/docs/database-migrations-on-pi.md#phase-826-persistent-xsmom-rebalance-clock).
+
 ## Naming
 
 All application tables, functions, triggers, policies, and explicitly named indexes use the required `AI_Crypto_Bot_` prefix. Table and object identifiers preserve the required mixed-case spelling and therefore must be double-quoted in PostgreSQL SQL and PostgREST table names. Unquoted PostgreSQL identifiers fold to lowercase.
