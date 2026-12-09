@@ -10,6 +10,8 @@ import { CANDLE_INTERVAL_MS } from "../services/candle-intervals.mjs";
 export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
 export const MAX_CANDLES_PER_MARKET_REQUEST = 500;
 export const CANDLE_WRITE_BATCH_SIZE = 100;
+const MAX_CANDLES_PER_INGESTION_BATCH =
+  MAX_CANDLES_PER_MARKET_REQUEST * MAX_INGESTION_MARKETS_PER_BATCH;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const CANDLE_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
 const CANDLE_CHECKPOINT_SQL = `
@@ -606,23 +608,33 @@ function intervalDurationSeconds(interval) {
 }
 
 function validateCandleRows(rows) {
-  if (!Array.isArray(rows) || rows.length > MAX_CANDLES_PER_MARKET_REQUEST) {
-    throw new RangeError("Candle writes must be bounded to one market's response.");
+  if (!Array.isArray(rows) || rows.length > MAX_CANDLES_PER_INGESTION_BATCH) {
+    throw new RangeError("Candle writes must be bounded to one five-market ingestion batch.");
   }
   const keys = new Set();
-  let marketKey = null;
+  const marketCounts = new Map();
+  const symbols = new Set();
+  let interval = null;
   for (const row of rows) {
     if (!row || typeof row.symbol !== "string" || !MARKET_SYMBOL_PATTERN.test(row.symbol)
       || !CANDLE_INTERVALS.includes(row.interval)) {
       throw new RepositoryDataError("invalid candle symbol or interval");
     }
-    const currentMarketKey = `${row.symbol}:${row.interval}`;
-    if (marketKey !== null && marketKey !== currentMarketKey) {
-      throw new RepositoryDataError("mixed market candle batch");
+    if (interval !== null && interval !== row.interval) {
+      throw new RepositoryDataError("mixed interval candle batch");
     }
-    marketKey = currentMarketKey;
+    interval = row.interval;
+    symbols.add(row.symbol);
+    if (symbols.size > MAX_INGESTION_MARKETS_PER_BATCH) {
+      throw new RangeError("Candle writes must be bounded to one five-market ingestion batch.");
+    }
+    const marketCount = (marketCounts.get(row.symbol) || 0) + 1;
+    if (marketCount > MAX_CANDLES_PER_MARKET_REQUEST) {
+      throw new RangeError("Candle writes exceed the per-market response limit.");
+    }
+    marketCounts.set(row.symbol, marketCount);
     const timestamp = Date.parse(row.timestamp);
-    const key = `${currentMarketKey}:${timestamp}`;
+    const key = `${row.symbol}\u0000${row.interval}\u0000${timestamp}`;
     if (!Number.isFinite(timestamp) || keys.has(key)
       || !Number.isFinite(row.open) || row.open <= 0
       || !Number.isFinite(row.high) || row.high <= 0

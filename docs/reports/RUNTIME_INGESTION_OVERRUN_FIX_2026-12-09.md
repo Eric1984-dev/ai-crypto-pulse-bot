@@ -128,3 +128,15 @@ sudo journalctl -u cryptopulse-runtime.service --since "10 minutes ago" --no-pag
 ```
 
 Treat `runtime_cycle_completed` with `ingestionStatus=completed` as a clean ingestion cycle; `partial`, a cycle failure, or a new query-timeout event means the issue remains. A single clean run is not sustained verification.
+
+### Grouped candle writes and database timing (2026-12-10)
+
+The operator-shared successful cycles reported candle-ingestion durations of 181,396 ms for the 1m-only slot and 287,648 ms for a 1m+5m slot. Earlier samples included 322,153 ms for another 1m+5m slot and 383,257 ms for a 1m+5m+15m slot. These sparse samples show that multi-minute ingestion predates this change and varies with due intervals; they do not prove a specific SQL statement is responsible.
+
+The ingestion service previously persisted each market's candle response separately. `upsertCandles` also resolved existing gap rows after each market response. The service now combines successful candle rows within its existing five-market batch, executes the bounded 100-row upsert chunks, and resolves gaps once for that batch. If a grouped write fails with a non-fatal error, it retries each market separately to retain market-level fault isolation. Checkpoint reads, provider fetches, interval order, and request limits are unchanged.
+
+`market_candle_batch_completed` now includes `databaseTimings` per operation: operation count, time waiting in the ingestion database queue, and repository-operation duration. These measurements separate queue wait from repository work, but repository duration is not SQL-only timing; provider request duration also includes local rate-limit wait and response parsing. Use the batch events to identify whether remaining time is dominated by provider pacing, queueing, or repository operations before considering query/index changes.
+
+Focused validation: `node --test raspberry-pi\\tests\\market-data-ingestion.test.mjs raspberry-pi\\tests\\market-ingestion-repository.test.mjs` — **40 passed, 0 failed**. The regressions verify one grouped write per bounded market batch, one gap-resolution operation for that batch, safe per-market fallback, and unchanged serialization/bounds.
+
+No production database query, schema migration, Pi write, service restart, or deployment was performed. The exact Pi build and post-rollout ingestion duration remain unverified; this optimization is not claimed to eliminate intermittent PostgreSQL I/O latency or restore a sustained five-minute cycle.

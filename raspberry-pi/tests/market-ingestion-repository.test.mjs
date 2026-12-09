@@ -302,6 +302,44 @@ test("candle persistence is idempotent and splits a market response into bounded
   assert.ok(writes.every(({ sql }) => /DO UPDATE/.test(sql)));
 });
 
+test("candle persistence batches five markets and resolves their gaps in one operation", async () => {
+  const pool = createPool();
+  const repository = new MarketIngestionRepository(pool, { logger });
+  const symbols = ["BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR", "ADA-EUR"];
+  const candles = symbols.map((symbol) => candle(symbol));
+
+  assert.equal(await repository.upsertCandles(candles), 1);
+
+  const upsert = pool.calls.find(({ sql }) =>
+    sql.includes('ON CONFLICT (symbol, interval, "timestamp")'));
+  assert.equal(upsert.values.length, candles.length * 8);
+  const gapResolutions = pool.calls.filter(({ sql }) =>
+    sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap'));
+  assert.equal(gapResolutions.length, 1);
+  assert.deepEqual(gapResolutions[0].values, [
+    "1m",
+    symbols,
+    60
+  ]);
+});
+
+test("candle persistence rejects batches larger than five markets before connecting", async () => {
+  const pool = createPool();
+  const repository = new MarketIngestionRepository(pool, { logger });
+  const candles = Array.from({ length: 6 }, (_, index) =>
+    candle(`MKT${String(index).padStart(3, "0")}-EUR`));
+
+  await assert.rejects(repository.upsertCandles(candles), RangeError);
+  const excessiveMarketHistory = Array.from({ length: 501 }, (_, index) =>
+    candle("BTC-EUR", new Date(Date.parse("2026-11-10T12:00:00Z") + index * 60000).toISOString()));
+  await assert.rejects(repository.upsertCandles(excessiveMarketHistory), RangeError);
+  await assert.rejects(repository.upsertCandles([
+    candle("BTC-EUR"),
+    { ...candle("ETH-EUR"), interval: "5m" }
+  ]), { code: "INVALID_STORED_DATA" });
+  assert.equal(pool.calls.length, 0);
+});
+
 test("candle upserts skip unchanged rows and persist corrected candle values", async () => {
   const database = new PGlite();
   try {

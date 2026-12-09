@@ -80,8 +80,26 @@ export function createMarketDataIngestionService({
 
   return Object.freeze({ run, refreshPositionExitData });
 
-  function serializeDatabaseOperation(operation) {
-    const currentOperation = pendingDatabaseOperation.then(operation);
+  function serializeDatabaseOperation(operation, timings = null, operationName = null) {
+    const queuedAt = performance.now();
+    const currentOperation = pendingDatabaseOperation.then(async () => {
+      const startedAt = performance.now();
+      try {
+        return await operation();
+      } finally {
+        if (timings && operationName) {
+          const entry = timings[operationName] || {
+            count: 0,
+            queueWaitMs: 0,
+            operationMs: 0
+          };
+          entry.count += 1;
+          entry.queueWaitMs += Math.max(0, startedAt - queuedAt);
+          entry.operationMs += Math.max(0, performance.now() - startedAt);
+          timings[operationName] = entry;
+        }
+      }
+    });
     pendingDatabaseOperation = currentOperation.then(() => undefined, () => undefined);
     return currentOperation;
   }
@@ -475,13 +493,14 @@ export function createMarketDataIngestionService({
 
       const batchStartedAt = performance.now();
       const providerDurationsMs = [];
+      const databaseTimings = {};
       let checkpoints;
       try {
         checkpoints = await serializeDatabaseOperation(() =>
           ingestionRepository.getLatestCandleCheckpoints(
             marketBatch.map(({ symbol }) => symbol),
             interval
-          ));
+          ), databaseTimings, "candle_checkpoint");
       } catch (error) {
         intervalResult.attempted += marketBatch.length;
         intervalResult.failed += marketBatch.length;
@@ -503,7 +522,7 @@ export function createMarketDataIngestionService({
             marketBatch.map(({ symbol }) => symbol),
             interval,
             new Date(batchTime).toISOString()
-          ));
+          ), databaseTimings, "retryable_gap_checkpoint");
       } catch (error) {
         intervalResult.attempted += marketBatch.length;
         intervalResult.failed += marketBatch.length;
@@ -558,7 +577,7 @@ export function createMarketDataIngestionService({
             interval,
             new Date(retryGapTimestamp).toISOString(),
             new Date(referenceTime).toISOString()
-          ));
+          ), databaseTimings, "candle_gap_retry");
         }
         let providerRequestCompleted = false;
         let providerRequestStartedAt = null;
@@ -599,18 +618,12 @@ export function createMarketDataIngestionService({
               causeCode: null,
               responseComplete: true
             });
-            intervalResult.gapsRecorded += await serializeDatabaseOperation(
-              () => ingestionRepository.recordCandleGaps(gaps)
-            );
             const error = new BitvavoProviderError(
               "CANDLE_DATA_MISSING",
               `Bitvavo returned no valid ${interval} candles for this watched market.`
             );
-            return { status: "missing", errorCode: error.code, error };
+            return { status: "missing", errorCode: error.code, error, gaps };
           }
-          const persisted = await serializeDatabaseOperation(
-            () => ingestionRepository.upsertCandles(candles)
-          );
           const gaps = createCandleGapRecords({
             symbol: market.symbol,
             interval,
@@ -626,14 +639,11 @@ export function createMarketDataIngestionService({
             causeCode: null,
             responseComplete: Array.isArray(providerRows) && providerRows.length < limit
           });
-          intervalResult.gapsRecorded += await serializeDatabaseOperation(
-            () => ingestionRepository.recordCandleGaps(gaps)
-          );
           const latestCandle = candles[candles.length - 1];
           return {
             status: "refreshed",
-            candlesPersisted: persisted,
-            gapsRecorded: gaps.length,
+            candles,
+            gaps,
             gapRetried: retryGapTimestamp !== undefined,
             candleObservation: interval === "1m" ? {
               symbol: market.symbol,
@@ -650,8 +660,9 @@ export function createMarketDataIngestionService({
               Math.round(performance.now() - providerRequestStartedAt)
             ));
           }
+          let gaps = [];
           if (!providerRequestCompleted || error instanceof BitvavoProviderError) {
-            const gaps = createCandleGapRecords({
+            gaps = createCandleGapRecords({
               symbol: market.symbol,
               interval,
               candles: [],
@@ -666,9 +677,6 @@ export function createMarketDataIngestionService({
               causeCode: safeErrorCode(error),
               responseComplete: true
             });
-            intervalResult.gapsRecorded += await serializeDatabaseOperation(
-              () => ingestionRepository.recordCandleGaps(gaps)
-            );
           }
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
@@ -677,17 +685,103 @@ export function createMarketDataIngestionService({
             && GLOBAL_PROVIDER_FAILURES.has(error.code)) {
             intervalResult.providerUnavailable = true;
           }
-          return { status: "failed", errorCode: safeErrorCode(error), error };
+          return { status: "failed", errorCode: safeErrorCode(error), error, gaps };
         }
       });
+
+      const candleOutcomes = outcomes.filter(({ status }) => status === "refreshed");
+      const candleRows = candleOutcomes.flatMap(({ candles }) => candles);
+      let databaseFailure = null;
+      if (candleRows.length > 0) {
+        try {
+          intervalResult.candlesPersisted += await serializeDatabaseOperation(
+            () => ingestionRepository.upsertCandles(candleRows),
+            databaseTimings,
+            "candle_upsert_batch"
+          );
+        } catch (error) {
+          if (isFatalDatabaseError(error)) {
+            intervalResult.databaseUnavailable = true;
+            databaseFailure = error;
+          }
+          for (const outcome of candleOutcomes) {
+            if (databaseFailure) {
+              outcome.storageError = databaseFailure;
+              continue;
+            }
+            if (!isFatalDatabaseError(error)) {
+              try {
+                intervalResult.candlesPersisted += await serializeDatabaseOperation(
+                  () => ingestionRepository.upsertCandles(outcome.candles),
+                  databaseTimings,
+                  "candle_upsert_fallback"
+                );
+                continue;
+              } catch (fallbackError) {
+                outcome.storageError = fallbackError;
+                if (isFatalDatabaseError(fallbackError)) {
+                  intervalResult.databaseUnavailable = true;
+                  databaseFailure = fallbackError;
+                }
+                recordFailure(fallbackError, {
+                  stage: "candle-storage",
+                  interval,
+                  symbol: outcome.candles[0].symbol
+                });
+                continue;
+              }
+            }
+            outcome.storageError = error;
+            recordFailure(error, {
+              stage: "candle-storage",
+              interval,
+              symbol: outcome.candles[0].symbol
+            });
+          }
+        }
+      }
+
+      for (const outcome of outcomes) {
+        if (!outcome.gaps?.length || outcome.storageError) {
+          continue;
+        }
+        if (intervalResult.databaseUnavailable) {
+          outcome.storageError = databaseFailure;
+          continue;
+        }
+        try {
+          intervalResult.gapsRecorded += await serializeDatabaseOperation(
+            () => ingestionRepository.recordCandleGaps(outcome.gaps),
+            databaseTimings,
+            "candle_gap_record"
+          );
+        } catch (error) {
+          outcome.storageError = error;
+          if (isFatalDatabaseError(error)) {
+            intervalResult.databaseUnavailable = true;
+            databaseFailure = error;
+          }
+          recordFailure(error, {
+            stage: "candle-gap-storage",
+            interval,
+            symbol: outcome.gaps[0].symbol
+          });
+        }
+      }
 
       const failureEvents = [];
       for (let index = 0; index < marketBatch.length; index += 1) {
         const market = marketBatch[index];
         const outcome = outcomes[index];
-        if (outcome.status === "refreshed") {
+        if (outcome.storageError) {
+          intervalResult.failed += 1;
+          failureEvents.push(scannerEvent(
+            market.symbol,
+            "CANDLE_DATA_STORAGE_ERROR",
+            "The validated candle data could not be stored."
+          ));
+        } else if (outcome.status === "refreshed") {
           intervalResult.refreshed += 1;
-          intervalResult.candlesPersisted += outcome.candlesPersisted;
           if (outcome.candleObservation) {
             candleObservations.push(outcome.candleObservation);
           }
@@ -718,7 +812,7 @@ export function createMarketDataIngestionService({
           intervalResult.skipped += 1;
         }
       }
-      await writeFailureEvents(failureEvents);
+      await writeFailureEvents(failureEvents, databaseTimings);
       logProgress("market_candle_batch_completed", {
         interval,
         batch: batchIndex,
@@ -726,7 +820,8 @@ export function createMarketDataIngestionService({
         attempted: outcomes.filter(({ status }) => status !== "skipped").length,
         durationMs: Math.max(0, Math.round(performance.now() - batchStartedAt)),
         providerRequests: providerDurationsMs.length,
-        providerRequestDurationMs: summarizeDurations(providerDurationsMs)
+        providerRequestDurationMs: summarizeDurations(providerDurationsMs),
+        databaseTimings: summarizeDatabaseTimings(databaseTimings)
       });
     }
 
@@ -784,7 +879,7 @@ export function createMarketDataIngestionService({
     return intervalResult;
   }
 
-  async function writeFailureEvents(events) {
+  async function writeFailureEvents(events, timings = null) {
     if (typeof ingestionRepository.insertScannerEvents !== "function") {
       return;
     }
@@ -794,7 +889,9 @@ export function createMarketDataIngestionService({
       }
       try {
         await serializeDatabaseOperation(
-          () => ingestionRepository.insertScannerEvents(batch)
+          () => ingestionRepository.insertScannerEvents(batch),
+          timings,
+          timings ? "scanner_event_write" : null
         );
       } catch (error) {
         recordFailure(error, { stage: "scanner-event-storage" });
@@ -1083,6 +1180,17 @@ function summarizeDurations(values) {
     p95: nearestRank(0.95),
     max: sorted.length ? sorted[sorted.length - 1] : null
   };
+}
+
+function summarizeDatabaseTimings(timings) {
+  return Object.fromEntries(Object.entries(timings).map(([operation, timing]) => [
+    operation,
+    {
+      count: timing.count,
+      queueWaitMs: Math.round(timing.queueWaitMs),
+      operationMs: Math.round(timing.operationMs)
+    }
+  ]));
 }
 
 async function mapLimited(items, concurrency, operation) {

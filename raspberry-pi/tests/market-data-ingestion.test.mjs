@@ -57,6 +57,7 @@ function createHarness({
   fetchCandles,
   fetchTicker,
   failSnapshotWriteFor,
+  failCandleBatchWrite = false,
   readDelayMs = 0,
   writeDelayMs = 0,
   loggerOverride = logger
@@ -66,6 +67,7 @@ function createHarness({
     snapshots: [],
     snapshotBatches: [],
     candles: [],
+    candleUpsertBatches: [],
     events: [],
     candleRequests: [],
     targetedTickerRequests: [],
@@ -157,6 +159,10 @@ function createHarness({
     },
     async upsertCandles(rows) {
       return trackedWrite(async () => {
+        calls.candleUpsertBatches.push(rows.length);
+        if (failCandleBatchWrite && new Set(rows.map(({ symbol }) => symbol)).size > 1) {
+          throw Object.assign(new Error("batch constraint failure"), { code: "23514" });
+        }
         for (const row of rows) {
           const key = `${row.symbol}\u0000${row.interval}\u0000${row.timestamp}`;
           const existingIndex = calls.candles.findIndex((candle) =>
@@ -377,6 +383,46 @@ test("parallel candle batches serialize all repository operations on the worker 
   assert.equal(harness.calls.maxConcurrentDatabaseOperations, 1);
 });
 
+test("candle writes are grouped by bounded market batch and report database timing", async () => {
+  const entries = [];
+  const harness = createHarness({
+    markets: watchedMarkets(6),
+    loggerOverride: {
+      info(message) {
+        entries.push(JSON.parse(message));
+      },
+      error() {}
+    }
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.candles[0].refreshed, 6);
+  assert.deepEqual(harness.calls.candleUpsertBatches, [5, 1]);
+  const batchEvents = entries.filter(({ event }) => event === "market_candle_batch_completed");
+  assert.equal(batchEvents.length, 2);
+  assert.ok(batchEvents.every(({ databaseTimings }) =>
+    databaseTimings.candle_checkpoint.count === 1
+      && databaseTimings.candle_upsert_batch.count === 1
+      && Number.isInteger(databaseTimings.candle_upsert_batch.queueWaitMs)
+      && Number.isInteger(databaseTimings.candle_upsert_batch.operationMs)));
+});
+
+test("a failed grouped candle write falls back to isolated per-market writes", async () => {
+  const harness = createHarness({
+    markets: watchedMarkets(5),
+    failCandleBatchWrite: true
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.candles[0].refreshed, 5);
+  assert.equal(result.candles[0].failed, 0);
+  assert.deepEqual(harness.calls.candleUpsertBatches, [5, 1, 1, 1, 1, 1]);
+});
+
 test("candle batch logs include wall time and provider latency percentiles", async () => {
   const entries = [];
   const markets = watchedMarkets(6);
@@ -394,7 +440,7 @@ test("candle batch logs include wall time and provider latency percentiles", asy
 
   const batchEvents = entries.filter(({ event }) => event === "market_candle_batch_completed");
   assert.equal(batchEvents.length, 2);
-  assert.deepEqual(batchEvents.map(({ batch }) => batch), [0, 1]);
+  assert.deepEqual(batchEvents.map(({ batch }) => batch).sort((a, b) => a - b), [0, 1]);
   assert.ok(batchEvents.every(({ durationMs, providerRequests, providerRequestDurationMs }) =>
     Number.isInteger(durationMs)
       && providerRequests > 0
