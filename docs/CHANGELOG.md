@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Skip PostgreSQL updates for candle upserts whose OHLCV values are unchanged, while still applying corrected provider values. Production logs show `upsert_candles` timing out during SQL execution after successful pool acquisition; repeated writes are a plausible contributor, not a confirmed sole cause. No migration or timeout change; Pi rollout and cadence recovery remain unverified.
 - Prevent full-cycle candle ingestion from serially waiting on every five-market batch: process up to five batches concurrently while retaining the five-market DB/query bound. Serialize all checkpoint/gap reads and writes through one worker-pool queue, pace public Bitvavo requests at 180 rate-limit points/minute, and log batch plus request timings. No strategy, risk, cadence, schema, or profitability behavior changed; the corrective rollout and five-minute duration remain unverified.
 - Show SELL push notifications as `SELL PROFIT`, `SELL LOSS`, or `SELL BREAK-EVEN` with the rounded realized euro P&L; keep execution price out of visible SELL text while retaining it in notification data. BUY notifications remain unchanged.
 - Reject mean-reversion signals and paper BUYs when their market snapshot is older than one minute, preventing stale ticker prices from opening a position immediately before its tight stop is crossed.

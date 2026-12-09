@@ -40,7 +40,7 @@ const SNAPSHOT_UPSERT_SQL = `
       ask = EXCLUDED.ask
 `;
 const CANDLE_UPSERT_SQL = `
-  INSERT INTO public."AI_Crypto_Bot_Candles"
+  INSERT INTO public."AI_Crypto_Bot_Candles" AS stored
     (symbol, interval, open, high, low, close, volume, "timestamp")
   VALUES %VALUES%
   ON CONFLICT (symbol, interval, "timestamp") DO UPDATE
@@ -49,6 +49,9 @@ const CANDLE_UPSERT_SQL = `
       low = EXCLUDED.low,
       close = EXCLUDED.close,
       volume = EXCLUDED.volume
+  WHERE (stored.open, stored.high, stored.low, stored.close, stored.volume)
+    IS DISTINCT FROM
+    (EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.close, EXCLUDED.volume)
 `;
 const SNAPSHOT_LOCK_SQL = `
   LOCK TABLE public."AI_Crypto_Bot_Market_Data" IN SHARE ROW EXCLUSIVE MODE

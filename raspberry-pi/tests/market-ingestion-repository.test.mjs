@@ -302,6 +302,57 @@ test("candle persistence is idempotent and splits a market response into bounded
   assert.ok(writes.every(({ sql }) => /DO UPDATE/.test(sql)));
 });
 
+test("candle upserts skip unchanged rows and persist corrected candle values", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candles" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        open numeric NOT NULL,
+        high numeric NOT NULL,
+        low numeric NOT NULL,
+        close numeric NOT NULL,
+        volume numeric NOT NULL,
+        "timestamp" timestamptz NOT NULL,
+        UNIQUE (symbol, interval, "timestamp")
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        gap_end_at timestamptz NOT NULL,
+        resolved_at timestamptz
+      );
+    `);
+    const repository = new MarketIngestionRepository({
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    }, { logger });
+    const original = candle();
+
+    assert.equal(await repository.upsertCandles([original]), 1);
+    assert.equal(await repository.upsertCandles([original]), 0);
+    assert.equal(await repository.upsertCandles([{
+      ...original,
+      close: 106
+    }]), 1);
+
+    const stored = await database.query(`
+      SELECT close
+      FROM public."AI_Crypto_Bot_Candles"
+      WHERE symbol = $1 AND interval = $2 AND "timestamp" = $3::timestamptz
+    `, [original.symbol, original.interval, original.timestamp]);
+    assert.equal(stored.rows[0].close, "106");
+  } finally {
+    await database.close();
+  }
+});
+
 test("duplicate candle inputs are rejected before any database connection", async () => {
   const pool = createPool();
   const repository = new MarketIngestionRepository(pool, { logger });

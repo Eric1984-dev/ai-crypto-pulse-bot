@@ -33,11 +33,20 @@ Code inspection found that parallel batch workers shared the write queue but iss
 
 At 22:40 CET, a read-only status check showed the runtime had entered a later cycle (`ACTIVE`, not analyzing); no blocking PID was returned by `pg_blocking_pids` at that instant. The database role could not inspect other sessions' query state, so this does not explain the earlier timeouts. The log evidence and database checks do not establish why PostgreSQL operations exceeded five seconds.
 
+## Follow-up evidence: candle upsert timeout
+
+The operator later confirmed the Pi checkout was on `cf78d8b` and shared another journal sample. A `postgres_write_transaction_failed` event for `upsert_candles` reported `phase=operation`, `phaseDurationMs=5002`, `transactionElapsedMs=5004`, and `poolAcquireMs=0`. This is a query-operation timeout after successfully acquiring a connection, distinct from the earlier pool-acquisition timeouts. The contemporaneous `market_data_ingestion_failure` identifies the affected interval/symbol, but not a specific lock or storage cause.
+
+A read-only database sample around 22:59 CET showed no visible lock waiters at that later instant, `statement_timeout=0`, `lock_timeout=0`, and no installed `pg_stat_statements`. Candle-table statistics showed about 893,877 live rows, 20,547 dead rows, and 112,803,199 cumulative updates (112,300,811 HOT updates); `stats_reset` was unavailable, so these counters cannot be converted into a rate or tied to the timeout interval. They are evidence of substantial cumulative update activity, not proof of the specific timeout cause.
+
+Code inspection found that `CANDLE_UPSERT_SQL` unconditionally updated all five OHLCV columns whenever the unique candle key conflicted, even when the stored values were identical. The upsert now performs that update only when the stored and incoming OHLCV tuples are `IS DISTINCT FROM` one another. Identical candles still resolve as successful no-op conflicts, while provider corrections continue to update the stored values. This removes avoidable row versions and WAL for unchanged candles; it may reduce write pressure but is not claimed to eliminate the query timeout or restore the five-minute cadence.
+
 ## Change
 
 - Keep the market/query batch size at five and the interval order unchanged.
 - Run up to five of those batches concurrently, with at most five provider workers per batch. This caps provider concurrency at 25 without widening checkpoint or scanner-event query batches.
-- Keep PostgreSQL writes serialized as before; no schema, migration, timeout, retry, strategy, risk, paper-trade, or scheduler-cadence changes.
+- Keep all candle-ingestion repository operations serialized through the shared queue; no schema, migration, timeout, retry, strategy, risk, paper-trade, or scheduler-cadence changes.
+- Skip no-op candle conflict updates while preserving changes to corrected OHLCV values; this changes neither schema nor candle identity.
 - Pace all public Bitvavo requests to at most 180 weight points per minute. Bitvavo documents a default unauthenticated allowance of 1,000 points/minute; single-market ticker and candlestick requests cost one point, while the all-ticker request costs 25 ([rate limits](https://docs.bitvavo.com/docs/rate-limits/), [candlestick endpoint](https://docs.bitvavo.com/docs/rest-api/get-candlestick-data/)). The cap reserves most of that default budget for other public requests sharing the Pi's IP. The exchange may still impose a different limit for the actual IP/account.
 - Add `durationMs`, provider request count, and p50/p95/max provider request duration to `market_candle_batch_completed`. Request duration includes local rate-limit queueing and response parsing; compare it with batch wall time and `runtime_cycle_completed.candleIngestionDurationMs` to assess remaining DB/checkpoint work after rollout.
 
@@ -50,8 +59,10 @@ The fail-first tests confirmed the old implementation stayed at four concurrent 
 - The 102-market ingestion regression exercised all six intervals and observed exactly 25 maximum concurrent fake provider requests.
 - The single-batch regression observed five concurrent requests while verifying database writes remained serialized.
 - A new concurrent-batch regression failed first with five overlapping repository operations, then passed after all reads and writes were placed on the shared queue.
+- A new PGlite regression failed first because an identical candle conflict reported one updated row; after the fix it verifies that unchanged values produce no update and corrected values are persisted.
 - The Bitvavo client test verified concurrent public calls are spaced to the configured rate budget.
 - Targeted command: `node --test raspberry-pi\tests\market-data-ingestion.test.mjs raspberry-pi\tests\bitvavo-public-client.test.mjs` — **41 passed, 0 failed** after the correction.
+- Candle repository command: `node --test raspberry-pi\tests\market-ingestion-repository.test.mjs` — **12 passed, 0 failed** after the no-op update fix.
 - No migration is required.
 
 After the operator deploys the pushed code, check:
@@ -61,4 +72,4 @@ After the operator deploys the pushed code, check:
 3. `runtime_position_exit_check_deferred` and completion events; occasional deferral during a genuine full cycle is expected, repeated minute-after-minute deferral is not.
 4. `RATE_LIMITED`/provider failure events and the write-timeout diagnostics. If batch wall time remains high while provider latency is low, investigate PostgreSQL checkpoint/write timing; if provider latency is high, retain the rate cap and investigate exchange/network latency. Do not raise the 5-second database timeout or relax data freshness based on this report.
 
-Production behavior after the code rollout, Pi CPU/network headroom, exact PostgreSQL commit-delay cause, and a sustained five-minute cycle are **not verified**.
+The no-op update correction has not been rolled out to the Pi. Production behavior after that change, Pi CPU/network/storage headroom, the exact PostgreSQL query-delay cause, and a sustained five-minute cycle are **not verified**.
