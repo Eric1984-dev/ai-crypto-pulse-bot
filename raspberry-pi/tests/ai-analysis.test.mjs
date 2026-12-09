@@ -281,7 +281,10 @@ test("persistent XSMOM clock advances only after a complete rebalance decision s
     fixture.completedRuns[0].xsmomRebalance.decisionCount,
     MARKET_SYMBOLS.length
   );
-  assert.equal(fixture.completedRuns[0].xsmomRebalance.lastXsmomRebalanceAt, null);
+  const clockLog = fixture.logs.find(({ event }) => event === "ai_xsmom_rebalance_clock");
+  assert.equal(clockLog.mode, "persistent");
+  assert.equal(clockLog.lastClockTimestamp, null);
+  assert.equal(clockLog.stateUpdateRequested, true);
 });
 
 test("failed analysis does not complete or advance the persistent XSMOM clock", async () => {
