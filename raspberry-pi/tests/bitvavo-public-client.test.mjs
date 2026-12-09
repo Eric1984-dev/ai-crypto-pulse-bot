@@ -47,6 +47,23 @@ test("Bitvavo client requests public tickers without credentials", async () => {
   assert.ok(calls[0].options.signal instanceof AbortSignal);
 });
 
+test("Bitvavo public requests stay below the shared unauthenticated rate limit", async () => {
+  const starts = [];
+  const client = createBitvavoPublicClient({
+    fetchImpl: async (url) => {
+      starts.push(Date.now());
+      return response({ market: new URL(url).searchParams.get("market") });
+    }
+  });
+  const symbols = ["BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR"];
+
+  await Promise.all(symbols.map((symbol) => client.fetchTicker(symbol)));
+
+  assert.equal(starts.length, 4);
+  assert.ok(starts.slice(1).every((startedAt, index) =>
+    startedAt - starts[index] >= 300));
+});
+
 test("Bitvavo client requests a single-market ticker with the documented market parameter", async () => {
   const calls = [];
   const client = createBitvavoPublicClient({

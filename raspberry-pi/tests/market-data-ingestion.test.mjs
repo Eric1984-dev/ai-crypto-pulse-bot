@@ -277,7 +277,7 @@ test("full 102-market ingestion completes every snapshot and interval batch with
   assert.ok(harness.calls.snapshotBatches.every((size) => size <= 5));
   assert.equal(harness.calls.candleRequests.length, 102 * 6);
   assert.equal(harness.calls.candles.length, 102 * 6);
-  assert.equal(maximumConcurrentRequests, 4);
+  assert.equal(maximumConcurrentRequests, 25);
   assert.deepEqual(result.candles.map(({ interval, batchCount, refreshed }) =>
     ({ interval, batchCount, refreshed })), SUPPORTED_INGESTION_INTERVALS.map((interval) =>
     ({ interval, batchCount: 21, refreshed: 102 })));
@@ -332,8 +332,34 @@ test("candle requests stay concurrent while single-connection database writes ar
   const result = await harness.service.run({ intervals: ["1m"] });
 
   assert.equal(result.status, "completed");
-  assert.equal(maximumConcurrentRequests, 4);
+  assert.equal(maximumConcurrentRequests, 5);
   assert.equal(harness.calls.maxConcurrentWrites, 1);
+});
+
+test("candle batch logs include wall time and provider latency percentiles", async () => {
+  const entries = [];
+  const markets = watchedMarkets(6);
+  const harness = createHarness({
+    markets,
+    loggerOverride: {
+      info(message) {
+        entries.push(JSON.parse(message));
+      },
+      error() {}
+    }
+  });
+
+  await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+
+  const batchEvents = entries.filter(({ event }) => event === "market_candle_batch_completed");
+  assert.equal(batchEvents.length, 2);
+  assert.deepEqual(batchEvents.map(({ batch }) => batch), [0, 1]);
+  assert.ok(batchEvents.every(({ durationMs, providerRequests, providerRequestDurationMs }) =>
+    Number.isInteger(durationMs)
+      && providerRequests > 0
+      && providerRequestDurationMs.p50 >= 0
+      && providerRequestDurationMs.p95 >= providerRequestDurationMs.p50
+      && providerRequestDurationMs.max >= providerRequestDurationMs.p95));
 });
 
 test("a new market bootstraps at most 150 closed candles for its interval", async () => {

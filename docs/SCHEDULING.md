@@ -21,16 +21,29 @@ decision-market snapshot under the previous ordering. That historical
 snapshot-to-analysis delay is a proxy for upstream ingestion and is not an
 isolated ingestion-stage duration. See the [snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md).
 
-The 156-market universe requires a separate 1m candle request per market, with
-at most four concurrent requests. A one-minute full cycle would therefore raise
-the 1m candle-request rate from about 31 to 156 requests per minute, in addition
-to running analysis and paper execution five times as often. In the sampled
-production snapshot, 91/156 latest 1m candles were already older than five
-minutes and 48/156 older than ten minutes; 409 unresolved 1m gaps spanned 112
-markets in the preceding 30 minutes. Sparse/omitted candles do not become
-available merely by polling faster. Pi resource headroom and provider capacity
-were not measured, so keep the full cycle at five minutes rather than risk
-overlapping work or missed scheduler slots.
+The 156-market universe requires a separate 1m candle request per market. The
+runtime keeps checkpoint reads and writes in batches of at most five markets,
+but processes up to five batches concurrently (at most 25 candle requests in
+flight). Public Bitvavo requests are paced to at most 180 rate-limit points per
+minute; single-market ticker and candlestick endpoints cost one point, while
+the all-ticker request costs 25. Bitvavo documents a default unauthenticated
+allowance of 1,000 points per minute. This leaves substantial headroom for
+other requests sharing the Pi's public IP. It does not guarantee
+that a full cycle will finish within five minutes: provider response time,
+serialized PostgreSQL writes, and market gaps still affect duration. The
+runtime now logs each candle batch's duration and request-duration percentiles.
+Request duration includes local rate-limit queueing and response parsing; compare
+it with batch wall time to assess the remaining checkpoint/write work after
+rollout.
+
+A one-minute full cycle would still raise the 1m candle-request rate from about
+31 to 156 requests per minute, in addition to running analysis and paper
+execution five times as often. In the sampled production snapshot, 91/156
+latest 1m candles were already older than five minutes and 48/156 older than
+ten minutes; 409 unresolved 1m gaps spanned 112 markets in the preceding 30
+minutes. Sparse/omitted candles do not become available merely by polling
+faster. Keep the full cycle at five minutes rather than risk overlapping work
+or missed scheduler slots.
 
 The runtime now emits one `market_candle_observation_summary` event per 1m
 ingestion pass. Its `ageSinceCloseMs` percentiles measure local response

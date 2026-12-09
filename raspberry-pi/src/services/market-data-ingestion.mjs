@@ -13,9 +13,10 @@ import { BitvavoProviderError } from "./bitvavo-public-client.mjs";
 import { createIngestionFailureDiagnostic } from "./ingestion-diagnostics.mjs";
 
 export const SUPPORTED_INGESTION_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
-export const MAX_INGESTION_WORKERS = 4;
+export const MAX_INGESTION_WORKERS = 5;
 export const INITIAL_CANDLE_BOOTSTRAP_LIMIT = 150;
 export const MAX_POSITION_EXIT_MARKETS = 9;
+const MAX_CONCURRENT_INGESTION_BATCHES = 5;
 const MAX_CANDLE_CATCH_UP_LIMIT = MAX_CANDLES_PER_MARKET_REQUEST;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const GLOBAL_PROVIDER_FAILURES = new Set([
@@ -467,12 +468,13 @@ export function createMarketDataIngestionService({
     const candleObservations = [];
     const marketBatches = chunks(markets, batchSize);
 
-    for (let batchIndex = 0; batchIndex < marketBatches.length; batchIndex += 1) {
+    async function processMarketBatch(marketBatch, batchIndex) {
       if (intervalResult.providerUnavailable || intervalResult.databaseUnavailable) {
-        break;
+        return;
       }
 
-      const marketBatch = marketBatches[batchIndex];
+      const batchStartedAt = performance.now();
+      const providerDurationsMs = [];
       let checkpoints;
       try {
         checkpoints = await ingestionRepository.getLatestCandleCheckpoints(
@@ -489,7 +491,7 @@ export function createMarketDataIngestionService({
           "CANDLE_DATA_STORAGE_ERROR",
           "The latest stored candle checkpoint could not be read."
         )));
-        break;
+        return;
       }
 
       const batchTime = currentTimeMs();
@@ -505,7 +507,7 @@ export function createMarketDataIngestionService({
         intervalResult.failed += marketBatch.length;
         intervalResult.databaseUnavailable = true;
         recordFailure(error, { stage: "candle-gap-checkpoint", interval, batch: batchIndex });
-        break;
+        return;
       }
 
       const outcomes = await mapLimited(marketBatch, concurrency, async (market) => {
@@ -557,12 +559,20 @@ export function createMarketDataIngestionService({
           ));
         }
         let providerRequestCompleted = false;
+        let providerRequestStartedAt = null;
+        let providerRequestDurationRecorded = false;
         try {
+          providerRequestStartedAt = performance.now();
           overall.providerRequests += 1;
           const providerRows = await bitvavoClient.fetchCandles(market.symbol, interval, {
             limit,
             start: fetchStart ?? null
           });
+          providerDurationsMs.push(Math.max(
+            0,
+            Math.round(performance.now() - providerRequestStartedAt)
+          ));
+          providerRequestDurationRecorded = true;
           const observedAtMs = currentTimeMs();
           providerRequestCompleted = true;
           const candles = parseCandleRows(providerRows, {
@@ -632,6 +642,12 @@ export function createMarketDataIngestionService({
             } : null
           };
         } catch (error) {
+          if (providerRequestStartedAt !== null && !providerRequestDurationRecorded) {
+            providerDurationsMs.push(Math.max(
+              0,
+              Math.round(performance.now() - providerRequestStartedAt)
+            ));
+          }
           if (!providerRequestCompleted || error instanceof BitvavoProviderError) {
             const gaps = createCandleGapRecords({
               symbol: market.symbol,
@@ -705,8 +721,25 @@ export function createMarketDataIngestionService({
         interval,
         batch: batchIndex,
         batchCount: marketBatches.length,
-        attempted: outcomes.filter(({ status }) => status !== "skipped").length
+        attempted: outcomes.filter(({ status }) => status !== "skipped").length,
+        durationMs: Math.max(0, Math.round(performance.now() - batchStartedAt)),
+        providerRequests: providerDurationsMs.length,
+        providerRequestDurationMs: summarizeDurations(providerDurationsMs)
       });
+    }
+
+    for (let batchOffset = 0;
+      batchOffset < marketBatches.length;
+      batchOffset += MAX_CONCURRENT_INGESTION_BATCHES) {
+      if (intervalResult.providerUnavailable || intervalResult.databaseUnavailable) {
+        break;
+      }
+      const batchWave = marketBatches.slice(
+        batchOffset,
+        batchOffset + MAX_CONCURRENT_INGESTION_BATCHES
+      );
+      await Promise.all(batchWave.map((marketBatch, waveOffset) =>
+        processMarketBatch(marketBatch, batchOffset + waveOffset)));
     }
 
     intervalResult.skipped = markets.length - intervalResult.attempted;
@@ -1036,6 +1069,18 @@ function chunks(items, size) {
     result.push(items.slice(index, index + size));
   }
   return result;
+}
+
+function summarizeDurations(values) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const nearestRank = (percentile) => sorted.length
+    ? sorted[Math.ceil(sorted.length * percentile) - 1]
+    : null;
+  return {
+    p50: nearestRank(0.5),
+    p95: nearestRank(0.95),
+    max: sorted.length ? sorted[sorted.length - 1] : null
+  };
 }
 
 async function mapLimited(items, concurrency, operation) {

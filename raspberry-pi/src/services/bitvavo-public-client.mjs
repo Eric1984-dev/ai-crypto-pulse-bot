@@ -1,6 +1,12 @@
+import { performance } from "node:perf_hooks";
+
 const BITVAVO_API_BASE = "https://api.bitvavo.com/v2";
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE = 180;
+const PUBLIC_RATE_LIMIT_POINT_INTERVAL_MS = Math.ceil(
+  60_000 / MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE
+);
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const CANDLE_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
 const MAX_CANDLES_PER_REQUEST = 500;
@@ -33,9 +39,12 @@ export function createBitvavoPublicClient({
     throw new RangeError("The Bitvavo response limit is outside its supported range.");
   }
 
+  let nextRequestAt = 0;
+  let requestSchedule = Promise.resolve();
+
   return Object.freeze({
     async fetchTickers() {
-      const response = await requestJson("/ticker/24h");
+      const response = await requestJson("/ticker/24h", 25);
       if (!Array.isArray(response) || response.length === 0 || response.length > 2000) {
         const code = Array.isArray(response) && response.length === 0
           ? "PROVIDER_EMPTY"
@@ -92,9 +101,10 @@ export function createBitvavoPublicClient({
     }
   });
 
-  async function requestJson(path) {
+  async function requestJson(path, rateLimitWeight = 1) {
     let response;
     try {
+      await waitForPublicRequestSlot(rateLimitWeight);
       response = await fetchImpl(`${BITVAVO_API_BASE}${path}`, {
         method: "GET",
         headers: { Accept: "application/json" },
@@ -157,6 +167,20 @@ export function createBitvavoPublicClient({
         { cause: error }
       );
     }
+  }
+
+  function waitForPublicRequestSlot(rateLimitWeight) {
+    const scheduledRequest = requestSchedule.then(async () => {
+      const currentTime = performance.now();
+      const waitMs = Math.max(0, nextRequestAt - currentTime);
+      if (waitMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
+      nextRequestAt = performance.now()
+        + PUBLIC_RATE_LIMIT_POINT_INTERVAL_MS * rateLimitWeight;
+    });
+    requestSchedule = scheduledRequest.then(() => undefined, () => undefined);
+    return scheduledRequest;
   }
 }
 
