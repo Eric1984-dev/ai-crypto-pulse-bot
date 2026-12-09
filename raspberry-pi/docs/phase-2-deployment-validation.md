@@ -60,7 +60,7 @@ Edit `.env` locally with the Pi's secure editor/process, for example `nano .env`
 | `API_RATE_LIMIT_MAX_REQUESTS` | `60` | Requests per socket peer per window; integer `1`–`1000`. Forwarded client-IP headers are not trusted. |
 | `PG_POOL_MAX` | `4` | Integer `1`–`4`; the integrated runtime caps total concurrent connections at four (API pool including owner lock: two; paper pool: one; sequential worker pool: one). |
 | `PG_CONNECTION_TIMEOUT_MS` | `2000` | Integer `100`–`30000`. |
-| `PG_QUERY_TIMEOUT_MS` | `5000` | Integer `100`–`30000`. |
+| `PG_QUERY_TIMEOUT_MS` | `10000` | Integer `100`–`30000`; default is a temporary tolerance for observed Pi commit stalls, not a storage fix. |
 | `PG_IDLE_TIMEOUT_MS` | `10000` | Integer `100`–`60000`. |
 | `INGESTION_DATABASE_USER` | empty | Writer identity used only by the manual or scheduled market-data ingestion stage. |
 | `INGESTION_DATABASE_PASSWORD` | empty | Required together with `INGESTION_DATABASE_USER`; keep it only in the local ignored `.env`. |

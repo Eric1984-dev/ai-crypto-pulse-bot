@@ -50,7 +50,7 @@ The retention service creates a plan for candle and AI-decision age cutoffs but 
 
 ### Latest-decision lookup performance (2026-11-16)
 
-The paper worker selects the latest stored decision for each enabled watched market. A read-only production `EXPLAIN ANALYZE` of the former `DISTINCT ON` query scanned about 55,000 decision rows, spilled sort data to disk, and took 3.62 seconds; the Pi's `PG_QUERY_TIMEOUT_MS` is 5,000 ms. This matches the intermittent paper-stage failures after successful AI analysis. The local implementation now performs one bounded `LATERAL` lookup per enabled market using the existing `(symbol, created_at DESC, id DESC)` index. No schema migration or permission change is needed. The change is not deployed to the Pi; an operator-managed runtime update and subsequent production-cycle verification remain pending.
+The paper worker selects the latest stored decision for each enabled watched market. A read-only production `EXPLAIN ANALYZE` of the former `DISTINCT ON` query scanned about 55,000 decision rows, spilled sort data to disk, and took 3.62 seconds; the Pi's then-reported `PG_QUERY_TIMEOUT_MS` was 5,000 ms. The local implementation now performs one bounded `LATERAL` lookup per enabled market using the existing `(symbol, created_at DESC, id DESC)` index. No schema migration or permission change is needed. Separately, following later operator-shared 5-second transaction timeouts, the code default and `.env.example` now use 10,000 ms; an existing Pi `.env` override remains authoritative and must be checked/updated by the operator. This is a bounded temporary tolerance, not a storage fix or evidence of Pi rollout.
 
 ### Candle-query performance (2026-11-16)
 

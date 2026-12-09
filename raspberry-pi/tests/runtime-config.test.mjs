@@ -61,7 +61,18 @@ test("runtime config defaults to loopback API and disables live trading", () => 
     oneSignalRestApiKey: ""
   });
   assert.equal(config.database.poolMax, 4);
+  assert.equal(config.database.queryTimeoutMillis, 10000);
+  assert.equal(createPoolOptions(config).query_timeout, 10000);
   assert.equal(createPoolOptions(config).options, "-c default_transaction_read_only=on");
+});
+
+test("runtime config preserves an explicit PostgreSQL query timeout override", () => {
+  const config = readRuntimeConfig(validEnvironment({
+    PG_QUERY_TIMEOUT_MS: "5000"
+  }));
+
+  assert.equal(config.database.queryTimeoutMillis, 5000);
+  assert.equal(createPoolOptions(config).query_timeout, 5000);
 });
 
 test("runtime config requires explicit persistent XSMOM clock opt-in", () => {

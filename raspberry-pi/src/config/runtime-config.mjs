@@ -9,7 +9,7 @@ const DEFAULTS = Object.freeze({
   apiPort: 3002,
   poolMax: 4,
   connectionTimeoutMs: 2000,
-  queryTimeoutMs: 5000,
+  queryTimeoutMs: 10000,
   idleTimeoutMs: 10000,
   sessionTtlMs: 8 * 60 * 60 * 1000,
   sessionMax: 1000,
