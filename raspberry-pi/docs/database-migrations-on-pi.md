@@ -8,12 +8,23 @@ voer ieder bestand afzonderlijk uit.
 
 ## Voorkeursworkflow vanaf Windows PowerShell
 
-De operator start de opdrachten lokaal in Windows PowerShell en gebruikt SSH
-om ze op de Pi uit te voeren. Na `ssh eric@192.168.0.50` zonder remote
-opdracht zit de terminal in de Linux-shell van de Pi; typ daar geen
-PowerShell-syntaxis zoals `$Repo`, `Join-Path` of `Test-Path`. Gebruik voor
-remote opdrachten de vorm `ssh eric@192.168.0.50 '...'`. De PowerShell-shell
-blijft dan lokaal; de geciteerde opdracht wordt op de Pi uitgevoerd.
+Start vanuit Windows PowerShell **één interactieve SSH-sessie met een TTY**:
+
+```powershell
+ssh -t eric@192.168.0.50
+```
+
+Voer daarna `sudo -v` uit in de Pi-Linux-shell en geef je sudo-wachtwoord
+eenmaal in wanneer daarom wordt gevraagd. Voer alle migratiestappen met
+`sudo` in diezelfde SSH-sessie uit; zo kan sudo de geldige authenticatie
+hergebruiken. Gebruik hiervoor geen losse commando's zoals
+`ssh eric@192.168.0.50 'sudo ...'`: die niet-interactieve SSH-opdracht heeft
+geen TTY om het sudo-wachtwoord te vragen en geeft
+`sudo: a terminal is required`. Als de sudo-cache verloopt, voer je `sudo -v`
+opnieuw uit; je hoeft niet voor elk commando opnieuw te authenticeren.
+
+De opdrachten na het openen van SSH zijn Linux-shellopdrachten, geen
+PowerShell-syntaxis zoals `$Repo`, `Join-Path` of `Test-Path`.
 
 De voorkeur is de migratie na de operator-beheerde `git pull` vanaf de
 Pi-checkout uit te voeren. Daardoor zijn geen lokale Windows-`psql`-installatie,
@@ -37,43 +48,54 @@ ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot && git status --short'
 ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot && git pull --ff-only && git log -1 --oneline && test -f raspberry-pi/migrations/phase-8.21-historical-analysis-context.sql && echo MIGRATION_FILE_OK'
 ```
 
-Ga alleen door als de pull slaagt en `MIGRATION_FILE_OK` verschijnt. Stop daarna
-de runtime als die nog actief is. De uitvoer hoort `inactive` te zijn:
+Ga alleen door als de pull slaagt en `MIGRATION_FILE_OK` verschijnt. Voer
+vervolgens in dezelfde interactieve Pi-shell uit; `sudo -v` is hierboven al
+eenmaal uitgevoerd:
 
-```powershell
-ssh eric@192.168.0.50 'sudo systemctl stop cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+```bash
+sudo systemctl stop cryptopulse-runtime.service
+sudo systemctl show -p ActiveState --value cryptopulse-runtime.service
 ```
 
-Maak daarna een beveiligde databasebackup op de Pi. Ga alleen verder als
-`BACKUP_OK` verschijnt:
+De status moet `inactive` zijn. Maak daarna in dezelfde sessie een beveiligde
+databasebackup. Ga alleen verder als `BACKUP_OK` verschijnt:
 
-```powershell
-ssh eric@192.168.0.50 'umask 077; backup="$HOME/ai_crypto_bot_store-before-migration-$(date -u +%Y%m%dT%H%M%SZ).dump"; sudo -u postgres pg_dump -Fc --dbname=ai_crypto_bot_store > "$backup" && test -s "$backup" && pg_restore --list "$backup" >/dev/null && echo "BACKUP_OK:$backup"'
+```bash
+umask 077
+backup="$HOME/ai_crypto_bot_store-before-migration-$(date -u +%Y%m%dT%H%M%SZ).dump"
+sudo -u postgres pg_dump -Fc --dbname=ai_crypto_bot_store > "$backup" \
+  && test -s "$backup" \
+  && pg_restore --list "$backup" >/dev/null \
+  && echo "BACKUP_OK:$backup"
 ```
 
 Voer vervolgens één migratiebestand per keer uit. `ON_ERROR_STOP` laat `psql`
-falen zodra een SQL-statement een fout geeft. De algemene `--file`-vorm
-hieronder is alleen voor migraties zonder verplichte sessie-instellingen.
-**Gebruik deze vorm niet voor Phase 8.21**; volg daarvoor de aparte
-PowerShell/SSH/`psql`-stappen verderop:
-
-```powershell
-ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.21-historical-analysis-context.sql'
-```
-
-Gebruik voor latere migraties hetzelfde commando en vervang alleen de
-migratiebestandsnaam. Voer de verificatiequery's bij voorkeur in een
-interactieve `psql`-sessie uit, zodat PowerShell en SSH geen aanhalingstekens
-uit mixed-case PostgreSQL-identifiers kunnen verwijderen:
-
-```powershell
-ssh eric@192.168.0.50
-```
-
-Voer daarna op de Pi uit:
+falen zodra een SQL-statement een fout geeft. Gebruik deze algemene `--file`-
+vorm alleen voor migraties zonder verplichte sessie-instellingen. Voer haar
+uit vanuit dezelfde Pi-shell:
 
 ```bash
-sudo -u postgres psql --dbname=ai_crypto_bot_store
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/REPLACE_WITH_MIGRATION.sql
+```
+
+Gebruik deze vorm niet voor migraties die sessie-instellingen vereisen, zoals
+Phase 8.21 en Phase 8.26; volg daarvoor hun specifieke `psql`-stappen verderop.
+Voer verificatiequery's bij voorkeur in een interactieve `psql`-sessie uit,
+zodat PowerShell en SSH geen aanhalingstekens uit mixed-case PostgreSQL-
+identifiers kunnen verwijderen. Open die met `ssh -t` als je nog geen
+interactieve Pi-shell hebt:
+
+```powershell
+ssh -t eric@192.168.0.50
+```
+
+Voer daarna in diezelfde Pi-sessie uit:
+
+```bash
+sudo -u postgres psql -X --dbname=ai_crypto_bot_store
 ```
 
 Plak SQL-query's bij de `ai_crypto_bot_store=#`-prompt en sluit `psql` af met
@@ -82,10 +104,12 @@ aanhalingstekens worden geschreven, bijvoorbeeld
 `public."AI_Crypto_Bot_Strategy_Forward_Metrics"`.
 
 Start de runtime pas na een geslaagde migratie en verificatie en wanneer de
-bijbehorende runtimecode is geïnstalleerd:
+bijbehorende runtimecode is geïnstalleerd. Voer dit in dezelfde interactieve
+Pi-sessie uit:
 
-```powershell
-ssh eric@192.168.0.50 'sudo systemctl start cryptopulse-runtime.service && sudo systemctl show -p ActiveState --value cryptopulse-runtime.service'
+```bash
+sudo systemctl start cryptopulse-runtime.service
+sudo systemctl show -p ActiveState --value cryptopulse-runtime.service
 ```
 
 Verwacht `active`. Controleer daarna de runtime-status/logs volgens de
@@ -700,10 +724,13 @@ applying the migration, and do not deploy the runtime change until the index
 has been verified.
 
 After following the stop, backup, and checkout checks above, apply the
-migration as the PostgreSQL schema owner:
+migration as the PostgreSQL schema owner in the existing interactive Pi shell:
 
-```powershell
-ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.22-analytics-decision-summary-index.sql'
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.22-analytics-decision-summary-index.sql
 ```
 
 Verify the index definition interactively to avoid PowerShell/SSH quote
@@ -746,10 +773,13 @@ applying the settings does not run a vacuum immediately and no runtime restart
 is needed.
 
 After the stop, backup, and checkout checks above, apply the migration as the
-PostgreSQL schema owner:
+PostgreSQL schema owner in the existing interactive Pi shell:
 
-```powershell
-ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.23-candle-autovacuum-tuning.sql'
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.23-candle-autovacuum-tuning.sql
 ```
 
 Verify the four table-specific options interactively:
@@ -800,8 +830,11 @@ Phase 8.24 extends the existing
 columns, indexes, or data. Apply it only after the runtime is stopped, a
 backup is available, and the reviewed migration file is present on the Pi:
 
-```powershell
-ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.24-meanrev-exit-reasons.sql'
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.24-meanrev-exit-reasons.sql
 ```
 
 Verify the updated constraint interactively before deploying the matching
@@ -833,10 +866,14 @@ does not require a paper-portfolio reset.
 Phase 8.25 adds `3.1.1-xsmom-daily` to the strategy versions reported by the
 forward-metrics view. It must follow Phase 8.24 and changes no portfolio rows.
 After the runtime stop, backup, checkout, and Phase 8.24 checks above, apply
-the view migration as the PostgreSQL schema owner:
+the view migration as the PostgreSQL schema owner in the existing interactive
+Pi shell:
 
-```powershell
-ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.25-xsmom-overextension-metrics.sql'
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.25-xsmom-overextension-metrics.sql
 ```
 
 Verify that the view exposes the new strategy version:
@@ -882,22 +919,40 @@ schema owner while the runtime is stopped, after the checkout contains the
 Phase 8.26 SQL and matching runtime code, with a verified backup. No portfolio
 reset is required.
 
-Open one `psql` session from the Pi checkout:
+Open één interactieve SSH-sessie vanuit Windows PowerShell. Gebruik deze
+sessie voor runtime-stop, backup, `psql`, verificatie en runtime-start; sluit
+de SSH-sessie niet tussen de stappen:
 
 ```powershell
-ssh eric@192.168.0.50
+ssh -t eric@192.168.0.50
 ```
 
-At the Pi Linux-shell prompt:
+Voer bij de Pi-Linux-shellprompt eerst sudo-authenticatie uit. Dit vraagt
+eenmaal om je sudo-wachtwoord en houdt de sudo-cache actief voor de volgende
+commando's in deze sessie:
+
+```bash
+sudo -v
+```
+
+Stop de runtime en controleer de status:
+
+```bash
+sudo systemctl stop cryptopulse-runtime.service
+sudo systemctl show -p ActiveState --value cryptopulse-runtime.service
+```
+
+De status moet `inactive` zijn. Maak en controleer vervolgens een backup
+volgens de backupstap hierboven. Ga daarna verder vanuit dezelfde shell:
 
 ```bash
 cd ~/ai-crypto-pulse-bot/raspberry-pi
 sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
 ```
 
-At the `psql` prompt, set the exact AI runtime role name from the operator-
-managed `.env` (role name only, never its password), then include the migration
-in the same session:
+Voer bij de `psql`-prompt de exacte AI-runtimerolnaam uit de
+operatorbeheerde `.env` in (alleen de rolnaam, nooit het wachtwoord) en laad
+daarna de migratie in dezelfde sessie:
 
 ```sql
 SELECT pg_catalog.set_config('cryptopulse.ai_database_user', 'REPLACE_WITH_AI_DATABASE_USER', false);
@@ -968,7 +1023,8 @@ Pi runtime's operator-managed `raspberry-pi/.env`:
 XSMOM_REBALANCE_CLOCK_MODE=persistent
 ```
 
-Edit the file on the Pi, save it, and restart the service:
+Edit the file on the Pi, save it, and restart the service in the same SSH
+session (zolang de sudo-cache actief is):
 
 ```bash
 nano ~/ai-crypto-pulse-bot/raspberry-pi/.env
