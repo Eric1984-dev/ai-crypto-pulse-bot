@@ -57,6 +57,7 @@ function createHarness({
   fetchCandles,
   fetchTicker,
   failSnapshotWriteFor,
+  readDelayMs = 0,
   writeDelayMs = 0,
   loggerOverride = logger
 } = {}) {
@@ -70,9 +71,37 @@ function createHarness({
     targetedTickerRequests: [],
     gaps: [],
     gapRetries: [],
+    activeReads: 0,
+    maxConcurrentReads: 0,
     activeWrites: 0,
-    maxConcurrentWrites: 0
+    maxConcurrentWrites: 0,
+    activeDatabaseOperations: 0,
+    maxConcurrentDatabaseOperations: 0
   };
+  async function trackedDatabaseOperation(operation, delayMs) {
+    calls.activeDatabaseOperations += 1;
+    calls.maxConcurrentDatabaseOperations = Math.max(
+      calls.maxConcurrentDatabaseOperations,
+      calls.activeDatabaseOperations
+    );
+    try {
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      return await operation();
+    } finally {
+      calls.activeDatabaseOperations -= 1;
+    }
+  }
+  async function trackedRead(operation) {
+    calls.activeReads += 1;
+    calls.maxConcurrentReads = Math.max(calls.maxConcurrentReads, calls.activeReads);
+    try {
+      return await trackedDatabaseOperation(operation, readDelayMs);
+    } finally {
+      calls.activeReads -= 1;
+    }
+  }
   async function trackedWrite(operation) {
     calls.activeWrites += 1;
     calls.maxConcurrentWrites = Math.max(
@@ -80,10 +109,7 @@ function createHarness({
       calls.activeWrites
     );
     try {
-      if (writeDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, writeDelayMs));
-      }
-      return await operation();
+      return await trackedDatabaseOperation(operation, writeDelayMs);
     } finally {
       calls.activeWrites -= 1;
     }
@@ -96,15 +122,17 @@ function createHarness({
   };
   const ingestionRepository = {
     async getLatestCandleCheckpoints(symbols, interval) {
-      assert.ok(symbols.length <= 5);
-      return new Map(symbols
-        .filter((symbol) => checkpoints.has(`${symbol}:${interval}`))
-        .map((symbol) => [symbol, checkpoints.get(`${symbol}:${interval}`)]));
+      return trackedRead(async () => {
+        assert.ok(symbols.length <= 5);
+        return new Map(symbols
+          .filter((symbol) => checkpoints.has(`${symbol}:${interval}`))
+          .map((symbol) => [symbol, checkpoints.get(`${symbol}:${interval}`)]));
+      });
     },
     async getRetryableCandleGapCheckpoints(symbols, interval) {
-      return new Map(symbols
+      return trackedRead(async () => new Map(symbols
         .filter((symbol) => retryableGaps.has(`${symbol}:${interval}`))
-        .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)]));
+        .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)])));
     },
     async markCandleGapRetried(symbol, interval, gapStartAt, retriedAt) {
       await trackedWrite(async () => {
@@ -334,6 +362,19 @@ test("candle requests stay concurrent while single-connection database writes ar
   assert.equal(result.status, "completed");
   assert.equal(maximumConcurrentRequests, 5);
   assert.equal(harness.calls.maxConcurrentWrites, 1);
+});
+
+test("parallel candle batches serialize all repository operations on the worker connection", async () => {
+  const harness = createHarness({
+    markets: watchedMarkets(25),
+    readDelayMs: 2,
+    writeDelayMs: 1
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+
+  assert.equal(result.status, "completed");
+  assert.equal(harness.calls.maxConcurrentDatabaseOperations, 1);
 });
 
 test("candle batch logs include wall time and provider latency percentiles", async () => {

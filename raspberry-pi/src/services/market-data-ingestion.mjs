@@ -76,14 +76,14 @@ export function createMarketDataIngestionService({
     throw new RangeError("Market ingestion batch and concurrency limits cannot be increased.");
   }
 
-  let pendingDatabaseWrite = Promise.resolve();
+  let pendingDatabaseOperation = Promise.resolve();
 
   return Object.freeze({ run, refreshPositionExitData });
 
-  function serializeDatabaseWrite(operation) {
-    const currentWrite = pendingDatabaseWrite.then(operation);
-    pendingDatabaseWrite = currentWrite.then(() => undefined, () => undefined);
-    return currentWrite;
+  function serializeDatabaseOperation(operation) {
+    const currentOperation = pendingDatabaseOperation.then(operation);
+    pendingDatabaseOperation = currentOperation.then(() => undefined, () => undefined);
+    return currentOperation;
   }
 
   async function run({
@@ -265,7 +265,7 @@ export function createMarketDataIngestionService({
 
       if (validRows.length > 0) {
         try {
-          result.snapshots.persisted += await serializeDatabaseWrite(
+          result.snapshots.persisted += await serializeDatabaseOperation(
             () => ingestionRepository.upsertSnapshots(validRows)
           );
         } catch (error) {
@@ -279,7 +279,7 @@ export function createMarketDataIngestionService({
           } else {
             for (const row of validRows) {
               try {
-                result.snapshots.persisted += await serializeDatabaseWrite(
+                result.snapshots.persisted += await serializeDatabaseOperation(
                   () => ingestionRepository.upsertSnapshots([row])
                 );
               } catch (marketError) {
@@ -398,7 +398,7 @@ export function createMarketDataIngestionService({
         continue;
       }
       try {
-        result.snapshots.persisted += await serializeDatabaseWrite(
+        result.snapshots.persisted += await serializeDatabaseOperation(
           () => ingestionRepository.upsertSnapshots(prepared)
         );
       } catch (error) {
@@ -410,7 +410,7 @@ export function createMarketDataIngestionService({
         }
         for (const row of prepared) {
           try {
-            result.snapshots.persisted += await serializeDatabaseWrite(
+            result.snapshots.persisted += await serializeDatabaseOperation(
               () => ingestionRepository.upsertSnapshots([row])
             );
           } catch (marketError) {
@@ -477,10 +477,11 @@ export function createMarketDataIngestionService({
       const providerDurationsMs = [];
       let checkpoints;
       try {
-        checkpoints = await ingestionRepository.getLatestCandleCheckpoints(
-          marketBatch.map(({ symbol }) => symbol),
-          interval
-        );
+        checkpoints = await serializeDatabaseOperation(() =>
+          ingestionRepository.getLatestCandleCheckpoints(
+            marketBatch.map(({ symbol }) => symbol),
+            interval
+          ));
       } catch (error) {
         intervalResult.attempted += marketBatch.length;
         intervalResult.failed += marketBatch.length;
@@ -497,11 +498,12 @@ export function createMarketDataIngestionService({
       const batchTime = currentTimeMs();
       let retryableGaps;
       try {
-        retryableGaps = await ingestionRepository.getRetryableCandleGapCheckpoints(
-          marketBatch.map(({ symbol }) => symbol),
-          interval,
-          new Date(batchTime).toISOString()
-        );
+        retryableGaps = await serializeDatabaseOperation(() =>
+          ingestionRepository.getRetryableCandleGapCheckpoints(
+            marketBatch.map(({ symbol }) => symbol),
+            interval,
+            new Date(batchTime).toISOString()
+          ));
       } catch (error) {
         intervalResult.attempted += marketBatch.length;
         intervalResult.failed += marketBatch.length;
@@ -551,7 +553,7 @@ export function createMarketDataIngestionService({
             Math.max(2, Math.floor((referenceTime - fetchStart) / intervalDuration) + 1)
           );
         if (retryGapTimestamp !== undefined) {
-          await serializeDatabaseWrite(() => ingestionRepository.markCandleGapRetried(
+          await serializeDatabaseOperation(() => ingestionRepository.markCandleGapRetried(
             market.symbol,
             interval,
             new Date(retryGapTimestamp).toISOString(),
@@ -597,7 +599,7 @@ export function createMarketDataIngestionService({
               causeCode: null,
               responseComplete: true
             });
-            intervalResult.gapsRecorded += await serializeDatabaseWrite(
+            intervalResult.gapsRecorded += await serializeDatabaseOperation(
               () => ingestionRepository.recordCandleGaps(gaps)
             );
             const error = new BitvavoProviderError(
@@ -606,7 +608,7 @@ export function createMarketDataIngestionService({
             );
             return { status: "missing", errorCode: error.code, error };
           }
-          const persisted = await serializeDatabaseWrite(
+          const persisted = await serializeDatabaseOperation(
             () => ingestionRepository.upsertCandles(candles)
           );
           const gaps = createCandleGapRecords({
@@ -624,7 +626,7 @@ export function createMarketDataIngestionService({
             causeCode: null,
             responseComplete: Array.isArray(providerRows) && providerRows.length < limit
           });
-          intervalResult.gapsRecorded += await serializeDatabaseWrite(
+          intervalResult.gapsRecorded += await serializeDatabaseOperation(
             () => ingestionRepository.recordCandleGaps(gaps)
           );
           const latestCandle = candles[candles.length - 1];
@@ -664,7 +666,7 @@ export function createMarketDataIngestionService({
               causeCode: safeErrorCode(error),
               responseComplete: true
             });
-            intervalResult.gapsRecorded += await serializeDatabaseWrite(
+            intervalResult.gapsRecorded += await serializeDatabaseOperation(
               () => ingestionRepository.recordCandleGaps(gaps)
             );
           }
@@ -791,7 +793,7 @@ export function createMarketDataIngestionService({
         continue;
       }
       try {
-        await serializeDatabaseWrite(
+        await serializeDatabaseOperation(
           () => ingestionRepository.insertScannerEvents(batch)
         );
       } catch (error) {

@@ -30,7 +30,7 @@ the all-ticker request costs 25. Bitvavo documents a default unauthenticated
 allowance of 1,000 points per minute. This leaves substantial headroom for
 other requests sharing the Pi's public IP. It does not guarantee
 that a full cycle will finish within five minutes: provider response time,
-serialized PostgreSQL writes, and market gaps still affect duration. The
+the serialized PostgreSQL operation queue, and market gaps still affect duration. The
 runtime now logs each candle batch's duration and request-duration percentiles.
 Request duration includes local rate-limit queueing and response parsing; compare
 it with batch wall time to assess the remaining checkpoint/write work after

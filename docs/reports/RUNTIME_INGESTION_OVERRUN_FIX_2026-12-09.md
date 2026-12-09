@@ -23,6 +23,16 @@ The read-only database check at 22:15 CET showed `ACTIVE`, `is_analyzing=false`,
 - Candle-age percentiles describe age of the latest traded/closed candle, not fetch duration. They can reflect sparse trading or gaps and are not evidence of slow PostgreSQL.
 - Provider latency versus checkpoint/write time was not available in the shared logs, so neither the provider nor a database lock is claimed as the sole cause.
 
+## Post-rollout failure and correction
+
+The operator then restarted the service. The journal showed the previous process (PID 31649) already had `upsert_candles` query timeouts before that restart, so PostgreSQL write latency predated the concurrency change. The new process (PID 32024) subsequently failed at 22:37:03 during `market-ingestion`, before AI analysis. Its logs contain repeated `POSTGRES_QUERY_TIMEOUT` errors in `upsert_candles` and `record_candle_gaps`, plus `POSTGRES_CONNECTION_TIMEOUT` while acquiring a connection for candle-gap checkpoint/retry work.
+
+The new batch timing fields distinguish request time from batch wall time: for example, 5m batches 25–27 took about 57–59 seconds while their reported provider-request p95 values were about 1.4–4.0 seconds. This points to time spent outside the provider call, but does not by itself identify a specific slow SQL statement or lock.
+
+Code inspection found that parallel batch workers shared the write queue but issued checkpoint and retryable-gap read transactions outside it. Each batch therefore could queue more read transactions against the runtime's one-connection worker pool while writes were being scheduled. A new fail-first regression test observed up to five concurrent repository operations before the correction. The ingestion service now serializes **all** repository reads and writes through the same queue; bounded provider requests remain concurrent. This removes internal ingestion pool-acquisition contention, but cannot resolve an independently slow PostgreSQL statement or external lock.
+
+At 22:40 CET, a read-only status check showed the runtime had entered a later cycle (`ACTIVE`, not analyzing); no blocking PID was returned by `pg_blocking_pids` at that instant. The database role could not inspect other sessions' query state, so this does not explain the earlier timeouts. The log evidence and database checks do not establish why PostgreSQL operations exceeded five seconds.
+
 ## Change
 
 - Keep the market/query batch size at five and the interval order unchanged.
@@ -39,8 +49,9 @@ The fail-first tests confirmed the old implementation stayed at four concurrent 
 
 - The 102-market ingestion regression exercised all six intervals and observed exactly 25 maximum concurrent fake provider requests.
 - The single-batch regression observed five concurrent requests while verifying database writes remained serialized.
+- A new concurrent-batch regression failed first with five overlapping repository operations, then passed after all reads and writes were placed on the shared queue.
 - The Bitvavo client test verified concurrent public calls are spaced to the configured rate budget.
-- Targeted command: `node --test raspberry-pi\tests\market-data-ingestion.test.mjs raspberry-pi\tests\bitvavo-public-client.test.mjs` — **39 passed, 0 failed**.
+- Targeted command: `node --test raspberry-pi\tests\market-data-ingestion.test.mjs raspberry-pi\tests\bitvavo-public-client.test.mjs` — **41 passed, 0 failed** after the correction.
 - No migration is required.
 
 After the operator deploys the pushed code, check:
