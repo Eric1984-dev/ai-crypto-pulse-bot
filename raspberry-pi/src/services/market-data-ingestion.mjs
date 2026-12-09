@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { validateEnabledWatchedMarkets } from "./watched-markets.mjs";
 import {
   MAX_CANDLES_PER_MARKET_REQUEST,
@@ -84,8 +85,15 @@ export function createMarketDataIngestionService({
     return currentWrite;
   }
 
-  async function run({ intervals = SUPPORTED_INGESTION_INTERVALS } = {}) {
+  async function run({
+    intervals = SUPPORTED_INGESTION_INTERVALS,
+    includeSnapshots = true
+  } = {}) {
     validateIntervals(intervals);
+    if (typeof includeSnapshots !== "boolean") {
+      throw new TypeError("Snapshot ingestion selection must be a boolean.");
+    }
+    const startedAt = performance.now();
     const markets = validateEnabledWatchedMarkets(await watchedMarketsRepository.listEnabled());
     const result = {
       status: "completed",
@@ -93,8 +101,8 @@ export function createMarketDataIngestionService({
       batchSize,
       batchCount: Math.ceil(markets.length / batchSize),
       snapshots: {
-        status: "completed",
-        attempted: markets.length,
+        status: includeSnapshots ? "completed" : "skipped",
+        attempted: includeSnapshots ? markets.length : 0,
         persisted: 0,
         missing: 0,
         failed: 0,
@@ -104,15 +112,23 @@ export function createMarketDataIngestionService({
       providerRequests: 0,
       warnings: []
     };
-    const snapshotStage = await ingestSnapshots(markets, result);
-    let providerUnavailable = snapshotStage.providerUnavailable;
-    let databaseUnavailable = snapshotStage.databaseUnavailable;
+    const finish = () => {
+      result.durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+      return result;
+    };
+    let providerUnavailable = false;
+    let databaseUnavailable = false;
+    if (includeSnapshots) {
+      const snapshotStage = await ingestSnapshots(markets, result);
+      providerUnavailable = snapshotStage.providerUnavailable;
+      databaseUnavailable = snapshotStage.databaseUnavailable;
+    }
     if (databaseUnavailable) {
       for (const interval of intervals) {
         result.candles.push(skippedInterval(interval, markets.length, "DATABASE_UNAVAILABLE"));
       }
       result.status = "failed";
-      return result;
+      return finish();
     }
 
     for (const interval of intervals) {
@@ -138,7 +154,7 @@ export function createMarketDataIngestionService({
       || result.candles.some((item) => item.failed || item.missing || item.skipped)) {
       result.status = "partial";
     }
-    return result;
+    return finish();
   }
 
   async function refreshPositionExitData({ symbols } = {}) {

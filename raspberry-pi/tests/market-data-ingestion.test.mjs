@@ -285,6 +285,34 @@ test("full 102-market ingestion completes every snapshot and interval batch with
   assert.equal(harness.calls.events.length, 0);
 });
 
+test("runtime can ingest candles first and refresh snapshots in a later snapshot-only pass", async () => {
+  const harness = createHarness({ markets: watchedMarkets(2) });
+
+  const candleResult = await harness.service.run({
+    intervals: ["1m"],
+    includeSnapshots: false
+  });
+
+  assert.equal(candleResult.status, "completed");
+  assert.equal(candleResult.snapshots.status, "skipped");
+  assert.equal(candleResult.snapshots.attempted, 0);
+  assert.equal(candleResult.snapshots.persisted, 0);
+  assert.equal(candleResult.candles[0].refreshed, 2);
+  assert.equal(harness.calls.snapshots.length, 0);
+  assert.equal(harness.calls.candleRequests.length, 2);
+  assert.ok(candleResult.durationMs >= 0);
+
+  const candleRequestCount = harness.calls.candleRequests.length;
+  const snapshotResult = await harness.service.run({ intervals: [] });
+
+  assert.equal(snapshotResult.status, "completed");
+  assert.equal(snapshotResult.snapshots.persisted, 2);
+  assert.equal(snapshotResult.candles.length, 0);
+  assert.equal(harness.calls.snapshots.length, 2);
+  assert.equal(harness.calls.candleRequests.length, candleRequestCount);
+  assert.ok(snapshotResult.durationMs >= 0);
+});
+
 test("candle requests stay concurrent while single-connection database writes are serialized", async () => {
   const markets = watchedMarkets(5);
   let activeRequests = 0;

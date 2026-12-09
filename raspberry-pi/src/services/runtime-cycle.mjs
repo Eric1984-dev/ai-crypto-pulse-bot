@@ -65,7 +65,10 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await assertOwnership();
-        const ingestion = await ingestMarketData({ intervals });
+        const ingestion = await ingestMarketData({
+          intervals,
+          includeSnapshots: false
+        });
         if (!["completed", "partial"].includes(ingestion?.status)) {
           throw new RuntimeCycleError(stage);
         }
@@ -81,6 +84,16 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await assertOwnership();
+        stage = "market-snapshot-refresh";
+        const snapshotRefresh = await ingestMarketData({
+          intervals: [],
+          includeSnapshots: true
+        });
+        if (!["completed", "partial"].includes(snapshotRefresh?.status)) {
+          throw new RuntimeCycleError(stage);
+        }
+
+        stage = "ai-analysis";
         stageTimes.aiAnalysis.startedAt = readTime(now()).toISOString();
         const analysis = await analyzeMarkets();
         stageTimes.aiAnalysis.completedAt = readTime(now()).toISOString();
@@ -130,6 +143,7 @@ export function createRuntimeCycle({
           stages: Object.freeze({ ...stages }),
           stageTimes: freezeStageTimes(stageTimes),
           ingestion,
+          snapshotRefresh,
           analysis,
           trading,
           retention
@@ -138,7 +152,11 @@ export function createRuntimeCycle({
           event: "runtime_cycle_completed",
           cycleAt: result.cycleAt,
           ingestionStatus: ingestion.status,
+          candleIngestionDurationMs: ingestion.durationMs ?? null,
+          snapshotRefreshStatus: snapshotRefresh.status,
+          snapshotRefreshDurationMs: snapshotRefresh.durationMs ?? null,
           analysisStatus: analysis.status,
+          staleMarketDataDecisions: analysis.staleMarketDataDecisions ?? 0,
           tradingStatus: trading.status,
           positionExitStatus: stages.positionExits,
           retentionDeletionEnabled: retention.deletionEnabled

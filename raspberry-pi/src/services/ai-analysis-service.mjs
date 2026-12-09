@@ -48,7 +48,7 @@ export function createAiAnalysisService({
 
   return Object.freeze({
     async run() {
-      const analysisTime = readAnalysisTime(now());
+      const runStartedAt = readAnalysisTime(now());
       const analysisRunId = randomUUID();
       const strategyHash = await strategyFingerprint();
       if (typeof strategyHash !== "string" || !/^[0-9a-f]{64}$/.test(strategyHash)) {
@@ -60,7 +60,7 @@ export function createAiAnalysisService({
       const strategyVersions = PAPER_STRATEGIES.map(({ name, version }) => ({ name, version }));
       await aiAnalysisRepository.startAnalysisRun({
         analysisRunId,
-        startedAt: analysisTime,
+        startedAt: runStartedAt,
         strategyHash,
         strategyVersions
       });
@@ -104,6 +104,8 @@ export function createAiAnalysisService({
           }
         }
 
+        const analysisTime = readAnalysisTime(now());
+        const snapshotAgeMs = summarizeSnapshotAge(snapshotsBySymbol, analysisTime);
         const strategyResult = analyzePaperStrategies({
           markets,
           candlesBySymbol,
@@ -161,6 +163,11 @@ export function createAiAnalysisService({
             ...dataQuality
           }));
         }
+        const staleMarketDataDecisions = strategyResult.decisions.filter(
+          ({ decision, reason }) => decision === "WAIT"
+            && typeof reason === "string"
+            && (reason === "STALE_MARKET_DATA" || reason.startsWith("STALE_MARKET_DATA:"))
+        ).length;
         const result = {
           status: "completed",
           analyzedMarkets: markets.length,
@@ -173,10 +180,25 @@ export function createAiAnalysisService({
           waitCount: decisions.filter(({ decision }) => decision === "WAIT").length,
           strategySignals: summarizeStrategySignals(decisions),
           staleMarkets: strategyResult.staleMarkets,
+          snapshotAgeMs,
+          staleMarketDataDecisions,
           excludedMarkets: strategyResult.excludedMarkets,
           xsmomRebalanceDue: strategyResult.xsmomRebalanceDue,
           dataQuality
         };
+        logger?.info?.(JSON.stringify({
+          event: "ai_market_snapshot_freshness",
+          component: "ai-analysis-service",
+          analysisRunId,
+          evaluatedAt: analysisTime.toISOString(),
+          snapshotCount: snapshotAgeMs.snapshotCount,
+          snapshotAgeMs: {
+            average: snapshotAgeMs.average,
+            p95: snapshotAgeMs.p95,
+            max: snapshotAgeMs.max
+          },
+          staleMarketDataDecisions
+        }));
         await aiAnalysisRepository.completeAnalysisRun({
           analysisRunId,
           completedAt: readAnalysisTime(now()),
@@ -205,6 +227,23 @@ export function createAiAnalysisService({
         throw error;
       }
     }
+  });
+}
+
+function summarizeSnapshotAge(snapshotsBySymbol, analysisTime) {
+  const ages = [...snapshotsBySymbol.values()]
+    .map(({ captured_at }) => analysisTime.getTime() - Date.parse(captured_at))
+    .sort((left, right) => left - right);
+  const nearestRank = (percentile) => ages.length
+    ? ages[Math.ceil(ages.length * percentile) - 1]
+    : null;
+  return Object.freeze({
+    snapshotCount: ages.length,
+    average: ages.length
+      ? Math.round(ages.reduce((sum, age) => sum + age, 0) / ages.length)
+      : null,
+    p95: nearestRank(0.95),
+    max: ages.length ? ages.at(-1) : null
   });
 }
 

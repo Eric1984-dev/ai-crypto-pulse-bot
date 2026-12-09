@@ -13,9 +13,9 @@ function makeCycle(overrides = {}) {
   const paperRunIds = [];
   const statusUpdates = [];
   const cycle = createRuntimeCycle({
-    ingestMarketData: async () => {
-      calls.push("ingestion");
-      return { status: "partial" };
+    ingestMarketData: async ({ includeSnapshots }) => {
+      calls.push(includeSnapshots === false ? "ingestion" : "snapshot-refresh");
+      return { status: "partial", durationMs: 1 };
     },
     analyzeMarkets: async () => {
       calls.push("analysis");
@@ -68,7 +68,7 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
       completedAt: "2026-01-01T12:03:48.000Z"
     }
   });
-  assert.deepEqual(calls, ["ingestion", "analysis", "paper"]);
+  assert.deepEqual(calls, ["ingestion", "snapshot-refresh", "analysis", "paper"]);
   assert.deepEqual(paperRunIds, [ANALYSIS_RUN_ID]);
   assert.deepEqual(statusUpdates.map(({ status }) => status), [
     "ACTIVE",
@@ -76,6 +76,104 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
     "ACTIVE",
     "ACTIVE"
   ]);
+});
+
+test("runtime refreshes snapshots after candle ingestion immediately before analysis", async () => {
+  const calls = [];
+  const logs = [];
+  let refreshedAt = null;
+  let snapshotAgeAtAnalysisMs = null;
+  const analysisTime = new Date("2026-01-01T12:03:31.000Z");
+  const cycle = createRuntimeCycle({
+    ingestMarketData: async ({ intervals, includeSnapshots }) => {
+      if (includeSnapshots === false) {
+        calls.push("candle-ingestion");
+        assert.deepEqual(intervals, ["1m", "15m"]);
+        return { status: "completed", durationMs: 180_000 };
+      }
+      calls.push("snapshot-refresh");
+      assert.deepEqual(intervals, []);
+      refreshedAt = new Date("2026-01-01T12:03:30.000Z");
+      return { status: "completed", durationMs: 100 };
+    },
+    analyzeMarkets: async () => {
+      calls.push("analysis");
+      if (refreshedAt) {
+        snapshotAgeAtAnalysisMs = analysisTime.getTime() - refreshedAt.getTime();
+      }
+      return {
+        status: "completed",
+        analysisRunId: ANALYSIS_RUN_ID,
+        staleMarketDataDecisions: 1
+      };
+    },
+    runPaperTrading: async () => {
+      calls.push("paper");
+      return { status: "COMPLETED" };
+    },
+    updateAgentStatus: async () => {},
+    retentionService: { plan: () => ({ deletionEnabled: false }) },
+    now: () => analysisTime,
+    logger: {
+      info(message) {
+        logs.push(JSON.parse(message));
+      },
+      error() {}
+    }
+  });
+
+  const result = await cycle.run({
+    slot: new Date("2026-01-01T12:00:00.000Z"),
+    intervals: ["1m", "15m"]
+  });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.deepEqual(calls.slice(0, 4), [
+    "candle-ingestion",
+    "snapshot-refresh",
+    "analysis",
+    "paper"
+  ]);
+  assert.ok(snapshotAgeAtAnalysisMs >= 0 && snapshotAgeAtAnalysisMs < 60_000);
+  assert.deepEqual(logs.find(({ event }) => event === "runtime_cycle_completed"), {
+    event: "runtime_cycle_completed",
+    cycleAt: "2026-01-01T12:00:00.000Z",
+    ingestionStatus: "completed",
+    candleIngestionDurationMs: 180_000,
+    snapshotRefreshStatus: "completed",
+    snapshotRefreshDurationMs: 100,
+    analysisStatus: "completed",
+    staleMarketDataDecisions: 1,
+    tradingStatus: "COMPLETED",
+    positionExitStatus: "COMPLETED",
+    retentionDeletionEnabled: false
+  });
+});
+
+test("runtime skips analysis when the final snapshot refresh fails", async () => {
+  const { cycle, calls, statusUpdates } = makeCycle({
+    ingestMarketData: async ({ includeSnapshots }) => {
+      calls.push(includeSnapshots === false ? "ingestion" : "snapshot-refresh");
+      return {
+        status: includeSnapshots === false ? "completed" : "failed",
+        durationMs: 1
+      };
+    },
+    analyzeMarkets: async () => {
+      calls.push("analysis");
+      return { status: "completed", analysisRunId: ANALYSIS_RUN_ID };
+    }
+  });
+
+  const result = await cycle.run({
+    slot: new Date("2026-01-01T12:00:00.000Z"),
+    intervals: ["1m"]
+  });
+
+  assert.equal(result.status, "FAILED");
+  assert.equal(result.stage, "market-snapshot-refresh");
+  assert.deepEqual(calls, ["ingestion", "snapshot-refresh"]);
+  assert.equal(statusUpdates.at(-1).status, "ERROR");
 });
 
 test("runtime cycle services deferred exit checks at serialized stage boundaries", async () => {
@@ -91,6 +189,7 @@ test("runtime cycle services deferred exit checks at serialized stage boundaries
   assert.deepEqual(calls, [
     "ingestion",
     "exit-check",
+    "snapshot-refresh",
     "analysis",
     "exit-check",
     "paper",

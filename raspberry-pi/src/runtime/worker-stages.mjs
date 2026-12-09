@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { AiAnalysisRepository } from "../repositories/ai-analysis-repository.mjs";
 import { MarketIngestionRepository } from "../repositories/market-ingestion-repository.mjs";
 import { WatchedMarketsRepository } from "../repositories/watched-markets-repository.mjs";
@@ -16,11 +17,13 @@ export async function runMarketIngestionStage({
   Pool,
   fetchImpl = globalThis.fetch,
   logger = console,
-  intervals
+  intervals,
+  includeSnapshots
 }) {
+  const startedAt = performance.now();
   const stageConfig = createIngestionDatabaseConfig(config, env);
   const pool = createWorkerPool(stageConfig, Pool, logger);
-  return runWithPool(pool, logger, async () => {
+  const result = await runWithPool(pool, logger, async () => {
     await validateIngestionRuntimeContracts(pool, stageConfig, { logger });
     const ingestion = createMarketDataIngestionService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
@@ -28,8 +31,12 @@ export async function runMarketIngestionStage({
       bitvavoClient: createBitvavoPublicClient({ fetchImpl }),
       logger
     });
-    return ingestion.run({ intervals });
+    return ingestion.run({ intervals, includeSnapshots });
   });
+  return {
+    ...result,
+    durationMs: Math.max(0, Math.round(performance.now() - startedAt))
+  };
 }
 
 export async function runPositionExitIngestionStage({

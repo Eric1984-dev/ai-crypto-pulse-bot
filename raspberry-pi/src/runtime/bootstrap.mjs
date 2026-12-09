@@ -174,13 +174,14 @@ export async function startRuntime(config, {
 
     const retentionService = createDataRetentionService();
     const runtimeCycle = createRuntimeCycle({
-      ingestMarketData: ({ intervals }) => runMarketIngestionStage({
+      ingestMarketData: ({ intervals, includeSnapshots }) => runMarketIngestionStage({
         config,
         env,
         Pool,
         fetchImpl,
         logger,
-        intervals
+        intervals,
+        includeSnapshots
       }),
       analyzeMarkets: () => runAiAnalysisStage({
         config,

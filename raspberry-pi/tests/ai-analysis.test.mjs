@@ -33,7 +33,9 @@ function createFixture({
   marketSymbols = ["SOL-EUR"],
   failInterval = null,
   failContext = false,
-  latestXsmomTradeAt = null
+  latestXsmomTradeAt = null,
+  snapshotAgeMs = 30_000,
+  nowValues = null
 } = {}) {
   const markets = marketSymbols.map((symbol, index) => ({
     id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
@@ -43,18 +45,18 @@ function createFixture({
   }));
   const candlesBySymbol = new Map(marketSymbols.map((symbol) => [
     symbol,
-    ["1h", "1d"].flatMap((interval) => createCandles(symbol, interval))
+    PAPER_STRATEGY_INTERVALS.flatMap((interval) => createCandles(symbol, interval))
   ]));
   const snapshots = marketSymbols.map((symbol) => ({
     symbol,
     price: 120,
-    volume: 2000,
+    volume: 6000,
     daily_change: 2,
     high_24h: 121,
     low_24h: 99,
-    bid: 119.9,
-    ask: 120.1,
-    captured_at: new Date(NOW.getTime() - 30_000)
+    bid: 119.95,
+    ask: 120.05,
+    captured_at: new Date(NOW.getTime() - snapshotAgeMs)
   }));
   const calls = [];
   const persisted = [];
@@ -63,6 +65,7 @@ function createFixture({
   const failedRuns = [];
   const logs = [];
   let persistCalls = 0;
+  let nowIndex = 0;
   const watchedMarketsRepository = {
     async listEnabled() {
       return markets;
@@ -107,6 +110,9 @@ function createFixture({
       watchedMarketsRepository,
       aiAnalysisRepository,
       logger: {
+        info(message) {
+          logs.push(JSON.parse(message));
+        },
         warn(message) {
           logs.push(JSON.parse(message));
         },
@@ -114,7 +120,11 @@ function createFixture({
           logs.push(JSON.parse(message));
         }
       },
-      now: () => NOW,
+      now: () => {
+        const value = nowValues?.[Math.min(nowIndex, nowValues.length - 1)] ?? NOW;
+        nowIndex += 1;
+        return value;
+      },
       strategyFingerprint: async () => "a".repeat(64)
     }),
     calls,
@@ -129,7 +139,7 @@ function createFixture({
   };
 }
 
-test("AI service analyzes enabled markets in bounded 1h/1d batches and stores three strategies", async () => {
+test("AI service analyzes enabled markets in bounded strategy-interval batches", async () => {
   const fixture = createFixture({ marketSymbols: MARKET_SYMBOLS });
 
   const result = await fixture.service.run();
@@ -140,7 +150,8 @@ test("AI service analyzes enabled markets in bounded 1h/1d batches and stores th
   assert.equal(result.analyzedMarkets, MARKET_SYMBOLS.length);
   assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
   assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
-  assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)), new Set(["1h", "1d"]));
+  assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)),
+    new Set(PAPER_STRATEGY_INTERVALS));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
   assert.deepEqual(
     [...new Set(fixture.calls.map(({ batchIndex }) => batchIndex))],
@@ -160,13 +171,53 @@ test("AI service analyzes enabled markets in bounded 1h/1d batches and stores th
     && decision.analysis_run_id === result.analysisRunId
     && decision.market_price === 120
     && decision.market_snapshot_at.getTime() === NOW.getTime() - 30_000
-    && decision.market_bid === 119.9
-    && decision.market_ask === 120.1));
+    && decision.market_bid === 119.95
+    && decision.market_ask === 120.05));
   assert.equal(fixture.analysisRuns.length, 1);
   assert.equal(fixture.analysisRuns[0].strategyHash, result.strategyHash);
   assert.deepEqual(fixture.completedRuns[0].marketUniverse, MARKET_SYMBOLS);
   assert.equal(fixture.failedRuns.length, 0);
   assert.equal(result.waitCount, 0);
+  assert.equal(result.staleMarketDataDecisions, 0);
+  assert.deepEqual(result.snapshotAgeMs, {
+    snapshotCount: MARKET_SYMBOLS.length,
+    average: 30_000,
+    p95: 30_000,
+    max: 30_000
+  });
+  assert.ok(result.snapshotAgeMs.max < 60_000);
+  assert.deepEqual(fixture.logs.find(({ event }) =>
+    event === "ai_market_snapshot_freshness"), {
+    event: "ai_market_snapshot_freshness",
+    component: "ai-analysis-service",
+    analysisRunId: result.analysisRunId,
+    evaluatedAt: NOW.toISOString(),
+    snapshotCount: MARKET_SYMBOLS.length,
+    snapshotAgeMs: { average: 30_000, p95: 30_000, max: 30_000 },
+    staleMarketDataDecisions: 0
+  });
+});
+
+test("snapshot data that ages past one minute during analysis is still blocked", async () => {
+  const fixture = createFixture({
+    snapshotAgeMs: 30_000,
+    nowValues: [
+      NOW,
+      new Date(NOW.getTime() + 31_000),
+      new Date(NOW.getTime() + 32_000)
+    ]
+  });
+
+  const result = await fixture.service.run();
+
+  assert.equal(result.snapshotAgeMs.max, 61_000);
+  assert.equal(result.staleMarketDataDecisions, 1);
+  assert.ok(fixture.persisted[0].decisions.some(({ decision, reason }) =>
+    decision === "WAIT" && reason.startsWith("STALE_MARKET_DATA:")));
+  const freshnessLog = fixture.logs.find(({ event }) =>
+    event === "ai_market_snapshot_freshness");
+  assert.equal(freshnessLog.staleMarketDataDecisions, 1);
+  assert.equal(freshnessLog.snapshotAgeMs.max, 61_000);
 });
 
 test("identical inputs produce deterministic IDs across all three strategy versions", async () => {
@@ -187,7 +238,7 @@ test("strategy errors are logged and do not prevent other strategy decisions fro
 
   const result = await fixture.service.run();
 
-  assert.equal(result.decisionsGenerated, 3);
+  assert.equal(result.decisionsGenerated, PAPER_STRATEGIES.length);
   assert.equal(fixture.persistCalls, 1);
   assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
     strategy_version === PAPER_STRATEGIES[0].version
@@ -218,5 +269,5 @@ test("strategy context errors fail closed before signal generation", async () =>
   await assert.rejects(fixture.service.run(), /strategy context failure/);
   assert.equal(fixture.persistCalls, 0);
   assert.equal(fixture.failedRuns.length, 1);
-  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["1h", "1d"]);
+  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["15m", "1h", "1d"]);
 });

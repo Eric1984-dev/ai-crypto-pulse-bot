@@ -8,11 +8,18 @@ The operator reports the runtime and scheduler are operational. This repository 
 
 The full runtime remains on its five-minute cadence. Each cycle includes market
 ingestion, AI analysis, and paper trading; shortening it to one minute would run
-all three stages about five times as often. Recent production observations over
+all three stages about five times as often. Within a cycle, due candle ingestion
+does not write market snapshots; after candle ingestion and any pending position
+exit check, a snapshot-only refresh runs immediately before AI analysis. The
+Mean Reversion 60-second freshness limit is unchanged. The AI log records
+snapshot age (average, p95, maximum) and stale-decision count; the cycle log
+records separate candle-ingestion and final snapshot-refresh durations. This
+restores data eligibility, not profitability. Recent production observations over
 35 cycles showed a 299.2-second mean interval (301.7-second median), while AI
 analysis itself averaged 13.8 seconds and started 113–183 seconds after the
-decision-market snapshot. That snapshot-to-analysis delay is a proxy for
-upstream ingestion and is not an isolated ingestion-stage duration.
+decision-market snapshot under the previous ordering. That historical
+snapshot-to-analysis delay is a proxy for upstream ingestion and is not an
+isolated ingestion-stage duration. See the [snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md).
 
 The 156-market universe requires a separate 1m candle request per market, with
 at most four concurrent requests. A one-minute full cycle would therefore raise
