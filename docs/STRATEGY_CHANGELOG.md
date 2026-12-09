@@ -260,6 +260,31 @@ policy does not guarantee profitability through gaps.
 See the [implementation report](reports/new_strategy_2026-12-02.md) and
 [limited public-data screen](reports/strategy_search_2026-12-02.md).
 
+### EMA/Donchian profit-giveback follow-up (exit policy V3_3_1)
+
+**Change date:** 2026-12-09
+
+- For active `3.1.0-ema-1h` and `3.1.0-donchian-1h` positions, activate
+  profit protection at +0.5% estimated net profit and protect at least +0.25%
+  estimated net profit. Keep their existing 2.5 × closed 4h ATR trail and use
+  whichever stop is higher.
+- Activate only from a newly processed 1m candle or a fresh market mark. Do
+  not use an old persisted high-water value by itself to arm the new rule.
+  Ignore stale fallback marks for activating or triggering this profit floor;
+  an already persisted stop at or above the floor remains active.
+- Preserve the 5% modeled net-loss stop, the +1% partial-profit take, legacy
+  `3.0.0-*` behavior, and existing XSMOM +0.5%/+0.25%/1.5 × ATR behavior.
+- No schema, migration, scheduler, or database changes. The implementation is
+  local only; Pi deployment and production outcomes have not been verified.
+
+The read-only loss review found EMA winners-giveback cases, including ELSA-EUR
+and ICNT-EUR, while available XSMOM records showed a distinct activation and
+1m-candle freshness problem. The change addresses the missing EMA/Donchian
+minimum-net floor without imposing the XSMOM policy on all strategies. Small
+samples, missed candles, fees, and fill delay mean this is a reversible paper
+experiment, not evidence of improved profitability. Details and data
+limitations are in the [profit-giveback review](reports/EMA_DONCHIAN_PROFIT_GIVEBACK_REVIEW_2026-12-09.md).
+
 ### Eenmalige gedeeltelijke winstneming (uitgerold volgens operator)
 
 De paper executor is uitgebreid voor alle drie de v3-strategieën: eenmaal 50%

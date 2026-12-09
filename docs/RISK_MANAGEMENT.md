@@ -222,7 +222,11 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   raises the stop to lock at least 0.25% modeled net profit and trails the
   high-water mark by 1.5 × closed 4h ATR, whichever gives the higher stop. The
   persisted high-water and stop values apply this rule to existing open XSMOM
-  positions.
+  positions. Local policy `POSITION_EXIT_POLICY_V3_3_1` additionally applies
+  the same +0.5% estimated-net activation and +0.25% minimum-net floor to
+  `3.1.0-ema-1h` and `3.1.0-donchian-1h`, while retaining their 2.5 × ATR
+  trail and using the higher stop. The `3.0.0-*` exit behavior and existing
+  XSMOM settings are unchanged.
 - Closed 1m candle lows/highs are checked from the saved exit cursor during
   each existing five-minute paper cycle. Valid candles after missing-minute
   gaps are still checked, and the gap is logged. A low crossing a stop takes
@@ -256,14 +260,20 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   Phase 8.19 metrics view combines all sell legs into one closed-position
   outcome.
 - Missing/stale/gapped candles cannot advance the trail; the hard stop remains
-  active and a fresh market mark is still checked.
+  active and a fresh market mark is still checked. For the new 3.1 EMA/Donchian
+  profit floor, activation must come from a newly processed 1m candle or a
+  fresh market mark; a stale fallback mark cannot activate or trigger that
+  floor. A previously persisted stop at or above the floor remains armed.
+  Existing high-water values alone do not retroactively activate the new rule,
+  avoiding an immediate rollout-time exit based only on an old peak.
 
-The 2.5 × ATR, XSMOM +0.5% activation/+0.25% minimum-profit floor/1.5 × ATR
-trail, +1.0% partial-profit trigger, and 5% stop are experimental PAPER risk
-settings, not validated profitability parameters. The operator reports the
-exit runtime deployed; production schema supports Phase 8.19, but no partial
-profit-take event has yet been observed. The production value of
-`ENABLE_LIVE_TRADING=false` and any profitability result remain unverified.
+The 2.5 × ATR trail, XSMOM and 3.1 EMA/Donchian +0.5% activation/+0.25%
+minimum-profit floor, XSMOM 1.5 × ATR trail, +1.0% partial-profit trigger,
+and 5% stop are experimental PAPER risk settings, not validated profitability
+parameters. The V3_3_1 change is local and has not been independently verified
+on the Pi. Stops remain simulated and cannot guarantee realized profit through
+gaps or delayed checks. The production value of `ENABLE_LIVE_TRADING=false`
+and any profitability result remain unverified.
 
 ---
 

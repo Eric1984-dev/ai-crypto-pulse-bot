@@ -14,6 +14,10 @@ const ATR_STRATEGIES = new Set([
   "3.1.0-ema-1h",
   "3.1.0-donchian-1h"
 ]);
+const ATR_PROFIT_PROTECTION_STRATEGIES = new Set([
+  "3.1.0-ema-1h",
+  "3.1.0-donchian-1h"
+]);
 const XSMOM_STRATEGY_VERSIONS = new Set([
   "3.0.0-xsmom-slow",
   "3.1.0-xsmom-daily",
@@ -23,12 +27,12 @@ const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
 const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
-  version: "POSITION_EXIT_POLICY_V3_3_0",
+  version: "POSITION_EXIT_POLICY_V3_3_1",
   maximumLossBasisPoints: 500,
   atrMultipleNumerator: 5,
   atrMultipleDenominator: 2,
-  xsmomProfitActivationBasisPoints: 50,
-  xsmomMinimumProfitBasisPoints: 25,
+  profitProtectionActivationBasisPoints: 50,
+  minimumProtectedProfitBasisPoints: 25,
   xsmomAtrMultipleNumerator: 3,
   xsmomAtrMultipleDenominator: 2,
   partialProfitTakeBasisPoints: 100,
@@ -39,7 +43,14 @@ export const POSITION_EXIT_POLICY = Object.freeze({
   minimumAtrCandles: MINIMUM_ATR_CANDLES
 });
 
-export function assessPositionExit(position, marketPrice, oneMinuteCandles, fourHourCandles, now) {
+export function assessPositionExit(
+  position,
+  marketPrice,
+  oneMinuteCandles,
+  fourHourCandles,
+  now,
+  marketPriceIsFresh = true
+) {
   if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
     return assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now);
   }
@@ -55,15 +66,19 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
   const atrQuality = validateFourHourCandles(fourHourCandles, nowMs);
   const atr = atrQuality.valid ? calculateAtr(fourHourCandles) : null;
   const isXsmom = XSMOM_STRATEGY_VERSIONS.has(position.strategy_version);
-  const breakEvenStop = isXsmom
+  const usesAtrProfitProtection = ATR_PROFIT_PROTECTION_STRATEGIES.has(
+    position.strategy_version
+  );
+  const usesProfitProtection = isXsmom || usesAtrProfitProtection;
+  const breakEvenStop = usesProfitProtection
     ? minimumNetExitPrice(economics, economics.entryCostBasis)
     : null;
-  const minimumProfitStop = isXsmom
+  const minimumProfitStop = usesProfitProtection
     ? minimumNetExitPrice(
       economics,
       economics.entryCostBasis
         + economics.entryCostBasis
-          * BigInt(POSITION_EXIT_POLICY.xsmomMinimumProfitBasisPoints)
+          * BigInt(POSITION_EXIT_POLICY.minimumProtectedProfitBasisPoints)
           / 10_000n
     )
     : null;
@@ -78,8 +93,12 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     );
   let profitProtectionArmed = isXsmom && (
     (existingStop !== null && existingStop >= breakEvenStop)
-    || hasReachedXsmomProfitActivation(economics, highWater)
+    || hasReachedNetProfitActivation(economics, highWater)
   );
+  if (usesAtrProfitProtection) {
+    profitProtectionArmed = existingStop !== null
+      && existingStop >= minimumProfitStop;
+  }
   let useAtr = ATR_STRATEGIES.has(position.strategy_version)
     || (isXsmom && profitProtectionArmed);
   let dataQuality = atrQuality.reason;
@@ -133,8 +152,11 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     }
     const high = decimalToScaled(candle.high);
     highWater = maxScaled(highWater, high);
-    if (isXsmom && !profitProtectionArmed
-      && hasReachedXsmomProfitActivation(economics, highWater)) {
+    const candleReachedProfitActivation = isXsmom
+      ? hasReachedNetProfitActivation(economics, highWater)
+      : usesAtrProfitProtection
+        && hasReachedNetProfitActivation(economics, high);
+    if (!profitProtectionArmed && candleReachedProfitActivation) {
       profitProtectionArmed = true;
       useAtr = true;
       if (minimumProfitStop > stop) {
@@ -157,8 +179,11 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
   }
 
   highWater = maxScaled(highWater, mark);
-  if (isXsmom && !profitProtectionArmed
-    && hasReachedXsmomProfitActivation(economics, highWater)) {
+  const markReachedProfitActivation = isXsmom
+    ? hasReachedNetProfitActivation(economics, highWater)
+    : usesAtrProfitProtection && marketPriceIsFresh
+      && hasReachedNetProfitActivation(economics, mark);
+  if (!profitProtectionArmed && markReachedProfitActivation) {
     profitProtectionArmed = true;
     useAtr = true;
     if (minimumProfitStop > stop) {
@@ -173,7 +198,8 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
       stopReason = "ATR_TRAILING_EXIT";
     }
   }
-  const shouldExit = mark <= stop;
+  const shouldExit = mark <= stop
+    && (!usesAtrProfitProtection || !profitProtectionArmed || marketPriceIsFresh);
   const candlePartialProfit = !shouldExit && partialProfitTrigger !== null;
   const markPartialProfit = !shouldExit && !candlePartialProfit
     && partialProfitTakePrice !== null
@@ -419,9 +445,9 @@ function minimumNetExitPrice(economics, minimumNetProceeds) {
   ) + 1n;
 }
 
-function hasReachedXsmomProfitActivation(economics, price) {
+function hasReachedNetProfitActivation(economics, price) {
   const activationProfit = economics.entryCostBasis
-    * BigInt(POSITION_EXIT_POLICY.xsmomProfitActivationBasisPoints)
+    * BigInt(POSITION_EXIT_POLICY.profitProtectionActivationBasisPoints)
     / 10_000n;
   const estimatedNetProceeds = economics.amount * price / SCALE
     * EXIT_NET_FACTOR_NUMERATOR / EXIT_NET_FACTOR_DENOMINATOR;

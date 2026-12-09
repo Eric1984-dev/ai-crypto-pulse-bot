@@ -6,6 +6,8 @@ const NOW = new Date("2026-01-01T12:00:00.000Z");
 const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const EMA_VERSION = "3.0.0-ema-4h";
+const FAST_EMA_VERSION = "3.1.0-ema-1h";
+const FAST_DONCHIAN_VERSION = "3.1.0-donchian-1h";
 const XSMOM_VERSION = "3.0.0-xsmom-slow";
 const FAST_XSMOM_VERSION = "3.1.1-xsmom-daily";
 const PREVIOUS_FAST_XSMOM_VERSION = "3.1.0-xsmom-daily";
@@ -205,6 +207,77 @@ test("XSMOM retains its loss stop until net profit clears the activation thresho
   assert.equal(belowActivation.trailingStopPrice, hardStop.trailingStopPrice);
   assert.equal(belowActivation.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.equal(belowActivation.shouldExit, false);
+});
+
+test("fast EMA and Donchian lock minimum net profit after fresh activation", () => {
+  for (const strategyVersion of [FAST_EMA_VERSION, FAST_DONCHIAN_VERSION]) {
+    const activated = assessPositionExit(
+      position({
+        strategy_version: strategyVersion,
+        entry_price: "100",
+        entry_cost_basis: "100",
+        current_price: "100",
+        high_water_price: "100",
+        trailing_stop_price: null
+      }),
+      "101",
+      oneMinuteCandle({
+        open: "100",
+        high: "101",
+        low: "100",
+        close: "101"
+      }),
+      fourHourCandles(),
+      NOW
+    );
+    const netProceeds = Number(activated.trailingStopPrice) * 0.999 * 0.9975;
+
+    assert.equal(activated.exitReason, "ATR_TRAILING_EXIT");
+    assert.equal(activated.shouldExit, false);
+    assert.ok(netProceeds >= 100.25);
+  }
+});
+
+test("fast EMA does not arm from a pre-policy high-water after price has fallen", () => {
+  const assessment = assessPositionExit(
+    position({
+      strategy_version: FAST_EMA_VERSION,
+      entry_price: "100",
+      entry_cost_basis: "100",
+      current_price: "101",
+      high_water_price: "101",
+      trailing_stop_price: "95"
+    }),
+    "97",
+    [],
+    fourHourCandles(),
+    NOW
+  );
+  const netProceeds = Number(assessment.trailingStopPrice) * 0.999 * 0.9975;
+
+  assert.equal(assessment.shouldExit, false);
+  assert.ok(netProceeds < 100);
+});
+
+test("a stale mark cannot arm fast EMA profit protection", () => {
+  const assessment = assessPositionExit(
+    position({
+      strategy_version: FAST_EMA_VERSION,
+      entry_price: "100",
+      entry_cost_basis: "100",
+      current_price: "100",
+      high_water_price: "100",
+      trailing_stop_price: null
+    }),
+    "101",
+    [],
+    fourHourCandles(),
+    NOW,
+    false
+  );
+
+  assert.equal(assessment.shouldExit, false);
+  assert.ok(Number(assessment.trailingStopPrice) < 100);
 });
 
 test("both current and previous faster XSMOM positions retain the existing exit policy", () => {

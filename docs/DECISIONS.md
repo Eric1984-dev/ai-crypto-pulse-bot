@@ -4,6 +4,40 @@ Dit document bevat belangrijke architecturale beslissingen.
 
 ---
 
+## 2026-12-09
+
+### Winstvloer voor snelle EMA- en Donchian-posities
+
+Besluit:
+
+Breid lokaal het bestaande paper-exitbeleid uit voor `3.1.0-ema-1h` en
+`3.1.0-donchian-1h`: activeer winstbescherming bij +0,5% geschatte netto-
+winst en bescherm minimaal +0,25% geschatte netto-winst. Behoud de 2,5 ×
+gesloten 4h-ATR-trail en kies de hoogste stop. XSMOM, legacyversies, de
+eenmalige +1%-deelwinst, entryregels en database blijven ongewijzigd.
+
+De nieuwe vloer mag alleen activeren op een nieuw verwerkte 1m-candle of een
+verse marktmark. Een oude high-waterwaarde alleen activeert hem niet; een
+bestaande opgeslagen stop die de vloer al bereikt blijft actief. Een stale
+fallback-mark mag de vloer niet activeren of uitvoeren.
+
+Reden:
+
+De read-only analyse vond EMA-posities die eerst winst lieten zien en later
+met verlies sloten. De bestaande EMA/Donchian-exits hadden geen minimale
+netto-winstvloer, terwijl XSMOM die al wel heeft. De beperkte wijziging richt
+zich daarom op de ontbrekende bescherming in deze twee 3.1-strategieën; de
+kleine steekproef bewijst geen winstgevendheid.
+
+Status:
+
+Beleid V3_3_1 is lokaal geïmplementeerd en gericht getest. Er zijn geen
+databasewrites, migraties of deployments uitgevoerd; Pi-runtime en
+prospectieve resultaten zijn niet bevestigd. Zie het
+[profit-givebackrapport](./reports/EMA_DONCHIAN_PROFIT_GIVEBACK_REVIEW_2026-12-09.md).
+
+---
+
 ## 2026-12-02
 
 ### Eén gedeelde portefeuille voor drie v3 paper-experimenten

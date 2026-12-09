@@ -316,7 +316,8 @@ export function createPaperTradingService({
                 marketFresh ? market.price : position.current_price,
                 positionCandles.oneMinute,
                 positionCandles.fourHour,
-                currentTime
+                currentTime,
+                marketFresh
               );
               const delayedCandleExit = assessment.shouldExit
                 && assessment.triggerSource === "1M_CANDLE"
