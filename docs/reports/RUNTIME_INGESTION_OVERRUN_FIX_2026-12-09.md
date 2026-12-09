@@ -119,3 +119,12 @@ The JOIN is a SELECT and cannot directly set agent status, but it reads linked d
 ### Temporary timeout tolerance (2026-12-10)
 
 After repeated operator-shared 5-second write-transaction timeouts, the default `PG_QUERY_TIMEOUT_MS` was raised locally to 10,000 ms as the previously discussed fallback. Explicit environment overrides remain authoritative. This gives a slow transaction more time to complete but can lengthen ingestion cycles and does not resolve the underlying I/O/commit delay. No Pi `.env` or running service was changed; production effect requires the operator-managed Pi configuration to use `PG_QUERY_TIMEOUT_MS=10000` and a runtime restart. Post-rollout recovery is unverified.
+
+The operator subsequently reported that the Pi `.env` value was changed from `PG_QUERY_TIMEOUT_MS=5000` to `PG_QUERY_TIMEOUT_MS=8000` as a middle ground. The active process must be restarted to read the new value; restart and effective runtime configuration are not yet confirmed. After the next run, the operator plans to check:
+
+```bash
+sudo journalctl -u cryptopulse-runtime.service --since "10 minutes ago" --no-pager \
+  | grep -E 'runtime_cycle_(completed|failed)|postgres_(read_api_failed|write_transaction_failed)|market_data_ingestion_failure|ai_xsmom_rebalance_clock'
+```
+
+Treat `runtime_cycle_completed` with `ingestionStatus=completed` as a clean ingestion cycle; `partial`, a cycle failure, or a new query-timeout event means the issue remains. A single clean run is not sustained verification.
