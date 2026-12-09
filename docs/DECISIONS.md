@@ -81,6 +81,18 @@ afzonderlijk versiebeheerbare paperstrategieën:
 - `3.1.0-xsmom-daily`: cross-sectionele ranking op positieve 3d/7d returns,
   top vijf voor entries, exit onder rank acht en dagelijks herwegen.
 
+**2026-12-09 — XSMOM overextension paper trial**
+
+Voeg lokaal `3.1.1-xsmom-daily` toe als opvolgende, omkeerbare paper-versie.
+Blokkeer alleen nieuwe entries waarvan het positieve 3-daagse rendement boven
+30% ligt; behoud ranking, exits, positiegrootte en alle overige strategieën.
+Behoud `3.1.0-xsmom-daily` als herkenbare legacy-versie voor open posities.
+De read-only steekproef van 11 gesloten XSMOM-posities toonde een negatief
+resultaat in zowel de >30%-groep (-€18,8411 over vier posities) als de
+<=30%-groep (-€19,9589 over zeven posities). Dit is een exploratieve
+hypothese, geen bewezen verbetering; geen productie-uitrol of databasewijziging
+is uitgevoerd. Phase 8.25 registreert de nieuwe versie in de metrics-view.
+
 Behoud de bestaande 10%-positiegrootte, maximaal negen open posities, maximaal
 drie posities per strategie-familie (ook over oude/nieuwe versies), één positie
 per markt, markt-cooldown, drawdown-remmen, emergency-stop, kostenmodel en
@@ -97,11 +109,47 @@ Dit voorkomt een portfolio-reset of herschrijven van historische trades.
 Status:
 
 De operator meldt dat het paper-experiment op de Pi is uitgerold en Phase 8.20
-is toegepast. De operator-gedeelde metricsquery bevatte alle drie v3.1-versies,
-met op dat controlemoment nul gesloten posities per versie. Het exacte
-runtime-build is niet onafhankelijk gefingerprint. Niet gebacktest; de
-vierweken/30-gesloten-posities-evaluatie blijft een meetdoel, geen
-gegarandeerde tradefrequentie of winstverwachting.
+is toegepast. Een latere read-only metricsquery vond 15 gesloten v3.1-posities met negatieve
+gecombineerde netto-P&L. Dit kleine sample bewijst geen edge en wijzigt de
+bestaande strategievoorwaarden niet. Het exacte runtime-build is niet
+onafhankelijk gefingerprint; de vierweken/30-gesloten-posities-evaluatie blijft
+een meetdoel, geen gegarandeerde tradefrequentie of winstverwachting.
+
+### Lokale `3.1.0-meanrev-15m` paperstrategie
+
+Besluit:
+
+Voeg naast EMA, Donchian en XSMOM een vierde, afzonderlijk versiebeheerbare
+paperstrategie toe. Gebruik alle ingeschakelde watched markets zonder 50-daagse
+trend- of stablecoinfilter, maar eis actuele 24u-turnover boven €500.000,
+spread onder 0,15%, ten minste 21 aaneengesloten gesloten 15m-candles,
+Wilder RSI(14) < 30 en huidig volume boven het gemiddelde van de vorige
+20 candles.
+
+Reserveer binnen de bestaande €2.000-paperportfolio €900 en twee posities van
+maximaal €450 voor mean reversion. De overige strategieën delen maximaal
+€1.100 en zeven posities; de negen totale positieslimiet, één positie per
+markt, drawdown-remmen en emergency controls blijven gelden. Mean reversion
+heeft een eigen 30-minuten cooldown per coin; de reguliere strategieën houden
+hun bestaande cooldown. Een bestaande positie in dezelfde markt blijft
+blokkerend. Mean-reversion entries blijven directe paper fills met een
+0,15%-makerfee-aanname, niet persistente limit orders.
+
+Gebruik het bestaande 1m-exitmonitorpad: hard stop -0,6% vanaf de gesimuleerde
+entry fill; trailing take profit activeert op +0,7% en ratchet 0,25% onder de
+hoogste prijs. Exits houden de bestaande 0,25%-takerfee en 0,10%-slippage
+aanname. Pas geen regels van EMA, Donchian of XSMOM aan. Bouw geen
+backtestmodule, aanbevelingshistorie of dashboardkoppeling.
+
+Status:
+
+De strategie en risicocontroles zijn lokaal geïmplementeerd; deployment of
+productieschemawijziging is niet uitgevoerd. De additive Phase 8.24-migratie
+breidt alleen de toegestane automatische exit-reasons uit en moet volgens de
+operatorprocedure worden toegepast vóór runtime-rollout. De eenmalige
+historische screen was negatief en heeft duidelijke selectie- en
+1m-candlebeperkingen; zie het
+[mean-reversionrapport](./reports/REPORT_3.1.0_MEANREV.md).
 
 ### Eenmalige gedeeltelijke winstneming
 

@@ -13,24 +13,34 @@ export const PAPER_STRATEGIES = Object.freeze([
   }),
   Object.freeze({
     name: "CryptoPulse Cross-Sectional Momentum Daily",
-    version: "3.1.0-xsmom-daily",
+    version: "3.1.1-xsmom-daily",
     family: "xsmom",
     priority: 3
+  }),
+  Object.freeze({
+    name: "CryptoPulse Mean Reversion 15m",
+    version: "3.1.0-meanrev-15m",
+    family: "meanrev",
+    priority: 0
   })
 ]);
 
 export const LEGACY_PAPER_STRATEGIES = Object.freeze([
   Object.freeze({ version: "3.0.0-ema-4h", family: "ema" }),
   Object.freeze({ version: "3.0.0-donchian-regime", family: "donchian" }),
-  Object.freeze({ version: "3.0.0-xsmom-slow", family: "xsmom" })
+  Object.freeze({ version: "3.0.0-xsmom-slow", family: "xsmom" }),
+  Object.freeze({ version: "3.1.0-xsmom-daily", family: "xsmom" })
 ]);
 export const ALL_PAPER_STRATEGIES = Object.freeze([
   ...PAPER_STRATEGIES,
   ...LEGACY_PAPER_STRATEGIES
 ]);
-export const PAPER_STRATEGY_INTERVALS = Object.freeze(["1h", "1d"]);
+export const PAPER_STRATEGY_INTERVALS = Object.freeze(["15m", "1h", "1d"]);
 export const MIN_DAILY_TURNOVER_EUR = 100_000;
 export const XSMOM_REBALANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 30;
+export const MEANREV_MIN_DAILY_TURNOVER_EUR = 500_000;
+export const MEANREV_MAX_SPREAD_PERCENT = 0.15;
 
 const STABLECOIN_BASES = new Set([
   "AEUR",
@@ -51,15 +61,20 @@ const STABLECOIN_BASES = new Set([
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const DAILY_MS = 24 * 60 * 60 * 1000;
+const FIFTEEN_MINUTE_MS = 15 * 60 * 1000;
 const MARKET_DATA_MAX_AGE_MS = 15 * 60 * 1000;
+const FIFTEEN_MINUTE_MAX_AGE_MS = 30 * 60 * 1000;
 const ONE_HOUR_MAX_AGE_MS = 2 * ONE_HOUR_MS;
 const DAILY_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 const MIN_ONE_HOUR_CANDLES = 56;
 const MIN_DAILY_CANDLES = 50;
 const MIN_TURNOVER_CANDLES = 20;
+const MEANREV_RSI_PERIOD = 14;
+const MEANREV_VOLUME_PERIOD = 20;
 const EMA_STRATEGY = PAPER_STRATEGIES[0];
 const DONCHIAN_STRATEGY = PAPER_STRATEGIES[1];
 const XSMOM_STRATEGY = PAPER_STRATEGIES[2];
+const MEANREV_STRATEGY = PAPER_STRATEGIES[3];
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
 );
@@ -157,6 +172,7 @@ export function analyzePaperStrategies({
 function createMarketContext({ symbol, candles, snapshot, now }) {
   const normalized = normalizeCandles(candles, symbol, now);
   const marketData = validateSnapshot(snapshot, now);
+  const fifteenMinute = normalized.get("15m");
   const oneHour = normalized.get("1h");
   const daily = normalized.get("1d");
   let exclusionReason = null;
@@ -181,6 +197,7 @@ function createMarketContext({ symbol, candles, snapshot, now }) {
 
   return Object.freeze({
     symbol,
+    now,
     candles: normalized,
     marketData,
     eligible: exclusionReason === null,
@@ -190,6 +207,9 @@ function createMarketContext({ symbol, candles, snapshot, now }) {
 }
 
 function createStrategyDecision(strategy, context, heldPosition, strategyState) {
+  if (strategy.version === MEANREV_STRATEGY.version) {
+    return analyzeMeanRevStrategy(context, heldPosition);
+  }
   if (!context.eligible) {
     return createDecision(strategy, context, "WAIT", context.exclusionReason, {
       universeEligible: false,
@@ -203,7 +223,153 @@ function createStrategyDecision(strategy, context, heldPosition, strategyState) 
   if (strategy.version === DONCHIAN_STRATEGY.version) {
     return analyzeDonchianStrategy(context, heldPosition, strategyState.marketContexts);
   }
-  return analyzeXsmomStrategy(context, heldPosition, strategyState);
+  if (strategy.version === XSMOM_STRATEGY.version) {
+    return analyzeXsmomStrategy(context, heldPosition, strategyState);
+  }
+  throw new TypeError("The paper strategy version is not supported.");
+}
+
+function analyzeMeanRevStrategy(context, heldPosition) {
+  const candles = context.candles.get("15m").candles;
+  const marketFailure = meanRevMarketExclusion(context.marketData);
+  const contiguousCandles = contiguousFifteenMinuteTail(candles);
+  const recent = contiguousCandles.slice(-(MEANREV_VOLUME_PERIOD + 1));
+  let exclusionReason = marketFailure;
+  if (!exclusionReason && candles.length < MEANREV_VOLUME_PERIOD + 1) {
+    exclusionReason = "INSUFFICIENT_15M_CANDLES";
+  } else if (!exclusionReason && recent.length < MEANREV_VOLUME_PERIOD + 1) {
+    exclusionReason = "GAPPED_15M_CANDLES";
+  } else if (!exclusionReason
+    && !isFresh(recent.at(-1), FIFTEEN_MINUTE_MS, FIFTEEN_MINUTE_MAX_AGE_MS,
+      context.now)) {
+    exclusionReason = "STALE_15M_CANDLES";
+  }
+
+  const rsi = recent.length >= MEANREV_RSI_PERIOD + 1
+    ? calculateWilderRsi(contiguousCandles.map(({ close }) => close), MEANREV_RSI_PERIOD)
+    : null;
+  const current = recent.at(-1) || null;
+  const priorVolumes = recent.slice(0, -1).map(({ volume }) => volume);
+  const averageVolume = priorVolumes.length === MEANREV_VOLUME_PERIOD
+    ? priorVolumes.reduce((sum, volume) => sum + volume, 0) / priorVolumes.length
+    : null;
+  const volumeConfirmed = current !== null && averageVolume !== null
+    && averageVolume > 0 && current.volume > averageVolume;
+  const indicators = {
+    rsi14: rsi === null ? null : round(rsi),
+    currentVolume: current?.volume ?? null,
+    averageVolume20: averageVolume === null ? null : round(averageVolume),
+    volumeAboveAverage: volumeConfirmed,
+    dailyTurnoverEur: context.marketData.price !== null
+      && context.marketData.volume !== null
+      ? round(context.marketData.price * context.marketData.volume)
+      : null,
+    spreadPercent: meanRevSpreadPercent(context.marketData),
+    meanRevUniverseEligible: exclusionReason === null
+  };
+  if (exclusionReason) {
+    return createDecision(
+      MEANREV_STRATEGY,
+      context,
+      "WAIT",
+      exclusionReason,
+      indicators
+    );
+  }
+  if (heldPosition) {
+    return createDecision(
+      MEANREV_STRATEGY,
+      context,
+      "HOLD",
+      "MEANREV_POSITION_HELD",
+      indicators
+    );
+  }
+  if (rsi !== null && rsi < 30 && volumeConfirmed) {
+    return createDecision(
+      MEANREV_STRATEGY,
+      context,
+      "BUY",
+      "MEANREV_RSI_OVERSOLD_VOLUME_CONFIRMATION",
+      indicators
+    );
+  }
+  return createDecision(
+    MEANREV_STRATEGY,
+    context,
+    "HOLD",
+    "MEANREV_ENTRY_NOT_CONFIRMED",
+    indicators
+  );
+}
+
+function contiguousFifteenMinuteTail(candles) {
+  if (candles.length === 0) {
+    return [];
+  }
+  let start = candles.length - 1;
+  for (let index = candles.length - 1; index > 0; index -= 1) {
+    if (Date.parse(candles[index].timestamp) - Date.parse(candles[index - 1].timestamp)
+      !== FIFTEEN_MINUTE_MS) {
+      start = index;
+      break;
+    }
+    start = index - 1;
+  }
+  return candles.slice(start);
+}
+
+function meanRevMarketExclusion(marketData) {
+  const { price, volume, bid, ask } = marketData;
+  if (!marketData.available) {
+    return marketData.reason;
+  }
+  if (price === null || volume === null || volume < 0) {
+    return "MEANREV_TURNOVER_UNAVAILABLE";
+  }
+  if (price * volume <= MEANREV_MIN_DAILY_TURNOVER_EUR) {
+    return "MEANREV_LOW_24H_TURNOVER";
+  }
+  if (bid === null || ask === null || bid <= 0 || ask < bid) {
+    return "MEANREV_SPREAD_UNAVAILABLE";
+  }
+  if (meanRevSpreadPercent(marketData) >= MEANREV_MAX_SPREAD_PERCENT) {
+    return "MEANREV_SPREAD_TOO_WIDE";
+  }
+  return null;
+}
+
+function meanRevSpreadPercent(marketData) {
+  const { bid, ask } = marketData;
+  if (bid === null || ask === null || bid <= 0 || ask < bid) {
+    return null;
+  }
+  const midpoint = (bid + ask) / 2;
+  return midpoint > 0 ? (ask - bid) / midpoint * 100 : null;
+}
+
+function calculateWilderRsi(values, period) {
+  if (values.length < period + 1) {
+    return null;
+  }
+  let averageGain = 0;
+  let averageLoss = 0;
+  for (let index = 1; index <= period; index += 1) {
+    const change = values[index] - values[index - 1];
+    averageGain += Math.max(change, 0);
+    averageLoss += Math.max(-change, 0);
+  }
+  averageGain /= period;
+  averageLoss /= period;
+  for (let index = period + 1; index < values.length; index += 1) {
+    const change = values[index] - values[index - 1];
+    averageGain = (averageGain * (period - 1) + Math.max(change, 0)) / period;
+    averageLoss = (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
+  }
+  if (averageLoss === 0) {
+    return averageGain === 0 ? 50 : 100;
+  }
+  return 100 - 100 / (1 + averageGain / averageLoss);
 }
 
 function analyzeEmaStrategy(context, heldPosition) {
@@ -329,7 +495,8 @@ function analyzeXsmomStrategy(context, heldPosition, state) {
     return7dPct: round(return7d),
     rank,
     rebalanceDue: state.rebalanceDue,
-    positiveAbsoluteMomentum: return3d > 0 && return7d > 0
+    positiveAbsoluteMomentum: return3d > 0 && return7d > 0,
+    maxEntryReturn3dPct: XSMOM_MAX_ENTRY_RETURN_3D_PCT
   };
 
   if (!state.rebalanceDue) {
@@ -354,6 +521,15 @@ function analyzeXsmomStrategy(context, heldPosition, state) {
     return createDecision(XSMOM_STRATEGY, context, "HOLD", "XSMOM_HYSTERESIS_HOLD", indicators);
   }
   if (rank !== null && rank <= 5) {
+    if (return3d > XSMOM_MAX_ENTRY_RETURN_3D_PCT) {
+      return createDecision(
+        XSMOM_STRATEGY,
+        context,
+        "HOLD",
+        "XSMOM_3D_RETURN_OVEREXTENDED",
+        indicators
+      );
+    }
     return createDecision(XSMOM_STRATEGY, context, "BUY", "XSMOM_TOP_5", indicators);
   }
   return createDecision(XSMOM_STRATEGY, context, "HOLD", "XSMOM_OUTSIDE_TOP_5", indicators);
@@ -426,7 +602,8 @@ function normalizeCandles(rows, symbol, now) {
 }
 
 function normalizeCandle(row, now) {
-  const intervalMs = row.interval === "1h" ? ONE_HOUR_MS
+  const intervalMs = row.interval === "15m" ? FIFTEEN_MINUTE_MS
+    : row.interval === "1h" ? ONE_HOUR_MS
     : row.interval === "4h" ? FOUR_HOUR_MS
       : row.interval === "1d" ? DAILY_MS : null;
   const timestamp = row.timestamp instanceof Date
@@ -454,6 +631,9 @@ function validateSnapshot(snapshot, now) {
     return { available: false, reason: "MISSING_MARKET_DATA", capturedAt: null };
   }
   const price = finiteNumber(snapshot.price);
+  const volume = finiteNumber(snapshot.volume);
+  const bid = finiteNumber(snapshot.bid);
+  const ask = finiteNumber(snapshot.ask);
   const timestamp = snapshot.captured_at instanceof Date
     ? snapshot.captured_at.getTime()
     : Date.parse(snapshot.captured_at);
@@ -471,6 +651,9 @@ function validateSnapshot(snapshot, now) {
     available: true,
     reason: null,
     price,
+    volume,
+    bid,
+    ask,
     capturedAt: new Date(timestamp).toISOString()
   };
 }

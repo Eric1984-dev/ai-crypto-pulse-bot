@@ -791,3 +791,71 @@ were present and an autovacuum run was recorded. The output was supplied by
 the operator and was not independently queried from this workspace; it does
 not establish that autovacuum alone caused or permanently resolves the prior
 timeout.
+
+## Phase 8.24 Mean-reversion exit reasons
+
+Phase 8.24 extends the existing
+`AI_Crypto_Bot_Trades_execution_reason_valid` check constraint to accept
+`MEANREV_STOP_LOSS_EXIT` and `MEANREV_TRAILING_TP_EXIT`. It adds no tables,
+columns, indexes, or data. Apply it only after the runtime is stopped, a
+backup is available, and the reviewed migration file is present on the Pi:
+
+```powershell
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.24-meanrev-exit-reasons.sql'
+```
+
+Verify the updated constraint interactively before deploying the matching
+runtime:
+
+```powershell
+ssh -t eric@192.168.0.50
+```
+
+At the Pi shell, start `psql` and run the query:
+
+```bash
+sudo -u postgres psql -X --dbname=ai_crypto_bot_store
+```
+
+```sql
+SELECT pg_get_constraintdef(oid)
+FROM pg_catalog.pg_constraint
+WHERE conname = 'AI_Crypto_Bot_Trades_execution_reason_valid';
+```
+
+Confirm the definition includes both mean-reversion reasons. Exit `psql` with
+`\q` and exit the Pi shell. If the migration fails or the expected constraint
+is absent, stop and inspect the catalog; do not retry blindly. This migration
+does not require a paper-portfolio reset.
+
+## Phase 8.25 XSMOM forward metrics
+
+Phase 8.25 adds `3.1.1-xsmom-daily` to the strategy versions reported by the
+forward-metrics view. It must follow Phase 8.24 and changes no portfolio rows.
+After the runtime stop, backup, checkout, and Phase 8.24 checks above, apply
+the view migration as the PostgreSQL schema owner:
+
+```powershell
+ssh eric@192.168.0.50 'cd ~/ai-crypto-pulse-bot/raspberry-pi && sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store --file=migrations/phase-8.25-xsmom-overextension-metrics.sql'
+```
+
+Verify that the view exposes the new strategy version:
+
+```powershell
+ssh -t eric@192.168.0.50
+```
+
+At the Pi shell, open `psql` and run:
+
+```bash
+sudo -u postgres psql -X --dbname=ai_crypto_bot_store
+```
+
+```sql
+SELECT strategy_version
+FROM public."AI_Crypto_Bot_Strategy_Forward_Metrics"
+WHERE strategy_version = '3.1.1-xsmom-daily';
+```
+
+Expect exactly one row. If the migration fails or the version is absent, stop
+and inspect the view; do not retry blindly. No portfolio reset is required.

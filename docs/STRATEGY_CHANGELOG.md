@@ -25,6 +25,42 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
 
 ---
 
+### Experiment: Mean-Reversion 15m (v3.1.0)
+
+### Strategy / Version
+
+- `3.1.0-meanrev-15m`
+
+### Rules
+
+- Read enabled markets from `AI_Crypto_Bot_Watched_Markets`; do not apply the
+  shared 20-day turnover, stablecoin, or long-term trend filters.
+- Require fresh snapshot turnover `price × volume > €500,000`, midpoint spread
+  below 0.15%, and 21 or more contiguous closed 15m candles.
+- Enter when Wilder RSI(14) is below 30 and the latest candle volume is
+  strictly above the previous 20-candle average.
+- The existing 1m exit monitor uses a -0.6% hard price stop and arms a
+  high-water trailing stop at +0.7%, trailing by 0.25%. No 4h ATR or generic
+  partial-profit exit applies.
+- Use a separate €900 allocation, two open positions, €450 maximum entry
+  notional per position, and a 30-minute per-coin mean-reversion cooldown.
+  Other strategies retain seven combined slots and €1,100 allocation; one
+  position per market and the nine-position system cap remain.
+- Assume a 0.15% maker fee for entry, existing 0.25% taker fee for automatic
+  exits, and existing 0.10% adverse slippage per side. Fills are immediate
+  simulations; no limit-order lifecycle or queue modeling was added.
+- Preserve the EMA, Donchian, and XSMOM rules.
+
+### Status and Limitations
+
+The code and focused tests are local. Production migration and deployment were
+not performed. Phase 8.24 only extends the trade execution-reason constraint
+for the two new automatic exit reasons. A one-time historical screen was
+negative and is not a robust backtest: current market eligibility is used
+historically, historical spread data is unavailable, minute candles do not
+reveal intra-candle order, and entries without a modeled exit in the finite
+window are omitted. See the [one-time report](reports/REPORT_3.1.0_MEANREV.md).
+
 ### Experiment: Faster Shared-Portfolio Strategies (v3.1)
 
 ### Strategy / Versions
@@ -52,6 +88,23 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
 - Add Phase 8.20 to expose both v3.0 and v3.1 versions through the
   multi-SELL-aggregating forward-metrics view.
 
+### XSMOM overextension paper trial (v3.1.1)
+
+**Change date:** 2026-12-09
+
+- Replace new XSMOM entries with `3.1.1-xsmom-daily`; retain
+  `3.1.0-xsmom-daily` for existing positions and their original exit policy.
+- Block only new top-five entries when the positive 3-day return exceeds 30%.
+  Ranking, daily rebalance, top-eight holds, exits, fees, sizing, and other
+  strategies are unchanged.
+- The read-only historical sample was negative in both the skipped
+  >30%-return cohort (4 positions, -€18.8411) and the remaining cohort (7
+  positions, -€19.9589). Because the threshold was selected after observing
+  this small sample, it is an exploratory, prospective paper trial—not a
+  backtest result or profitability claim.
+- Phase 8.25 registers the new strategy version in the forward-metrics view.
+  The migration and runtime changes are local and not deployed.
+
 ### Runtime data sources
 
 The active v3.1 strategy definitions are code-defined in
@@ -61,10 +114,12 @@ not load them from `AI_Crypto_Bot_Strategies`.
 - `AI_Crypto_Bot_Watched_Markets` supplies the enabled market universe.
 - `AI_Crypto_Bot_Market_Data` supplies the fresh market snapshot required for
   eligibility.
-- `AI_Crypto_Bot_Candles` supplies closed candles. All three strategies
-  require fresh 1h and 1d history for eligibility. EMA and Donchian signals
-  use 1h candles; EMA also checks the daily EMA50, Donchian uses BTC/ETH daily
-  EMA50 regimes, and XSMOM ranks 1d close returns over 3d and 7d.
+- `AI_Crypto_Bot_Candles` supplies closed candles. The original three strategy
+  versions require fresh 1h and 1d history: EMA and Donchian signals use 1h
+  candles; EMA also checks the daily EMA50, Donchian uses BTC/ETH daily EMA50
+  regimes, and XSMOM ranks 1d close returns over 3d and 7d. Local
+  `3.1.0-meanrev-15m` uses fresh contiguous 15m candles and does not inherit
+  these long-history eligibility filters.
 - `AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions` provide the shared
   paper portfolio and open-position context. `AI_Crypto_Bot_Trades` provides
   the last XSMOM trade time for its daily rebalance and stores executions.
@@ -73,7 +128,8 @@ not load them from `AI_Crypto_Bot_Strategies`.
   The paper executor also reads and updates the portfolio, positions, and
   trades.
 - Exit monitoring is separate from signal generation: it reads 1m candles
-  and 4h candles for ATR-based stops from `AI_Crypto_Bot_Candles`.
+  for all positions and 4h candles for ATR-based stops on the original
+  strategies from `AI_Crypto_Bot_Candles`.
 
 ### Reason and Hypothesis
 

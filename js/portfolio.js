@@ -81,12 +81,16 @@
     });
     renderCollection(documentRef, "trades", data.recentTrades.items, (item) => {
       const side = typeof item.side === "string" ? item.side.toUpperCase() : "—";
-      const partialProfitLabel = item.execution_reason === "PARTIAL_PROFIT_TAKE"
+      const executionLabel = item.execution_reason === "PARTIAL_PROFIT_TAKE"
         ? " · Partial +1.0% net-profit take"
-        : "";
+        : item.execution_reason === "MEANREV_STOP_LOSS_EXIT"
+          ? " · Mean-reversion -0.6% stop"
+          : item.execution_reason === "MEANREV_TRAILING_TP_EXIT"
+            ? " · Mean-reversion trailing take profit"
+            : "";
       return [
         `${side} ${item.symbol || "—"} · ${formatters.formatQuantity(item.quantity)} units`,
-        `Price ${formatters.formatPrice(item.price)}${partialProfitLabel} · ${formatters.formatTradeValueDetails(item).join(" · ")} · Executed ${formatters.formatTimestamp(item.created_at)}`,
+        `Price ${formatters.formatPrice(item.price)}${executionLabel} · ${formatters.formatTradeValueDetails(item).join(" · ")} · Executed ${formatters.formatTimestamp(item.created_at)}`,
         item.symbol,
         side
       ];

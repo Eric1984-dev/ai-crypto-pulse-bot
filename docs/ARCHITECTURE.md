@@ -19,45 +19,54 @@ The former standalone archive server is retired and is no longer used. The dashb
 
 The operator's live-state report is not an independent production check. See [deployment](./DEPLOYMENT.md), [API contracts](./API.md), the [Phase 9 authentication report](../raspberry-pi/docs/phase-9-dashboard-authentication.md), and the [Phase 10 cleanup report](./post-migration-cleanup-report.md).
 
-### V3.1 faster paper-strategy experiment
+### V3.1 shared-portfolio paper strategies
 
-The local code replaces new v3.0 entries with three strategy-versioned
-streams: `3.1.0-ema-1h` uses a 1h EMA(12/26) cross, volume confirmation, and a
-positive daily EMA50 regime; `3.1.0-donchian-1h` uses a 1h Donchian-55 breakout
-with BTC/ETH daily EMA50 regime; `3.1.0-xsmom-daily` ranks positive 3d/7d
-momentum and rebalances at least 24 hours after an executed XSMOM trade,
-entering the top five and exiting outside the top eight (rank 9 or worse). All
-decisions use the watched-market list and share one system portfolio
-and cash balance.
+The code-defined v3.1 streams are `3.1.0-ema-1h` (1h EMA(12/26), volume, and
+daily EMA50), `3.1.0-donchian-1h` (1h Donchian-55 with BTC/ETH daily EMA50),
+`3.1.1-xsmom-daily` (positive 3d/7d momentum, top-five entries, top-eight
+holds, and a 30% maximum 3-day return for new entries), and the local
+`3.1.0-meanrev-15m` extension (Wilder RSI(14) below 30
+and 15m volume above its previous 20-candle average). The first three retain
+their shared stablecoin, median-20-day-turnover, and fresh 1h/1d-history
+filters. Mean reversion instead uses every enabled watched market that has
+fresh 24h turnover above €500,000, a midpoint-relative bid/ask spread below
+0.15%, and sufficient fresh contiguous 15m candles; it has no stablecoin or
+50-day trend filter.
 
-The paper executor still processes signals EMA → Donchian → XSMOM, with nine
-total positions, three per strategy family (including still-open v3.0
-positions), one position per market, and a one-hour cooldown. Stablecoins,
-markets with median 20-day turnover below €100,000, and markets with
-stale/incomplete 1h or daily data are excluded. Existing sizing,
-daily/portfolio drawdown brakes, emergency controls, and 4h-ATR-based
-position-exit policy remain. Existing v3.0 positions remain eligible for
-automatic loss-stop, trailing-stop, and partial-profit exits, but receive no
-new v3.0 AI signal decisions. Phase 8.20 updates only the metrics view to
-include both historical v3.0 and v3.1 versions. The operator reports the v3.1
-runtime deployed and the migration applied on the Pi; the exact runtime build
-has not been independently fingerprinted. The shared metrics query showed no
-closed v3.1 positions at that check. The frequency increase remains a
-hypothesis, not a measured result or profitability claim. See the
-[strategy report](reports/new_strategy_2026-12-02.md).
+The prior `3.1.0-xsmom-daily` version remains recognized for existing
+positions; the `3.1.1` entry filter is a local paper-trial candidate and has
+not been deployed. Its small retrospective sample is described in the
+[loss-review report](reports/STRATEGY_LOSS_REVIEW_2026-12-09.md).
 
-The v3.1 strategy definitions are code-defined, not loaded from the
-`AI_Crypto_Bot_Strategies` catalog table. The active market universe comes from
-`AI_Crypto_Bot_Watched_Markets`; eligibility also checks fresh snapshots in
-`AI_Crypto_Bot_Market_Data` and fresh closed 1h/1d candles in
-`AI_Crypto_Bot_Candles`. EMA/Donchian calculate their signal from 1h candles
-and daily filters; XSMOM ranks daily 3d/7d returns. The shared portfolio/open
-position state is read from `AI_Crypto_Bot_Portfolios` and
-`AI_Crypto_Bot_Positions`; `AI_Crypto_Bot_Trades` supplies XSMOM's last-trade
-rebalance timestamp. Signals are stored in `AI_Crypto_Bot_AI_Decisions`.
-Paper execution records trades/positions and per-evaluation results in
-`AI_Crypto_Bot_Paper_Execution_Audit`. Stop/trailing-exit monitoring separately
-uses 1m candles and 4h ATR from the same candles table.
+The local executor priority is mean reversion, EMA, Donchian, then XSMOM. All
+strategies share one portfolio and the existing global risk/emergency controls.
+Mean reversion has two reserved slots and a €900 notional allocation, capped at
+€450 per position; the other strategies together have seven slots and €1,100
+of notional headroom. There are still at most nine positions and one open
+position per market. Mean-reversion entries use their own 30-minute
+per-market cooldown; the other strategies retain their existing one-hour
+cooldown. A regular-strategy position already open in a market still prevents
+a mean-reversion entry.
+
+Mean-reversion positions use the existing 1m exit monitor with a 0.6% hard
+price stop and a trailing stop that arms at +0.7% from the simulated entry fill
+and ratchets 0.25% below the high-water price. They do not use the generic
+50% partial take-profit or 4h ATR exit. The entry fee assumption is 0.15%
+maker; automatic exits retain the existing 0.25% taker fee and 0.10% adverse
+slippage per side. Paper fills are immediate simulations, not resting limit
+orders. The additive Phase 8.24 database migration for the two exit reasons is
+local and has not been reported applied to production. The one-time historical
+signal/exit screen was negative and is explicitly not a robust backtest; see
+the [mean-reversion report](reports/REPORT_3.1.0_MEANREV.md).
+
+Strategy definitions are code-based, not loaded from
+`AI_Crypto_Bot_Strategies`. All strategies use
+`AI_Crypto_Bot_Watched_Markets` as their market universe. EMA/Donchian/XSMOM
+read fresh snapshots and 1h/1d candles, while mean reversion reads 15m candles
+plus the snapshot's volume/bid/ask. Positions and portfolio state come from
+`AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions`; trades and decisions
+retain their strategy version. The 1m monitor reads shared stored candles;
+only EMA/Donchian/XSMOM use 4h ATR exit data.
 
 The local Phase 8.21 implementation captures a unique `analysis_run_id`, the
 enabled-market universe, strategy versions, and a SHA-256 fingerprint of the

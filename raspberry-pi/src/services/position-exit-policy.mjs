@@ -2,6 +2,10 @@ const SCALE = 1_000_000_000_000n;
 const ONE_MINUTE_MS = 60 * 1000;
 const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const FOUR_HOUR_FRESHNESS_MS = 8 * 60 * 60 * 1000;
+const MEANREV_ACTIVATION_BASIS_POINTS = 70;
+const MEANREV_TRAILING_DISTANCE_BASIS_POINTS = 25;
+const MEANREV_STOP_LOSS_BASIS_POINTS = 60;
+const MEANREV_ENTRY_FEE_BASIS_POINTS = 15;
 const EXIT_NET_FACTOR_NUMERATOR = 9_965_025n;
 const EXIT_NET_FACTOR_DENOMINATOR = 10_000_000n;
 const ATR_STRATEGIES = new Set([
@@ -12,12 +16,14 @@ const ATR_STRATEGIES = new Set([
 ]);
 const XSMOM_STRATEGY_VERSIONS = new Set([
   "3.0.0-xsmom-slow",
-  "3.1.0-xsmom-daily"
+  "3.1.0-xsmom-daily",
+  "3.1.1-xsmom-daily"
 ]);
+const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
 const MINIMUM_ATR_CANDLES = 15;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
-  version: "POSITION_EXIT_POLICY_V3_2_0",
+  version: "POSITION_EXIT_POLICY_V3_3_0",
   maximumLossBasisPoints: 500,
   atrMultipleNumerator: 5,
   atrMultipleDenominator: 2,
@@ -34,6 +40,9 @@ export const POSITION_EXIT_POLICY = Object.freeze({
 });
 
 export function assessPositionExit(position, marketPrice, oneMinuteCandles, fourHourCandles, now) {
+  if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
+    return assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now);
+  }
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
   const economics = getPositionEconomics(position);
@@ -191,6 +200,92 @@ export function assessPositionExit(position, marketPrice, oneMinuteCandles, four
     triggerSource: shouldExit ? "MARK_PRICE"
       : candlePartialProfit ? "1M_CANDLE"
         : markPartialProfit ? "MARK_PRICE" : null
+  });
+}
+
+function assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now) {
+  const mark = decimalToScaled(marketPrice);
+  const nowMs = timestampMilliseconds(now);
+  const entryCostBasis = decimalToScaled(position.entry_price);
+  const entryPrice = entryCostBasis * 10_000n
+    / BigInt(10_000 + MEANREV_ENTRY_FEE_BASIS_POINTS);
+  const hardStop = entryPrice
+    * BigInt(10_000 - MEANREV_STOP_LOSS_BASIS_POINTS)
+    / 10_000n;
+  const activationPrice = entryPrice
+    * BigInt(10_000 + MEANREV_ACTIVATION_BASIS_POINTS)
+    / 10_000n;
+  const existingStop = position.trailing_stop_price === null
+    || position.trailing_stop_price === undefined
+    ? null
+    : decimalToScaled(position.trailing_stop_price);
+  let highWater = maxScaled(
+    decimalToScaled(position.high_water_price ?? position.current_price),
+    entryPrice
+  );
+  let stop = maxNullable(existingStop, hardStop);
+  let stopReason = stop > hardStop
+    ? "MEANREV_TRAILING_TP_EXIT"
+    : "MEANREV_STOP_LOSS_EXIT";
+  let lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
+  const minuteQuality = validateOneMinuteCandles(
+    oneMinuteCandles,
+    lastExitCheckedAt,
+    nowMs
+  );
+  const dataQuality = minuteQuality.reason;
+
+  for (const candle of minuteQuality.candles) {
+    const low = decimalToScaled(candle.low);
+    if (low <= stop) {
+      const open = decimalToScaled(candle.open);
+      return assessment({
+        highWater,
+        stop,
+        atr: null,
+        stopReason,
+        dataQuality,
+        shouldExit: true,
+        exitPrice: scaledToDecimal(open < stop ? open : stop),
+        triggerCandleAt: candle.timestamp,
+        lastExitCheckedAt: candle.timestamp,
+        triggerSource: "1M_CANDLE"
+      });
+    }
+    highWater = maxScaled(highWater, decimalToScaled(candle.high));
+    if (highWater >= activationPrice) {
+      const candidateStop = highWater
+        * BigInt(10_000 - MEANREV_TRAILING_DISTANCE_BASIS_POINTS)
+        / 10_000n;
+      if (candidateStop > stop) {
+        stop = candidateStop;
+        stopReason = "MEANREV_TRAILING_TP_EXIT";
+      }
+    }
+    lastExitCheckedAt = candle.timestamp;
+  }
+
+  highWater = maxScaled(highWater, mark);
+  if (highWater >= activationPrice) {
+    const candidateStop = highWater
+      * BigInt(10_000 - MEANREV_TRAILING_DISTANCE_BASIS_POINTS)
+      / 10_000n;
+    if (candidateStop > stop) {
+      stop = candidateStop;
+      stopReason = "MEANREV_TRAILING_TP_EXIT";
+    }
+  }
+  const shouldExit = mark <= stop;
+  return assessment({
+    highWater,
+    stop,
+    atr: null,
+    stopReason,
+    dataQuality,
+    shouldExit,
+    exitPrice: shouldExit ? scaledToDecimal(mark) : null,
+    lastExitCheckedAt,
+    triggerSource: shouldExit ? "MARK_PRICE" : null
   });
 }
 

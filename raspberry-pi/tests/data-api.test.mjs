@@ -817,6 +817,10 @@ test("analytics and recommendations endpoints handle recommendation generator in
     assert.equal(bundleBody.data.manifest.tradingMode, "PAPER");
     assert.equal(bundleBody.data.manifest.liveTradingEnabled, false);
     assert.equal(bundleBody.data.manifest.riskSettings.feeRate, 0.0025);
+    assert.equal(
+      bundleBody.data.manifest.riskSettings.strategyAllocations.meanRev.portfolioReserveEuro,
+      900
+    );
   });
 });
 
@@ -836,6 +840,7 @@ test("full-history export routes return a fixed manifest and bounded source page
     assert.equal(manifest.tradingMode, "PAPER");
     assert.equal(manifest.liveTradingEnabled, false);
     assert.equal(manifest.riskSettings.feeRate, 0.0025);
+    assert.equal(manifest.riskSettings.strategyAllocations.meanRev.entryMakerFeeRate, 0.0015);
 
     const params = new URLSearchParams({
       view: "analysis-export-page",

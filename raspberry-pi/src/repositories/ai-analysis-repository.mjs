@@ -293,7 +293,11 @@ export class AiAnalysisRepository {
     const tradeResult = await queryReadOnly(
       this.pool,
       LATEST_XSMOM_TRADE_SQL,
-      [portfolioId, ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily"]],
+      [portfolioId, [
+        "3.0.0-xsmom-slow",
+        "3.1.0-xsmom-daily",
+        "3.1.1-xsmom-daily"
+      ]],
       { logger: this.logger, operationName: "ai_analysis_latest_xsmom_trade" }
     );
     const latestXsmomTradeAt = tradeResult.rows[0]?.latest_trade_at ?? null;

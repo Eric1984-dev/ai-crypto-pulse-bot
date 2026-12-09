@@ -2,7 +2,7 @@
 
 ## Phase 08 status
 
-The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 runtime, Phase 8.18 and Phase 8.19 migrations, and the Phase 8.19 exit follow-up are deployed. Read-only production catalog checks confirm the Phase 8.19 execution-reason constraint, indexes, and multi-SELL metrics view; no `PARTIAL_PROFIT_TAKE` trade has yet exercised the new trigger. Earlier read-only queries confirmed XSMOM entries and an automatic ATR exit; this is operational evidence, not a profitability result.
+The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 runtime, Phase 8.18 and Phase 8.19 migrations, and the Phase 8.19 exit follow-up are deployed. Read-only production catalog checks confirm the Phase 8.19 execution-reason constraint, indexes, and multi-SELL metrics view; a later trade query found two `PARTIAL_PROFIT_TAKE` SELL rows. Earlier read-only queries confirmed XSMOM entries and automatic exits; this is operational evidence, not a profitability result.
 
 ### V3.1 faster shared-portfolio paper experiment
 
@@ -14,17 +14,29 @@ holds ranks 1-8 and exits at rank 9 or worse, with a rebalance due every 24
 hours after an executed XSMOM trade). They use one portfolio and shared cash.
 The operator reports the v3.1 runtime and Phase 8.20 metrics-view migration
 deployed/applied on the Pi; the exact runtime build has not been independently
-fingerprinted. The shared metrics query showed zero closed v3.1 positions at
-that check, so actual trade frequency and performance remain unmeasured.
+fingerprinted. A later read-only metrics query found 15 closed v3.1 positions
+with negative combined net P&L. This sample is too small to establish an edge
+or tune the existing strategies.
+
+The local `3.1.1-xsmom-daily` paper-trial candidate adds one entry-only rule:
+skip a new XSMOM entry when its positive 3-day return exceeds 30%. Existing
+`3.1.0-xsmom-daily` positions retain their prior exits. In the read-only
+2026-12-09 sample, four of 11 closed XSMOM positions had a 3-day return above
+30%; that group netted -€18.8411 (two hard stops, one profitable position),
+while the seven at or below 30% netted -€19.9589 (two hard stops, three
+profitable positions). Both groups lost money. This retrospective split was
+observed after outcomes and is not evidence that the filter improves expected
+returns; the new version is local and awaits prospective paper evaluation.
 
 The previous `3.0.0-*` versions remain recognized for existing positions but
 receive no new AI signal decisions. Those positions continue to use their
 automatic loss-stop, trailing-stop, and partial-profit controls. Stablecoin
 bases, stale/incomplete 1h or daily histories, and markets whose median
-20-day daily turnover is below €100,000 are excluded from new entries.
-Execution order is EMA, Donchian, XSMOM, with at most nine positions total,
-three per strategy family including legacy positions, one position per market,
-and a one-hour cooldown. The V2.1 confidence >=70 and daily/hourly-alignment
+20-day daily turnover is below €100,000 are excluded for EMA, Donchian, and
+XSMOM entries.
+The original v3.1 strategies retain at most nine positions total, three per
+strategy family including legacy positions, one position per market, and a
+one-hour cooldown. The V2.1 confidence >=70 and daily/hourly-alignment
 execution gates remain removed. Confidence is informational and is not a
 calibrated probability.
 
@@ -52,6 +64,44 @@ is valid behavior. Shared cash, slots, and drawdown controls make strategy
 attribution imperfect. If a candidate fails, change the hypothesis instead
 of tuning it against the same observations.
 
+### Local `3.1.0-meanrev-15m` paper allocation
+
+The local code adds a fourth watched-market strategy; it is not confirmed
+deployed. It has no 50-day trend or stablecoin exclusion. New entries require
+fresh 24h turnover `price × volume > €500,000`, a valid bid/ask midpoint spread
+below 0.15%, at least 21 contiguous closed 15m candles, Wilder RSI(14) below
+30, and current volume strictly above the previous 20-candle mean.
+
+Its isolated allocation is at most two concurrent positions, €450 gross entry
+notional per position, and €900 of combined entry-cost-basis headroom. Regular
+strategies together are capped at seven positions and €1,100 of open
+entry-cost-basis exposure. This preserves the nine-position system maximum
+while reserving cash for mean reversion; the actual available balance must
+still cover the simulated fill and fee. Mean reversion has a 30-minute
+per-market cooldown based only on its own trades. Regular entries retain the
+one-hour portfolio-wide per-market cooldown. An open position in the same
+market always blocks another strategy.
+
+Mean-reversion entry notional uses a 0.15% maker-fee assumption and existing
+0.10% adverse entry slippage. This does not model a persistent limit order,
+queue position, or maker fill probability: paper execution remains immediate.
+The existing 1m monitor applies a hard stop 0.6% below the simulated entry fill
+and arms the trailing stop once price reaches +0.7%; the stop then ratchets
+0.25% below the high-water price. Thresholds are price returns from the
+simulated fill, before fees. Automatic exits use the existing 0.25% taker-fee
+and 0.10% slippage model, so realized net return can be lower; gaps can worsen
+losses. Mean-reversion positions are excluded from the generic 50% partial
+profit exit and do not require 4h ATR data. Existing daily/portfolio drawdown,
+emergency, freshness, and one-position-per-market checks continue to apply.
+
+The exit-reason database CHECK update is in the additive
+[Phase 8.24 migration](../raspberry-pi/migrations/phase-8.24-meanrev-exit-reasons.sql).
+It has not been applied to production. Do not treat this local strategy as
+active on the Pi until the operator-managed migration and runtime rollout are
+completed. The one-time historical screen was negative and has substantial
+selection and candle-fill limitations; details are in the
+[mean-reversion report](reports/REPORT_3.1.0_MEANREV.md).
+
 No v3 candidate has demonstrated positive out-of-sample expectancy. The
 [strategy search report](reports/strategy_search_2026-12-02.md) is a limited
 public-data screen, not proof of edge. Forward paper is required.
@@ -70,7 +120,10 @@ PAPER ACTIVE
 
 ## Position Limits
 
-Maximum entry notional: 10% of the current portfolio value. The fee is charged in addition to the capped notional.
+Regular-strategy entry notional is capped at 10% of current portfolio value,
+with the fee charged in addition. Mean-reversion entries are the documented
+exception: at most €450 each and two open positions, within its separate €900
+allocation.
 
 Maximum Open Positions:
 
@@ -89,7 +142,9 @@ superseded for this local experiment.
 
 ## Cooldown
 
-Minimum per-market entry cooldown: one hour after any paper trade for that market. SELL exits are not blocked by the entry cooldown.
+Regular-strategy entry cooldown: one hour after any paper trade for that
+market. Mean-reversion entries use a separate 30-minute cooldown based only on
+that strategy's own trades. SELL exits are not blocked by entry cooldowns.
 
 ---
 
@@ -132,8 +187,8 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 - Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened.
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete legacy candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
-- A portfolio cannot exceed nine open positions, three per strategy, or hold multiple open positions for the same market through the executor.
-- Simultaneous strategy signals are evaluated in fixed EMA → Donchian → XSMOM order. A market already owned by another strategy is rejected with a reason-coded audit outcome.
+- A portfolio cannot exceed nine open positions, seven regular-strategy positions plus two mean-reversion positions, or hold multiple open positions for the same market through the executor.
+- Simultaneous strategy signals are evaluated in fixed mean-reversion → EMA → Donchian → XSMOM order. A market already owned by another strategy is rejected with a reason-coded audit outcome.
 - V2.1 confidence and daily/hourly-alignment BUY gates are not applied. Position size, freshness, cooldown, portfolio/emergency limits, and funds checks still apply.
 - Buys are rejected when any open position lacks a fresh market snapshot, when the available balance cannot cover notional plus fees, or when an emergency/pause is active.
 - Trades are linked to the source AI decision and use a unique deterministic idempotency key. A retried decision cannot create another trade.
@@ -143,9 +198,11 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 
 ## Position Exits
 
-- Every open position has a hard stop targeting a maximum modeled net loss of
-  5% of its fee/slippage-inclusive entry cost basis. It is a simulated trigger,
-  not a guaranteed realized-loss ceiling.
+- Every existing EMA, Donchian, XSMOM, and legacy position has a hard stop
+  targeting a maximum modeled net loss of 5% of its fee/slippage-inclusive
+  entry cost basis. Local mean-reversion positions instead use their dedicated
+  0.6% price stop described above. All stops are simulated triggers, not
+  guaranteed realized-loss ceilings.
 - Every v3 position has one paper-only scale-out: when estimated net proceeds,
   after modeled exit fee and slippage, reach 1.0% above the current remaining
   entry cost basis, the executor sells 50% of the remaining amount. This applies

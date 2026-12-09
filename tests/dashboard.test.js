@@ -437,6 +437,16 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
           realized_pnl: 0.1,
           execution_reason: "PARTIAL_PROFIT_TAKE",
           created_at: generatedAt.toISOString()
+        },
+        {
+          side: "SELL",
+          symbol: "ETH-EUR",
+          quantity: 2,
+          price: 1800,
+          fees: 0.9,
+          realized_pnl: -12,
+          execution_reason: "MEANREV_STOP_LOSS_EXIT",
+          created_at: generatedAt.toISOString()
         }
       ]
     },
@@ -465,7 +475,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[0].textContent, "2");
   assert.equal(elements.get("[data-dashboard-value=\"openPositions\"]")[1].textContent, "2");
   assert.equal(elements.get("[data-dashboard-value=\"paperTrades\"]")[0].textContent, "14");
-  assert.equal(elements.get("[data-dashboard-value=\"recentTradeItems\"]")[0].textContent, "4");
+  assert.equal(elements.get("[data-dashboard-value=\"recentTradeItems\"]")[0].textContent, "5");
   assert.equal(elements.get("[data-dashboard-status=\"agent\"]")[0].textContent, "ANALYZING");
   assert.equal(elements.get("[data-dashboard-activity-strip]")[0].dataset.agentState, "analyzing");
   assert.equal(elements.get("[data-dashboard-status=\"emergency\"]")[0].dataset.state, "paused");
@@ -531,6 +541,10 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   assert.match(
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[3].children[1].textContent,
     /SELL · Quantity: 50.*Exit Rule: one-time 50% partial sale at \+1\.0% estimated net profit.*Status: PARTIAL · Position remains open/s
+  );
+  assert.match(
+    elements.get("[data-dashboard-list=\"trades\"]")[0].children[4].children[1].textContent,
+    /SELL · Quantity: 2.*Exit Rule: mean-reversion hard stop at -0\.6% from simulated fill.*Status: CLOSED/s
   );
   assert.equal(elements.get("[data-dashboard-value=\"openPositionAiStatus\"]")[0].textContent, "2");
   const statusCards = elements.get("[data-dashboard-list=\"position-ai-status\"]")[0].children;
@@ -752,18 +766,18 @@ test("position AI status explains v3.1 signal rules and candle exclusions", () =
     },
     {
       symbol: "XSMOM-EUR",
-      version: "3.1.0-xsmom-daily",
+      version: "3.1.1-xsmom-daily",
       name: "CryptoPulse Cross-Sectional Momentum Daily",
-      decision: "SELL",
-      reason: "XSMOM_OUTSIDE_TOP_8: exit.",
+      decision: "HOLD",
+      reason: "XSMOM_3D_RETURN_OVEREXTENDED: filtered.",
       indicators: {
         universeEligible: true,
         marketData: { available: true },
-        rank: 9,
-        return3dPct: 1.2,
-        return7dPct: 5.4,
+        rank: 1,
+        return3dPct: 40,
         positiveAbsoluteMomentum: true,
-        rebalanceDue: true
+        rebalanceDue: true,
+        maxEntryReturn3dPct: 30
       }
     },
     {
@@ -807,8 +821,9 @@ test("position AI status explains v3.1 signal rules and candle exclusions", () =
   assert.doesNotMatch(cards[0].textContent, /4-hour/);
   assert.match(cards[1].textContent, /1-hour Donchian-55; BTC and ETH are above their daily EMA50/);
   assert.match(cards[1].textContent, /previous 55 one-hour-candle highs/);
-  assert.match(cards[2].textContent, /rank #9 among positive-momentum markets \(3-day \+1\.20%, 7-day \+5\.40%\)/);
-  assert.match(cards[2].textContent, /outside the top-eight hold range/);
+  assert.match(cards[2].textContent, /rank #1 among positive-momentum markets \(3-day \+40\.00%\)/);
+  assert.match(cards[2].textContent, /3-day return at or below 30%/);
+  assert.match(cards[2].textContent, /3-day return exceeds the experimental 30% entry cap/);
   assert.match(cards[3].textContent, /latest closed daily candle is older than the 72-hour freshness limit/);
   assert.doesNotMatch(cards[3].textContent, /market conditions are unavailable/i);
 });
@@ -828,7 +843,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.ok(strategyOverview);
   assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
   assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
-  assert.match(strategyOverview[1], /3\.1\.0-xsmom-daily/);
+  assert.match(strategyOverview[1], /3\.1\.1-xsmom-daily/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
   for (const strategy of ["ema", "donchian", "xsmom"]) {
     assert.match(strategyOverview[1], new RegExp(`strategy-item-${strategy}`));
@@ -836,6 +851,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /hourly price trend to turn upward/);
   assert.match(strategyOverview[1], /recent 55-hour high/);
   assert.match(strategyOverview[1], /risen over both the past 3 and 7 days/);
+  assert.match(strategyOverview[1], /3-day gain is no more than 30%/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(strategyOverview[1], /1-minute candles and 4-hour ATR/);

@@ -330,7 +330,7 @@
           <ul class="dashboard-list strategy-list">
             <li class="strategy-item strategy-item-ema"><strong>EMA 1h · 3.1.0-ema-1h</strong><span>Looks for the hourly price trend to turn upward. A buy signal also needs trading volume to be at least as high as its recent average and the daily price to be above its 50-day trend line.</span></li>
             <li class="strategy-item strategy-item-donchian"><strong>Donchian 1h · 3.1.0-donchian-1h</strong><span>Looks for the price to rise above its recent 55-hour high. It only signals a possible buy when Bitcoin and Ethereum are both above their own 50-day trend lines.</span></li>
-            <li class="strategy-item strategy-item-xsmom"><strong>XSMOM daily · 3.1.0-xsmom-daily</strong><span>Once a day, compares coins that have risen over both the past 3 and 7 days. It can signal a buy for the five strongest and hold a position while it stays in the top eight.</span></li>
+            <li class="strategy-item strategy-item-xsmom"><strong>XSMOM daily · 3.1.1-xsmom-daily</strong><span>Once a day, compares coins that have risen over both the past 3 and 7 days. It can signal a buy for the five strongest when the 3-day gain is no more than 30%, and hold a position while it stays in the top eight.</span></li>
           </ul>
           <p class="dashboard-muted">Signals use closed 1-hour and daily candles plus fresh market data. Exit monitoring separately uses 1-minute candles and 4-hour ATR. All strategies share the paper portfolio: position caps, cooldown, and risk checks can block a BUY signal.</p>
           <a class="dashboard-link" href="/analytics.html">View the strategy signal-to-trade funnel</a>

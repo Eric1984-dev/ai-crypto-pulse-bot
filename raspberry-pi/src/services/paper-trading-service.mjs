@@ -7,13 +7,26 @@ import {
   assessPositionExit,
   POSITION_EXIT_POLICY
 } from "./position-exit-policy.mjs";
-import { getPaperStrategyFamily } from "./paper-strategy-engine.mjs";
+import {
+  getPaperStrategyFamily,
+  MEANREV_MAX_SPREAD_PERCENT,
+  MEANREV_MIN_DAILY_TURNOVER_EUR
+} from "./paper-strategy-engine.mjs";
+
+const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.10,
   maxOpenPositions: 9,
   maxOpenPositionsPerStrategy: 3,
   cooldownMs: 60 * 60 * 1000,
+  meanRevMaxPositionNotional: 450,
+  meanRevPortfolioReserve: 900,
+  meanRevMaxOpenPositions: 2,
+  meanRevCooldownMs: 30 * 60 * 1000,
+  meanRevFeeRate: 0.0015,
+  regularPortfolioReserve: 1100,
+  regularMaxOpenPositions: 7,
   marketDataFreshnessMs: 15 * 60 * 1000,
   futureTimestampToleranceMs: 60 * 1000,
   feeRate: 0.0025,
@@ -264,13 +277,30 @@ export function createPaperTradingService({
                 client,
                 decisions.map(({ id }) => createTradeIdempotencyKey(portfolio.id, id))
               );
-            const cooldowns = exitOnly
-              ? new Map()
-              : await repository.listCooldowns(
+            let cooldowns = new Map();
+            let meanRevCooldowns = new Map();
+            if (!exitOnly) {
+              const cooldownState = await repository.listCooldowns(
                 client,
                 portfolio.id,
-                [...new Set(decisions.map(({ symbol }) => symbol))].sort()
+                [...new Set(decisions.map(({ symbol }) => symbol))].sort(),
+                MEANREV_STRATEGY_VERSION
               );
+              const allCooldowns = cooldownState instanceof Map
+                ? cooldownState
+                : cooldownState?.all;
+              const meanRevCooldownMap = cooldownState instanceof Map
+                ? new Map()
+                : cooldownState?.meanRev;
+              if (!(allCooldowns instanceof Map) || !(meanRevCooldownMap instanceof Map)) {
+                throw new PaperTradingServiceError(
+                  "PAPER_TRADING_COOLDOWN_DATA_INVALID",
+                  "The paper-trading repository returned invalid cooldown state."
+                );
+              }
+              cooldowns = allCooldowns;
+              meanRevCooldowns = meanRevCooldownMap;
+            }
 
             const exitCandles = openPositions.length > 0
               ? await repository.listPositionExitCandles(client, openPositions, currentTime)
@@ -507,6 +537,9 @@ export function createPaperTradingService({
               state = Object.freeze({ ...state, ...tradeState });
               openPositions = openPositions.filter(({ id }) => id !== position.id);
               cooldowns.set(position.symbol, currentTime);
+              if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
+                meanRevCooldowns.set(position.symbol, currentTime);
+              }
               state = updatePeak(state);
               result.tradesExecuted += 1;
               result.automaticExits += 1;
@@ -589,7 +622,9 @@ export function createPaperTradingService({
                   openPositions,
                   marketData,
                   currentTime,
-                  cooldownAt: cooldowns.get(decision.symbol),
+                  cooldownAt: decision.strategy_version === MEANREV_STRATEGY_VERSION
+                    ? meanRevCooldowns.get(decision.symbol)
+                    : cooldowns.get(decision.symbol),
                   state
                 });
                 if (skipReason) {
@@ -605,10 +640,26 @@ export function createPaperTradingService({
                   continue;
                 }
 
+                const budget = getStrategyBudget(openPositions, state);
+                const isMeanRev = decision.strategy_version === MEANREV_STRATEGY_VERSION;
+                const maximumNotional = isMeanRev
+                  ? Math.min(PAPER_TRADING_RULES.meanRevMaxPositionNotional,
+                    budget.meanRevRemaining / (1 + PAPER_TRADING_RULES.meanRevFeeRate))
+                  : Math.min(
+                    Number(state.portfolioValue) * PAPER_TRADING_RULES.maxPositionSizeFraction,
+                    budget.regularRemaining / (1 + PAPER_TRADING_RULES.feeRate)
+                  );
+                const strategyAvailableBalance = isMeanRev
+                  ? Number(state.availableBalance)
+                  : budget.regularAvailableBalance;
                 const quote = await repository.quoteBuy(client, {
                   marketPrice: market.price,
-                  portfolioValue: state.portfolioValue,
-                  availableBalance: state.availableBalance
+                  availableBalance: strategyAvailableBalance.toFixed(12),
+                  maxNotional: maximumNotional.toFixed(12),
+                  feeRate: isMeanRev
+                    ? PAPER_TRADING_RULES.meanRevFeeRate
+                    : PAPER_TRADING_RULES.feeRate,
+                  slippageRate: PAPER_TRADING_RULES.slippageRate
                 });
                 if (decimalCompare(quote.amount, "0") <= 0 || !quote.affordable) {
                   result.skipped += 1;
@@ -646,6 +697,7 @@ export function createPaperTradingService({
                   id: positionId,
                   symbol: decision.symbol,
                   amount: quote.amount,
+                  entry_price: quote.entry_price,
                   current_price: market.price,
                   strategy_version: decision.strategy_version,
                   last_exit_checked_at: currentTime,
@@ -723,6 +775,9 @@ export function createPaperTradingService({
                 openPositions = openPositions.filter(({ id }) => id !== position.id);
               }
               cooldowns.set(decision.symbol, currentTime);
+              if (decision.strategy_version === MEANREV_STRATEGY_VERSION) {
+                meanRevCooldowns.set(decision.symbol, currentTime);
+              }
               state = updatePeak(state);
               result.tradesExecuted += 1;
             }
@@ -879,13 +934,35 @@ function getBuySkipReason({
   if (openPositions.length >= PAPER_TRADING_RULES.maxOpenPositions) {
     return "MAX_OPEN_POSITIONS";
   }
+  const isMeanRev = decision.strategy_version === MEANREV_STRATEGY_VERSION;
+  if (isMeanRev && !isMeanRevMarketEligible(marketData.get(decision.symbol))) {
+    return "MEANREV_MARKET_FILTER";
+  }
   const strategyFamily = getPaperStrategyFamily(decision.strategy_version);
   if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
     getPaperStrategyFamily(version) === strategyFamily
-  ).length >= PAPER_TRADING_RULES.maxOpenPositionsPerStrategy) {
+  ).length >= (isMeanRev
+    ? PAPER_TRADING_RULES.meanRevMaxOpenPositions
+    : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
-  if (isInCooldown(cooldownAt, currentTime)) {
+  const budget = getStrategyBudget(openPositions, state);
+  if (isMeanRev && budget.meanRevRemaining <= 0) {
+    return "MEANREV_BUDGET_EXHAUSTED";
+  }
+  if (!isMeanRev && openPositions.filter(({ strategy_version: version }) =>
+    version !== MEANREV_STRATEGY_VERSION
+  ).length >= PAPER_TRADING_RULES.regularMaxOpenPositions) {
+    return "REGULAR_STRATEGY_POSITION_LIMIT";
+  }
+  if (!isMeanRev && budget.regularRemaining <= 0) {
+    return "REGULAR_STRATEGY_BUDGET_EXHAUSTED";
+  }
+  if (isInCooldown(
+    cooldownAt,
+    currentTime,
+    isMeanRev ? PAPER_TRADING_RULES.meanRevCooldownMs : PAPER_TRADING_RULES.cooldownMs
+  )) {
     return "COOLDOWN_ACTIVE";
   }
   if (isAtOrBelowFraction(
@@ -903,6 +980,67 @@ function getBuySkipReason({
     return "MAX_PORTFOLIO_DRAWDOWN";
   }
   return null;
+}
+
+function getStrategyBudget(openPositions, state) {
+  let meanRevInvested = 0;
+  let regularInvested = 0;
+  for (const position of openPositions) {
+    const amount = Number(position.amount);
+    const entryPrice = Number(position.entry_price ?? position.current_price);
+    if (!Number.isFinite(amount) || amount <= 0
+      || !Number.isFinite(entryPrice) || entryPrice <= 0) {
+      throw new PaperTradingServiceError(
+        "PAPER_TRADING_POSITION_INVALID",
+        "An open position has invalid exposure data."
+      );
+    }
+    const exposure = amount * entryPrice;
+    if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
+      meanRevInvested += exposure;
+    } else {
+      regularInvested += exposure;
+    }
+  }
+  const availableBalance = Number(state.availableBalance);
+  if (!Number.isFinite(availableBalance) || availableBalance < 0) {
+    throw new PaperTradingServiceError(
+      "PAPER_TRADING_PORTFOLIO_INVALID",
+      "The portfolio has invalid available-balance data."
+    );
+  }
+  const meanRevRemaining = Math.max(
+    0,
+    PAPER_TRADING_RULES.meanRevPortfolioReserve - meanRevInvested
+  );
+  return {
+    meanRevRemaining,
+    regularRemaining: Math.max(
+      0,
+      PAPER_TRADING_RULES.regularPortfolioReserve - regularInvested
+    ),
+    regularAvailableBalance: Math.max(0, availableBalance - meanRevRemaining)
+  };
+}
+
+function isMeanRevMarketEligible(market) {
+  if (!market) {
+    return false;
+  }
+  const price = Number(market.price);
+  const volume = Number(market.volume);
+  const bid = Number(market.bid);
+  const ask = Number(market.ask);
+  if (!Number.isFinite(price) || price <= 0
+    || !Number.isFinite(volume) || volume < 0
+    || !Number.isFinite(bid) || bid <= 0
+    || !Number.isFinite(ask) || ask < bid
+    || price * volume <= MEANREV_MIN_DAILY_TURNOVER_EUR) {
+    return false;
+  }
+  const midpoint = (bid + ask) / 2;
+  return midpoint > 0
+    && (ask - bid) / midpoint * 100 < MEANREV_MAX_SPREAD_PERCENT;
 }
 
 export function createTradeIdempotencyKey(portfolioId, decisionId) {
@@ -1085,10 +1223,12 @@ function indexMarketData(rows) {
   for (const row of rows) {
     const bid = row?.bid === null || row?.bid === undefined ? null : row.bid;
     const ask = row?.ask === null || row?.ask === undefined ? null : row.ask;
+    const volume = row?.volume === null || row?.volume === undefined ? null : row.volume;
     if (!row || typeof row.symbol !== "string" || !SYMBOL_PATTERN.test(row.symbol)
       || indexed.has(row.symbol) || decimalCompare(row.price, "0") <= 0
       || bid !== null && decimalCompare(bid, "0") <= 0
       || ask !== null && decimalCompare(ask, "0") <= 0
+      || volume !== null && decimalCompare(volume, "0") < 0
       || bid !== null && ask !== null && decimalCompare(bid, ask) > 0) {
       throw new PaperTradingServiceError(
         "PAPER_TRADING_MARKET_DATA_INVALID",
@@ -1115,10 +1255,10 @@ function isExitCandleDelayed(candleTimestamp, currentTime) {
   return currentTime.getTime() - candleCloseTime > RUNTIME_CYCLE_INTERVAL_MS;
 }
 
-function isInCooldown(value, now) {
+function isInCooldown(value, now, cooldownMs = PAPER_TRADING_RULES.cooldownMs) {
   const timestamp = value instanceof Date ? value.getTime() : Date.parse(value);
   return Number.isFinite(timestamp)
-    && timestamp >= now.getTime() - PAPER_TRADING_RULES.cooldownMs;
+    && timestamp >= now.getTime() - cooldownMs;
 }
 
 function summarizeSignals(decisions) {

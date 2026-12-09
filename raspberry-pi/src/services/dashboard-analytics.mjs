@@ -349,7 +349,9 @@ function createAiPerformance(decisions, trades, decisionSummary = null) {
     if ([
       "ATR_TRAILING_EXIT",
       "MAX_POSITION_LOSS_EXIT",
-      "PARTIAL_PROFIT_TAKE"
+      "PARTIAL_PROFIT_TAKE",
+      "MEANREV_STOP_LOSS_EXIT",
+      "MEANREV_TRAILING_TP_EXIT"
     ].includes(trade.execution_reason)
       && !trade.ai_decision_id) {
       continue;

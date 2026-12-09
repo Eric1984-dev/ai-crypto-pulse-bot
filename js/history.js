@@ -161,7 +161,11 @@
               ? ["Exit Rule: 5% maximum modeled net loss from entry cost basis"]
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
                 ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
-              : []),
+                : trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
+                  ? ["Exit Rule: mean-reversion hard stop at -0.6% from simulated fill"]
+                  : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
+                    ? ["Exit Rule: mean-reversion trail armed at +0.7%, 0.25% under peak"]
+                    : []),
           `Realized P&L: ${formatPnlSummary(trade.realized_pnl, closedTradeMetrics ? closedTradeMetrics.realizedPnlPercent : null)}`
         ]
         : [];
@@ -188,7 +192,11 @@
               ? "CLOSED · 5% Net-Loss Stop · Paper Trade"
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
                 ? "PARTIAL · +1.0% Net Profit Take · Paper Trade"
-              : "CLOSED · Paper Trade"
+                : trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
+                  ? "CLOSED · Mean-Reversion -0.6% Stop · Paper Trade"
+                  : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
+                    ? "CLOSED · Mean-Reversion Trailing Take Profit · Paper Trade"
+                    : "CLOSED · Paper Trade"
           : "Executed · Paper Trade"
     ];
     for (const [index, value] of values.entries()) {

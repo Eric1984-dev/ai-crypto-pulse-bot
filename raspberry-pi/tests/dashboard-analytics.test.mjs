@@ -129,7 +129,9 @@ test("analytics attributes outcomes to BUY and SELL decisions, not HOLD or WAIT"
     for (const executionReason of [
       "ATR_TRAILING_EXIT",
       "MAX_POSITION_LOSS_EXIT",
-      "PARTIAL_PROFIT_TAKE"
+      "PARTIAL_PROFIT_TAKE",
+      "MEANREV_STOP_LOSS_EXIT",
+      "MEANREV_TRAILING_TP_EXIT"
     ]) {
       const analytics = buildDashboardAnalytics({
         period: "30d",

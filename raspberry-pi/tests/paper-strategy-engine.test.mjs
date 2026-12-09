@@ -4,6 +4,7 @@ import {
   analyzePaperStrategies,
   MIN_DAILY_TURNOVER_EUR,
   PAPER_STRATEGIES,
+  XSMOM_MAX_ENTRY_RETURN_3D_PCT,
   XSMOM_REBALANCE_INTERVAL_MS
 } from "../src/services/paper-strategy-engine.mjs";
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
@@ -18,6 +19,7 @@ function createMarketData(symbol, {
   staleHourly = false
 } = {}) {
   const candles = [
+    ...createCandles(symbol, "15m", 60, "flat", NOW, 150, false, 100),
     ...createCandles(symbol, "1h", 60, hourly, NOW, currentHourlyVolume, staleHourly),
     ...createCandles(symbol, "1d", 60, daily, NOW, dailyVolume, false, dailyVolume)
   ];
@@ -27,6 +29,9 @@ function createMarketData(symbol, {
     snapshot: {
       symbol,
       price: 120,
+      volume: 6000,
+      bid: 119.95,
+      ask: 120.05,
       captured_at: new Date(NOW.getTime() - 30_000)
     }
   };
@@ -205,6 +210,37 @@ test("daily cross-sectional momentum holds the top eight and exits at rank 9 or 
   );
 });
 
+test("XSMOM blocks new entries after a 3-day return exceeds the experimental cap", () => {
+  const data = createMarketData("PUMP-EUR");
+  const dailyCandles = data.candles.filter(({ interval }) => interval === "1d");
+  Object.assign(dailyCandles.at(-4), {
+    open: 100,
+    high: 100,
+    low: 100,
+    close: 100
+  });
+  Object.assign(dailyCandles.at(-1), {
+    open: 140,
+    high: 140,
+    low: 140,
+    close: 140
+  });
+
+  const decision = decisionFor(
+    analyze([data]),
+    PAPER_STRATEGIES[2].version,
+    "PUMP-EUR"
+  );
+
+  assert.equal(decision.decision, "HOLD", decision.reason);
+  assert.match(decision.reason, /XSMOM_3D_RETURN_OVEREXTENDED/);
+  assert.equal(decision.indicators.return3dPct, 40);
+  assert.equal(
+    decision.indicators.maxEntryReturn3dPct,
+    XSMOM_MAX_ENTRY_RETURN_3D_PCT
+  );
+});
+
 test("stablecoins, low-turnover markets, stale candles, and stale snapshots are excluded", () => {
   const stable = createMarketData("USDC-EUR");
   const illiquid = createMarketData("LOW-EUR", { dailyVolume: 1 });
@@ -247,4 +283,64 @@ test("daily cross-sectional momentum does not rebalance before the one-day inter
   assert.ok(result.decisions
     .filter(({ strategy_version }) => strategy_version === PAPER_STRATEGIES[2].version)
     .every(({ reason }) => reason.startsWith("XSMOM_REBALANCE_NOT_DUE")));
+});
+
+test("mean-reversion buys oversold 15m RSI only with above-average volume", () => {
+  const data = createMarketData("SOL-EUR");
+  const fifteenMinuteCandles = data.candles.filter(({ interval }) => interval === "15m");
+  fifteenMinuteCandles.slice(-15).forEach((candle, index) => {
+    candle.close = 115 - index * 2;
+    candle.open = candle.close + 0.2;
+    candle.high = candle.open + 0.2;
+    candle.low = candle.close - 0.2;
+    candle.volume = index === 14 ? 150 : 100;
+  });
+  const result = analyze([data]);
+  const decision = decisionFor(result, PAPER_STRATEGIES[3].version, "SOL-EUR");
+
+  assert.equal(decision.decision, "BUY");
+  assert.ok(decision.indicators.rsi14 < 30);
+  assert.equal(decision.indicators.volumeAboveAverage, true);
+
+  fifteenMinuteCandles.at(-1).volume = 100;
+  const volumeBlocked = decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, "SOL-EUR");
+  assert.equal(volumeBlocked.decision, "HOLD");
+  assert.equal(volumeBlocked.indicators.volumeAboveAverage, false);
+});
+
+test("mean-reversion uses only its watched-market liquidity filters, not legacy trend gates", () => {
+  const symbol = "USDC-EUR";
+  const data = {
+    market: { symbol, enabled: true, priority: 1 },
+    candles: createCandles(symbol, "15m", 60, "flat", NOW, 150, false, 100),
+    snapshot: {
+      symbol,
+      price: 100,
+      volume: 6000,
+      bid: 99.95,
+      ask: 100.05,
+      captured_at: new Date(NOW.getTime() - 30_000)
+    }
+  };
+  data.candles.slice(-15).forEach((candle, index) => {
+    candle.close = 115 - index * 2;
+    candle.open = candle.close + 0.2;
+    candle.high = candle.open + 0.2;
+    candle.low = candle.close - 0.2;
+    candle.volume = index === 14 ? 150 : 100;
+  });
+  const eligible = decisionFor(
+    analyze([data]),
+    PAPER_STRATEGIES[3].version,
+    symbol
+  );
+  assert.equal(eligible.decision, "BUY");
+
+  data.snapshot.volume = 5000;
+  assert.match(decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, symbol).reason,
+    /MEANREV_LOW_24H_TURNOVER/);
+  data.snapshot.volume = 6000;
+  data.snapshot.ask = 100.2;
+  assert.match(decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, symbol).reason,
+    /MEANREV_SPREAD_TOO_WIDE/);
 });

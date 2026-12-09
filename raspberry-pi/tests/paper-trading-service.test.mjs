@@ -211,6 +211,223 @@ function makeService(repository, logs = [], tradeNotifier = null) {
   });
 }
 
+test("mean-reversion uses its own cooldown, position cap, maker fee, and quote budget", async () => {
+  let quoteInput;
+  const portfolioState = {
+    startingBalance: "2000",
+    availableBalance: "2000",
+    portfolioValue: "2000",
+    peakValue: "2000",
+    dailyStartValue: "2000",
+    openPositions: 0
+  };
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeDecision({
+      strategy_name: PAPER_STRATEGIES[3].name,
+      strategy_version: PAPER_STRATEGIES[3].version
+    })],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      volume: "6000",
+      bid: "99.95",
+      ask: "100.05",
+      captured_at: NOW
+    }],
+    refreshPortfolioState: async () => portfolioState,
+    listCooldowns: async () => ({
+      all: new Map([[SYMBOL, NOW]]),
+      meanRev: new Map()
+    }),
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return {
+        amount: "4.48",
+        execution_price: "100.1",
+        entry_price: "100.25015",
+        cash_required: "449.120672",
+        affordable: true
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.tradesExecuted, 1);
+  assert.equal(quoteInput.availableBalance, "2000.000000000000");
+  assert.equal(quoteInput.maxNotional, "450.000000000000");
+  assert.equal(quoteInput.feeRate, 0.0015);
+  assert.equal(quoteInput.slippageRate, 0.001);
+});
+
+test("mean-reversion reserve accounts for entry fees when sizing a later position", async () => {
+  let quoteInput;
+  const portfolioState = {
+    startingBalance: "2000",
+    availableBalance: "1549.325",
+    portfolioValue: "2000",
+    peakValue: "2000",
+    dailyStartValue: "2000",
+    openPositions: 1
+  };
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeDecision({
+      strategy_name: PAPER_STRATEGIES[3].name,
+      strategy_version: PAPER_STRATEGIES[3].version
+    })],
+    listOpenPositions: async () => [{
+      id: "00000000-0000-4000-8000-000000000103",
+      symbol: "ETH-EUR",
+      amount: "4.5",
+      entry_price: "100.15",
+      current_price: "100",
+      high_water_price: "100",
+      trailing_stop_price: null,
+      last_exit_checked_at: NOW,
+      created_at: NOW,
+      strategy_version: PAPER_STRATEGIES[3].version
+    }],
+    listMarketData: async () => [SYMBOL, "ETH-EUR"].map((symbol) => ({
+      symbol,
+      price: "100",
+      volume: "6000",
+      bid: "99.95",
+      ask: "100.05",
+      captured_at: NOW
+    })),
+    refreshPortfolioState: async () => portfolioState,
+    listCooldowns: async () => ({ all: new Map(), meanRev: new Map() }),
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return {
+        amount: "4.48",
+        execution_price: "100.1",
+        entry_price: "100.25015",
+        cash_required: "449.120672",
+        affordable: true
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(
+    result.tradesExecuted,
+    1,
+    JSON.stringify(repository.auditAttempts.map(({ reasonCode }) => reasonCode))
+  );
+  assert.ok(Math.abs(Number(quoteInput.maxNotional) - 449.325 / 1.0015) < 1e-10);
+});
+
+test("regular strategies leave the €900 mean-reversion reserve untouched", async () => {
+  let quoteInput;
+  const portfolioState = {
+    startingBalance: "2000",
+    availableBalance: "2000",
+    portfolioValue: "2000",
+    peakValue: "2000",
+    dailyStartValue: "2000",
+    openPositions: 0
+  };
+  const repository = makeRepository({
+    refreshPortfolioState: async () => portfolioState,
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return {
+        amount: "1",
+        execution_price: "100.1",
+        entry_price: "100.35025",
+        cash_required: "100.35025",
+        affordable: true
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.tradesExecuted, 1);
+  assert.equal(quoteInput.availableBalance, "1100.000000000000");
+  assert.equal(quoteInput.maxNotional, "200.000000000000");
+  assert.equal(quoteInput.feeRate, 0.0025);
+});
+
+test("mean-reversion rechecks live turnover and spread before paper execution", async () => {
+  const portfolioState = {
+    startingBalance: "2000",
+    availableBalance: "2000",
+    portfolioValue: "2000",
+    peakValue: "2000",
+    dailyStartValue: "2000",
+    openPositions: 0
+  };
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeDecision({
+      strategy_name: PAPER_STRATEGIES[3].name,
+      strategy_version: PAPER_STRATEGIES[3].version
+    })],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      volume: "5000",
+      bid: "99.95",
+      ask: "100.05",
+      captured_at: NOW
+    }],
+    refreshPortfolioState: async () => portfolioState
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.tradesExecuted, 0);
+  assert.equal(repository.auditAttempts[0].reasonCode, "MEANREV_MARKET_FILTER");
+});
+
+test("mean-reversion cannot open a third position", async () => {
+  const portfolioState = {
+    startingBalance: "2000",
+    availableBalance: "1100",
+    portfolioValue: "2000",
+    peakValue: "2000",
+    dailyStartValue: "2000",
+    openPositions: 2
+  };
+  const openPositions = ["ETH-EUR", "XRP-EUR"].map((symbol, index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index + 3}`,
+    symbol,
+    amount: "4.48",
+    entry_price: "100.25",
+    current_price: "100",
+    unrealized_pnl: "-1",
+    high_water_price: "100",
+    trailing_stop_price: null,
+    strategy_version: PAPER_STRATEGIES[3].version,
+    profit_partial_taken: false,
+    last_exit_checked_at: new Date(NOW.getTime() - 5 * 60 * 1000),
+    created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
+  }));
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeDecision({
+      strategy_name: PAPER_STRATEGIES[3].name,
+      strategy_version: PAPER_STRATEGIES[3].version
+    })],
+    listOpenPositions: async () => openPositions,
+    listMarketData: async () => ["BTC-EUR", "ETH-EUR", "XRP-EUR"].map((symbol) => ({
+      symbol,
+      price: "100",
+      volume: "6000",
+      bid: "99.95",
+      ask: "100.05",
+      captured_at: NOW
+    })),
+    refreshPortfolioState: async () => portfolioState
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.tradesExecuted, 0);
+  assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+});
+
 test("exit-only paper pass evaluates open positions without loading decisions or opening positions", async () => {
   const position = {
     id: "00000000-0000-4000-8000-000000000003",

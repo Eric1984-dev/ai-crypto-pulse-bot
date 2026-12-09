@@ -427,7 +427,7 @@ test("legacy XSMOM positions remain valid and share the new daily rebalance cloc
   assert.equal(context.latestXsmomTradeAt, "2026-03-19T12:00:00.000Z");
   assert.deepEqual(tradeQuery.values, [
     portfolioId,
-    ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily"]
+    ["3.0.0-xsmom-slow", "3.1.0-xsmom-daily", "3.1.1-xsmom-daily"]
   ]);
   assert.match(tradeQuery.sql, /strategy_version = ANY\(\$2::text\[\]\)/);
 });

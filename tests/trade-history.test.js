@@ -140,8 +140,18 @@ test("trade history renders all required fields as text and treats buys as unrea
         realized_pnl: "118.69",
         execution_reason: "ATR_TRAILING_EXIT"
       }),
-      createTradeRow({ id: "trade-3", price: "0.98123456" }),
-      createTradeRow({ id: "trade-4", price: "12.3456" }),
+      createTradeRow({
+        id: "trade-3",
+        side: "SELL",
+        price: "0.98123456",
+        execution_reason: "MEANREV_STOP_LOSS_EXIT"
+      }),
+      createTradeRow({
+        id: "trade-4",
+        side: "SELL",
+        price: "12.3456",
+        execution_reason: "MEANREV_TRAILING_TP_EXIT"
+      }),
       createTradeRow({
         id: "trade-5",
         price: "69421.22",
@@ -229,6 +239,16 @@ test("trade history renders all required fields as text and treats buys as unrea
   );
   assert.equal(rows.children[4].children[9].textContent, "CLOSED · 5% Net-Loss Stop · Paper Trade");
   assert.match(rows.children[4].children[8].textContent, /5% maximum modeled net loss/);
+  assert.equal(
+    rows.children[2].children[9].textContent,
+    "CLOSED · Mean-Reversion -0.6% Stop · Paper Trade"
+  );
+  assert.match(rows.children[2].children[8].textContent, /hard stop at -0.6%/);
+  assert.equal(
+    rows.children[3].children[9].textContent,
+    "CLOSED · Mean-Reversion Trailing Take Profit · Paper Trade"
+  );
+  assert.match(rows.children[3].children[8].textContent, /armed at \+0.7%/);
   assert.equal(
     rows.children[5].children[9].textContent,
     "PARTIAL · +1.0% Net Profit Take · Paper Trade"

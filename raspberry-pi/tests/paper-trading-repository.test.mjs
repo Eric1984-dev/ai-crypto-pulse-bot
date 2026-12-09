@@ -99,6 +99,116 @@ test("paper repository resolves idempotency keys to their existing trade IDs", a
   assert.deepEqual(captured.values, [[key]]);
 });
 
+test("paper repository quotes bounded buys with strategy-specific fees and slippage", async () => {
+  const database = new PGlite();
+  try {
+    const repository = new PaperTradingRepository({
+      connect: async () => ({
+        query: database.query.bind(database),
+        release() {}
+      })
+    });
+    const quote = await repository.quoteBuy(
+      { query: database.query.bind(database) },
+      {
+        marketPrice: "100",
+        availableBalance: "2000",
+        maxNotional: "450",
+        feeRate: "0.0015",
+        slippageRate: "0.001"
+      }
+    );
+
+    assert.equal(quote.execution_price, "100.100000000000");
+    assert.equal(quote.notional, "449.999999999950");
+    assert.equal(quote.fee, "0.675000000000");
+    assert.equal(quote.cash_required, "450.674999999950");
+    assert.equal(quote.affordable, true);
+  } finally {
+    await database.close();
+  }
+});
+
+test("paper repository returns independent global and mean-reversion cooldowns", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (
+        portfolio_id uuid NOT NULL,
+        symbol text NOT NULL,
+        strategy_version text NOT NULL,
+        created_at timestamptz NOT NULL
+      );
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (portfolio_id, symbol, strategy_version, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', '3.1.0-ema-1h',
+          '2026-01-01T10:00:00Z'),
+        ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', '3.1.0-meanrev-15m',
+          '2026-01-01T10:30:00Z'),
+        ('00000000-0000-4000-8000-000000000001', 'ETH-EUR', '3.1.0-xsmom-daily',
+          '2026-01-01T10:15:00Z');
+    `);
+    const repository = new PaperTradingRepository({
+      connect: async () => ({
+        query: database.query.bind(database),
+        release() {}
+      })
+    });
+    const cooldowns = await repository.listCooldowns(
+      { query: database.query.bind(database) },
+      "00000000-0000-4000-8000-000000000001",
+      ["BTC-EUR", "ETH-EUR"]
+    );
+
+    assert.deepEqual(cooldowns.all, new Map([
+      ["BTC-EUR", new Date("2026-01-01T10:30:00.000Z")],
+      ["ETH-EUR", new Date("2026-01-01T10:15:00.000Z")]
+    ]));
+    assert.deepEqual(cooldowns.meanRev, new Map([
+      ["BTC-EUR", new Date("2026-01-01T10:30:00.000Z")]
+    ]));
+  } finally {
+    await database.close();
+  }
+});
+
+test("paper repository loads 24-hour volume with each fresh market snapshot", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Market_Data" (
+        symbol text PRIMARY KEY,
+        price numeric NOT NULL,
+        volume numeric NOT NULL,
+        bid numeric,
+        ask numeric,
+        captured_at timestamptz NOT NULL
+      );
+      INSERT INTO public."AI_Crypto_Bot_Market_Data"
+        (symbol, price, volume, bid, ask, captured_at)
+      VALUES ('BTC-EUR', 100, 6000, 99.95, 100.05, '2026-01-01T12:00:00Z');
+    `);
+    const repository = new PaperTradingRepository({
+      connect: async () => ({
+        query: database.query.bind(database),
+        release() {}
+      })
+    });
+    const markets = await repository.listMarketData(
+      { query: database.query.bind(database) },
+      ["BTC-EUR"]
+    );
+
+    assert.equal(markets.length, 1);
+    assert.equal(markets[0].volume, "6000");
+    assert.equal(markets[0].bid, "99.95");
+    assert.equal(markets[0].ask, "100.05");
+  } finally {
+    await database.close();
+  }
+});
+
 test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank", async () => {
   const database = new PGlite();
   try {
@@ -150,17 +260,17 @@ test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank
         ('00000000-0000-4000-8000-000000000006', 'BTC-EUR', 'BUY', 91, '{}', 'Donchian',
           '3.1.0-donchian-1h', '2026-11-16T12:07:00Z'),
         ('00000000-0000-4000-8000-000000000007', 'BTC-EUR', 'WAIT', 88, '{}', 'XSMOM',
-          '3.1.0-xsmom-daily', '2026-11-16T12:08:00Z'),
+          '3.1.1-xsmom-daily', '2026-11-16T12:08:00Z'),
         ('00000000-0000-4000-8000-000000000008', 'ETH-EUR', 'HOLD', 55, '{}', 'EMA',
           '3.1.0-ema-1h', '2026-11-16T12:06:00Z'),
         ('00000000-0000-4000-8000-000000000009', 'ALGO-EUR', 'BUY', 100, '{"rank": 4}', 'XSMOM',
-          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
+          '3.1.1-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000010', 'BCH-EUR', 'BUY', 100, '{"rank": 3}', 'XSMOM',
-          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
+          '3.1.1-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000011', 'BILL-EUR', 'BUY', 100, '{"rank": 1}', 'XSMOM',
-          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z'),
+          '3.1.1-xsmom-daily', '2026-11-16T12:09:00Z'),
         ('00000000-0000-4000-8000-000000000012', 'XPL-EUR', 'BUY', 100, '{"rank": 2}', 'XSMOM',
-          '3.1.0-xsmom-daily', '2026-11-16T12:09:00Z');
+          '3.1.1-xsmom-daily', '2026-11-16T12:09:00Z');
     `);
     const repository = new PaperTradingRepository({
       connect: async () => ({
@@ -199,31 +309,31 @@ test("paper repository reads latest decisions and prioritizes XSMOM BUYs by rank
         id: "00000000-0000-4000-8000-000000000011",
         symbol: "BILL-EUR",
         decision: "BUY",
-        strategy_version: "3.1.0-xsmom-daily"
+        strategy_version: "3.1.1-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000012",
         symbol: "XPL-EUR",
         decision: "BUY",
-        strategy_version: "3.1.0-xsmom-daily"
+        strategy_version: "3.1.1-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000010",
         symbol: "BCH-EUR",
         decision: "BUY",
-        strategy_version: "3.1.0-xsmom-daily"
+        strategy_version: "3.1.1-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000009",
         symbol: "ALGO-EUR",
         decision: "BUY",
-        strategy_version: "3.1.0-xsmom-daily"
+        strategy_version: "3.1.1-xsmom-daily"
       },
       {
         id: "00000000-0000-4000-8000-000000000007",
         symbol: "BTC-EUR",
         decision: "WAIT",
-        strategy_version: "3.1.0-xsmom-daily"
+        strategy_version: "3.1.1-xsmom-daily"
       }
     ]);
   } finally {
@@ -482,7 +592,7 @@ test("Phase 8.14 migration backfills exit state and constrains automatic SELL at
   }
 });
 
-test("Phase 8.19 supports split position exits and aggregates metrics per closed position", async () => {
+test("Phase 8.19 and 8.25 preserve split exits and register the new XSMOM version", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -580,6 +690,11 @@ test("Phase 8.19 supports split position exits and aggregates metrics per closed
       "utf8"
     );
     await database.exec(fasterStrategyMetricsMigration);
+    const xsmomMetricsMigration = await readFile(
+      new URL("../migrations/phase-8.25-xsmom-overextension-metrics.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(xsmomMetricsMigration);
 
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (reason_code)
@@ -618,6 +733,11 @@ test("Phase 8.19 supports split position exits and aggregates metrics per closed
       },
       {
         strategy_version: "3.1.0-xsmom-daily",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.1.1-xsmom-daily",
         closed_trades: 0,
         max_portfolio_drawdown_pct: "0"
       }
@@ -737,6 +857,51 @@ test("automatic position exits create auditable SELL trades without AI-decision 
   assert.deepEqual(closeStatement.values, [portfolioId, positionId, "110"]);
   assert.equal(insertStatement.values[1], null);
   assert.equal(insertStatement.values[10], "ATR_TRAILING_EXIT");
+});
+
+test("mean-reversion exit reasons persist as un-attributed SELL trades", async () => {
+  const statements = [];
+  const repository = new PaperTradingRepository({
+    connect: async () => ({ query: async () => ({ rows: [] }), release() {} })
+  });
+  const client = {
+    async query(sql, values) {
+      statements.push({ sql, values });
+      return {
+        rowCount: 1,
+        rows: [{ id: "00000000-0000-4000-8000-000000000106" }]
+      };
+    }
+  };
+  const baseTrade = {
+    portfolioId: "00000000-0000-4000-8000-000000000102",
+    decisionId: null,
+    symbol: "BTC-EUR",
+    side: "SELL",
+    price: "100",
+    quantity: "1",
+    fees: "0.25",
+    slippage: "0.1",
+    realizedPnl: "-1",
+    positionId: "00000000-0000-4000-8000-000000000103",
+    strategyVersion: "3.1.0-meanrev-15m"
+  };
+
+  for (const [index, executionReason] of [
+    "MEANREV_STOP_LOSS_EXIT",
+    "MEANREV_TRAILING_TP_EXIT"
+  ].entries()) {
+    await repository.insertTrade(client, {
+      ...baseTrade,
+      idempotencyKey: `00000000-0000-4000-8000-00000000010${7 + index}`,
+      executionReason
+    });
+  }
+
+  assert.deepEqual(statements.map(({ values }) => values[10]), [
+    "MEANREV_STOP_LOSS_EXIT",
+    "MEANREV_TRAILING_TP_EXIT"
+  ]);
 });
 
 test("partial profit exits reduce the open position and persist an attributed SELL", async () => {

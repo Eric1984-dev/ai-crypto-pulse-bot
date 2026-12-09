@@ -702,6 +702,22 @@ function getPaperTradingRiskSettings() {
     cooldownMs: PAPER_TRADING_RULES.cooldownMs,
     feeRate: PAPER_TRADING_RULES.feeRate,
     slippageRate: PAPER_TRADING_RULES.slippageRate,
+    strategyAllocations: {
+      meanRev: {
+        strategyVersion: "3.1.0-meanrev-15m",
+        portfolioReserveEuro: PAPER_TRADING_RULES.meanRevPortfolioReserve,
+        maxPositionNotionalEuro: PAPER_TRADING_RULES.meanRevMaxPositionNotional,
+        maxOpenPositions: PAPER_TRADING_RULES.meanRevMaxOpenPositions,
+        cooldownMs: PAPER_TRADING_RULES.meanRevCooldownMs,
+        entryMakerFeeRate: PAPER_TRADING_RULES.meanRevFeeRate,
+        exitTakerFeeRate: PAPER_TRADING_RULES.feeRate,
+        slippageRate: PAPER_TRADING_RULES.slippageRate
+      },
+      regularStrategies: {
+        portfolioReserveEuro: PAPER_TRADING_RULES.regularPortfolioReserve,
+        maxOpenPositions: PAPER_TRADING_RULES.regularMaxOpenPositions
+      }
+    },
     dailyDrawdownFraction: PAPER_TRADING_RULES.dailyDrawdownFraction,
     maxPortfolioDrawdownFraction: PAPER_TRADING_RULES.maxPortfolioDrawdownFraction,
     emergencyDrawdownFraction: PAPER_TRADING_RULES.emergencyDrawdownFraction

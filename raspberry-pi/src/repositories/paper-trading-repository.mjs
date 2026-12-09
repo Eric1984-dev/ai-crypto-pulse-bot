@@ -37,6 +37,10 @@ const PAPER_EXECUTION_REASONS = new Set([
   "MARKET_OCCUPIED_BY_OTHER_STRATEGY",
   "STRATEGY_POSITION_LIMIT",
   "MAX_OPEN_POSITIONS",
+  "REGULAR_STRATEGY_POSITION_LIMIT",
+  "REGULAR_STRATEGY_BUDGET_EXHAUSTED",
+  "MEANREV_MARKET_FILTER",
+  "MEANREV_BUDGET_EXHAUSTED",
   "COOLDOWN_ACTIVE",
   "DAILY_DRAWDOWN_LIMIT",
   "MAX_PORTFOLIO_DRAWDOWN",
@@ -111,9 +115,10 @@ const LATEST_DECISIONS_SQL = `
   FROM public."AI_Crypto_Bot_Watched_Markets" AS watched_market
   CROSS JOIN (
     VALUES
+      ('3.1.0-meanrev-15m'::text, 0),
       ('3.1.0-ema-1h'::text, 1),
       ('3.1.0-donchian-1h'::text, 2),
-      ('3.1.0-xsmom-daily'::text, 3)
+      ('3.1.1-xsmom-daily'::text, 3)
   ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
@@ -139,7 +144,7 @@ const LATEST_DECISIONS_SQL = `
   ORDER BY strategy.priority ASC,
            CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
            CASE
-             WHEN latest_decision.strategy_version = '3.1.0-xsmom-daily'
+             WHEN latest_decision.strategy_version = '3.1.1-xsmom-daily'
                AND latest_decision.decision = 'BUY'
              THEN (latest_decision.indicators->>'rank')::integer
            END ASC NULLS LAST,
@@ -273,6 +278,7 @@ const OPEN_POSITION_TOTALS_SQL = `
 const MARKET_DATA_SQL = `
   SELECT market_data.symbol,
          market_data.price,
+         market_data.volume,
          market_data.bid,
          market_data.ask,
          market_data.captured_at
@@ -375,7 +381,11 @@ const EXISTING_TRADE_KEYS_SQL = `
 `;
 
 const COOLDOWN_SQL = `
-  SELECT trade.symbol, MAX(trade.created_at) AS latest_trade_at
+  SELECT trade.symbol,
+         MAX(trade.created_at) AS latest_trade_at,
+         MAX(trade.created_at) FILTER (
+           WHERE trade.strategy_version = $3::text
+         ) AS latest_meanrev_trade_at
   FROM public."AI_Crypto_Bot_Trades" AS trade
   WHERE trade.portfolio_id = $1
     AND trade.symbol = ANY($2::text[])
@@ -386,16 +396,22 @@ const COOLDOWN_SQL = `
 const BUY_QUOTE_SQL = `
   WITH inputs AS (
     SELECT $1::numeric AS market_price,
-           $2::numeric AS portfolio_value,
-           $3::numeric AS available_balance
+           $2::numeric AS available_balance,
+           $3::numeric AS max_notional_limit,
+           $4::numeric AS fee_rate,
+           $5::numeric AS slippage_rate
   ),
   sizing AS (
     SELECT inputs.market_price,
            inputs.available_balance,
-           pg_catalog.round(inputs.market_price * 1.001, 12) AS execution_price,
+           inputs.fee_rate,
+           pg_catalog.round(
+             inputs.market_price * (1 + inputs.slippage_rate),
+             12
+           ) AS execution_price,
            LEAST(
-             inputs.portfolio_value * 0.10,
-             inputs.available_balance / 1.0025
+             inputs.max_notional_limit,
+             inputs.available_balance / (1 + inputs.fee_rate)
            ) AS max_notional
     FROM inputs
   ),
@@ -411,7 +427,7 @@ const BUY_QUOTE_SQL = `
   ),
   fees AS (
     SELECT costs.*,
-           pg_catalog.round(costs.notional * 0.0025, 12) AS fee
+           pg_catalog.round(costs.notional * costs.fee_rate, 12) AS fee
     FROM costs
   )
   SELECT execution_price,
@@ -1073,24 +1089,48 @@ export class PaperTradingRepository {
     ]));
   }
 
-  async listCooldowns(client, portfolioId, symbols) {
+  async listCooldowns(client, portfolioId, symbols, meanRevVersion = "3.1.0-meanrev-15m") {
     requireUuid(portfolioId, "portfolio id");
     validateSymbols(symbols);
-    if (symbols.length === 0) {
-      return new Map();
+    if (!TRADE_STRATEGY_VERSIONS.has(meanRevVersion)) {
+      throw new TypeError("A supported mean-reversion strategy version is required.");
     }
-    const result = await client.query(COOLDOWN_SQL, [portfolioId, symbols]);
-    return new Map(result.rows.map((row) => [
-      requireSymbol(row.symbol),
-      requireTimestamp(row.latest_trade_at, "trade timestamp")
-    ]));
+    if (symbols.length === 0) {
+      return { all: new Map(), meanRev: new Map() };
+    }
+    const result = await client.query(COOLDOWN_SQL, [
+      portfolioId,
+      symbols,
+      meanRevVersion
+    ]);
+    const all = new Map();
+    const meanRev = new Map();
+    for (const row of result.rows) {
+      const symbol = requireSymbol(row.symbol);
+      all.set(symbol, requireTimestamp(row.latest_trade_at, "trade timestamp"));
+      if (row.latest_meanrev_trade_at !== null) {
+        meanRev.set(
+          symbol,
+          requireTimestamp(row.latest_meanrev_trade_at, "mean-reversion trade timestamp")
+        );
+      }
+    }
+    return { all, meanRev };
   }
 
-  async quoteBuy(client, { marketPrice, portfolioValue, availableBalance }) {
+  async quoteBuy(client, {
+    marketPrice,
+    availableBalance,
+    maxNotional,
+    feeRate = 0.0025,
+    slippageRate = 0.001
+  }) {
     const result = await client.query(BUY_QUOTE_SQL, [
       requireNumeric(marketPrice, "market price"),
-      requireNumeric(portfolioValue, "portfolio value"),
-      requireNumeric(availableBalance, "available balance")
+      requireNumeric(availableBalance, "available balance"),
+      requireNumeric(maxNotional, "maximum position notional"),
+      requireNumeric(feeRate, "paper trading fee rate"),
+      requireNumeric(slippageRate, "paper trading slippage rate")
     ]);
     return validateQuote(result.rows[0], [
       "execution_price",
@@ -1280,12 +1320,16 @@ export class PaperTradingRepository {
       "AI_DECISION",
       "ATR_TRAILING_EXIT",
       "MAX_POSITION_LOSS_EXIT",
-      "PARTIAL_PROFIT_TAKE"
+      "PARTIAL_PROFIT_TAKE",
+      "MEANREV_STOP_LOSS_EXIT",
+      "MEANREV_TRAILING_TP_EXIT"
     ].includes(executionReason)
       || ([
         "ATR_TRAILING_EXIT",
         "MAX_POSITION_LOSS_EXIT",
-        "PARTIAL_PROFIT_TAKE"
+        "PARTIAL_PROFIT_TAKE",
+        "MEANREV_STOP_LOSS_EXIT",
+        "MEANREV_TRAILING_TP_EXIT"
       ].includes(executionReason)
         && (side !== "SELL" || decisionId !== null))
       || (executionReason === "AI_DECISION" && decisionId === null)

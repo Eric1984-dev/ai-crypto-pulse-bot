@@ -38,6 +38,8 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
   await notify({ ...TRADE, side: "BUY" });
   await notify({ ...TRADE, executionReason: "MAX_POSITION_LOSS_EXIT" });
   await notify({ ...TRADE, executionReason: "PARTIAL_PROFIT_TAKE" });
+  await notify({ ...TRADE, executionReason: "MEANREV_STOP_LOSS_EXIT" });
+  await notify({ ...TRADE, executionReason: "MEANREV_TRAILING_TP_EXIT" });
 
   assert.equal(requests[0].url, "https://api.onesignal.com/notifications?c=push");
   assert.equal(requests[0].options.method, "POST");
@@ -64,6 +66,14 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
   assert.equal(lossExitPayload.data.executionReason, "MAX_POSITION_LOSS_EXIT");
   const partialProfitPayload = JSON.parse(requests[3].options.body);
   assert.equal(partialProfitPayload.data.executionReason, "PARTIAL_PROFIT_TAKE");
+  assert.equal(
+    JSON.parse(requests[4].options.body).data.executionReason,
+    "MEANREV_STOP_LOSS_EXIT"
+  );
+  assert.equal(
+    JSON.parse(requests[5].options.body).data.executionReason,
+    "MEANREV_TRAILING_TP_EXIT"
+  );
   assert.equal(logs[0].event, "onesignal_trade_notification_sent");
   assert.equal(logs[0].recipients, 1);
 });

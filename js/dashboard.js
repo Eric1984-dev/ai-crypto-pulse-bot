@@ -948,7 +948,8 @@
       }
     }
 
-    if (strategyVersion === "3.1.0-xsmom-daily") {
+    if (strategyVersion === "3.1.0-xsmom-daily"
+      || strategyVersion === "3.1.1-xsmom-daily") {
       return describeV31XsmomContext(indicators);
     }
 
@@ -1012,7 +1013,10 @@
     const cadence = indicators.rebalanceDue === false
       ? "Next daily rebalance is not due"
       : "Daily rebalance";
-    return `${cadence}: ${rank}${returnSummary}; enter the top 5, hold ranks 1-8, and exit at rank 9 or worse.`;
+    const maxEntryReturn = Number.isFinite(indicators.maxEntryReturn3dPct)
+      ? `; new entries require 3-day return at or below ${indicators.maxEntryReturn3dPct}%`
+      : "";
+    return `${cadence}: ${rank}${returnSummary}; enter the top 5${maxEntryReturn}, hold ranks 1-8, and exit at rank 9 or worse.`;
   }
 
   function formatStrategyReturn(value) {
@@ -1153,11 +1157,13 @@
       return rationales[reasonCode] || null;
     }
 
-    if (strategyVersion === "3.1.0-xsmom-daily") {
+    if (strategyVersion === "3.1.0-xsmom-daily"
+      || strategyVersion === "3.1.1-xsmom-daily") {
       const rationales = {
         XSMOM_REBALANCE_NOT_DUE: "Cross-sectional momentum entries and exits are evaluated once per day.",
         XSMOM_OUTSIDE_TOP_5: "This market is not in the top-five entry ranks for positive 3-day and 7-day momentum.",
         XSMOM_TOP_5: "This market ranks in the top five for positive 3-day and 7-day momentum.",
+        XSMOM_3D_RETURN_OVEREXTENDED: "The 3-day return exceeds the experimental 30% entry cap.",
         XSMOM_HYSTERESIS_HOLD: "The position remains within the top-eight hold range."
       };
       if (reasonCode === "XSMOM_OUTSIDE_TOP_8"
@@ -1393,12 +1399,18 @@
       );
     } else if (side === "SELL") {
       const metrics = formatters.getClosedTradeMetrics(trade);
+      const meanRevExitRule = trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
+        ? "Exit Rule: mean-reversion hard stop at -0.6% from simulated fill"
+        : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
+          ? "Exit Rule: mean-reversion trail armed at +0.7%, 0.25% under peak"
+          : null;
       details.push(
         `Entry: ${formatters.formatPrice(metrics ? metrics.entryPrice : null)}`,
         `Exit: ${formatters.formatPrice(trade.price)}`,
         ...(trade.execution_reason === "PARTIAL_PROFIT_TAKE"
           ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
           : []),
+        ...(meanRevExitRule ? [meanRevExitRule] : []),
         `P&L: ${formatPnlSummary(
           trade.realized_pnl,
           metrics ? metrics.realizedPnlPercent : null

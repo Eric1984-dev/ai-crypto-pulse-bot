@@ -7,7 +7,9 @@ const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const EMA_VERSION = "3.0.0-ema-4h";
 const XSMOM_VERSION = "3.0.0-xsmom-slow";
-const FAST_XSMOM_VERSION = "3.1.0-xsmom-daily";
+const FAST_XSMOM_VERSION = "3.1.1-xsmom-daily";
+const PREVIOUS_FAST_XSMOM_VERSION = "3.1.0-xsmom-daily";
+const MEANREV_VERSION = "3.1.0-meanrev-15m";
 
 function fourHourCandles({
   high = "101",
@@ -205,20 +207,87 @@ test("XSMOM retains its loss stop until net profit clears the activation thresho
   assert.equal(belowActivation.shouldExit, false);
 });
 
-test("the faster XSMOM version retains the existing profit-lock and ATR exit policy", () => {
+test("both current and previous faster XSMOM positions retain the existing exit policy", () => {
+  for (const strategyVersion of [
+    FAST_XSMOM_VERSION,
+    PREVIOUS_FAST_XSMOM_VERSION
+  ]) {
+    const assessment = assessPositionExit(
+      position({
+        strategy_version: strategyVersion,
+        high_water_price: "100"
+      }),
+      "101",
+      [],
+      fourHourCandles(),
+      NOW
+    );
+
+    assert.equal(assessment.exitReason, "ATR_TRAILING_EXIT");
+    assert.ok(Number(assessment.trailingStopPrice) > 100);
+  }
+});
+
+test("mean-reversion hard stop triggers at -0.6% without requiring 4h candles", () => {
   const assessment = assessPositionExit(
     position({
-      strategy_version: FAST_XSMOM_VERSION,
-      high_water_price: "100"
+      entry_price: "100.15",
+      current_price: "100",
+      high_water_price: "100",
+      strategy_version: MEANREV_VERSION
     }),
-    "101",
+    "99.4",
     [],
-    fourHourCandles(),
+    [],
     NOW
   );
 
-  assert.equal(assessment.exitReason, "ATR_TRAILING_EXIT");
-  assert.ok(Number(assessment.trailingStopPrice) > 100);
+  assert.equal(assessment.trailingStopPrice, "99.400000000000");
+  assert.equal(assessment.exitReason, "MEANREV_STOP_LOSS_EXIT");
+  assert.equal(assessment.shouldExit, true);
+  assert.equal(assessment.shouldTakePartialProfit, false);
+  assert.equal(assessment.dataQuality, "NO_NEW_1M_CANDLES");
+});
+
+test("mean-reversion 1m monitor arms at +0.7% and trails 0.25% below the high", () => {
+  const basePosition = position({
+    entry_price: "100.15",
+    current_price: "100",
+    high_water_price: "100",
+    trailing_stop_price: null,
+    strategy_version: MEANREV_VERSION
+  });
+  const armed = assessPositionExit(
+    basePosition,
+    "100.9",
+    oneMinuteCandle({
+      open: "100.8",
+      high: "101",
+      low: "100.8",
+      close: "100.9"
+    }),
+    [],
+    NOW
+  );
+
+  assert.equal(armed.trailingStopPrice, "100.747500000000");
+  assert.equal(armed.exitReason, "MEANREV_TRAILING_TP_EXIT");
+  assert.equal(armed.shouldExit, false);
+  assert.equal(armed.shouldTakePartialProfit, false);
+
+  const triggered = assessPositionExit(
+    {
+      ...basePosition,
+      high_water_price: armed.highWaterPrice,
+      trailing_stop_price: armed.trailingStopPrice
+    },
+    "100.7",
+    [],
+    [],
+    NOW
+  );
+  assert.equal(triggered.shouldExit, true);
+  assert.equal(triggered.exitReason, "MEANREV_TRAILING_TP_EXIT");
 });
 
 test("XSMOM activation from a fresh mark sets the minimum net-profit floor", () => {
