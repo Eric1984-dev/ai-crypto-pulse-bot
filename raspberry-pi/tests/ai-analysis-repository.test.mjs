@@ -459,8 +459,8 @@ test("persistent XSMOM context reads only stored rebalance state and survives re
     xsmomRebalanceClockMode: "persistent"
   });
 
-  assert.equal(beforeRestart.lastXsmomRebalanceAt, persistedAt);
-  assert.equal(afterRestart.lastXsmomRebalanceAt, persistedAt);
+  assert.equal(beforeRestart.lastXsmomRebalanceAt.toISOString(), persistedAt);
+  assert.equal(afterRestart.lastXsmomRebalanceAt.toISOString(), persistedAt);
   assert.equal(beforeRestart.latestXsmomTradeAt, undefined);
   assert.equal(afterRestart.latestXsmomTradeAt, undefined);
   assert.equal(pool.calls.filter(({ sql }) =>
