@@ -16,6 +16,7 @@ const TRADE = Object.freeze({
   symbol: "BTC-EUR",
   executionPrice: "102.50",
   quantity: "0.5",
+  realizedPnl: "-9.668464557054",
   executionReason: "AI_DECISION"
 });
 
@@ -48,20 +49,23 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
   assert.deepEqual(sellPayload, {
     app_id: CONFIG.appId,
     included_segments: ["Total Subscriptions"],
-    headings: { en: "AI-Crypto-Pulse-Bot" },
-    contents: { en: "A new Sell trade was executed: BTC-EUR at 102.50 EUR." },
+    headings: { en: "SELL LOSS" },
+    contents: { en: "BTC-EUR: -€9.67 realized P&L." },
     data: {
       tradeId: TRADE.tradeId,
       side: "SELL",
       symbol: "BTC-EUR",
       executionPrice: "102.50",
       quantity: "0.5",
-      executionReason: "AI_DECISION"
+      executionReason: "AI_DECISION",
+      realizedPnl: "-9.668464557054"
     }
   });
   const buyPayload = JSON.parse(requests[1].options.body);
   assert.match(buyPayload.contents.en, /^A new Buy trade was executed:/);
   assert.equal(buyPayload.data.side, "BUY");
+  assert.match(buyPayload.contents.en, /102\.50 EUR/);
+  assert.equal("realizedPnl" in buyPayload.data, false);
   const lossExitPayload = JSON.parse(requests[2].options.body);
   assert.equal(lossExitPayload.data.executionReason, "MAX_POSITION_LOSS_EXIT");
   const partialProfitPayload = JSON.parse(requests[3].options.body);
@@ -76,6 +80,32 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
   );
   assert.equal(logs[0].event, "onesignal_trade_notification_sent");
   assert.equal(logs[0].recipients, 1);
+});
+
+test("SELL notifications distinguish rounded profit, loss, and break-even without showing price", async () => {
+  const requests = [];
+  const notify = createOneSignalTradeNotifier(CONFIG, {
+    fetchImpl: async (url, options) => {
+      requests.push(JSON.parse(options.body));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: "onesignal-message-id", recipients: 1 })
+      };
+    },
+    logger: { info() {} }
+  });
+
+  await notify({ ...TRADE, realizedPnl: "1.235" });
+  await notify({ ...TRADE, realizedPnl: "-0.005" });
+  await notify({ ...TRADE, realizedPnl: "0.004" });
+
+  assert.deepEqual(requests.map(({ headings, contents }) => [headings.en, contents.en]), [
+    ["SELL PROFIT", "BTC-EUR: +€1.24 realized P&L."],
+    ["SELL LOSS", "BTC-EUR: -€0.01 realized P&L."],
+    ["SELL BREAK-EVEN", "BTC-EUR: €0.00 realized P&L."]
+  ]);
+  assert.ok(requests.every(({ contents }) => !contents.en.includes("102.50")));
 });
 
 test("OneSignal sends backend error stage and safe code to subscribed devices", async () => {
@@ -183,6 +213,10 @@ test("OneSignal notifier rejects malformed or unsupported trade events", async (
   );
   await assert.rejects(
     notify({ ...TRADE, side: "BUY", executionReason: "ATR_TRAILING_EXIT" }),
+    /executed trade is invalid/
+  );
+  await assert.rejects(
+    notify({ ...TRADE, realizedPnl: undefined }),
     /executed trade is invalid/
   );
 });

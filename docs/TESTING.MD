@@ -52,7 +52,7 @@ node --test raspberry-pi/tests/position-exit-policy.test.mjs raspberry-pi/tests/
 
 The Phase 8.14, 8.15, 8.16, and 8.19 migrations are exercised only inside isolated local PGlite fixtures; no test applies them to the live Pi database. Do not start the Pi runtime with this code until the operator has reviewed/applied the required migrations.
 
-OneSignal push regressions cover public App ID injection, private server-key isolation, permission prompting from Settings, executed-trade targeting, automatic SELL alerts, post-commit delivery, backend `ERROR` alerts and episode deduplication, startup error notification, and provider-failure isolation:
+OneSignal push regressions cover public App ID injection, private server-key isolation, permission prompting from Settings, executed-trade targeting, automatic SELL alerts with rounded realized P&L and no visible execution price, post-commit delivery, backend `ERROR` alerts and episode deduplication, startup error notification, and provider-failure isolation:
 
 ```powershell
 node --test tests/runtime-api-config-build.test.mjs tests/project-setup.test.js tests/settings-notifications.test.js raspberry-pi/tests/runtime-config.test.mjs raspberry-pi/tests/onesignal-trade-notifier.test.mjs raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests/runtime-bootstrap.test.mjs

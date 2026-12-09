@@ -781,6 +781,7 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     strategyVersion: EMA_VERSION,
     executionPrice: "99.9",
     quantity: "2",
+    realizedPnl: "-0.5",
     executionReason: "ATR_TRAILING_EXIT"
   }]);
 });
@@ -851,6 +852,7 @@ test("a one-time 50% partial profit take closes half and records an automatic SE
   }]);
   assert.equal(notifications[0].executionReason, "PARTIAL_PROFIT_TAKE");
   assert.equal(notifications[0].quantity, "0.500000000000");
+  assert.equal(notifications[0].realizedPnl, "0.644875");
 });
 
 test("a delayed partial-profit candle waits for fresh market data without advancing its cursor", async () => {
@@ -1259,13 +1261,17 @@ test("SELL decisions close an existing virtual position without opening a short"
     }],
     listOpenPositions: async () => [position]
   });
+  const notifications = [];
 
-  const result = await makeService(repository).run();
+  const result = await makeService(repository, [], async (trade) => {
+    notifications.push(trade);
+  }).run();
 
   assert.equal(result.tradesExecuted, 1);
   assert.deepEqual(repository.calls, ["sell"]);
   assert.equal(repository.auditAttempts[0].action, "SELL");
   assert.equal(repository.auditAttempts[0].tradeId, "00000000-0000-4000-8000-000000000011");
+  assert.equal(notifications[0].realizedPnl, "-0.5");
 });
 
 test("SELL without an open position and BUY without funds retain directional outcomes", async (t) => {

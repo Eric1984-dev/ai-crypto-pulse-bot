@@ -20,8 +20,10 @@ do not produce notifications.
 
 The existing OneSignal composer messages are not automatically triggered by
 the runtime. CryptoPulse sends the title and dynamic BUY/SELL text through the
-OneSignal API; the message text follows the same wording and includes market
-and execution price.
+OneSignal API. BUY messages include the market and execution price. SELL
+messages omit the execution price and show the realized P&L with a clear
+`PROFIT`, `LOSS`, or `BREAK-EVEN` title. Their data payload still carries the
+execution price for clients that need the full trade details.
 
 ## Configure CryptoPulse
 
@@ -46,7 +48,9 @@ migration is required.
 
 Trade push requests are made only after the paper-trading transaction commits.
 They contain the trade ID, side, market, execution price, quantity, and
-execution reason as OneSignal data. Backend alerts include status `ERROR`, the
+execution reason as OneSignal data. SELL payloads also include realized P&L;
+the visible message shows its rounded euro amount and outcome, not the SELL
+price. BUY messages continue to show their execution price. Backend alerts include status `ERROR`, the
 failing runtime stage, a safe error code, and timestamp; they do not include
 credentials or raw database/provider messages. The runtime notifies once per
 error episode and rearms the alert after a successful cycle. A runtime startup

@@ -459,6 +459,7 @@ export function createPaperTradingService({
                   strategyVersion: position.strategy_version,
                   executionPrice: quote.execution_price,
                   quantity: quote.amount,
+                  realizedPnl: quote.realized_pnl,
                   executionReason: "PARTIAL_PROFIT_TAKE"
                 });
                 state = Object.freeze({ ...state, ...partialState });
@@ -534,6 +535,7 @@ export function createPaperTradingService({
                 strategyVersion: position.strategy_version,
                 executionPrice: quote.execution_price,
                 quantity: quote.amount,
+                realizedPnl: quote.realized_pnl,
                 executionReason: assessment.exitReason
               });
               state = Object.freeze({ ...state, ...tradeState });
@@ -764,6 +766,7 @@ export function createPaperTradingService({
                   strategyVersion: decision.strategy_version,
                   executionPrice: quote.execution_price,
                   quantity: quote.amount,
+                  realizedPnl: quote.realized_pnl,
                   executionReason: "AI_DECISION"
                 });
                 state = Object.freeze({ ...state, ...tradeState });

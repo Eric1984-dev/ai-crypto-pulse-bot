@@ -2,6 +2,13 @@ const ONESIGNAL_NOTIFICATIONS_URL = "https://api.onesignal.com/notifications?c=p
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SYMBOL_PATTERN = /^[A-Z0-9]+-EUR$/;
 const DECIMAL_PATTERN = /^\d+(?:\.\d+)?$/;
+const SIGNED_DECIMAL_PATTERN = /^-?\d+(?:\.\d+)?$/;
+const EUR_AMOUNT_FORMATTER = new Intl.NumberFormat("en-GB", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
 const RUNTIME_ERROR_STAGES = new Set([
   "market-ingestion",
   "ai-analysis",
@@ -30,11 +37,15 @@ export function createOneSignalTradeNotifier(config, {
 
   return async function notifyExecutedTrade(trade) {
     validateTrade(trade);
-    const sideLabel = trade.side === "BUY" ? "Buy" : "Sell";
+    const sellPnl = trade.side === "SELL" ? formatSellPnl(trade.realizedPnl) : null;
     await send({
-      headings: { en: "AI-Crypto-Pulse-Bot" },
+      headings: {
+        en: sellPnl ? `SELL ${sellPnl.outcome}` : "AI-Crypto-Pulse-Bot"
+      },
       contents: {
-        en: `A new ${sideLabel} trade was executed: ${trade.symbol} at ${trade.executionPrice} EUR.`
+        en: sellPnl
+          ? `${trade.symbol}: ${sellPnl.amount} realized P&L.`
+          : `A new Buy trade was executed: ${trade.symbol} at ${trade.executionPrice} EUR.`
       },
       data: {
         tradeId: trade.tradeId,
@@ -42,7 +53,8 @@ export function createOneSignalTradeNotifier(config, {
         symbol: trade.symbol,
         executionPrice: trade.executionPrice,
         quantity: trade.quantity,
-        executionReason: trade.executionReason
+        executionReason: trade.executionReason,
+        ...(sellPnl ? { realizedPnl: trade.realizedPnl } : {})
       },
       event: "onesignal_trade_notification_sent",
       logFields: {
@@ -52,6 +64,17 @@ export function createOneSignalTradeNotifier(config, {
       },
       description: "trade"
     });
+  };
+}
+
+function formatSellPnl(realizedPnl) {
+  const value = Number(realizedPnl);
+  const cents = Math.round(Math.abs(value) * 100);
+  const outcome = cents === 0 ? "BREAK-EVEN" : value > 0 ? "PROFIT" : "LOSS";
+  const amount = EUR_AMOUNT_FORMATTER.format(cents / 100);
+  return {
+    outcome,
+    amount: cents === 0 ? amount : `${value > 0 ? "+" : "-"}${amount}`
   };
 }
 
@@ -153,6 +176,10 @@ function validateTrade(trade) {
     || !SYMBOL_PATTERN.test(trade.symbol || "")
     || !DECIMAL_PATTERN.test(trade.executionPrice || "")
     || !DECIMAL_PATTERN.test(trade.quantity || "")
+    || (trade.side === "SELL"
+      && (typeof trade.realizedPnl !== "string"
+        || !SIGNED_DECIMAL_PATTERN.test(trade.realizedPnl)
+        || !Number.isFinite(Number(trade.realizedPnl))))
     || ![
       "AI_DECISION",
       "ATR_TRAILING_EXIT",
