@@ -4,6 +4,36 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ---
 
+### Date
+
+2026-12-09 14:12 CET
+
+### Event Type
+
+Incident
+
+### Description
+
+A read-only PostgreSQL investigation found a STRK-EUR mean-reversion BUY at
+14:08:44 CET based on a 14:00:00 market snapshot. The saved 1m candles show
+STRK-EUR had already fallen to €0.038081 by 14:08 CET; a fresh exit-monitor
+snapshot at 14:09:00 triggered the configured stop, and the automatic SELL
+closed the position 20 seconds after entry for -€9.6685 net.
+
+### Result
+
+Cause identified; local safeguard implemented, Pi rollout pending.
+
+### Notes
+
+The 15-minute market-data freshness limit allowed the mean-reversion BUY to use
+a stale quote despite its 0.6% stop. Local analysis and paper execution now
+require mean-reversion market data no older than one minute. No production
+rows or schema were changed, and no deployment or runtime restart was
+performed. See the [incident report](reports/STRK_EUR_STALE_ENTRY_INVESTIGATION_2026-12-09.md).
+
+---
+
 ## Template
 
 ### Date

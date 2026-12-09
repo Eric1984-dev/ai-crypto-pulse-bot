@@ -9,6 +9,7 @@ import {
 } from "./position-exit-policy.mjs";
 import {
   getPaperStrategyFamily,
+  MEANREV_MARKET_DATA_MAX_AGE_MS,
   MEANREV_MAX_SPREAD_PERCENT,
   MEANREV_MIN_DAILY_TURNOVER_EUR
 } from "./paper-strategy-engine.mjs";
@@ -601,7 +602,10 @@ export function createPaperTradingService({
                 });
                 continue;
               }
-              if (!isFresh(market.captured_at, currentTime)) {
+              const marketDataMaxAgeMs = decision.strategy_version === MEANREV_STRATEGY_VERSION
+                ? MEANREV_MARKET_DATA_MAX_AGE_MS
+                : PAPER_TRADING_RULES.marketDataFreshnessMs;
+              if (!isFresh(market.captured_at, currentTime, marketDataMaxAgeMs)) {
                 result.skipped += 1;
                 await recordAttempt({
                   evaluationRunId,
@@ -1241,14 +1245,14 @@ function indexMarketData(rows) {
   return indexed;
 }
 
-function isStale(value, now) {
+function isStale(value, now, maxAgeMs = PAPER_TRADING_RULES.marketDataFreshnessMs) {
   const timestamp = timestampMilliseconds(value);
-  return timestamp < now.getTime() - PAPER_TRADING_RULES.marketDataFreshnessMs
+  return timestamp < now.getTime() - maxAgeMs
     || timestamp > now.getTime() + PAPER_TRADING_RULES.futureTimestampToleranceMs;
 }
 
-function isFresh(value, now) {
-  return !isStale(value, now);
+function isFresh(value, now, maxAgeMs = PAPER_TRADING_RULES.marketDataFreshnessMs) {
+  return !isStale(value, now, maxAgeMs);
 }
 
 function isExitCandleDelayed(candleTimestamp, currentTime) {

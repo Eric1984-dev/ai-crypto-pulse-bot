@@ -41,6 +41,7 @@ export const XSMOM_REBALANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 40;
 export const MEANREV_MIN_DAILY_TURNOVER_EUR = 500_000;
 export const MEANREV_MAX_SPREAD_PERCENT = 0.15;
+export const MEANREV_MARKET_DATA_MAX_AGE_MS = 60 * 1000;
 
 const STABLECOIN_BASES = new Set([
   "AEUR",
@@ -231,7 +232,7 @@ function createStrategyDecision(strategy, context, heldPosition, strategyState) 
 
 function analyzeMeanRevStrategy(context, heldPosition) {
   const candles = context.candles.get("15m").candles;
-  const marketFailure = meanRevMarketExclusion(context.marketData);
+  const marketFailure = meanRevMarketExclusion(context.marketData, context.now);
   const contiguousCandles = contiguousFifteenMinuteTail(candles);
   const recent = contiguousCandles.slice(-(MEANREV_VOLUME_PERIOD + 1));
   let exclusionReason = marketFailure;
@@ -319,10 +320,16 @@ function contiguousFifteenMinuteTail(candles) {
   return candles.slice(start);
 }
 
-function meanRevMarketExclusion(marketData) {
+function meanRevMarketExclusion(marketData, now) {
   const { price, volume, bid, ask } = marketData;
   if (!marketData.available) {
     return marketData.reason;
+  }
+  const snapshotAge = now.getTime() - Date.parse(marketData.capturedAt);
+  if (!Number.isFinite(snapshotAge)
+    || snapshotAge < 0
+    || snapshotAge > MEANREV_MARKET_DATA_MAX_AGE_MS) {
+    return "STALE_MARKET_DATA";
   }
   if (price === null || volume === null || volume < 0) {
     return "MEANREV_TURNOVER_UNAVAILABLE";

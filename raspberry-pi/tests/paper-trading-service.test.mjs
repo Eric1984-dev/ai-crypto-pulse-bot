@@ -232,7 +232,7 @@ test("mean-reversion uses its own cooldown, position cap, maker fee, and quote b
       volume: "6000",
       bid: "99.95",
       ask: "100.05",
-      captured_at: NOW
+      captured_at: new Date(NOW.getTime() - 60 * 1000)
     }],
     refreshPortfolioState: async () => portfolioState,
     listCooldowns: async () => ({
@@ -258,6 +258,30 @@ test("mean-reversion uses its own cooldown, position cap, maker fee, and quote b
   assert.equal(quoteInput.maxNotional, "450.000000000000");
   assert.equal(quoteInput.feeRate, 0.0015);
   assert.equal(quoteInput.slippageRate, 0.001);
+});
+
+test("mean-reversion skips execution when its market quote is older than one minute", async () => {
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeDecision({
+      strategy_name: PAPER_STRATEGIES[3].name,
+      strategy_version: PAPER_STRATEGIES[3].version
+    })],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      volume: "6000",
+      bid: "99.95",
+      ask: "100.05",
+      captured_at: new Date(NOW.getTime() - 60_001)
+    }]
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.tradesExecuted, 0);
+  assert.equal(repository.auditAttempts[0].outcome, "SKIPPED");
+  assert.equal(repository.auditAttempts[0].reasonCode, "STALE_MARKET_DATA");
+  assert.deepEqual(repository.calls, []);
 });
 
 test("mean-reversion reserve accounts for entry fees when sizing a later position", async () => {

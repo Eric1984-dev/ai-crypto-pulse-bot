@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Reject mean-reversion signals and paper BUYs when their market snapshot is older than one minute, preventing stale ticker prices from opening a position immediately before its tight stop is crossed.
 - Add Phase 8.23 table-specific regular and insert-triggered autovacuum thresholds for the candle table, with a focused PGlite migration test and Pi apply/verification instructions. The operator reports the migration applied; shared output confirms its options and a subsequent recorded autovacuum run.
 - Raise the per-query timeout for scheduled AI decision-batch writes to a bounded 15-second minimum, classify node-postgres query/pool timeouts that lack error codes, and include sanitized cause text for otherwise-unclassified PostgreSQL failures. The 2026-12-05 Pi evidence points to client-side query timeouts; post-rollout verification remains pending.
 - Prune the unused Raspberry Pi health handler and retired Supabase project config, refresh stale phase/instruction text, and clarify focused test selection; retain Near Buy because the dashboard and Pi API still use it.

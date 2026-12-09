@@ -191,7 +191,7 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 ## Input and execution safeguards
 
 - Only the newest stored decision for an enabled market is considered.
-- Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened.
+- Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened. Mean-reversion additionally requires its market snapshot to be no older than one minute both when generating a signal and immediately before paper BUY execution. Other strategies retain the 15-minute market-data limit.
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete legacy candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
 - A portfolio cannot exceed nine open positions, seven regular-strategy positions plus two mean-reversion positions, or hold multiple open positions for the same market through the executor.

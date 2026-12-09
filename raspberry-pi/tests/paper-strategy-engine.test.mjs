@@ -354,3 +354,27 @@ test("mean-reversion uses only its watched-market liquidity filters, not legacy 
   assert.match(decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, symbol).reason,
     /MEANREV_SPREAD_TOO_WIDE/);
 });
+
+test("mean-reversion does not create a BUY from a market snapshot older than one minute", () => {
+  const symbol = "SOL-EUR";
+  const data = createMarketData(symbol);
+  data.snapshot.captured_at = new Date(NOW.getTime() - 60_001);
+  data.candles.filter(({ interval }) => interval === "15m").slice(-15)
+    .forEach((candle, index) => {
+      candle.close = 115 - index * 2;
+      candle.open = candle.close + 0.2;
+      candle.high = candle.open + 0.2;
+      candle.low = candle.close - 0.2;
+      candle.volume = index === 14 ? 150 : 100;
+    });
+
+  const decision = decisionFor(
+    analyze([data]),
+    PAPER_STRATEGIES[3].version,
+    symbol
+  );
+
+  assert.equal(decision.decision, "WAIT");
+  assert.match(decision.reason, /STALE_MARKET_DATA/);
+  assert.equal(decision.indicators.meanRevUniverseEligible, false);
+});
