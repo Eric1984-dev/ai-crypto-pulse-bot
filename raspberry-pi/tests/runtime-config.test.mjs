@@ -41,6 +41,7 @@ test("runtime config defaults to loopback API and disables live trading", () => 
     rateLimitMaxRequests: 60
   });
   assert.equal(config.liveTradingEnabled, false);
+  assert.equal(config.xsmomRebalanceClockMode, "legacy");
   assert.equal(config.ingestion.allowTableOwner, false);
   assert.deepEqual(config.aiAnalysis, {
     databaseUser: "",
@@ -61,6 +62,18 @@ test("runtime config defaults to loopback API and disables live trading", () => 
   });
   assert.equal(config.database.poolMax, 4);
   assert.equal(createPoolOptions(config).options, "-c default_transaction_read_only=on");
+});
+
+test("runtime config requires explicit persistent XSMOM clock opt-in", () => {
+  assert.equal(readRuntimeConfig(validEnvironment({
+    XSMOM_REBALANCE_CLOCK_MODE: "persistent"
+  })).xsmomRebalanceClockMode, "persistent");
+  assert.throws(() => readRuntimeConfig(validEnvironment({
+    XSMOM_REBALANCE_CLOCK_MODE: "enabled"
+  })), /XSMOM_REBALANCE_CLOCK_MODE/);
+  assert.throws(() => readRuntimeConfig(validEnvironment({
+    XSMOM_REBALANCE_CLOCK_MODE: "PERSISTENT"
+  })), /XSMOM_REBALANCE_CLOCK_MODE/);
 });
 
 test("runtime config requires one dashboard username and a bounded bcrypt hash", () => {

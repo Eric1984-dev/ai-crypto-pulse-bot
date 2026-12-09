@@ -34,6 +34,8 @@ function createFixture({
   failInterval = null,
   failContext = false,
   latestXsmomTradeAt = null,
+  lastXsmomRebalanceAt = null,
+  xsmomRebalanceClockMode = "legacy",
   snapshotAgeMs = 30_000,
   nowValues = null
 } = {}) {
@@ -84,11 +86,16 @@ function createFixture({
     async listSnapshots() {
       return snapshots;
     },
-    async listPaperStrategyContext() {
+    async listPaperStrategyContext({ xsmomRebalanceClockMode: requestedClockMode } = {}) {
       if (failContext) {
         throw new Error("strategy context failure");
       }
-      return { openPositions: [], latestXsmomTradeAt };
+      return {
+        openPositions: [],
+        latestXsmomTradeAt,
+        lastXsmomRebalanceAt,
+        requestedClockMode
+      };
     },
     async listLatestCandles(requestedSymbols, interval, { limit, batchIndex }) {
       calls.push({ symbols: [...requestedSymbols], interval, limit, batchIndex });
@@ -109,6 +116,7 @@ function createFixture({
     service: createAiAnalysisService({
       watchedMarketsRepository,
       aiAnalysisRepository,
+      xsmomRebalanceClockMode,
       logger: {
         info(message) {
           logs.push(JSON.parse(message));
@@ -252,6 +260,40 @@ test("strategy errors are logged and do not prevent other strategy decisions fro
   assert.ok(fixture.logs.some(({ event, strategyVersion }) =>
     event === "ai_strategy_signal_failed" && strategyVersion === PAPER_STRATEGIES[2].version
   ));
+  assert.equal(fixture.completedRuns[0].xsmomRebalance, undefined);
+});
+
+test("persistent XSMOM clock advances only after a complete rebalance decision set", async () => {
+  const fixture = createFixture({
+    marketSymbols: MARKET_SYMBOLS,
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: null,
+    latestXsmomTradeAt: new Date(NOW.getTime() - 60_000)
+  });
+
+  const result = await fixture.service.run();
+
+  assert.equal(result.xsmomRebalanceDue, true);
+  assert.equal(fixture.completedRuns[0].xsmomRebalance.clockMode, "persistent");
+  assert.equal(fixture.completedRuns[0].xsmomRebalance.rebalanceDue, true);
+  assert.equal(
+    fixture.completedRuns[0].xsmomRebalance.decisionCount,
+    MARKET_SYMBOLS.length
+  );
+  assert.equal(fixture.completedRuns[0].xsmomRebalance.lastXsmomRebalanceAt, null);
+});
+
+test("failed analysis does not complete or advance the persistent XSMOM clock", async () => {
+  const fixture = createFixture({
+    failInterval: "1h",
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: null
+  });
+
+  await assert.rejects(fixture.service.run(), /database failure/);
+
+  assert.equal(fixture.completedRuns.length, 0);
+  assert.equal(fixture.failedRuns.length, 1);
 });
 
 test("a candle read failure fails before decisions are persisted", async () => {

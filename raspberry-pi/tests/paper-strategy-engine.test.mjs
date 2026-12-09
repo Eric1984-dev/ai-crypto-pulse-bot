@@ -295,6 +295,68 @@ test("daily cross-sectional momentum does not rebalance before the one-day inter
     .every(({ reason }) => reason.startsWith("XSMOM_REBALANCE_NOT_DUE")));
 });
 
+test("persistent XSMOM clock ignores a recent SELL and is due at the 24-hour boundary", () => {
+  const rows = Array.from({ length: 6 }, (_, index) =>
+    createMarketData(`COIN${index + 1}-EUR`)
+  );
+  const result = analyze(rows, {
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: new Date(NOW.getTime() - XSMOM_REBALANCE_INTERVAL_MS),
+    latestXsmomTradeAt: new Date(NOW.getTime() - 60_000)
+  });
+
+  assert.equal(result.xsmomRebalanceDue, true);
+  assert.ok(result.decisions
+    .filter(({ strategy_version }) => strategy_version === PAPER_STRATEGIES[2].version)
+    .every(({ indicators }) => indicators.rebalanceDue === true));
+});
+
+test("persistent XSMOM clock treats empty state as due even after a recent trade", () => {
+  const rows = Array.from({ length: 6 }, (_, index) =>
+    createMarketData(`COIN${index + 1}-EUR`)
+  );
+  const result = analyze(rows, {
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: null,
+    latestXsmomTradeAt: new Date(NOW.getTime() - 60_000)
+  });
+
+  assert.equal(result.xsmomRebalanceDue, true);
+});
+
+test("a future persistent XSMOM timestamp fails closed without a strategy error", () => {
+  const result = analyze([createMarketData("SOL-EUR")], {
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: new Date(NOW.getTime() + 1)
+  });
+
+  assert.equal(result.xsmomRebalanceDue, false);
+  assert.equal(result.strategyErrors.some(({ strategyVersion }) =>
+    strategyVersion === PAPER_STRATEGIES[2].version), false);
+  assert.equal(
+    decisionFor(result, PAPER_STRATEGIES[2].version, "SOL-EUR").indicators.rebalanceDue,
+    false
+  );
+});
+
+test("legacy XSMOM decision JSON remains byte-for-byte unchanged", () => {
+  const result = analyze([createMarketData("SOL-EUR")], {
+    latestXsmomTradeAt: new Date(NOW.getTime() - 60_000)
+  });
+  const xsmomDecision = decisionFor(result, PAPER_STRATEGIES[2].version, "SOL-EUR");
+
+  assert.equal(JSON.stringify(xsmomDecision),
+    "{\"symbol\":\"SOL-EUR\",\"decision\":\"HOLD\",\"confidence\":0,"
+    + "\"reason\":\"XSMOM_REBALANCE_NOT_DUE: CryptoPulse Cross-Sectional Momentum Daily "
+    + "(3.1.1-xsmom-daily).\",\"indicators\":{\"strategyVersion\":\"3.1.1-xsmom-daily\","
+    + "\"universeEligible\":true,\"exclusionReason\":null,\"marketData\":{\"available\":true,"
+    + "\"reason\":null,\"capturedAt\":\"2026-03-20T11:59:30.000Z\"},\"return3dPct\":0.7705,"
+    + "\"return7dPct\":1.8166,\"rank\":1,\"rebalanceDue\":false,"
+    + "\"positiveAbsoluteMomentum\":true,\"maxEntryReturn3dPct\":40},"
+    + "\"strategy_name\":\"CryptoPulse Cross-Sectional Momentum Daily\","
+    + "\"strategy_version\":\"3.1.1-xsmom-daily\"}");
+});
+
 test("mean-reversion buys oversold 15m RSI only with above-average volume", () => {
   const data = createMarketData("SOL-EUR");
   const fifteenMinuteCandles = data.candles.filter(({ interval }) => interval === "15m");

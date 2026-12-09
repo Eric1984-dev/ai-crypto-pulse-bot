@@ -431,3 +431,81 @@ test("legacy XSMOM positions remain valid and share the new daily rebalance cloc
   ]);
   assert.match(tradeQuery.sql, /strategy_version = ANY\(\$2::text\[\]\)/);
 });
+
+test("persistent XSMOM context reads only stored rebalance state and survives repository restart", async () => {
+  const portfolioId = "00000000-0000-4000-8000-000000000100";
+  const persistedAt = "2026-03-19T12:00:00.000Z";
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('LEFT JOIN public."AI_Crypto_Bot_Positions"')) {
+        return { rows: [{ portfolio_id: portfolioId, symbol: null }] };
+      }
+      if (sql.includes('AI_Crypto_Bot_Strategy_Rebalance_State')) {
+        return { rows: [{ last_rebalance_at: persistedAt }] };
+      }
+      if (sql.includes('MAX(trade.created_at)')) {
+        return { rows: [{ latest_trade_at: "2026-03-20T11:59:00.000Z" }] };
+      }
+      return { rows: [] };
+    }
+  });
+  const firstRepository = new AiAnalysisRepository(pool, { logger });
+  const restartedRepository = new AiAnalysisRepository(pool, { logger });
+
+  const beforeRestart = await firstRepository.listPaperStrategyContext({
+    xsmomRebalanceClockMode: "persistent"
+  });
+  const afterRestart = await restartedRepository.listPaperStrategyContext({
+    xsmomRebalanceClockMode: "persistent"
+  });
+
+  assert.equal(beforeRestart.lastXsmomRebalanceAt, persistedAt);
+  assert.equal(afterRestart.lastXsmomRebalanceAt, persistedAt);
+  assert.equal(beforeRestart.latestXsmomTradeAt, undefined);
+  assert.equal(afterRestart.latestXsmomTradeAt, undefined);
+  assert.equal(pool.calls.filter(({ sql }) =>
+    sql.includes('AI_Crypto_Bot_Strategy_Rebalance_State')).length, 2);
+  assert.equal(pool.calls.some(({ sql }) => sql.includes('MAX(trade.created_at)')), false);
+});
+
+test("persistent clock update is part of successful run completion and checks linked decisions", async () => {
+  const pool = createPool({
+    query: async (sql) => sql.includes('UPDATE public."AI_Crypto_Bot_Analysis_Runs"')
+      ? { rows: [{ analysis_run_id: ANALYSIS_RUN_ID }], rowCount: 1 }
+      : sql.includes('INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"')
+        ? { rows: [{ portfolio_id: "00000000-0000-4000-8000-000000000100" }], rowCount: 1 }
+        : { rows: [], rowCount: 0 }
+  });
+  const repository = new AiAnalysisRepository(pool, { logger });
+
+  await repository.completeAnalysisRun({
+    analysisRunId: ANALYSIS_RUN_ID,
+    completedAt: new Date("2026-03-20T12:00:01.000Z"),
+    marketUniverse: ["BTC-EUR"],
+    analyzedMarkets: 1,
+    decisionsGenerated: 4,
+    decisionsStored: 4,
+    xsmomRebalance: {
+      clockMode: "persistent",
+      strategyVersion: "3.1.1-xsmom-daily",
+      rebalanceDue: true,
+      decisionCount: 1
+    }
+  });
+
+  const stateWrite = pool.calls.find(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"'));
+  assert.ok(stateWrite);
+  assert.ok(pool.calls.indexOf(stateWrite) > pool.calls.findIndex(({ sql }) =>
+    sql.includes('UPDATE public."AI_Crypto_Bot_Analysis_Runs"')));
+  assert.ok(pool.calls.some(({ sql }) => sql === "COMMIT"));
+  assert.match(stateWrite.sql, /AI_Crypto_Bot_Analysis_Run_Decisions/);
+  assert.match(stateWrite.sql, /AI_Crypto_Bot_AI_Decisions/);
+  assert.deepEqual(stateWrite.values, [
+    ANALYSIS_RUN_ID,
+    "3.1.1-xsmom-daily",
+    new Date("2026-03-20T12:00:01.000Z"),
+    "00000000-0000-4000-8000-000000000100",
+    1
+  ]);
+});
