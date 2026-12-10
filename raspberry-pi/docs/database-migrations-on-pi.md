@@ -82,7 +82,7 @@ sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
 ```
 
 Gebruik deze vorm niet voor migraties die sessie-instellingen vereisen, zoals
-Phase 8.21 en Phase 8.26; volg daarvoor hun specifieke `psql`-stappen verderop.
+Phase 8.21, Phase 8.26 en Phase 8.28; volg daarvoor hun specifieke `psql`-stappen verderop.
 Voer verificatiequery's bij voorkeur in een interactieve `psql`-sessie uit,
 zodat PowerShell en SSH geen aanhalingstekens uit mixed-case PostgreSQL-
 identifiers kunnen verwijderen. Open die met `ssh -t` als je nog geen
@@ -1079,12 +1079,11 @@ metadata, backfills and requires execution-audit strategy versions, extends
 audit/trade reason constraints, and registers the version in the existing
 forward-metrics view. It creates no tables and does not reset paper history.
 Operator-shared output on 2026-12-10 confirms the migration checks passed on
-the Pi, whose checkout is at `149b8bb`; `cryptopulse-runtime.service` was
-reported active after its 20:45 CET start. This verifies the reported database
-and systemd state only. Application-level scalper activity and the static
-dashboard deployment remain unverified. The stop preceding migration exceeded
-systemd's timeout and the process was force-killed; graceful shutdown remains
-a follow-up. Do not rerun Phase 8.27 on this Pi.
+the Pi, whose checkout is at `149b8bb`. Subsequent startup failed because the
+configured `PAPER_DATABASE_USER` lacks SELECT on the new audit
+`strategy_version` column. The systemd restart loop was stopped, and the API
+does not listen on port 3002 until the Phase 8.28 grant is applied. Do not
+rerun Phase 8.27 on this Pi.
 
 For an environment where Phase 8.27 has not yet been applied, first review the
 SQL and verify a backup. Keep the runtime stopped while applying and verifying
@@ -1138,10 +1137,91 @@ The audit and missing-metadata counts must be zero; the metrics query and
 trigger lookup must each return one row. Confirm the trigger is enabled. For
 an environment not yet deployed, install the matching Pi runtime and static
 dashboard through the operator's normal process, keeping PAPER mode active
-and `ENABLE_LIVE_TRADING=false`. For the current Pi, the runtime service has
-been reported active, but verify the effective live-trading setting and
-application-level behavior before considering the pilot active: strategy
-version, fresh/stale BTC and candle handling, audit attribution, per-strategy
-caps, immutable position metadata, exit reasons, one closed-position outcome
-per position in Analytics, recommendation attribution, and dashboard/JSONL
-display. Do not infer profitability from successful migration or deployment.
+and `ENABLE_LIVE_TRADING=false`. For the current Pi, apply Phase 8.28 and
+verify the runtime/API and dashboard authentication before considering the
+pilot active. Do not infer profitability from a successful migration or
+service start.
+
+## Phase 8.28 Inventory Scalper paper-role audit-column grant
+
+Phase 8.28 fixes the runtime contract failure observed after Phase 8.27:
+`PAPER_TRADING_CONTRACT_INVALID` with
+`MISSING_PAPER_EXECUTION_AUDIT_SELECT_COLUMN_PRIVILEGE:strategy_version`.
+It grants the configured `PAPER_DATABASE_USER` SELECT on only the
+`strategy_version` column of `AI_Crypto_Bot_Paper_Execution_Audit`. It changes
+no table data or schema and does not grant table-wide SELECT. Keep the runtime
+stopped until the grant is applied and verified.
+
+Use the exact role name from the Pi-local `.env`; do not display or share the
+password. After pulling the commit containing this migration and making a
+verified backup, open `psql` as the schema owner:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+grep '^PAPER_DATABASE_USER=' .env
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+```
+
+At the `psql` prompt, set the GUC to the exact `PAPER_DATABASE_USER` role
+shown by the first command, then apply the migration:
+
+```sql
+SELECT pg_catalog.set_config(
+  'cryptopulse.paper_database_user',
+  'REPLACE_WITH_PAPER_DATABASE_USER',
+  false
+);
+\i migrations/phase-8.28-inventory-scalper-audit-select.sql
+```
+
+Do not submit the placeholder literally. Require `COMMIT`; stop on any error
+and do not rerun blindly. Verify the four required audit-column privileges
+while preserving the non-table-wide grant:
+
+```sql
+SELECT
+  pg_catalog.has_column_privilege(
+    'REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+    'evaluation_run_id', 'SELECT'
+  ) AS can_select_evaluation_run_id,
+  pg_catalog.has_column_privilege(
+    'REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+    'portfolio_id', 'SELECT'
+  ) AS can_select_portfolio_id,
+  pg_catalog.has_column_privilege(
+    'REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+    'decision_id', 'SELECT'
+  ) AS can_select_decision_id,
+  pg_catalog.has_column_privilege(
+    'REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+    'strategy_version', 'SELECT'
+  ) AS can_select_strategy_version,
+  pg_catalog.has_table_privilege(
+    'REPLACE_WITH_PAPER_DATABASE_USER',
+    'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+    'SELECT'
+  ) AS has_table_wide_select;
+```
+
+The four column results must be `true`; `has_table_wide_select` must remain
+`false`. Exit with `\q`, then clear the stopped unit's failure state and start
+the runtime:
+
+```bash
+sudo systemctl reset-failed cryptopulse-runtime.service
+sudo systemctl start cryptopulse-runtime.service
+sudo systemctl --no-pager --full status cryptopulse-runtime.service
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' \
+  http://127.0.0.1:3002/api/v1/auth/session
+```
+
+Require `active (running)` and `HTTP 401` for the unauthenticated local
+session check. Inspect recent journal entries for successful startup and no
+`PAPER_TRADING_CONTRACT_INVALID` before testing dashboard login. If startup
+fails or the local API is still unavailable, stop the restart loop and
+diagnose the new error before proceeding. The static Vercel dashboard rollout
+is separate.

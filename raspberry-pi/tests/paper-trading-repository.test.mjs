@@ -592,7 +592,7 @@ test("Phase 8.14 migration backfills exit state and constrains automatic SELL at
   }
 });
 
-test("Phase 8.19, 8.25, and 8.27 preserve exits and register Inventory Scalper", async () => {
+test("Phase 8.19, 8.25, 8.27, and 8.28 preserve exits and register Inventory Scalper", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -700,6 +700,30 @@ test("Phase 8.19, 8.25, and 8.27 preserve exits and register Inventory Scalper",
       "utf8"
     );
     await database.exec(inventoryScalperMigration);
+    await database.query(
+      "SELECT pg_catalog.set_config('cryptopulse.paper_database_user', $1, false)",
+      ["paper_writer"]
+    );
+    const inventoryScalperAuditGrantMigration = await readFile(
+      new URL("../migrations/phase-8.28-inventory-scalper-audit-select.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(inventoryScalperAuditGrantMigration);
+    const strategyVersionPrivilege = await database.query(`
+      SELECT pg_catalog.has_column_privilege(
+        'paper_writer',
+        'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+        'strategy_version',
+        'SELECT'
+      ) AS can_select,
+      pg_catalog.has_table_privilege(
+        'paper_writer',
+        'public."AI_Crypto_Bot_Paper_Execution_Audit"',
+        'SELECT'
+      ) AS can_select_table
+    `);
+    assert.equal(strategyVersionPrivilege.rows[0].can_select, true);
+    assert.equal(strategyVersionPrivilege.rows[0].can_select_table, false);
 
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit"

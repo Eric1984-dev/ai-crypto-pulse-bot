@@ -154,6 +154,22 @@ test("paper trading contract requires SELECT on audit conflict-key columns", () 
   ));
 });
 
+test("paper trading contract requires SELECT on the audit strategy-version column", () => {
+  const snapshot = createSnapshot({
+    columnPrivileges: createSnapshot().columnPrivileges.map((privilege) =>
+      privilege.column_name === "strategy_version"
+        ? { ...privilege, can_select: false }
+        : privilege)
+  });
+
+  const result = evaluatePaperTradingDatabaseContract(snapshot, "ai_crypto_bot_store");
+
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes(
+    "MISSING_PAPER_EXECUTION_AUDIT_SELECT_COLUMN_PRIVILEGE:strategy_version"
+  ));
+});
+
 test("paper trading contract requires read-only candle access for exit ATR", () => {
   const snapshot = createSnapshot({
     tablePrivileges: createSnapshot().tablePrivileges.map((table) =>

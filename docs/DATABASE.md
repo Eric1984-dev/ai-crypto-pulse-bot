@@ -62,12 +62,19 @@ constraints, and registers the version in the existing
 `AI_Crypto_Bot_Strategy_Forward_Metrics` view. It creates no tables and does
 not reset paper data.
 
-The migration and matching runtime/API are local only. Do not start the new
-runtime until an authorized operator has reviewed and applied the migration
-using the [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
-The migration is transactional and expects the existing audit/reason
-constraints and strategy-forward-metrics view; stop on any unexpected schema
-collision and inspect rather than retrying with `IF NOT EXISTS`.
+Operator-shared output on 2026-12-10 confirms the Phase 8.27 schema checks
+passed on the Pi. Runtime startup then failed because the configured
+`PAPER_DATABASE_USER` lacks SELECT on the new audit `strategy_version` column;
+the systemd restart loop was stopped. The corrective
+[Phase 8.28 migration](../raspberry-pi/migrations/phase-8.28-inventory-scalper-audit-select.sql)
+grants SELECT on only that column to the configured paper role. It changes no
+table data or schema and does not grant table-wide SELECT. Follow the
+[Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md)
+before restarting the runtime.
+
+Phase 8.27 is transactional and expects the existing audit/reason constraints
+and strategy-forward-metrics view; stop on any unexpected schema collision
+and inspect rather than retrying with `IF NOT EXISTS`.
 
 ## Naming
 

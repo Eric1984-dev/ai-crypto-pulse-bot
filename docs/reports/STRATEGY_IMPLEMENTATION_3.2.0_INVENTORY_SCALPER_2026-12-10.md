@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10
 
-**Status:** Implemented and focused-tested locally; operator-shared Pi output confirms Phase 8.27 verification and runtime commit `149b8bb` active on 2026-12-10. Static dashboard deployment and application-level scalper behavior remain unverified.
+**Status:** Implemented and focused-tested locally; Phase 8.27 schema checks passed on the Pi, but runtime startup is blocked by a missing paper-role SELECT grant on the new audit column. Phase 8.28 is the corrective migration; runtime and dashboard access remain unavailable until it is applied and verified.
 
 **Trading mode:** Paper only. No live execution was introduced.
 
@@ -21,12 +21,15 @@ entries per market per UTC day. Each position stores immutable entry/target/
 stop/expiry metadata. The strategy version is retained from decision and
 execution through Analytics, recommendations, UI, and JSONL export.
 
-This report documents an implementation and operator-reported deployment,
-**not a verified strategy activation or profitability result**. Shared output
-confirms the Pi checkout at `149b8bb`, successful Phase 8.27 verification, and
-the systemd service active after startup. Application-level scalper decisions
-or executions and the static dashboard deployment have not been verified. No
-prospective scalper trades or closed-position results have been verified.
+This report documents an implementation, **not an activated strategy or
+profitability result**. Shared output confirms the Pi checkout at `149b8bb`
+and successful Phase 8.27 schema checks. Runtime startup then failed its
+database contract because the configured `PAPER_DATABASE_USER` lacks `SELECT`
+on `AI_Crypto_Bot_Paper_Execution_Audit.strategy_version`. The operator stopped
+the systemd restart loop; without the runtime API listening, Vercel cannot
+verify the dashboard session. Phase 8.28 grants only this column to the
+configured paper role. No prospective scalper trades or closed-position
+results have been verified.
 
 ## Implemented strategy rules
 
@@ -150,7 +153,8 @@ database.
 ## Not validated
 
 - Independent production verification; the reported migration results and active service state were operator-shared.
-- Application-level scalper activity, including decisions, executions, open/closed positions, and strategy attribution after startup.
+- Pi runtime startup and application-level scalper activity, including decisions, executions, open/closed positions, and strategy attribution.
+- Successful dashboard authentication after runtime recovery.
 - Vercel/static-dashboard deployment.
 - The effective production value of `ENABLE_LIVE_TRADING`.
 - Graceful runtime shutdown; the deployment stop exceeded systemd's stop timeout and the process was force-killed.
@@ -165,21 +169,21 @@ database.
 
 ## Rollout boundary and forward evaluation
 
-Operator-shared output dated 2026-12-10 confirms the Pi checkout at `149b8bb`,
-successful Phase 8.27 checks (zero missing audit strategy versions and scalper
-position metadata, the forward-metrics row present, and the immutability
-trigger enabled), and `cryptopulse-runtime.service` active after startup.
-This confirms the reported database and service state, not application-level
-scalper behavior. The preceding stop exceeded systemd's timeout and was
-force-killed; graceful shutdown remains unverified. The static dashboard
-deployment is separate and has not been confirmed. See the
-[Pi migration procedure](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-827-inventory-scalper-metadata-and-attribution).
+Operator-shared output dated 2026-12-10 confirms the Pi checkout at `149b8bb`
+and successful Phase 8.27 schema checks. Runtime startup failed because
+`PAPER_DATABASE_USER` lacks the `SELECT` column privilege on
+`AI_Crypto_Bot_Paper_Execution_Audit.strategy_version`; systemd repeatedly
+restarted the failing process until the operator stopped the service. The
+dashboard authentication error is a consequence of the API not listening.
+Apply and verify the corrective
+[Phase 8.28 migration](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-828-inventory-scalper-audit-select-grant)
+before restarting the runtime. The static dashboard deployment is separate
+and remains unconfirmed.
 
-Before considering the pilot behavior verified, confirm PAPER mode and
-`ENABLE_LIVE_TRADING=false`, then verify fresh/stale BTC and candle behavior,
-entry caps, audit/trade/position version agreement, persisted exit metadata,
-automatic exit reasons, Analytics attribution, recommendation evidence, and
-dashboard/JSONL display.
+After recovery, confirm PAPER mode and `ENABLE_LIVE_TRADING=false`, then verify
+fresh/stale BTC and candle behavior, entry caps, audit/trade/position version
+agreement, persisted exit metadata, automatic exit reasons, Analytics
+attribution, recommendation evidence, and dashboard/JSONL display.
 
 Use the existing project evaluation rule: review after at least four weeks
 and 30 distinct closed positions for this strategy. Fewer than 30 means **too
