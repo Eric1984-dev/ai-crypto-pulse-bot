@@ -1079,11 +1079,13 @@ metadata, backfills and requires execution-audit strategy versions, extends
 audit/trade reason constraints, and registers the version in the existing
 forward-metrics view. It creates no tables and does not reset paper history.
 Operator-shared output on 2026-12-10 confirms the migration checks passed on
-the Pi, whose checkout is at `149b8bb`. Subsequent startup failed because the
-configured `PAPER_DATABASE_USER` lacks SELECT on the new audit
-`strategy_version` column. The systemd restart loop was stopped, and the API
-does not listen on port 3002 until the Phase 8.28 grant is applied. Do not
-rerun Phase 8.27 on this Pi.
+the Pi, whose checkout was at `149b8bb`. The first runtime startup then failed
+because the configured `PAPER_DATABASE_USER` lacked SELECT on the new audit
+`strategy_version` column. The operator applied Phase 8.28; later output
+showed `runtime_started` on port 3002, an unauthenticated local session
+response of `401`, and restored dashboard access. Do not rerun Phase 8.27 or
+8.28 on this Pi. The static Vercel dashboard update and scalper behavior
+remain unverified.
 
 For an environment where Phase 8.27 has not yet been applied, first review the
 SQL and verify a backup. Keep the runtime stopped while applying and verifying
@@ -1137,10 +1139,11 @@ The audit and missing-metadata counts must be zero; the metrics query and
 trigger lookup must each return one row. Confirm the trigger is enabled. For
 an environment not yet deployed, install the matching Pi runtime and static
 dashboard through the operator's normal process, keeping PAPER mode active
-and `ENABLE_LIVE_TRADING=false`. For the current Pi, apply Phase 8.28 and
-verify the runtime/API and dashboard authentication before considering the
-pilot active. Do not infer profitability from a successful migration or
-service start.
+and `ENABLE_LIVE_TRADING=false`. For the current Pi, operator-shared output
+confirms runtime/API startup and dashboard authentication after Phase 8.28.
+Verify application-level strategy behavior before considering the pilot
+active. Do not infer profitability from a successful migration or service
+start.
 
 ## Phase 8.28 Inventory Scalper paper-role audit-column grant
 
@@ -1151,6 +1154,11 @@ It grants the configured `PAPER_DATABASE_USER` SELECT on only the
 `strategy_version` column of `AI_Crypto_Bot_Paper_Execution_Audit`. It changes
 no table data or schema and does not grant table-wide SELECT. Keep the runtime
 stopped until the grant is applied and verified.
+
+The operator reports applying this migration on the Pi on 2026-12-10. The
+runtime subsequently logged `runtime_started`, the local unauthenticated
+session endpoint returned `401`, and dashboard access was restored. Do not
+reapply Phase 8.28 on that Pi.
 
 Use the exact role name from the Pi-local `.env`; do not display or share the
 password. After pulling the commit containing this migration and making a

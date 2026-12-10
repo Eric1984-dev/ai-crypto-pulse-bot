@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10
 
-**Status:** Implemented and focused-tested locally; Phase 8.27 schema checks passed on the Pi, but runtime startup is blocked by a missing paper-role SELECT grant on the new audit column. Phase 8.28 is the corrective migration; runtime and dashboard access remain unavailable until it is applied and verified.
+**Status:** Implemented and focused-tested locally; operator-shared output confirms the Phase 8.28 grant, Pi runtime startup, local authentication endpoint, and restored dashboard access. Strategy activity and the static Vercel dashboard update remain unverified.
 
 **Trading mode:** Paper only. No live execution was introduced.
 
@@ -21,15 +21,14 @@ entries per market per UTC day. Each position stores immutable entry/target/
 stop/expiry metadata. The strategy version is retained from decision and
 execution through Analytics, recommendations, UI, and JSONL export.
 
-This report documents an implementation, **not an activated strategy or
-profitability result**. Shared output confirms the Pi checkout at `149b8bb`
-and successful Phase 8.27 schema checks. Runtime startup then failed its
-database contract because the configured `PAPER_DATABASE_USER` lacks `SELECT`
-on `AI_Crypto_Bot_Paper_Execution_Audit.strategy_version`. The operator stopped
-the systemd restart loop; without the runtime API listening, Vercel cannot
-verify the dashboard session. Phase 8.28 grants only this column to the
-configured paper role. No prospective scalper trades or closed-position
-results have been verified.
+This report documents an implementation and operator-reported deployment,
+**not a strategy-performance result**. The operator applied Phase 8.28's
+column-only grant after Phase 8.27 runtime startup failed its paper-role
+contract. Subsequent output showed `runtime_started` on port 3002 and an
+unauthenticated local auth response of `401`; the operator reports the
+dashboard now opens. A OneSignal backend-error notification was sent while
+startup recovery handled the previously interrupted runtime state. No
+prospective scalper trades or closed-position results have been verified.
 
 ## Implemented strategy rules
 
@@ -153,8 +152,7 @@ database.
 ## Not validated
 
 - Independent production verification; the reported migration results and active service state were operator-shared.
-- Pi runtime startup and application-level scalper activity, including decisions, executions, open/closed positions, and strategy attribution.
-- Successful dashboard authentication after runtime recovery.
+- Application-level scalper activity, including decisions, executions, open/closed positions, and strategy attribution.
 - Vercel/static-dashboard deployment.
 - The effective production value of `ENABLE_LIVE_TRADING`.
 - Graceful runtime shutdown; the deployment stop exceeded systemd's stop timeout and the process was force-killed.
@@ -169,16 +167,15 @@ database.
 
 ## Rollout boundary and forward evaluation
 
-Operator-shared output dated 2026-12-10 confirms the Pi checkout at `149b8bb`
-and successful Phase 8.27 schema checks. Runtime startup failed because
-`PAPER_DATABASE_USER` lacks the `SELECT` column privilege on
-`AI_Crypto_Bot_Paper_Execution_Audit.strategy_version`; systemd repeatedly
-restarted the failing process until the operator stopped the service. The
-dashboard authentication error is a consequence of the API not listening.
-Apply and verify the corrective
-[Phase 8.28 migration](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-828-inventory-scalper-audit-select-grant)
-before restarting the runtime. The static dashboard deployment is separate
-and remains unconfirmed.
+Operator-shared output dated 2026-12-10 confirms Phase 8.28 was applied after
+the runtime contract identified a missing paper-role SELECT privilege on the
+audit `strategy_version` column. The runtime subsequently started on port 3002,
+the local unauthenticated session endpoint returned `401`, and dashboard
+access was restored. The OneSignal backend-error notification corresponds to
+startup recovery after the earlier forced shutdown, not by itself to a
+current runtime failure. The static dashboard deployment remains unconfirmed.
+See the
+[Phase 8.28 procedure](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-828-inventory-scalper-paper-role-audit-column-grant).
 
 After recovery, confirm PAPER mode and `ENABLE_LIVE_TRADING=false`, then verify
 fresh/stale BTC and candle behavior, entry caps, audit/trade/position version
