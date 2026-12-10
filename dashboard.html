@@ -323,7 +323,7 @@
         <article class="dashboard-panel" aria-labelledby="paper-strategies-heading">
           <div class="panel-heading">
             <div>
-              <p class="eyebrow">Paper strategy set · v3.1</p>
+              <p class="eyebrow">Paper strategy set · v3.1 + v3.2</p>
               <h2 id="paper-strategies-heading">Current strategies</h2>
             </div>
           </div>
@@ -332,8 +332,9 @@
             <li class="strategy-item strategy-item-donchian"><strong>Donchian 1h · 3.1.0-donchian-1h</strong><span>Looks for the price to rise above its recent 55-hour high. It only signals a possible buy when Bitcoin and Ethereum are both above their own 50-day trend lines.</span></li>
             <li class="strategy-item strategy-item-xsmom"><strong>XSMOM daily · 3.1.1-xsmom-daily</strong><span>Once a day, compares coins that have risen over both the past 3 and 7 days. It can signal a buy for the five strongest when the 3-day gain is no more than 40%, and hold a position while it stays in the top eight.</span></li>
             <li class="strategy-item strategy-item-meanrev"><strong>Mean Reversion 15m · 3.1.0-meanrev-15m</strong><span>Looks for oversold rebounds on closed 15-minute candles: Wilder RSI(14) below 30 and volume above the previous 20-candle average. Requires fresh 24-hour turnover above €500,000 and spread below 0.15%. It has a dedicated €900 budget for up to two €450 positions, with a -0.6% hard stop and a trailing take-profit activated at +0.7% and trailed 0.25% below the high.</span></li>
+            <li class="strategy-item strategy-item-scalper"><strong>Inventory Scalper 5m · 3.2.0-inventory-scalper</strong><span>Looks for a reclaim above the lower band built from the previous 12 completed 5-minute candles, with rising RSI(14) and a close above the prior candle. Requires fresh snapshot liquidity (at least €1,000,000 turnover and at most 0.05% spread), a rising 1-hour EMA50 regime for both the market and BTC-EUR, and a modeled +0.50% net target. Uses one fixed-size position per market and full-position stop, regime, or 30-minute time exits; no scale-ins or partial exits.</span></li>
           </ul>
-          <p class="dashboard-muted">EMA and Donchian use closed 1-hour candles, XSMOM uses daily candles, and Mean Reversion uses closed 15-minute candles plus fresh liquidity data. Exit monitoring separately uses 1-minute candles and 4-hour ATR for the original three strategies. All strategies use the paper portfolio; their separate position and budget limits, cooldowns, and risk checks can block a BUY signal.</p>
+          <p class="dashboard-muted">EMA and Donchian use closed 1-hour candles, XSMOM uses daily candles, Mean Reversion uses closed 15-minute candles plus fresh liquidity data, and Inventory Scalper uses closed 5-minute and 1-hour candles plus a fresh snapshot. The existing exit monitor uses 1-minute candles for all strategies; 4-hour ATR exits apply only to the original three. All strategies use the paper portfolio; their separate position and budget limits, cooldowns, and risk checks can block a BUY signal.</p>
           <a class="dashboard-link" href="/analytics.html">View the strategy signal-to-trade funnel</a>
         </article>
         <details class="dashboard-panel dashboard-list-panel">

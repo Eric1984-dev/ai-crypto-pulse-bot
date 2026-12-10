@@ -858,8 +858,9 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
   assert.match(strategyOverview[1], /3\.1\.1-xsmom-daily/);
   assert.match(strategyOverview[1], /3\.1\.0-meanrev-15m/);
+  assert.match(strategyOverview[1], /3\.2\.0-inventory-scalper/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  for (const strategy of ["ema", "donchian", "xsmom", "meanrev"]) {
+  for (const strategy of ["ema", "donchian", "xsmom", "meanrev", "scalper"]) {
     assert.match(strategyOverview[1], new RegExp(`strategy-item-${strategy}`));
   }
   assert.match(strategyOverview[1], /hourly price trend to turn upward/);
@@ -868,9 +869,12 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /3-day gain is no more than 40%/);
   assert.match(strategyOverview[1], /Wilder RSI\(14\) below 30/);
   assert.match(strategyOverview[1], /turnover above €500,000 and spread below 0\.15%/);
+  assert.match(strategyOverview[1], /modeled \+0\.50% net target/);
+  assert.match(strategyOverview[1], /30-minute time exits/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /1-minute candles and 4-hour ATR/);
+  assert.match(strategyOverview[1], /1-minute candles for all strategies; 4-hour ATR exits apply only to the original three/);
+  assert.match(styles, /\.strategy-item-scalper\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
 

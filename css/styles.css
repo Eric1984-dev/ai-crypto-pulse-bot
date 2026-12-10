@@ -1336,6 +1336,10 @@ a:focus-visible {
   --strategy-color: #75d6a5;
 }
 
+.strategy-item-scalper {
+  --strategy-color: #e89bb7;
+}
+
 .strategy-list > .strategy-item > strong {
   color: var(--strategy-color);
 }
