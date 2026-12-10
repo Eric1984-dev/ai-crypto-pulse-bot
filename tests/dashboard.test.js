@@ -851,9 +851,11 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(html, /Portfolio history/);
   assert.match(html, /data-portfolio-chart/);
   const strategyOverview = html.match(
-    /<article class="dashboard-panel" aria-labelledby="paper-strategies-heading">([\s\S]*?)<\/article>/
+    /<details class="dashboard-panel dashboard-list-panel" aria-labelledby="paper-strategies-heading">([\s\S]*?)<\/details>/
   );
   assert.ok(strategyOverview);
+  assert.match(strategyOverview[1], /<summary class="panel-heading">/);
+  assert.doesNotMatch(strategyOverview[0].match(/^<details[^>]*>/)[0], /\sopen(?:\s|>)/);
   assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
   assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
   assert.match(strategyOverview[1], /3\.1\.1-xsmom-daily/);

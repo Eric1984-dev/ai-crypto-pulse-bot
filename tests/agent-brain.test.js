@@ -386,6 +386,10 @@ test("ANALYZING brightens only the brain while desktop keeps the circuit compact
     /class="circuit-brain-analyzing-highlight"[^>]+clip-path="url\(#circuit-brain-highlight\)"/
   );
   assert.match(
+    brainSource,
+    /<clipPath id="circuit-brain-highlight" clipPathUnits="userSpaceOnUse">\s*<path transform="translate\(0 75\)"/
+  );
+  assert.match(
     styles,
     /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\.circuit-brain-analyzing-highlight\s*\{\s*transition:\s*none;/
   );

@@ -195,7 +195,7 @@
           <image href="/assets/agent-circuit-board.png" x="0" y="0" width="1254" height="1254" filter="url(#circuit-trace-mask-filter)"/>
         </mask>
         <clipPath id="circuit-brain-highlight" clipPathUnits="userSpaceOnUse">
-          <path d="M627 376
+          <path transform="translate(0 75)" d="M627 376
             C598 350 568 345 545 355
             C520 333 485 335 462 356
             C429 360 406 386 401 419
