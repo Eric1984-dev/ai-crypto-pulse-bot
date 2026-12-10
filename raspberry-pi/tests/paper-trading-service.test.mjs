@@ -534,6 +534,36 @@ test("exit-only paper pass evaluates open positions without loading decisions or
   assert.deepEqual(repository.calls, []);
 });
 
+test("exit-only paper pass accepts 1h candles for Inventory Scalper regime checks", async () => {
+  const position = makeInventoryScalperPosition(SYMBOL, 0);
+  const repository = makeRepository({
+    listLatestDecisions: async () => {
+      throw new Error("exit-only pass must not load AI decisions");
+    },
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      captured_at: NOW
+    }],
+    listPositionExitCandles: async () => [{
+      symbol: SYMBOL,
+      interval: "1h",
+      open: "100",
+      high: "101",
+      low: "99",
+      close: "100",
+      timestamp: new Date(NOW.getTime() - 60 * 60 * 1000)
+    }]
+  });
+
+  const result = await makeService(repository).run({ exitOnly: true });
+
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(result.automaticExits, 0);
+  assert.deepEqual(result.openPositions.map(({ symbol }) => symbol), [SYMBOL]);
+});
+
 test("position-symbol lookup reports only open system-portfolio markets", async () => {
   const repository = makeRepository({
     listOpenPositions: async () => [

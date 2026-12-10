@@ -1298,7 +1298,7 @@ function groupExitCandles(candles) {
         "The trailing-exit repository returned a candle with an invalid market."
       );
     }
-    if (!["1m", "4h"].includes(candle.interval)) {
+    if (!["1m", "1h", "4h"].includes(candle.interval)) {
       throw new PaperTradingServiceError(
         "PAPER_TRADING_EXIT_CANDLES_INVALID",
         "The position-exit repository returned an unsupported interval."
