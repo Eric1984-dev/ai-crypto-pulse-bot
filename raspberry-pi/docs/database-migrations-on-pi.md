@@ -1078,14 +1078,19 @@ Phase 8.27 is an additive migration for the experimental, paper-only
 metadata, backfills and requires execution-audit strategy versions, extends
 audit/trade reason constraints, and registers the version in the existing
 forward-metrics view. It creates no tables and does not reset paper history.
-This workspace has not applied the migration or deployed the matching runtime
-or static dashboard.
+Operator-shared output on 2026-12-10 confirms the migration checks passed on
+the Pi, whose checkout is at `149b8bb`; `cryptopulse-runtime.service` was
+reported active after its 20:45 CET start. This verifies the reported database
+and systemd state only. Application-level scalper activity and the static
+dashboard deployment remain unverified. The stop preceding migration exceeded
+systemd's timeout and the process was force-killed; graceful shutdown remains
+a follow-up. Do not rerun Phase 8.27 on this Pi.
 
-Do not apply until the operator has reviewed the SQL and verified a backup.
-Keep the runtime stopped while applying and verifying the migration. Use the
-single interactive SSH session and sudo-cache procedure at the top of this
-runbook. Since Phase 8.27 has no session-scoped role settings, apply it as the
-PostgreSQL owner:
+For an environment where Phase 8.27 has not yet been applied, first review the
+SQL and verify a backup. Keep the runtime stopped while applying and verifying
+the migration. Use the single interactive SSH session and sudo-cache procedure
+at the top of this runbook. Since Phase 8.27 has no session-scoped role
+settings, apply it as the PostgreSQL owner:
 
 ```bash
 sudo -u postgres psql \
@@ -1130,12 +1135,13 @@ WHERE trigger.tgrelid = 'public."AI_Crypto_Bot_Positions"'::regclass
 ```
 
 The audit and missing-metadata counts must be zero; the metrics query and
-trigger lookup must each return one row. Confirm the trigger is enabled. Then
-deploy the matching Pi runtime and static dashboard through the operator's
-normal deployment process, keeping PAPER mode active and
-`ENABLE_LIVE_TRADING=false`. Before considering the pilot active, verify the
-runtime's strategy version, fresh/stale BTC and candle behavior, audit
-attribution, per-strategy caps, immutable position metadata, exit reasons,
-one closed-position outcome per position in Analytics, recommendation
-attribution, and dashboard/JSONL display. Do not infer profitability from
-successful migration or deployment.
+trigger lookup must each return one row. Confirm the trigger is enabled. For
+an environment not yet deployed, install the matching Pi runtime and static
+dashboard through the operator's normal process, keeping PAPER mode active
+and `ENABLE_LIVE_TRADING=false`. For the current Pi, the runtime service has
+been reported active, but verify the effective live-trading setting and
+application-level behavior before considering the pilot active: strategy
+version, fresh/stale BTC and candle handling, audit attribution, per-strategy
+caps, immutable position metadata, exit reasons, one closed-position outcome
+per position in Analytics, recommendation attribution, and dashboard/JSONL
+display. Do not infer profitability from successful migration or deployment.

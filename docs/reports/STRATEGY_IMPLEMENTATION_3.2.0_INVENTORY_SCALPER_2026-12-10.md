@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10
 
-**Status:** Implemented and focused-tested locally; production migration, runtime deployment, and static dashboard deployment are pending.
+**Status:** Implemented and focused-tested locally; operator-shared Pi output confirms Phase 8.27 verification and runtime commit `149b8bb` active on 2026-12-10. Static dashboard deployment and application-level scalper behavior remain unverified.
 
 **Trading mode:** Paper only. No live execution was introduced.
 
@@ -21,11 +21,12 @@ entries per market per UTC day. Each position stores immutable entry/target/
 stop/expiry metadata. The strategy version is retained from decision and
 execution through Analytics, recommendations, UI, and JSONL export.
 
-This report documents an implementation, **not an activation or profitability
-result**. Phase 8.27 has not been applied to the production database, the
-matching Pi runtime has not been deployed, and the static dashboard has not
-been deployed. No prospective scalper trades or closed-position results have
-been verified.
+This report documents an implementation and operator-reported deployment,
+**not a verified strategy activation or profitability result**. Shared output
+confirms the Pi checkout at `149b8bb`, successful Phase 8.27 verification, and
+the systemd service active after startup. Application-level scalper decisions
+or executions and the static dashboard deployment have not been verified. No
+prospective scalper trades or closed-position results have been verified.
 
 ## Implemented strategy rules
 
@@ -148,8 +149,11 @@ database.
 
 ## Not validated
 
-- Production application of Phase 8.27 or production schema/data state.
-- Pi runtime deployment, pilot activation, or Vercel/static-dashboard deployment.
+- Independent production verification; the reported migration results and active service state were operator-shared.
+- Application-level scalper activity, including decisions, executions, open/closed positions, and strategy attribution after startup.
+- Vercel/static-dashboard deployment.
+- The effective production value of `ENABLE_LIVE_TRADING`.
+- Graceful runtime shutdown; the deployment stop exceeded systemd's stop timeout and the process was force-killed.
 - Runtime decision frequency, executed entries, closed positions, net expectancy,
   win rate, profit factor, drawdown, or any profitability claim.
 - Actual order-book depth, market impact, fill quality, and spread/slippage
@@ -161,17 +165,18 @@ database.
 
 ## Rollout boundary and forward evaluation
 
-Do not treat the pilot as active until the operator has reviewed and applied
-Phase 8.27 using the documented
-[Pi migration procedure](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-827-inventory-scalper-metadata-and-attribution),
-verified its required columns, constraints, audit attribution, enabled
-immutability trigger, and forward-metrics row, and deployed the matching Pi
-runtime. Deploy the static dashboard separately through the operator-managed
-process. No migration, runtime start, production write, or deployment was
-performed for this report.
+Operator-shared output dated 2026-12-10 confirms the Pi checkout at `149b8bb`,
+successful Phase 8.27 checks (zero missing audit strategy versions and scalper
+position metadata, the forward-metrics row present, and the immutability
+trigger enabled), and `cryptopulse-runtime.service` active after startup.
+This confirms the reported database and service state, not application-level
+scalper behavior. The preceding stop exceeded systemd's timeout and was
+force-killed; graceful shutdown remains unverified. The static dashboard
+deployment is separate and has not been confirmed. See the
+[Pi migration procedure](../../raspberry-pi/docs/database-migrations-on-pi.md#phase-827-inventory-scalper-metadata-and-attribution).
 
-Keep PAPER mode active and `ENABLE_LIVE_TRADING=false`. After operator
-confirmation of rollout, first verify fresh/stale BTC and candle behavior,
+Before considering the pilot behavior verified, confirm PAPER mode and
+`ENABLE_LIVE_TRADING=false`, then verify fresh/stale BTC and candle behavior,
 entry caps, audit/trade/position version agreement, persisted exit metadata,
 automatic exit reasons, Analytics attribution, recommendation evidence, and
 dashboard/JSONL display.
