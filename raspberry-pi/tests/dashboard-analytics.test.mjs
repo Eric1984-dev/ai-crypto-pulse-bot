@@ -36,13 +36,15 @@ function trade(
   realizedPnl,
   createdAt,
   symbol = "BTC-EUR",
-  positionId = null
+  positionId = null,
+  strategyVersion = null
 ) {
   return {
     id,
     symbol,
     position_id: positionId,
     side,
+    strategy_version: strategyVersion,
     ai_decision_id: decisionId,
     quantity,
     realized_pnl: realizedPnl,
@@ -215,6 +217,57 @@ test("analytics preserves a real residual BUY quantity after SELL legs", () => {
   assert.equal(analytics.tradePerformance.unpairedBuyTrades, 1);
   assert.equal(analytics.tradePerformance.openTradesWithoutPosition, 0);
   assert.equal(analytics.dataQuality.unpairedBuyTrades, 1);
+});
+
+test("strategy-version outcomes use originating position attribution and count each closure once", () => {
+  const positionId = "74377646-ec70-4f29-9a94-25ac42b8feeb";
+  const analytics = buildDashboardAnalytics({
+    period: "30d",
+    now,
+    portfolio: null,
+    positions: [{
+      id: positionId,
+      status: "CLOSED",
+      symbol: "BTC-EUR",
+      unrealized_pnl: 0,
+      strategy_version: "3.2.0-inventory-scalper",
+      entry_price: 100,
+      target_price: 102,
+      stop_price: 99,
+      expiry_timestamp: "2026-03-05T00:30:00.000Z",
+      target_net_profit_pct: 0.5
+    }],
+    trades: [
+      trade("scalper-buy", "BUY", null, 2, 0,
+        "2026-03-05T00:00:00.000Z", "BTC-EUR", positionId,
+        "3.2.0-inventory-scalper"),
+      trade("scalper-exit-1", "SELL", null, 1, 0.4,
+        "2026-03-05T00:10:00.000Z", "BTC-EUR", positionId,
+        "3.2.0-inventory-scalper"),
+      trade("scalper-exit-2", "SELL", null, 1, 0.6,
+        "2026-03-05T00:11:00.000Z", "BTC-EUR", positionId,
+        "3.2.0-inventory-scalper")
+    ],
+    decisions: [],
+    snapshots: []
+  });
+
+  const strategy = analytics.strategyVersionPerformance.versions.find(
+    ({ strategyVersion }) => strategyVersion === "3.2.0-inventory-scalper"
+  );
+  assert.ok(strategy);
+  assert.equal(strategy.tradeCount, 1);
+  assert.equal(strategy.realizedPnl, 1);
+  assert.equal(strategy.winRate, 100);
+  assert.deepEqual(strategy.positionMetadata, [{
+    positionId,
+    status: "CLOSED",
+    entryPrice: 100,
+    targetPrice: 102,
+    stopPrice: 99,
+    expiryTimestamp: "2026-03-05T00:30:00.000Z",
+    targetNetProfitPct: 0.5
+  }]);
 });
 
 test("equal-timestamp snapshots use insertion sequence for equity and drawdown order", () => {

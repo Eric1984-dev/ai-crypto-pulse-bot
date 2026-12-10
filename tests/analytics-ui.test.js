@@ -128,6 +128,18 @@ function buildAnalyticsData() {
       openPositions: 2,
       closedPositions: 4
     }],
+    strategyVersionPerformance: {
+      versions: [{
+        strategyName: "Inventory Scalper",
+        strategyVersion: "3.2.0-inventory-scalper",
+        tradeCount: 1,
+        winRate: 100,
+        profitFactor: null,
+        expectancy: 2,
+        realizedPnl: 2,
+        maxDrawdown: 0
+      }]
+    },
     portfolio: {
       growthPercent: 4.5,
       equityCurve: [{ period: "2026-03-20", portfolioValue: 1045, growthPercent: 4.5 }],
@@ -216,6 +228,9 @@ test("analytics page renders EUR metrics, outcome tables, portfolio periods, and
   );
   assert.equal(documentRef.querySelector("[data-analytics-actions]").children[1].children[5].dataset.valueTone, "negative");
   assert.equal(documentRef.querySelector("[data-analytics-strategies]").children.length, 1);
+  const strategyVersions = documentRef.querySelector("[data-analytics-strategy-versions]");
+  assert.equal(strategyVersions.children.length, 1);
+  assert.match(strategyVersions.children[0].children[0].textContent, /3\.2\.0-inventory-scalper/);
   const funnel = documentRef.querySelector("[data-analytics-strategy-funnel]");
   assert.equal(funnel.children.length, 1);
   assert.equal(funnel.children[0].children.length, 10);
@@ -294,7 +309,7 @@ test("analytics tables have accessible captions and scoped column headers", () =
   const html = fs.readFileSync(path.join(__dirname, "..", "analytics.html"), "utf8");
   const tables = [...html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/g)];
 
-  assert.equal(tables.length, 8);
+  assert.equal(tables.length, 9);
   for (const [table] of tables) {
     assert.match(table, /<caption class="visually-hidden">[^<]+<\/caption>/);
     const headers = [...table.matchAll(/<th\b[^>]*>/g)];

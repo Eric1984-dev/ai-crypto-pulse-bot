@@ -16,6 +16,7 @@ function createAnalytics({
   ],
   bySymbol = [],
   strategies = [],
+  strategyVersions = [],
   realizedPnl = 0,
   maxDrawdown = 0,
   snapshotCount = 0
@@ -31,6 +32,7 @@ function createAnalytics({
       bySymbol
     },
     aiPerformance: { confidenceBuckets, strategies },
+    strategyVersionPerformance: { versions: strategyVersions },
     portfolio: { maxDrawdown, snapshotCount }
   };
 }
@@ -80,9 +82,9 @@ test("market, portfolio, risk, and strategy recommendations use evidence and sam
       { symbol: "GAIN-EUR", closedTrades: 20, winRate: 80, realizedPnl: 50 },
       { symbol: "SMALL-EUR", closedTrades: 5, winRate: 0, realizedPnl: -100 }
     ],
-    strategies: [
-      { label: "Weak · 1.0", scoredCount: 50, tradeCount: 50, winRate: 30, netPnl: -120 },
-      { label: "Small · 1.0", scoredCount: 9, tradeCount: 9, winRate: 0, netPnl: -900 }
+    strategyVersions: [
+      { strategyName: "Weak", strategyVersion: "1.0", tradeCount: 50, winRate: 30, realizedPnl: -120 },
+      { strategyName: "Small", strategyVersion: "1.0", tradeCount: 9, winRate: 0, realizedPnl: -900 }
     ],
     realizedPnl: -25,
     maxDrawdown: 8,
@@ -107,12 +109,12 @@ test("recommendation confidence tiers follow 10, 50, and 100 evidence boundaries
     [100, "High"]
   ]) {
     const result = generateRecommendations(createAnalytics({
-      strategies: [{
-        label: "Weak · 1.0",
-        scoredCount: sampleSize,
+      strategyVersions: [{
+        strategyName: "Weak",
+        strategyVersion: "1.0",
         tradeCount: sampleSize,
         winRate: 20,
-        netPnl: -10
+        realizedPnl: -10
       }]
     }));
     assert.equal(result.categories[4].recommendations[0].confidenceLevel, expected);
@@ -128,12 +130,12 @@ test("repeated decision outcomes cannot inflate trade-based confidence threshold
         { label: "80–85", scoredCount: 0, tradeCount: 0, wins: 0, netPnl: 0 },
         { label: "85+", scoredCount: 0, tradeCount: 0, wins: 0, netPnl: 0 }
       ],
-      strategies: [{
-        label: "Repeated · 1.0",
-        scoredCount: 100,
+      strategyVersions: [{
+        strategyName: "Repeated",
+        strategyVersion: "1.0",
         tradeCount: 1,
         winRate: 0,
-        netPnl: -100
+        realizedPnl: -100
       }]
     }));
 
@@ -154,12 +156,12 @@ test("empty metrics are handled as insufficient without fabricating impact", () 
 
 test("recommendations and history exports use generated results without stored history", () => {
   const analytics = createAnalytics({
-    strategies: [{
-      label: "Weak · 1.0",
-      scoredCount: 12,
+    strategyVersions: [{
+      strategyName: "Weak",
+      strategyVersion: "3.2.0-inventory-scalper",
       tradeCount: 12,
       winRate: 25,
-      netPnl: -20
+      realizedPnl: -20
     }]
   });
   const recommendations = getAnalyticsExportRows("recommendations", analytics);
@@ -168,22 +170,23 @@ test("recommendations and history exports use generated results without stored h
   assert.equal(recommendations.rows.length, 1);
   assert.equal(history.rows.length, 1);
   assert.match(history.rows[0][0], /no generation archive/i);
-  assert.equal(recommendations.rows[0][6], "30d");
-  assert.equal(recommendations.rows[0][8], 12);
+  assert.equal(recommendations.rows[0][7], "30d");
+  assert.equal(recommendations.rows[0][2], "3.2.0-inventory-scalper");
+  assert.equal(recommendations.rows[0][9], 12);
 });
 
 test("recommendation CSV streams generated metrics and labels recomputed history", async () => {
   const analytics = createAnalytics({
-    strategies: [{
-      label: "Weak · 1.0",
-      scoredCount: 12,
+    strategyVersions: [{
+      strategyName: "Weak",
+      strategyVersion: "3.2.0-inventory-scalper",
       tradeCount: 12,
       winRate: 25,
-      netPnl: -20
+      realizedPnl: -20
     }]
   });
   for (const [exportType, expected] of [
-    ["recommendations", "Category,Recommendation,Reason"],
+    ["recommendations", "Category,Recommendation,Strategy Version,Reason"],
     ["recommendation-history", "History Type,Category,Recommendation"]
   ]) {
     const response = {
@@ -227,14 +230,14 @@ test("large aggregated market and strategy data stays bounded in recommendation 
     winRate: 20,
     realizedPnl: -(index + 1)
   }));
-  const strategies = Array.from({ length: 10_001 }, (_, index) => ({
-    label: `Strategy ${index}`,
-    scoredCount: 10,
+  const strategyVersions = Array.from({ length: 10_001 }, (_, index) => ({
+    strategyName: `Strategy ${index}`,
+    strategyVersion: `v${index}`,
     tradeCount: 10,
     winRate: 20,
-    netPnl: -(index + 1)
+    realizedPnl: -(index + 1)
   }));
-  const result = generateRecommendations(createAnalytics({ bySymbol: markets, strategies }));
+  const result = generateRecommendations(createAnalytics({ bySymbol: markets, strategyVersions }));
 
   assert.equal(result.categories[1].recommendations.length, 3);
   assert.equal(result.categories[4].recommendations.length, 3);

@@ -91,6 +91,64 @@ function decisionFor(result, strategyVersion, symbol) {
   );
 }
 
+function createScalperMarketData(symbol, {
+  stale5m = false,
+  staleHourly = false
+} = {}) {
+  const data = createMarketData(symbol, {
+    hourly: "up",
+    daily: "flat",
+    staleHourly
+  });
+  const intervalMs = CANDLE_INTERVAL_MS["5m"];
+  const newestStart = Math.floor(NOW.getTime() / intervalMs) * intervalMs
+    - intervalMs * (stale5m ? 4 : 1);
+  const fiveMinuteCandles = Array.from({ length: 14 }, (_, index) => {
+    const close = index < 6 ? 98.5 : 101.5;
+    return {
+      symbol,
+      interval: "5m",
+      open: close,
+      high: close + 1,
+      low: close - 1,
+      close,
+      volume: 100,
+      timestamp: new Date(newestStart - (15 - index) * intervalMs)
+    };
+  });
+  fiveMinuteCandles.push(
+    {
+      symbol,
+      interval: "5m",
+      open: 101.5,
+      high: 101.6,
+      low: 98.4,
+      close: 98.45,
+      volume: 200,
+      timestamp: new Date(newestStart - intervalMs)
+    },
+    {
+      symbol,
+      interval: "5m",
+      open: 98.45,
+      high: 99.4,
+      low: 98.4,
+      close: 99.2,
+      volume: 200,
+      timestamp: new Date(newestStart)
+    }
+  );
+  data.candles.push(...fiveMinuteCandles);
+  data.snapshot = {
+    ...data.snapshot,
+    price: 98.6,
+    volume: 20_000,
+    bid: 98.59,
+    ask: 98.61
+  };
+  return data;
+}
+
 test("EMA 1h requires an upward cross, volume confirmation, and daily EMA50 trend", () => {
   const symbol = "SOL-EUR";
   const data = createMarketData(symbol, { hourly: "cross-up" });
@@ -439,4 +497,55 @@ test("mean-reversion does not create a BUY from a market snapshot older than one
   assert.equal(decision.decision, "WAIT");
   assert.match(decision.reason, /STALE_MARKET_DATA/);
   assert.equal(decision.indicators.meanRevUniverseEligible, false);
+});
+
+test("Inventory Scalper emits a deterministic BUY for a fresh 5m reclaim in bullish BTC and 1h regimes", () => {
+  const market = createScalperMarketData("SOL-EUR");
+  const btc = createScalperMarketData("BTC-EUR");
+  const first = analyze([market, btc]);
+  const repeated = analyze([market, btc]);
+  const decision = decisionFor(
+    first,
+    "3.2.0-inventory-scalper",
+    "SOL-EUR"
+  );
+
+  assert.equal(
+    decision.decision,
+    "BUY",
+    `${decision.reason} ${JSON.stringify(decision.indicators)}`
+  );
+  assert.match(decision.reason, /^INVENTORY_SCALPER_5M_PULLBACK_RECLAIM/);
+  assert.ok(decision.indicators.rsi14 > decision.indicators.previousRsi14);
+  assert.equal(decision.indicators.targetNetProfitPct, 0.5);
+  assert.deepEqual(
+    first.decisions.map(({ symbol, strategy_version, decision: action, reason }) =>
+      [symbol, strategy_version, action, reason]
+    ),
+    repeated.decisions.map(({ symbol, strategy_version, decision: action, reason }) =>
+      [symbol, strategy_version, action, reason]
+    )
+  );
+});
+
+test("Inventory Scalper fails closed for stale BTC regime data and stale 5m candles", () => {
+  const market = createScalperMarketData("SOL-EUR");
+  const staleBtc = createScalperMarketData("BTC-EUR", { staleHourly: true });
+  const btcBlocked = decisionFor(
+    analyze([market, staleBtc]),
+    "3.2.0-inventory-scalper",
+    "SOL-EUR"
+  );
+  assert.equal(btcBlocked.decision, "WAIT");
+  assert.match(btcBlocked.reason, /BTC_REGIME_DATA_UNAVAILABLE/);
+
+  const staleMarket = createScalperMarketData("SOL-EUR", { stale5m: true });
+  const freshBtc = createScalperMarketData("BTC-EUR");
+  const candleBlocked = decisionFor(
+    analyze([staleMarket, freshBtc]),
+    "3.2.0-inventory-scalper",
+    "SOL-EUR"
+  );
+  assert.equal(candleBlocked.decision, "WAIT");
+  assert.match(candleBlocked.reason, /INVENTORY_SCALPER_STALE_5M_CANDLES/);
 });

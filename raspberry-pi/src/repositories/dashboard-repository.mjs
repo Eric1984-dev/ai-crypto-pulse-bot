@@ -51,6 +51,11 @@ const OPEN_POSITIONS_SQL = `
          position.entry_price,
          position.current_price,
          position.unrealized_pnl,
+         COALESCE(position.strategy_version, 'legacy-unknown') AS opened_by_strategy_version,
+         position.target_price,
+         position.stop_price,
+         position.expiry_timestamp,
+         position.target_net_profit_pct,
          position.status,
          position.created_at,
          market_data.price AS current_market_price,
@@ -81,11 +86,19 @@ const OPEN_POSITIONS_SQL = `
 `;
 
 const RECENT_TRADES_SQL = `
-  SELECT id, symbol, side, price, quantity, fees, realized_pnl,
-         execution_reason, created_at
-  FROM public."AI_Crypto_Bot_Trades"
-  WHERE portfolio_id = $1::uuid
-  ORDER BY created_at DESC, id DESC
+  SELECT trade.id, trade.position_id,
+         COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
+         trade.symbol,
+         trade.side, trade.price, trade.quantity, trade.fees, trade.realized_pnl,
+         trade.execution_reason, trade.created_at, position.entry_price,
+         position.target_price, position.stop_price, position.expiry_timestamp,
+         position.target_net_profit_pct
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+    ON position.id = trade.position_id
+   AND position.portfolio_id = trade.portfolio_id
+  WHERE trade.portfolio_id = $1::uuid
+  ORDER BY trade.created_at DESC, trade.id DESC
   LIMIT $2
 `;
 
@@ -196,20 +209,30 @@ const SHADOW_EXIT_SCENARIOS_SQL = `
   LIMIT $2
 `;
 const ANALYTICS_POSITIONS_SQL = `
-  SELECT symbol, status, unrealized_pnl
+  SELECT id, symbol, status, unrealized_pnl, strategy_version,
+         entry_price, target_price, stop_price, expiry_timestamp,
+         target_net_profit_pct
   FROM public."AI_Crypto_Bot_Positions"
   WHERE portfolio_id = $1::uuid
   ORDER BY created_at ASC, id ASC
   LIMIT $2
 `;
 const ANALYTICS_TRADES_SQL = `
-  SELECT id, ai_decision_id, position_id, symbol, side, price, quantity, fees, slippage,
-         realized_pnl, execution_reason, created_at
-  FROM public."AI_Crypto_Bot_Trades"
-  WHERE portfolio_id = $1::uuid
-    AND created_at >= $2::timestamptz
-    AND created_at <= $3::timestamptz
-  ORDER BY symbol ASC, created_at ASC, id ASC
+  SELECT trade.id, trade.ai_decision_id, trade.position_id, trade.symbol,
+         trade.side, trade.price, trade.quantity, trade.fees, trade.slippage,
+         trade.realized_pnl, trade.execution_reason,
+         COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
+         trade.created_at, position.entry_price, position.target_price,
+         position.stop_price, position.expiry_timestamp,
+         position.target_net_profit_pct
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+    ON position.id = trade.position_id
+   AND position.portfolio_id = trade.portfolio_id
+  WHERE trade.portfolio_id = $1::uuid
+    AND trade.created_at >= $2::timestamptz
+    AND trade.created_at <= $3::timestamptz
+  ORDER BY trade.symbol ASC, trade.created_at ASC, trade.id ASC
   LIMIT $4
 `;
 const ANALYTICS_DECISION_SUMMARY_SQL = `
@@ -348,7 +371,7 @@ const ANALYTICS_DECISION_SUMMARY_SQL = `
 `;
 const ANALYTICS_STRATEGY_ACTIVITY_SQL = `
   WITH evaluated_buys AS (
-    SELECT decision.strategy_version,
+    SELECT audit.strategy_version,
            COUNT(*)::text AS buy_attempts,
            COUNT(*) FILTER (WHERE audit.outcome = 'EXECUTED')::text AS executed_entries,
            COUNT(*) FILTER (WHERE audit.outcome = 'DUPLICATE')::text AS duplicate_attempts,
@@ -374,8 +397,8 @@ const ANALYTICS_STRATEGY_ACTIVITY_SQL = `
       AND audit.action = 'BUY'
       AND audit.evaluated_at >= $2::timestamptz
       AND audit.evaluated_at <= $3::timestamptz
-      AND decision.strategy_version IS NOT NULL
-    GROUP BY decision.strategy_version
+      AND audit.strategy_version IS NOT NULL
+    GROUP BY audit.strategy_version
   ),
   open_positions AS (
     SELECT strategy_version,
@@ -529,13 +552,21 @@ const LATEST_ANALYTICS_RUN_SQL = `
   LIMIT 1
 `;
 const BUNDLE_TRADES_SQL = `
-  SELECT id, ai_decision_id, symbol, side, price, quantity, fees, slippage,
-         realized_pnl, execution_reason, created_at
-  FROM public."AI_Crypto_Bot_Trades"
-  WHERE portfolio_id = $1::uuid
-    AND created_at >= $2::timestamptz
-    AND created_at <= $3::timestamptz
-  ORDER BY created_at ASC, id ASC
+  SELECT trade.id, trade.ai_decision_id, trade.position_id,
+         COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
+         trade.symbol, trade.side, trade.price, trade.quantity, trade.fees,
+         trade.slippage, trade.realized_pnl, trade.execution_reason,
+         trade.created_at, position.entry_price, position.target_price,
+         position.stop_price, position.expiry_timestamp,
+         position.target_net_profit_pct
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+    ON position.id = trade.position_id
+   AND position.portfolio_id = trade.portfolio_id
+  WHERE trade.portfolio_id = $1::uuid
+    AND trade.created_at >= $2::timestamptz
+    AND trade.created_at <= $3::timestamptz
+  ORDER BY trade.created_at ASC, trade.id ASC
   LIMIT $4
 `;
 const BUNDLE_DECISIONS_SQL = `
@@ -706,26 +737,35 @@ const BUNDLE_SOURCE_COUNTS_SQL = `
 `;
 const ANALYSIS_EXPORT_PAGE_SQL = Object.freeze({
   trades: `
-    SELECT id, ai_decision_id, symbol, side, price, quantity, fees, slippage,
-           realized_pnl, execution_reason,
-           pg_catalog.to_char(created_at AT TIME ZONE 'UTC',
+    SELECT trade.id, trade.ai_decision_id, trade.position_id,
+           COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
+           trade.symbol, trade.side, trade.price,
+           trade.quantity, trade.fees, trade.slippage, trade.realized_pnl,
+           trade.execution_reason, position.entry_price, position.target_price,
+           position.stop_price, position.expiry_timestamp,
+           position.target_net_profit_pct,
+           pg_catalog.to_char(trade.created_at AT TIME ZONE 'UTC',
              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
-           pg_catalog.to_char(created_at AT TIME ZONE 'UTC',
+           pg_catalog.to_char(trade.created_at AT TIME ZONE 'UTC',
              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_timestamp
-    FROM public."AI_Crypto_Bot_Trades"
-    WHERE portfolio_id = $1::uuid
-      AND created_at <= $2::timestamptz
+    FROM public."AI_Crypto_Bot_Trades" AS trade
+    LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+      ON position.id = trade.position_id
+     AND position.portfolio_id = trade.portfolio_id
+    WHERE trade.portfolio_id = $1::uuid
+      AND trade.created_at <= $2::timestamptz
       AND (
         $3::timestamptz IS NULL
-        OR created_at > $3::timestamptz
-        OR (created_at = $3::timestamptz AND id > $4::uuid)
+        OR trade.created_at > $3::timestamptz
+        OR (trade.created_at = $3::timestamptz AND trade.id > $4::uuid)
       )
-    ORDER BY created_at ASC, id ASC
+    ORDER BY trade.created_at ASC, trade.id ASC
     LIMIT $5
   `,
   positions: `
     SELECT id, symbol, amount, entry_price, current_price, unrealized_pnl,
-           status, created_at,
+           strategy_version, target_price, stop_price, expiry_timestamp,
+           target_net_profit_pct, status, created_at,
            pg_catalog.to_char(created_at AT TIME ZONE 'UTC',
              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_timestamp
     FROM public."AI_Crypto_Bot_Positions"
@@ -757,19 +797,29 @@ const ANALYSIS_EXPORT_PAGE_SQL = Object.freeze({
     LIMIT $4
   `,
   paperExecutionAttempts: `
-    SELECT id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
-           confidence, decision_at, evaluated_at, outcome, reason_code, trade_id,
-           pg_catalog.to_char(evaluated_at AT TIME ZONE 'UTC',
+    SELECT audit.id, audit.evaluation_run_id, audit.portfolio_id,
+           audit.decision_id, audit.symbol, audit.action, audit.confidence,
+           audit.decision_at, audit.evaluated_at, audit.outcome,
+           audit.reason_code, audit.trade_id, audit.strategy_version,
+           position.entry_price, position.target_price, position.stop_price,
+           position.expiry_timestamp, position.target_net_profit_pct,
+           pg_catalog.to_char(audit.evaluated_at AT TIME ZONE 'UTC',
              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_timestamp
-    FROM public."AI_Crypto_Bot_Paper_Execution_Audit"
-    WHERE portfolio_id = $1::uuid
-      AND evaluated_at <= $2::timestamptz
+    FROM public."AI_Crypto_Bot_Paper_Execution_Audit" AS audit
+    LEFT JOIN public."AI_Crypto_Bot_Trades" AS trade
+      ON trade.id = audit.trade_id
+     AND trade.portfolio_id = audit.portfolio_id
+    LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+      ON position.id = trade.position_id
+     AND position.portfolio_id = audit.portfolio_id
+    WHERE audit.portfolio_id = $1::uuid
+      AND audit.evaluated_at <= $2::timestamptz
       AND (
         $3::timestamptz IS NULL
-        OR evaluated_at > $3::timestamptz
-        OR (evaluated_at = $3::timestamptz AND id > $4::uuid)
+        OR audit.evaluated_at > $3::timestamptz
+        OR (audit.evaluated_at = $3::timestamptz AND audit.id > $4::uuid)
       )
-    ORDER BY evaluated_at ASC, id ASC
+    ORDER BY audit.evaluated_at ASC, audit.id ASC
     LIMIT $5
   `,
   portfolioSnapshots: `
@@ -964,18 +1014,18 @@ const MONITORING_SQL = `
     ), 0)::text AS position_count_estimate
 `;
 const HISTORY_SORTS = Object.freeze({
-  newest: "created_at DESC, id DESC",
-  oldest: "created_at ASC, id ASC",
-  market: "symbol ASC, created_at DESC, id DESC",
-  action: "side ASC, created_at DESC, id DESC",
-  "price-high": "price DESC, created_at DESC, id DESC",
-  "price-low": "price ASC, created_at DESC, id DESC",
-  "quantity-high": "quantity DESC, created_at DESC, id DESC",
-  "quantity-low": "quantity ASC, created_at DESC, id DESC",
-  "fees-high": "fees DESC, created_at DESC, id DESC",
-  "fees-low": "fees ASC, created_at DESC, id DESC",
-  "pnl-high": "realized_pnl DESC, created_at DESC, id DESC",
-  "pnl-low": "realized_pnl ASC, created_at DESC, id DESC"
+  newest: "trade.created_at DESC, trade.id DESC",
+  oldest: "trade.created_at ASC, trade.id ASC",
+  market: "trade.symbol ASC, trade.created_at DESC, trade.id DESC",
+  action: "trade.side ASC, trade.created_at DESC, trade.id DESC",
+  "price-high": "trade.price DESC, trade.created_at DESC, trade.id DESC",
+  "price-low": "trade.price ASC, trade.created_at DESC, trade.id DESC",
+  "quantity-high": "trade.quantity DESC, trade.created_at DESC, trade.id DESC",
+  "quantity-low": "trade.quantity ASC, trade.created_at DESC, trade.id DESC",
+  "fees-high": "trade.fees DESC, trade.created_at DESC, trade.id DESC",
+  "fees-low": "trade.fees ASC, trade.created_at DESC, trade.id DESC",
+  "pnl-high": "trade.realized_pnl DESC, trade.created_at DESC, trade.id DESC",
+  "pnl-low": "trade.realized_pnl ASC, trade.created_at DESC, trade.id DESC"
 });
 const EXPORTS = Object.freeze({
   trades: Object.freeze({
@@ -1200,17 +1250,17 @@ export class DashboardRepository {
     const sideFilter = side === "all" ? null : side;
     const searchFilter = search.trim() ? `%${escapeLike(search.trim())}%` : null;
     const filters = [portfolioId, sideFilter, cutoff, searchFilter];
-    const where = `portfolio_id = $1::uuid
-      AND ($2::text IS NULL OR side = $2::text)
-      AND ($3::timestamptz IS NULL OR created_at >= $3::timestamptz)
-      AND ($4::text IS NULL OR symbol ILIKE $4::text ESCAPE '\\')`;
+    const where = `trade.portfolio_id = $1::uuid
+      AND ($2::text IS NULL OR trade.side = $2::text)
+      AND ($3::timestamptz IS NULL OR trade.created_at >= $3::timestamptz)
+      AND ($4::text IS NULL OR trade.symbol ILIKE $4::text ESCAPE '\\')`;
 
     const [countResult, statsResult] = await Promise.all([
       queryReadOnly(
         this.pool,
         `WITH filtered_trades AS (
-           SELECT id, position_id, side
-           FROM public."AI_Crypto_Bot_Trades"
+           SELECT trade.id, trade.position_id, trade.side
+           FROM public."AI_Crypto_Bot_Trades" AS trade
            WHERE ${where}
          ),
          sell_outcomes AS (
@@ -1254,9 +1304,16 @@ export class DashboardRepository {
     const offset = (page - 1) * pageSize;
     const itemsResult = await queryReadOnly(
       this.pool,
-      `SELECT id, symbol, side, price, quantity, fees, realized_pnl,
-              execution_reason, created_at
-       FROM public."AI_Crypto_Bot_Trades"
+      `SELECT trade.id, trade.position_id,
+              COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
+              trade.symbol, trade.side, trade.price, trade.quantity, trade.fees,
+              trade.realized_pnl, trade.execution_reason, trade.created_at,
+              position.entry_price, position.target_price, position.stop_price,
+              position.expiry_timestamp, position.target_net_profit_pct
+       FROM public."AI_Crypto_Bot_Trades" AS trade
+       LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+         ON position.id = trade.position_id
+        AND position.portfolio_id = trade.portfolio_id
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}
        LIMIT $5 OFFSET $6`,
@@ -1365,11 +1422,24 @@ export class DashboardRepository {
       if (!["OPEN", "CLOSED"].includes(row.status) || typeof row.symbol !== "string") {
         throw new RepositoryDataError("invalid analytics position");
       }
-      return {
+      const position = {
+        id: row.id,
         symbol: row.symbol,
         status: row.status,
-        unrealized_pnl: readFiniteNumber(row.unrealized_pnl, "position unrealized P&L")
+        unrealized_pnl: readFiniteNumber(row.unrealized_pnl, "position unrealized P&L"),
+        strategy_version: row.strategy_version || "legacy-unknown"
       };
+      if (position.strategy_version === "3.2.0-inventory-scalper") {
+        position.entry_price = readFiniteNumber(row.entry_price, "scalper entry price");
+        position.target_price = readFiniteNumber(row.target_price, "scalper target price");
+        position.stop_price = readFiniteNumber(row.stop_price, "scalper stop price");
+        position.expiry_timestamp = readTimestamp(row.expiry_timestamp, "scalper expiry");
+        position.target_net_profit_pct = readFiniteNumber(
+          row.target_net_profit_pct,
+          "scalper target net profit"
+        );
+      }
+      return position;
     });
     const trades = tradesResult.rows.slice(0, MAX_ANALYTICS_ROWS).map(normalizeTrade);
     const decisionSummary = normalizeAnalyticsDecisionSummary(decisionSummaryResult.rows);
@@ -1661,7 +1731,7 @@ export class DashboardRepository {
       throw new RepositoryDataError("analysis export source counts are unavailable");
     }
     return Object.freeze({
-      formatVersion: "cryptopulse-analysis-export-v4",
+      formatVersion: "cryptopulse-analysis-export-v5",
       generatedAt,
       asOf: generatedAt,
       fileFormat: "UTF-8 JSON Lines, one source record per line",
@@ -2035,6 +2105,23 @@ function normalizePosition(row) {
   if (typeof row.symbol !== "string" || row.status !== "OPEN") {
     throw new RepositoryDataError("invalid open position");
   }
+  if (typeof row.opened_by_strategy_version !== "string"
+    || row.opened_by_strategy_version.trim() === "") {
+    throw new RepositoryDataError("open position strategy attribution is missing");
+  }
+  if (row.opened_by_strategy_version === "3.2.0-inventory-scalper") {
+    for (const [field, value] of Object.entries({
+      target_price: row.target_price,
+      stop_price: row.stop_price,
+      target_net_profit_pct: row.target_net_profit_pct
+    })) {
+      row[field] = readFiniteNumber(value, `Inventory Scalper position ${field}`);
+    }
+    row.expiry_timestamp = readTimestamp(
+      row.expiry_timestamp,
+      "Inventory Scalper position expiry"
+    );
+  }
   if (row.latest_ai_confidence !== null && row.latest_ai_confidence !== undefined) {
     row.latest_ai_confidence = readFiniteNumber(
       row.latest_ai_confidence,
@@ -2220,8 +2307,23 @@ function normalizeTrade(row) {
   if (row.slippage !== undefined) {
     row.slippage = readFiniteNumber(row.slippage, "trade slippage");
   }
-  if (typeof row.symbol !== "string" || !["BUY", "SELL"].includes(row.side)) {
+  if (typeof row.symbol !== "string" || !["BUY", "SELL"].includes(row.side)
+    || typeof row.strategy_version !== "string" || row.strategy_version.trim() === "") {
     throw new RepositoryDataError("invalid trade row");
+  }
+  if (row.strategy_version === "3.2.0-inventory-scalper") {
+    for (const field of [
+      "entry_price",
+      "target_price",
+      "stop_price",
+      "target_net_profit_pct"
+    ]) {
+      row[field] = readFiniteNumber(row[field], `Inventory Scalper trade ${field}`);
+    }
+    row.expiry_timestamp = readTimestamp(
+      row.expiry_timestamp,
+      "Inventory Scalper trade expiry"
+    );
   }
   row.created_at = readExportTimestamp(row.created_at, "trade timestamp");
   return row;
@@ -2710,7 +2812,8 @@ function normalizePaperExecutionAttempt(row) {
     || !/^[A-Z0-9]+-EUR$/.test(row.symbol)
     || !["BUY", "SELL"].includes(row.action)
     || !["EXECUTED", "SKIPPED", "DUPLICATE"].includes(row.outcome)
-    || typeof row.reason_code !== "string" || row.reason_code.length === 0) {
+    || typeof row.reason_code !== "string" || row.reason_code.length === 0
+    || typeof row.strategy_version !== "string" || row.strategy_version.trim() === "") {
     throw new RepositoryDataError("invalid paper execution audit record");
   }
   return Object.freeze({
@@ -2727,7 +2830,24 @@ function normalizePaperExecutionAttempt(row) {
     evaluated_at: readExportTimestamp(row.evaluated_at, "paper execution evaluation time"),
     outcome: row.outcome,
     reason_code: row.reason_code,
-    trade_id: row.trade_id
+    trade_id: row.trade_id,
+    strategy_version: row.strategy_version,
+    entry_price: row.entry_price === null || row.entry_price === undefined
+      ? null
+      : readFiniteNumber(row.entry_price, "paper execution entry price"),
+    target_price: row.target_price === null || row.target_price === undefined
+      ? null
+      : readFiniteNumber(row.target_price, "paper execution target price"),
+    stop_price: row.stop_price === null || row.stop_price === undefined
+      ? null
+      : readFiniteNumber(row.stop_price, "paper execution stop price"),
+    expiry_timestamp: row.expiry_timestamp === null || row.expiry_timestamp === undefined
+      ? null
+      : readTimestamp(row.expiry_timestamp, "paper execution expiry"),
+    target_net_profit_pct: row.target_net_profit_pct === null
+      || row.target_net_profit_pct === undefined
+      ? null
+      : readFiniteNumber(row.target_net_profit_pct, "paper execution target net profit")
   });
 }
 

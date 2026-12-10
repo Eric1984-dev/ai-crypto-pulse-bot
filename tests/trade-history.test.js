@@ -122,14 +122,23 @@ test("trade history renders all required fields as text and treats buys as unrea
       createTradeRow({
         symbol: "<img src=x>",
         side: "BUY",
+        strategy_version: "3.2.0-inventory-scalper",
         price: "1000",
         quantity: "1",
         fees: "2.5",
         realized_pnl: "0",
+        target_price: "1020",
+        stop_price: "990",
+        expiry_timestamp: "2026-03-20T10:30:00.000Z",
+        target_net_profit_pct: "0.5",
         openPosition: {
           amount: "1",
           entry_price: "1000",
-          current_market_price: "1100"
+          current_market_price: "1100",
+          target_price: "1020",
+          stop_price: "990",
+          expiry_timestamp: "2026-03-20T10:30:00.000Z",
+          target_net_profit_pct: "0.5"
         }
       }),
       createTradeRow({
@@ -188,34 +197,36 @@ test("trade history renders all required fields as text and treats buys as unrea
   assert.match(rows.children[0].children[0].textContent, /12:00/);
   assert.equal(rows.children[0].children[1].textContent, "<img src=x>");
   assert.equal(rows.children[0].children[1].children[0].className, "market-symbol");
-  assert.equal(rows.children[0].children[2].children[0].className, "trade-action-buy");
-  assert.equal(rows.children[1].children[2].children[0].className, "trade-action-sell");
-  assert.equal(rows.children[1].children[2].children[0].dataset.valueTone, "positive");
-  assert.equal(rows.children[4].children[2].children[0].dataset.valueTone, "negative");
+  assert.equal(rows.children[0].children[2].textContent, "3.2.0-inventory-scalper");
+  assert.equal(rows.children[1].children[2].textContent, "legacy-unknown");
+  assert.equal(rows.children[0].children[3].children[0].className, "trade-action-buy");
+  assert.equal(rows.children[1].children[3].children[0].className, "trade-action-sell");
   assert.equal(rows.children[1].children[3].children[0].dataset.valueTone, "positive");
   assert.equal(rows.children[4].children[3].children[0].dataset.valueTone, "negative");
-  assert.match(rows.children[0].children[3].textContent, /1,000\.00$/);
-  assert.match(rows.children[1].children[3].textContent, /1,124\.00$/);
-  assert.match(rows.children[2].children[3].textContent, /0\.98123$/);
-  assert.match(rows.children[3].children[3].textContent, /12\.35$/);
-  assert.match(rows.children[4].children[3].textContent, /69,421\.22$/);
+  assert.equal(rows.children[1].children[4].children[0].dataset.valueTone, "positive");
+  assert.equal(rows.children[4].children[4].children[0].dataset.valueTone, "negative");
+  assert.match(rows.children[0].children[4].textContent, /1,000\.00$/);
+  assert.match(rows.children[1].children[4].textContent, /1,124\.00$/);
+  assert.match(rows.children[2].children[4].textContent, /0\.98123$/);
+  assert.match(rows.children[3].children[4].textContent, /12\.35$/);
+  assert.match(rows.children[4].children[4].textContent, /69,421\.22$/);
   assert.equal(rows.children[0].dataset.tradeSide, "buy");
   assert.equal(rows.children[1].dataset.tradeSide, "sell");
-  assert.equal(rows.children[1].children[7].dataset.valueTone, "positive");
-  assert.equal(rows.children[4].children[7].dataset.valueTone, "negative");
+  assert.equal(rows.children[1].children[8].dataset.valueTone, "positive");
+  assert.equal(rows.children[4].children[8].dataset.valueTone, "negative");
   assert.equal(elements.get('[data-history-value="worstTrade"]').dataset.valueTone, "negative");
   assert.deepEqual(
-    rows.children[0].children[5].children[0].children.map((line) => line.textContent),
+    rows.children[0].children[6].children[0].children.map((line) => line.textContent),
     [
       "Invested Amount: €1,000.00",
       "Fees: €2.50",
       "Total Cost: €1,002.50"
     ]
   );
-  assert.equal(rows.children[0].children[5].children[0].children[1].dataset.valueTone, "warning");
-  assert.equal(rows.children[0].children[6].dataset.valueTone, "warning");
+  assert.equal(rows.children[0].children[6].children[0].children[1].dataset.valueTone, "warning");
+  assert.equal(rows.children[0].children[7].dataset.valueTone, "warning");
   assert.deepEqual(
-    rows.children[1].children[5].children[0].children.map((line) => line.textContent),
+    rows.children[1].children[6].children[0].children.map((line) => line.textContent),
     [
       "Gross Proceeds: €1,124.00",
       "Fees: €2.81",
@@ -223,41 +234,48 @@ test("trade history renders all required fields as text and treats buys as unrea
       "Realized P&L: +€118.69"
     ]
   );
-  assert.equal(rows.children[0].children[9].textContent, "OPEN");
-  assert.equal(rows.children[0].children[7].textContent, "+€100.00 (+10.00%)");
-  assert.deepEqual(
-    rows.children[0].children[8].children[0].children.map((line) => line.textContent),
-    [
-      "Entry Price: €1,000.00",
-      "Current Price: €1,100.00",
-      "Unrealized P&L: +€100.00 (+10.00%)"
-    ]
-  );
+  assert.equal(rows.children[0].children[10].textContent, "OPEN");
+  assert.equal(rows.children[0].children[8].textContent, "+€100.00 (+10.00%)");
+  const openPositionDetails = rows.children[0].children[9].children[0].children
+    .map((line) => line.textContent);
+  assert.deepEqual(openPositionDetails.slice(0, 4), [
+    "OPENED BY: 3.2.0-inventory-scalper",
+    "Net Target: +0.50%",
+    "Target Price: €1,020.00",
+    "Stop Price: €990.00"
+  ]);
+  assert.match(openPositionDetails[4], /^Expires: /);
+  assert.deepEqual(openPositionDetails.slice(5), [
+    "Entry Price: €1,000.00",
+    "Current Price: €1,100.00",
+    "Unrealized P&L: +€100.00 (+10.00%)"
+  ]);
   assert.equal(
-    rows.children[1].children[9].textContent,
+    rows.children[1].children[10].textContent,
     "CLOSED · ATR Trailing Exit · Paper Trade"
   );
-  assert.equal(rows.children[4].children[9].textContent, "CLOSED · 5% Net-Loss Stop · Paper Trade");
-  assert.match(rows.children[4].children[8].textContent, /5% maximum modeled net loss/);
+  assert.equal(rows.children[4].children[10].textContent, "CLOSED · 5% Net-Loss Stop · Paper Trade");
+  assert.match(rows.children[4].children[9].textContent, /5% maximum modeled net loss/);
   assert.equal(
-    rows.children[2].children[9].textContent,
+    rows.children[2].children[10].textContent,
     "CLOSED · Mean-Reversion -0.6% Stop · Paper Trade"
   );
-  assert.match(rows.children[2].children[8].textContent, /hard stop at -0.6%/);
+  assert.match(rows.children[2].children[9].textContent, /hard stop at -0.6%/);
   assert.equal(
-    rows.children[3].children[9].textContent,
+    rows.children[3].children[10].textContent,
     "CLOSED · Mean-Reversion Trailing Take Profit · Paper Trade"
   );
-  assert.match(rows.children[3].children[8].textContent, /armed at \+0.7%/);
+  assert.match(rows.children[3].children[9].textContent, /armed at \+0.7%/);
   assert.equal(
-    rows.children[5].children[9].textContent,
+    rows.children[5].children[10].textContent,
     "PARTIAL · +1.0% Net Profit Take · Paper Trade"
   );
-  assert.match(rows.children[5].children[8].textContent, /one-time 50% partial sale/);
-  assert.equal(rows.children[1].children[7].textContent, "+€118.69 (+11.84%)");
+  assert.match(rows.children[5].children[9].textContent, /one-time 50% partial sale/);
+  assert.equal(rows.children[1].children[8].textContent, "+€118.69 (+11.84%)");
   assert.deepEqual(
-    rows.children[1].children[8].children[0].children.map((line) => line.textContent),
+    rows.children[1].children[9].children[0].children.map((line) => line.textContent),
     [
+      "PRODUCED BY: legacy-unknown",
       "Entry Price: €1,002.50",
       "Exit Price: €1,124.00",
       "Exit Rule: strategy-specific ATR trailing stop",

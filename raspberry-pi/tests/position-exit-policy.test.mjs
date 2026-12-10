@@ -12,6 +12,7 @@ const XSMOM_VERSION = "3.0.0-xsmom-slow";
 const FAST_XSMOM_VERSION = "3.1.1-xsmom-daily";
 const PREVIOUS_FAST_XSMOM_VERSION = "3.1.0-xsmom-daily";
 const MEANREV_VERSION = "3.1.0-meanrev-15m";
+const INVENTORY_SCALPER_VERSION = "3.2.0-inventory-scalper";
 
 function fourHourCandles({
   high = "101",
@@ -48,6 +49,34 @@ function oneMinuteCandle({
     close,
     timestamp: new Date(NOW.getTime() - ONE_MINUTE_MS)
   }];
+}
+
+function inventoryScalperPosition(overrides = {}) {
+  return position({
+    strategy_version: INVENTORY_SCALPER_VERSION,
+    entry_price: "100",
+    entry_cost_basis: "100",
+    target_price: "100.5",
+    stop_price: "99",
+    expiry_timestamp: new Date(NOW.getTime() + 30 * ONE_MINUTE_MS),
+    target_net_profit_pct: "0.5",
+    ...overrides
+  });
+}
+
+function oneHourCandles({ belowEma = false } = {}) {
+  const intervalMs = 60 * ONE_MINUTE_MS;
+  const newestStart = NOW.getTime() - intervalMs;
+  return Array.from({ length: 50 }, (_, index) => {
+    const close = belowEma && index > 0 ? 99 : 100;
+    return {
+      open: close,
+      high: close + 0.1,
+      low: close - 0.1,
+      close,
+      timestamp: new Date(newestStart - (49 - index) * intervalMs)
+    };
+  });
 }
 
 function position(overrides = {}) {
@@ -329,6 +358,52 @@ test("mean-reversion 1m monitor arms at +0.7% and trails 0.25% below the high", 
     high_water_price: "100",
     trailing_stop_price: null,
     strategy_version: MEANREV_VERSION
+  });
+
+  test("Inventory Scalper exits the full position at target, hard stop, time stop, or 1h regime invalidation", () => {
+    const target = assessPositionExit(
+      inventoryScalperPosition(),
+      "100",
+      oneMinuteCandle({ open: "100", high: "100.6", low: "100", close: "100.4" }),
+      [],
+      NOW
+    );
+    assert.equal(target.shouldExit, true);
+    assert.equal(target.exitReason, "INVENTORY_SCALPER_TARGET_EXIT");
+    assert.equal(target.shouldTakePartialProfit, false);
+
+    const stop = assessPositionExit(
+      inventoryScalperPosition(),
+      "100",
+      oneMinuteCandle({ open: "100", high: "100.2", low: "98.9", close: "99.2" }),
+      [],
+      NOW
+    );
+    assert.equal(stop.shouldExit, true);
+    assert.equal(stop.exitReason, "INVENTORY_SCALPER_HARD_STOP_EXIT");
+
+    const expiredAt = new Date(NOW.getTime() + 31 * ONE_MINUTE_MS);
+    const timeStop = assessPositionExit(
+      inventoryScalperPosition({ expiry_timestamp: new Date(NOW.getTime() + 30 * ONE_MINUTE_MS) }),
+      "100",
+      [],
+      [],
+      expiredAt
+    );
+    assert.equal(timeStop.shouldExit, true);
+    assert.equal(timeStop.exitReason, "INVENTORY_SCALPER_TIME_STOP_EXIT");
+
+    const regimeExit = assessPositionExit(
+      inventoryScalperPosition(),
+      "100",
+      [],
+      [],
+      NOW,
+      true,
+      oneHourCandles({ belowEma: true })
+    );
+    assert.equal(regimeExit.shouldExit, true);
+    assert.equal(regimeExit.exitReason, "INVENTORY_SCALPER_REGIME_EXIT");
   });
   const armed = assessPositionExit(
     basePosition,

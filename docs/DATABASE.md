@@ -48,6 +48,27 @@ The additive [Phase 8.25 migration](../raspberry-pi/migrations/phase-8.25-xsmom-
 
 The additive [Phase 8.26 migration](../raspberry-pi/migrations/phase-8.26-xsmom-rebalance-clock.sql) creates `AI_Crypto_Bot_Strategy_Rebalance_State`, conditionally backfills only a fully completed `3.1.1-xsmom-daily` run with a complete linked decision set where every eligible decision explicitly records `rebalanceDue=true`, and grants the AI runtime role only SELECT/INSERT/UPDATE on that table. It never uses trade timestamps as backfill evidence. Without qualifying evidence the table stays empty; the persistent runtime treats missing state as due on its first successful analysis. The runtime default remains `XSMOM_REBALANCE_CLOCK_MODE=legacy`; persistent mode requires this migration and explicit operator configuration. A SELL does not update the clock. Only a complete, successful rebalance decision set advances it in the same transaction that marks its analysis run complete. The changed clock can increase rebalance/trading frequency; its return impact is unknown and no profitability improvement is claimed. See the [operator migration and activation procedure](../raspberry-pi/docs/database-migrations-on-pi.md#phase-826-persistent-xsmom-rebalance-clock).
 
+### Phase 8.27 Inventory Scalper metadata and attribution
+
+The additive [Phase 8.27 migration](../raspberry-pi/migrations/phase-8.27-inventory-scalper-metadata.sql)
+adds nullable scalper-only target price, stop price, expiry timestamp, and
+target-net-profit fields to `AI_Crypto_Bot_Positions`, with a constraint that
+requires valid metadata for `3.2.0-inventory-scalper` and forbids those fields
+on other strategy versions. A trigger makes the originating version, entry
+price, target, stop, expiry, and target percentage immutable after creation.
+The migration adds/backfills non-null `strategy_version` on
+`AI_Crypto_Bot_Paper_Execution_Audit`, extends the audit and trade reason
+constraints, and registers the version in the existing
+`AI_Crypto_Bot_Strategy_Forward_Metrics` view. It creates no tables and does
+not reset paper data.
+
+The migration and matching runtime/API are local only. Do not start the new
+runtime until an authorized operator has reviewed and applied the migration
+using the [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
+The migration is transactional and expects the existing audit/reason
+constraints and strategy-forward-metrics view; stop on any unexpected schema
+collision and inspect rather than retrying with `IF NOT EXISTS`.
+
 ## Naming
 
 All application tables, functions, triggers, policies, and explicitly named indexes use the required `AI_Crypto_Bot_` prefix. Table and object identifiers preserve the required mixed-case spelling and therefore must be double-quoted in PostgreSQL SQL and PostgREST table names. Unquoted PostgreSQL identifiers fold to lowercase.

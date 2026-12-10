@@ -136,8 +136,7 @@ export function dueCandleIntervals(slot) {
   }
   const minute = date.getUTCMinutes();
   const hour = date.getUTCHours();
-  const intervals = ["1m"];
-  if (minute % 15 === 0) intervals.push("5m");
+  const intervals = ["1m", "5m"];
   if (minute % 30 === 0) intervals.push("15m");
   if (minute === 0) intervals.push("1h");
   if (minute === 0 && hour % 4 === 0) intervals.push("4h");

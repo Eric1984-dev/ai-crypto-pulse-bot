@@ -75,6 +75,13 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
           entry_price: 0.00453954,
           current_price: 0.05671234,
           unrealized_pnl: 0.05,
+          opened_by_strategy_version: "3.2.0-inventory-scalper",
+          latest_ai_decision: "SELL",
+          latest_ai_strategy_version: "current-signal-v1",
+          target_price: 0.06,
+          stop_price: 0.0045,
+          expiry_timestamp: "2026-03-20T10:30:00.000Z",
+          target_net_profit_pct: 0.5,
           created_at: "2026-03-20T10:00:00.000Z"
         },
         {
@@ -97,6 +104,12 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
         price: 1124,
         fees: 2.81,
         realized_pnl: 118.69,
+        strategy_version: "3.2.0-inventory-scalper",
+        execution_reason: "INVENTORY_SCALPER_TARGET_EXIT",
+        target_price: 1124,
+        stop_price: 990,
+        expiry_timestamp: "2026-03-20T10:30:00.000Z",
+        target_net_profit_pct: 0.5,
         created_at: "2026-03-20T11:00:00.000Z"
       }]
     }
@@ -113,7 +126,7 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
   );
   assert.match(
     elements.get("[data-portfolio-list=\"positions\"]").children[0].children[1].textContent,
-    /Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?0\.05 · Opened .*11:00/
+    /OPENED BY: 3\.2\.0-inventory-scalper · CURRENT SIGNAL: SELL · current-signal-v1.*Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?0\.05 · Opened .*Net target 0\.5% · Target €\s?0\.06 · Stop €\s?0\.0045/s
   );
   assert.ok(elements.get("[data-portfolio-list=\"positions\"]").children[0].children[1].children.some((child) => (
     child && child.dataset && child.dataset.valueTone === "positive"
@@ -125,7 +138,7 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
   )));
   assert.match(
     elements.get("[data-portfolio-list=\"trades\"]").children[0].children[1].textContent,
-    /Price €1,124\.00 · Gross Proceeds: €1,124\.00 · Fees: €2\.81 · Net Proceeds: €1,121\.19 · Realized P&L: \+€118\.69 · Executed .*12:00/
+    /Strategy: 3\.2\.0-inventory-scalper · Price €1,124\.00 · Inventory Scalper net target · Net target 0\.5% · Target €1,124\.00 · Stop €990\.00 · Expires .*Gross Proceeds: €1,124\.00 · Fees: €2\.81 · Net Proceeds: €1,121\.19 · Realized P&L: \+€118\.69 · Executed .*12:00/
   );
   assert.ok(elements.get("[data-portfolio-list=\"trades\"]").children[0].children[1].children.some((child) => (
     child && child.dataset && child.dataset.valueTone === "warning"

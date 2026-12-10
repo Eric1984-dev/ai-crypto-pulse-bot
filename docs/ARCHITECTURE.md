@@ -483,6 +483,17 @@ Each V2.1 user profile without a portfolio was provisioned with a €10,000 simu
 
 The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to lock at least 0.25% modeled net profit, and then trails the high-water price by 1.5 × closed 4h ATR. In addition, each v3 position sells 50% once when estimated net profit reaches 1.0%; its remainder keeps the existing strategy exits and stops. Fees and slippage are included in the modeled target, but a gap can still cause lower proceeds. The operator reports the Phase 8.19 runtime and migration deployed; a read-only production catalog check confirms its execution-reason constraint, indexes, and closed-position metric aggregation. No partial-profit event has yet been observed in production. The runtime checks valid closed 1m candles across missing-minute gaps; a delayed partial-profit trigger uses a fresh mark only if it remains above the target, otherwise it advances the checked candle cursor and waits for a new trigger. A stale mark defers an old trigger without advancing the cursor. The separate one-minute exit-only monitor also evaluates open positions; the scheduler defers and coalesces checks that overlap a full runtime cycle. Checks are not continuous, and the full runtime cycle remains five minutes.
 
+The local `3.2.0-inventory-scalper` paper pilot uses the existing watched-market
+universe, stored snapshots, 5m/1h candles, risk manager, executor, and 1m
+exit-only monitor. It is long-only and opens one fixed-size position per
+signal. Its dedicated exit branch uses the persisted net-target, hard-stop,
+30-minute expiry, and 1h regime invalidation metadata; it bypasses generic
+partial-profit, EMA/Donchian ATR-trailing, and XSMOM exit inheritance. The
+originating strategy version remains on the position, each trade, execution
+audit, Analytics outcome, recommendation evidence, and export. These are local
+changes pending the operator-managed Phase 8.27 migration and runtime/static
+deployment; no production activation is claimed.
+
 ## Shadow Exit Scenarios
 
 Historical shadow scenarios remain readable in the dashboard, but the normal paper-trading cycle no longer evaluates the experimental rule grid alongside the active exit policy. These records are simulation-only and do not write decisions, trades, positions, portfolio values, balances, or snapshots.

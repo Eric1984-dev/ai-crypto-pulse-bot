@@ -28,7 +28,11 @@ async function createDatabase() {
       current_price numeric NOT NULL,
       unrealized_pnl numeric NOT NULL,
       status text NOT NULL,
-      strategy_version text,
+      strategy_version text NOT NULL DEFAULT 'legacy-unknown',
+      target_price numeric,
+      stop_price numeric,
+      expiry_timestamp timestamptz,
+      target_net_profit_pct numeric,
       created_at timestamptz NOT NULL
     );
     CREATE TABLE public."AI_Crypto_Bot_Trades" (
@@ -44,6 +48,7 @@ async function createDatabase() {
       slippage numeric NOT NULL DEFAULT 0,
       realized_pnl numeric NOT NULL,
       execution_reason text NOT NULL DEFAULT 'AI_DECISION',
+      strategy_version text NOT NULL DEFAULT 'legacy-unknown',
       created_at timestamptz NOT NULL
     );
     CREATE TABLE public."AI_Crypto_Bot_Portfolio_Snapshots" (
@@ -124,7 +129,8 @@ async function createDatabase() {
       evaluated_at timestamptz NOT NULL,
       outcome text NOT NULL,
       reason_code text NOT NULL,
-      trade_id uuid
+      trade_id uuid,
+      strategy_version text NOT NULL DEFAULT 'legacy-unknown'
     );
     CREATE TABLE public."AI_Crypto_Bot_Analytics_Runs" (
       id uuid PRIMARY KEY,
@@ -899,7 +905,7 @@ test("full-history export paginates every source and deduplicates candle anchors
     const asOf = new Date("2099-01-01T00:00:00.000Z");
     const manifest = await repository.getAnalysisExportManifest({ now: asOf });
     assert.equal(manifest.asOf, asOf.toISOString());
-    assert.equal(manifest.formatVersion, "cryptopulse-analysis-export-v4");
+    assert.equal(manifest.formatVersion, "cryptopulse-analysis-export-v5");
     assert.equal(manifest.limits.rowsPerRequest, 250);
     assert.equal(manifest.limits.candleAnchorsPerRequest, 10);
     assert.equal(manifest.expectedSourceCounts.decisions, 11);
@@ -1309,14 +1315,15 @@ test("analytics strategy funnel attributes BUY audits and deduplicates closed po
         ('00000000-0000-4000-8000-000000001005', 'DOT-EUR', 'BUY', 80, 'signal', '{}', 'Trend', 'funnel-v2', NOW());
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (
         id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
-        confidence, decision_at, evaluated_at, outcome, reason_code, trade_id
+        confidence, decision_at, evaluated_at, outcome, reason_code, trade_id,
+        strategy_version
       )
       VALUES
-        ('00000000-0000-4000-8000-000000001100', '00000000-0000-4000-8000-000000001200', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001000', 'BTC-EUR', 'BUY', 80, NOW(), NOW(), 'EXECUTED', 'TRADE_EXECUTED', NULL),
-        ('00000000-0000-4000-8000-000000001101', '00000000-0000-4000-8000-000000001201', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001001', 'ETH-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'STRATEGY_POSITION_LIMIT', NULL),
-        ('00000000-0000-4000-8000-000000001102', '00000000-0000-4000-8000-000000001202', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001002', 'SOL-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'COOLDOWN_ACTIVE', NULL),
-        ('00000000-0000-4000-8000-000000001103', '00000000-0000-4000-8000-000000001203', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001003', 'ADA-EUR', 'BUY', 80, NOW(), NOW(), 'DUPLICATE', 'DUPLICATE_TRADE', NULL),
-        ('00000000-0000-4000-8000-000000001104', '00000000-0000-4000-8000-000000001204', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001004', 'XRP-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY', NULL);
+        ('00000000-0000-4000-8000-000000001100', '00000000-0000-4000-8000-000000001200', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001000', 'BTC-EUR', 'BUY', 80, NOW(), NOW(), 'EXECUTED', 'TRADE_EXECUTED', NULL, 'funnel-v1'),
+        ('00000000-0000-4000-8000-000000001101', '00000000-0000-4000-8000-000000001201', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001001', 'ETH-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'STRATEGY_POSITION_LIMIT', NULL, 'funnel-v1'),
+        ('00000000-0000-4000-8000-000000001102', '00000000-0000-4000-8000-000000001202', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001002', 'SOL-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'COOLDOWN_ACTIVE', NULL, 'funnel-v1'),
+        ('00000000-0000-4000-8000-000000001103', '00000000-0000-4000-8000-000000001203', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001003', 'ADA-EUR', 'BUY', 80, NOW(), NOW(), 'DUPLICATE', 'DUPLICATE_TRADE', NULL, 'funnel-v1'),
+        ('00000000-0000-4000-8000-000000001104', '00000000-0000-4000-8000-000000001204', '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000001004', 'XRP-EUR', 'BUY', 80, NOW(), NOW(), 'SKIPPED', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY', NULL, 'funnel-v1');
       INSERT INTO public."AI_Crypto_Bot_Positions"
         (id, portfolio_id, symbol, amount, entry_price, current_price,
          unrealized_pnl, status, strategy_version, created_at)
@@ -1373,6 +1380,99 @@ test("analytics strategy funnel attributes BUY audits and deduplicates closed po
       openPositions: 0,
       closedPositions: 0
     });
+  } finally {
+    await database.close();
+  }
+});
+
+test("Inventory Scalper metadata follows position attribution through analytics, history, and JSONL audits", async () => {
+  const database = await createDatabase();
+  const positionId = "00000000-0000-4000-8000-000000001500";
+  const buyTradeId = "00000000-0000-4000-8000-000000001501";
+  try {
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+        (id, symbol, decision, confidence, reason, indicators,
+         strategy_name, strategy_version, created_at)
+      VALUES ($1, 'BTC-EUR', 'BUY', 80, 'scalper entry', '{}',
+        'Inventory Scalper', '3.2.0-inventory-scalper', NOW())
+    `, ["00000000-0000-4000-8000-000000001502"]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, current_price,
+         unrealized_pnl, status, strategy_version, target_price, stop_price,
+         expiry_timestamp, target_net_profit_pct, created_at)
+      VALUES ($1, '00000000-0000-4000-8000-000000000200', 'BTC-EUR', 1,
+        100, 101, 0, 'CLOSED', '3.2.0-inventory-scalper', 102, 99,
+        NOW() + INTERVAL '30 minutes', 0.5, NOW())
+    `, [positionId]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, portfolio_id, position_id, ai_decision_id, symbol, side, price,
+         quantity, fees, slippage, realized_pnl, execution_reason,
+         strategy_version, created_at)
+      VALUES
+        ($1, '00000000-0000-4000-8000-000000000200', $2, '00000000-0000-4000-8000-000000001502',
+         'BTC-EUR', 'BUY', 100, 1, 0.25, 0.1, 0, 'AI_DECISION',
+         '3.2.0-inventory-scalper', NOW() - INTERVAL '1 minute'),
+        ('00000000-0000-4000-8000-000000001503', '00000000-0000-4000-8000-000000000200',
+         $2, NULL, 'BTC-EUR', 'SELL', 102, 1, 0.25, 0.1, 1,
+         'INVENTORY_SCALPER_TARGET_EXIT', '3.2.0-inventory-scalper', NOW())
+    `, [buyTradeId, positionId]);
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit"
+        (id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
+         confidence, decision_at, evaluated_at, outcome, reason_code, trade_id,
+         strategy_version)
+      VALUES ('00000000-0000-4000-8000-000000001504',
+        '00000000-0000-4000-8000-000000001505',
+        '00000000-0000-4000-8000-000000000200',
+        '00000000-0000-4000-8000-000000001502', 'BTC-EUR', 'BUY', 80,
+        NOW(), NOW(), 'EXECUTED', 'TRADE_EXECUTED', $1,
+        '3.2.0-inventory-scalper')
+    `, [buyTradeId]);
+
+    const repository = new DashboardRepository({
+      async connect() {
+        return {
+          query: database.query.bind(database),
+          release() {}
+        };
+      }
+    }, { logger: { error() {} } });
+    const now = new Date(Date.now() + 1000);
+    const analytics = await repository.getAnalytics({ period: "30d", now });
+    const strategy = analytics.strategyVersionPerformance.versions.find(
+      ({ strategyVersion }) => strategyVersion === "3.2.0-inventory-scalper"
+    );
+    assert.equal(strategy.tradeCount, 1);
+    assert.equal(strategy.positionMetadata[0].targetNetProfitPct, 0.5);
+    assert.equal(strategy.positionMetadata[0].targetPrice, 102);
+
+    const history = await repository.getTradeHistory({
+      side: "SELL",
+      period: "all",
+      now
+    });
+    assert.equal(history.items[0].strategy_version, "3.2.0-inventory-scalper");
+    assert.equal(history.items[0].stop_price, 99);
+
+    const exportedTrades = await repository.getAnalysisExportPage({
+      source: "trades",
+      asOf: now
+    });
+    assert.equal(exportedTrades.items.find(({ id }) =>
+      id === "00000000-0000-4000-8000-000000001503").target_net_profit_pct, 0.5);
+
+    const exportedAttempts = await repository.getAnalysisExportPage({
+      source: "paperExecutionAttempts",
+      asOf: now
+    });
+    const exportedAttempt = exportedAttempts.items.find(
+      ({ id }) => id === "00000000-0000-4000-8000-000000001504"
+    );
+    assert.equal(exportedAttempt.strategy_version, "3.2.0-inventory-scalper");
+    assert.equal(exportedAttempt.target_price, 102);
   } finally {
     await database.close();
   }

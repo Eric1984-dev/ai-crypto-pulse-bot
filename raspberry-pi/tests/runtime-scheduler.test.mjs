@@ -12,7 +12,7 @@ import {
 test("candle cadence follows the fixed five-minute UTC cycle", () => {
   assert.deepEqual(
     dueCandleIntervals(new Date("2026-01-01T12:05:00.000Z")),
-    ["1m"]
+    ["1m", "5m"]
   );
   assert.deepEqual(
     dueCandleIntervals(new Date("2026-01-01T12:15:00.000Z")),

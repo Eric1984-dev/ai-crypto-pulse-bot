@@ -44,6 +44,22 @@ node --test raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests
 
 The Phase 8.15/8.16 migration tests use local PGlite and do not apply migrations to the live Pi database.
 
+The Inventory Scalper regression set covers deterministic/stale-data signal
+handling, risk caps and stop-based sizing, persisted target/stop/expiry values,
+dedicated full-position exits, Phase 8.27 schema constraints, originating
+strategy attribution through Analytics/recommendations/UI, scheduler cadence,
+and export versioning:
+
+```powershell
+node --test tests/recommendations.test.mjs tests/recommendations-ui.test.js tests/analytics-ui.test.js tests/trade-history.test.js tests/portfolio.test.js tests/dashboard.test.js tests/exports-ui.test.js
+Set-Location raspberry-pi
+node --test tests/paper-strategy-engine.test.mjs tests/runtime-scheduler.test.mjs tests/paper-trading-service.test.mjs tests/position-exit-policy.test.mjs tests/paper-trading-repository.test.mjs tests/dashboard-repository.test.mjs tests/dashboard-analytics.test.mjs tests/database-contracts.test.mjs
+```
+
+These are local tests and embedded PostgreSQL fixtures only. They do not apply
+Phase 8.27 to the Pi, deploy the runtime/static dashboard, or activate the
+paper pilot.
+
 Position-exit regressions cover 4h ATR ratchets, XSMOM's +0.5% activation and +0.25% modeled net-profit floor, one-time half-position scale-out at +1.0% estimated net across all v3 strategies, stop precedence, delayed-trigger fills using a fresh mark only when the target still holds, deferral with a stale mark, persisted-stop behavior without ATR, idempotent trade attribution, multiple SELL legs, closed-position metric aggregation, and decision-analytics isolation:
 
 ```powershell

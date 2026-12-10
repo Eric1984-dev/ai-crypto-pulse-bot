@@ -9,6 +9,9 @@ import {
 } from "./position-exit-policy.mjs";
 import {
   getPaperStrategyFamily,
+  INVENTORY_SCALPER_STRATEGY_VERSION,
+  INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT,
+  INVENTORY_SCALPER_MAX_STOP_DISTANCE_PCT,
   MEANREV_MARKET_DATA_MAX_AGE_MS,
   MEANREV_MAX_SPREAD_PERCENT,
   MEANREV_MIN_DAILY_TURNOVER_EUR
@@ -25,6 +28,11 @@ export const PAPER_TRADING_RULES = Object.freeze({
   meanRevPortfolioReserve: 900,
   meanRevMaxOpenPositions: 2,
   meanRevCooldownMs: 30 * 60 * 1000,
+  inventoryScalperMaxOpenPositions: 5,
+  inventoryScalperMaxPortfolioExposureFraction: 0.30,
+  inventoryScalperMaxDailyEntriesPerMarket: 6,
+  inventoryScalperRiskBudgetFraction: 0.0025,
+  inventoryScalperTimeStopMs: 30 * 60 * 1000,
   meanRevFeeRate: 0.0015,
   regularPortfolioReserve: 1100,
   regularMaxOpenPositions: 7,
@@ -280,6 +288,7 @@ export function createPaperTradingService({
               );
             let cooldowns = new Map();
             let meanRevCooldowns = new Map();
+            let inventoryScalperDailyEntries = new Map();
             if (!exitOnly) {
               const cooldownState = await repository.listCooldowns(
                 client,
@@ -301,6 +310,22 @@ export function createPaperTradingService({
               }
               cooldowns = allCooldowns;
               meanRevCooldowns = meanRevCooldownMap;
+              if (decisions.some(({ strategy_version: version }) =>
+                version === INVENTORY_SCALPER_STRATEGY_VERSION
+              )) {
+                if (typeof repository.listInventoryScalperDailyEntryCounts !== "function") {
+                  throw new PaperTradingServiceError(
+                    "PAPER_TRADING_DAILY_ENTRY_COUNT_UNAVAILABLE",
+                    "Inventory Scalper requires its persisted UTC-day entry counts."
+                  );
+                }
+                inventoryScalperDailyEntries =
+                  await repository.listInventoryScalperDailyEntryCounts(
+                    client,
+                    portfolio.id,
+                    currentTime
+                  );
+              }
             }
 
             const exitCandles = openPositions.length > 0
@@ -311,14 +336,15 @@ export function createPaperTradingService({
               const market = marketData.get(position.symbol);
               const marketFresh = Boolean(market && isFresh(market.captured_at, currentTime));
               const positionCandles = candlesBySymbol.get(position.symbol)
-                || { oneMinute: [], fourHour: [] };
+                || { oneMinute: [], oneHour: [], fourHour: [] };
               const assessment = assessPositionExit(
                 position,
                 marketFresh ? market.price : position.current_price,
                 positionCandles.oneMinute,
                 positionCandles.fourHour,
                 currentTime,
-                marketFresh
+                marketFresh,
+                positionCandles.oneHour
               );
               const delayedCandleExit = assessment.shouldExit
                 && assessment.triggerSource === "1M_CANDLE"
@@ -629,6 +655,8 @@ export function createPaperTradingService({
                   openPositions,
                   marketData,
                   currentTime,
+                  inventoryScalperDailyEntryCount:
+                    inventoryScalperDailyEntries.get(decision.symbol) || 0,
                   cooldownAt: decision.strategy_version === MEANREV_STRATEGY_VERSION
                     ? meanRevCooldowns.get(decision.symbol)
                     : cooldowns.get(decision.symbol),
@@ -649,13 +677,34 @@ export function createPaperTradingService({
 
                 const budget = getStrategyBudget(openPositions, state);
                 const isMeanRev = decision.strategy_version === MEANREV_STRATEGY_VERSION;
+                const isInventoryScalper =
+                  decision.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION;
+                const inventoryExposureRemaining = isInventoryScalper
+                  ? getInventoryScalperExposureRemaining(openPositions, state)
+                  : Number.POSITIVE_INFINITY;
+                const stopDistanceFraction = isInventoryScalper
+                  ? getInventoryScalperStopDistanceFraction(decision, market.price)
+                  : null;
+                const stopRiskNotional = isInventoryScalper && stopDistanceFraction !== null
+                  ? Number(state.portfolioValue)
+                    * PAPER_TRADING_RULES.inventoryScalperRiskBudgetFraction
+                    / stopDistanceFraction
+                  : Number.POSITIVE_INFINITY;
                 const maximumNotional = isMeanRev
                   ? Math.min(PAPER_TRADING_RULES.meanRevMaxPositionNotional,
                     budget.meanRevRemaining / (1 + PAPER_TRADING_RULES.meanRevFeeRate))
-                  : Math.min(
-                    Number(state.portfolioValue) * PAPER_TRADING_RULES.maxPositionSizeFraction,
-                    budget.regularRemaining / (1 + PAPER_TRADING_RULES.feeRate)
-                  );
+                  : isInventoryScalper
+                    ? Math.min(
+                      Number(state.portfolioValue)
+                        * PAPER_TRADING_RULES.maxPositionSizeFraction,
+                      budget.regularRemaining / (1 + PAPER_TRADING_RULES.feeRate),
+                      inventoryExposureRemaining / (1 + PAPER_TRADING_RULES.feeRate),
+                      stopRiskNotional
+                    )
+                    : Math.min(
+                      Number(state.portfolioValue) * PAPER_TRADING_RULES.maxPositionSizeFraction,
+                      budget.regularRemaining / (1 + PAPER_TRADING_RULES.feeRate)
+                    );
                 const strategyAvailableBalance = isMeanRev
                   ? Number(state.availableBalance)
                   : budget.regularAvailableBalance;
@@ -680,6 +729,26 @@ export function createPaperTradingService({
                   });
                   continue;
                 }
+                const positionMetadata = isInventoryScalper
+                  ? createInventoryScalperPositionMetadata(
+                    decision,
+                    quote.entry_price,
+                    market,
+                    currentTime
+                  )
+                  : null;
+                if (isInventoryScalper && positionMetadata === null) {
+                  result.skipped += 1;
+                  await recordAttempt({
+                    evaluationRunId,
+                    portfolioId: portfolio.id,
+                    decision,
+                    evaluatedAt: currentTime,
+                    outcome: "SKIPPED",
+                    reasonCode: "INVENTORY_SCALPER_STOP_DISTANCE_INVALID"
+                  });
+                  continue;
+                }
                 const buyResult = await repository.insertBuy(client, {
                   portfolioId: portfolio.id,
                   decisionId: decision.id,
@@ -687,7 +756,8 @@ export function createPaperTradingService({
                   symbol: decision.symbol,
                   strategyVersion: decision.strategy_version,
                   quote,
-                  marketPrice: market.price
+                  marketPrice: market.price,
+                  positionMetadata
                 });
                 const { tradeId, positionId, ...tradeState } = buyResult;
                 executedTrades.push({
@@ -708,8 +778,20 @@ export function createPaperTradingService({
                   current_price: market.price,
                   strategy_version: decision.strategy_version,
                   last_exit_checked_at: currentTime,
-                  created_at: currentTime
+                  created_at: currentTime,
+                  ...(positionMetadata ? {
+                    target_price: positionMetadata.targetPrice,
+                    stop_price: positionMetadata.stopPrice,
+                    expiry_timestamp: positionMetadata.expiryTimestamp,
+                    target_net_profit_pct: positionMetadata.targetNetProfitPct
+                  } : {})
                 });
+                if (isInventoryScalper) {
+                  inventoryScalperDailyEntries.set(
+                    decision.symbol,
+                    (inventoryScalperDailyEntries.get(decision.symbol) || 0) + 1
+                  );
+                }
                 await recordAttempt({
                   evaluationRunId,
                   portfolioId: portfolio.id,
@@ -900,6 +982,7 @@ async function recordExecutionAttempt(repository, client, {
     evaluatedAt,
     outcome,
     reasonCode,
+    strategyVersion: decision.strategy_version,
     tradeId,
     analysisRunId: decision.analysis_run_id ?? null,
     marketPrice: market?.price ?? null,
@@ -917,6 +1000,7 @@ function getBuySkipReason({
   openPositions,
   marketData,
   currentTime,
+  inventoryScalperDailyEntryCount,
   cooldownAt,
   state
 }) {
@@ -943,15 +1027,38 @@ function getBuySkipReason({
     return "MAX_OPEN_POSITIONS";
   }
   const isMeanRev = decision.strategy_version === MEANREV_STRATEGY_VERSION;
+  const isInventoryScalper =
+    decision.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION;
   if (isMeanRev && !isMeanRevMarketEligible(marketData.get(decision.symbol))) {
     return "MEANREV_MARKET_FILTER";
+  }
+  if (isInventoryScalper) {
+    const scalperPositions = openPositions.filter(({ strategy_version: version }) =>
+      version === INVENTORY_SCALPER_STRATEGY_VERSION
+    );
+    if (scalperPositions.length >= PAPER_TRADING_RULES.inventoryScalperMaxOpenPositions) {
+      return "INVENTORY_SCALPER_POSITION_LIMIT";
+    }
+    if (getInventoryScalperExposureRemaining(openPositions, state) <= 0) {
+      return "INVENTORY_SCALPER_EXPOSURE_LIMIT";
+    }
+    if (inventoryScalperDailyEntryCount
+      >= PAPER_TRADING_RULES.inventoryScalperMaxDailyEntriesPerMarket) {
+      return "INVENTORY_SCALPER_DAILY_ENTRY_LIMIT";
+    }
+    if (getInventoryScalperStopDistanceFraction(decision, marketData.get(decision.symbol)?.price)
+      === null) {
+      return "INVENTORY_SCALPER_STOP_DISTANCE_INVALID";
+    }
   }
   const strategyFamily = getPaperStrategyFamily(decision.strategy_version);
   if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
     getPaperStrategyFamily(version) === strategyFamily
   ).length >= (isMeanRev
     ? PAPER_TRADING_RULES.meanRevMaxOpenPositions
-    : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+    : isInventoryScalper
+      ? PAPER_TRADING_RULES.inventoryScalperMaxOpenPositions
+      : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
   const budget = getStrategyBudget(openPositions, state);
@@ -988,6 +1095,76 @@ function getBuySkipReason({
     return "MAX_PORTFOLIO_DRAWDOWN";
   }
   return null;
+}
+
+function getInventoryScalperExposureRemaining(openPositions, state) {
+  const exposure = openPositions
+    .filter(({ strategy_version: version }) => version === INVENTORY_SCALPER_STRATEGY_VERSION)
+    .reduce((sum, position) => sum + Number(position.amount) * Number(position.entry_price), 0);
+  const portfolioValue = Number(state.portfolioValue);
+  if (!Number.isFinite(exposure) || !Number.isFinite(portfolioValue) || portfolioValue <= 0) {
+    throw new PaperTradingServiceError(
+      "PAPER_TRADING_INVENTORY_SCALPER_EXPOSURE_INVALID",
+      "Inventory Scalper exposure data is invalid."
+    );
+  }
+  return Math.max(
+    0,
+    portfolioValue * PAPER_TRADING_RULES.inventoryScalperMaxPortfolioExposureFraction
+      - exposure
+  );
+}
+
+function getInventoryScalperStopDistanceFraction(decision, marketPrice) {
+  const stopPrice = Number(decision.indicators?.stopPrice);
+  const price = Number(marketPrice);
+  if (!Number.isFinite(stopPrice) || stopPrice <= 0
+    || !Number.isFinite(price) || price <= stopPrice) {
+    return null;
+  }
+  const distanceFraction = (price - stopPrice) / price;
+  if (distanceFraction <= 0
+    || distanceFraction > INVENTORY_SCALPER_MAX_STOP_DISTANCE_PCT / 100) {
+    return null;
+  }
+  return distanceFraction;
+}
+
+function createInventoryScalperPositionMetadata(decision, entryPrice, market, now) {
+  const stopPrice = Number(decision.indicators?.stopPrice);
+  const entry = Number(entryPrice);
+  const bid = Number(market.bid);
+  const ask = Number(market.ask);
+  const midpoint = (bid + ask) / 2;
+  if (!Number.isFinite(stopPrice) || stopPrice <= 0 || stopPrice >= entry
+    || !Number.isFinite(entry) || entry <= 0
+    || !Number.isFinite(midpoint) || midpoint <= 0
+    || !Number.isFinite(bid) || bid <= 0
+    || !Number.isFinite(ask) || ask < bid) {
+    return null;
+  }
+  const spreadFraction = (ask - bid) / midpoint;
+  const exitNetFactor = (1 - PAPER_TRADING_RULES.slippageRate)
+    * (1 - PAPER_TRADING_RULES.feeRate)
+    * (1 - spreadFraction);
+  if (exitNetFactor <= 0) {
+    return null;
+  }
+  const targetPrice = entry * (1 + INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT / 100)
+    / exitNetFactor;
+  const stopDistanceFraction = (entry - stopPrice) / entry;
+  if (!Number.isFinite(targetPrice) || targetPrice <= entry
+    || stopDistanceFraction <= 0
+    || stopDistanceFraction > INVENTORY_SCALPER_MAX_STOP_DISTANCE_PCT / 100) {
+    return null;
+  }
+  return Object.freeze({
+    targetPrice: targetPrice.toFixed(12),
+    stopPrice: stopPrice.toFixed(12),
+    expiryTimestamp: new Date(now.getTime()
+      + PAPER_TRADING_RULES.inventoryScalperTimeStopMs).toISOString(),
+    targetNetProfitPct: INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT.toFixed(6)
+  });
 }
 
 function getStrategyBudget(openPositions, state) {
@@ -1127,8 +1304,15 @@ function groupExitCandles(candles) {
         "The position-exit repository returned an unsupported interval."
       );
     }
-    const groups = grouped.get(candle.symbol) || { oneMinute: [], fourHour: [] };
-    groups[candle.interval === "1m" ? "oneMinute" : "fourHour"].push(candle);
+    const groups = grouped.get(candle.symbol) || {
+      oneMinute: [],
+      oneHour: [],
+      fourHour: []
+    };
+    const key = candle.interval === "1m"
+      ? "oneMinute"
+      : candle.interval === "1h" ? "oneHour" : "fourHour";
+    groups[key].push(candle);
     grouped.set(candle.symbol, groups);
   }
   return grouped;

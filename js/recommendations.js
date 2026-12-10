@@ -126,6 +126,9 @@
       "Sample size",
       `${countFormat.format(recommendation.sampleSize)} ${recommendation.sampleUnit}`
     );
+    if (typeof recommendation.strategyVersion === "string" && recommendation.strategyVersion) {
+      appendDetail(details, documentRef, "Strategy version", recommendation.strategyVersion);
+    }
     appendDetail(details, documentRef, "Analysis period", supportedPeriods.get(recommendation.analysisPeriod));
     appendDetail(details, documentRef, "Generated at", formatTimestamp(recommendation.generatedAt));
     article.append(details);

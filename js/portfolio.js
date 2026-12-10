@@ -73,9 +73,15 @@
         ? null
         : formatters.getOpenPositionMetrics(item);
       const unrealizedPnl = metrics ? metrics.unrealizedPnl : item.unrealized_pnl;
+      const currentSignal = item.latest_ai_decision
+        ? `${item.latest_ai_decision} · ${item.latest_ai_strategy_version || "Unversioned"}`
+        : "No current signal";
+      const scalperExitDetails = item.opened_by_strategy_version === "3.2.0-inventory-scalper"
+        ? ` · Net target ${formatPercent(item.target_net_profit_pct)} · Target ${formatters.formatPrice(item.target_price)} · Stop ${formatters.formatPrice(item.stop_price)} · Expires ${formatters.formatTimestamp(item.expiry_timestamp)}`
+        : "";
       return [
         `${item.symbol || "—"} · ${formatters.formatQuantity(item.amount)} units`,
-        `Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}`,
+        `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
         item.symbol
       ];
     });
@@ -87,10 +93,21 @@
           ? " · Mean-reversion -0.6% stop"
           : item.execution_reason === "MEANREV_TRAILING_TP_EXIT"
             ? " · Mean-reversion trailing take profit"
-            : "";
+            : item.execution_reason === "INVENTORY_SCALPER_TARGET_EXIT"
+              ? " · Inventory Scalper net target"
+              : item.execution_reason === "INVENTORY_SCALPER_HARD_STOP_EXIT"
+                ? " · Inventory Scalper hard stop"
+                : item.execution_reason === "INVENTORY_SCALPER_TIME_STOP_EXIT"
+                  ? " · Inventory Scalper 30-minute time stop"
+                  : item.execution_reason === "INVENTORY_SCALPER_REGIME_EXIT"
+                    ? " · Inventory Scalper 1h regime exit"
+                    : "";
+      const scalperMetadata = item.strategy_version === "3.2.0-inventory-scalper"
+        ? ` · Net target ${formatPercent(item.target_net_profit_pct)} · Target ${formatters.formatPrice(item.target_price)} · Stop ${formatters.formatPrice(item.stop_price)} · Expires ${formatters.formatTimestamp(item.expiry_timestamp)}`
+        : "";
       return [
         `${side} ${item.symbol || "—"} · ${formatters.formatQuantity(item.quantity)} units`,
-        `Price ${formatters.formatPrice(item.price)}${executionLabel} · ${formatters.formatTradeValueDetails(item).join(" · ")} · Executed ${formatters.formatTimestamp(item.created_at)}`,
+        `Strategy: ${item.strategy_version || "legacy-unknown"} · Price ${formatters.formatPrice(item.price)}${executionLabel}${scalperMetadata} · ${formatters.formatTradeValueDetails(item).join(" · ")} · Executed ${formatters.formatTimestamp(item.created_at)}`,
         item.symbol,
         side
       ];

@@ -446,9 +446,15 @@
         ? null
         : formatters.getOpenPositionMetrics(item);
       const unrealizedPnl = metrics ? metrics.unrealizedPnl : item.unrealized_pnl;
+      const currentSignal = item.latest_ai_decision
+        ? `${item.latest_ai_decision} · ${item.latest_ai_strategy_version || "Unversioned"}`
+        : "No current signal";
+      const scalperExitDetails = item.opened_by_strategy_version === "3.2.0-inventory-scalper"
+        ? ` · Net target ${formatPercent(item.target_net_profit_pct)} · Target ${formatters.formatPrice(item.target_price)} · Stop ${formatters.formatPrice(item.stop_price)} · Expires ${formatters.formatTimestamp(item.expiry_timestamp)}`
+        : "";
       return [
         `${item.symbol || "—"} · ${formatters.formatQuantity(item.amount)} units`,
-        `Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}`,
+        `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
         item.symbol
       ];
     });
@@ -1383,8 +1389,17 @@
   function describeRecentTrade(trade) {
     const side = typeof trade.side === "string" ? trade.side.toUpperCase() : "—";
     const details = [
+      `Strategy: ${trade.strategy_version || "legacy-unknown"}`,
       `${side} · Quantity: ${formatters.formatQuantity(trade.quantity)}`
     ];
+    if (trade.strategy_version === "3.2.0-inventory-scalper") {
+      details.push(
+        `Net target: ${formatPercent(trade.target_net_profit_pct)}`,
+        `Target: ${formatters.formatPrice(trade.target_price)}`,
+        `Stop: ${formatters.formatPrice(trade.stop_price)}`,
+        `Time stop: ${formatters.formatTimestamp(trade.expiry_timestamp)}`
+      );
+    }
     if (side === "BUY" && trade.openPosition) {
       const metrics = formatters.getOpenPositionMetrics(trade.openPosition);
       details.push(

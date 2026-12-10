@@ -592,7 +592,7 @@ test("Phase 8.14 migration backfills exit state and constrains automatic SELL at
   }
 });
 
-test("Phase 8.19 and 8.25 preserve split exits and register the new XSMOM version", async () => {
+test("Phase 8.19, 8.25, and 8.27 preserve exits and register Inventory Scalper", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -695,10 +695,19 @@ test("Phase 8.19 and 8.25 preserve split exits and register the new XSMOM versio
       "utf8"
     );
     await database.exec(xsmomMetricsMigration);
+    const inventoryScalperMigration = await readFile(
+      new URL("../migrations/phase-8.27-inventory-scalper-metadata.sql", import.meta.url),
+      "utf8"
+    );
+    await database.exec(inventoryScalperMigration);
 
     await database.query(`
-      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (reason_code)
-      VALUES ('MARKET_OCCUPIED_BY_OTHER_STRATEGY'), ('STRATEGY_POSITION_LIMIT')
+      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit"
+        (reason_code, strategy_version)
+      VALUES
+        ('MARKET_OCCUPIED_BY_OTHER_STRATEGY', 'legacy-unknown'),
+        ('STRATEGY_POSITION_LIMIT', 'legacy-unknown'),
+        ('INVENTORY_SCALPER_POSITION_LIMIT', '3.2.0-inventory-scalper')
     `);
     const metrics = await database.query(`
       SELECT strategy_version, closed_trades, max_portfolio_drawdown_pct
@@ -732,6 +741,11 @@ test("Phase 8.19 and 8.25 preserve split exits and register the new XSMOM versio
         max_portfolio_drawdown_pct: "0"
       },
       {
+        strategy_version: "3.1.0-meanrev-15m",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
+      },
+      {
         strategy_version: "3.1.0-xsmom-daily",
         closed_trades: 0,
         max_portfolio_drawdown_pct: "0"
@@ -740,16 +754,54 @@ test("Phase 8.19 and 8.25 preserve split exits and register the new XSMOM versio
         strategy_version: "3.1.1-xsmom-daily",
         closed_trades: 0,
         max_portfolio_drawdown_pct: "0"
+      },
+      {
+        strategy_version: "3.2.0-inventory-scalper",
+        closed_trades: 0,
+        max_portfolio_drawdown_pct: "0"
       }
     ]);
 
     const portfolioId = "00000000-0000-4000-8000-000000000101";
     const positionId = "00000000-0000-4000-8000-000000000102";
+    const scalperPositionId = "00000000-0000-4000-8000-000000000110";
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Portfolios"
         (id, user_id, starting_balance)
       VALUES ($1, '00000000-0000-4000-8000-000000000100', 10000)
     `, [portfolioId]);
+    await assert.rejects(database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, strategy_version, status)
+      VALUES ($1, $2, 'BTC-EUR', 1, 100, '3.2.0-inventory-scalper', 'OPEN')
+    `, [scalperPositionId, portfolioId]));
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, strategy_version, status,
+         target_price, stop_price, expiry_timestamp, target_net_profit_pct)
+      VALUES ($1, $2, 'BTC-EUR', 1, 100, '3.2.0-inventory-scalper', 'OPEN',
+        101, 99, now() + INTERVAL '30 minutes', 0.5)
+    `, [scalperPositionId, portfolioId]);
+    await assert.rejects(database.query(`
+      UPDATE public."AI_Crypto_Bot_Positions"
+      SET target_price = 102
+      WHERE id = $1
+    `, [scalperPositionId]));
+    const legacyPositionId = "00000000-0000-4000-8000-000000000111";
+    await database.query(`
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, status, strategy_version)
+      VALUES ($1, $2, 'ETH-EUR', 1, 100, 'OPEN', '3.0.0-ema-4h')
+    `, [legacyPositionId, portfolioId]);
+    await assert.rejects(database.query(`
+      UPDATE public."AI_Crypto_Bot_Positions"
+      SET strategy_version = '3.2.0-inventory-scalper',
+          target_price = 101,
+          stop_price = 99,
+          expiry_timestamp = now() + INTERVAL '30 minutes',
+          target_net_profit_pct = 0.5
+      WHERE id = $1
+    `, [legacyPositionId]));
     await database.query(`
       INSERT INTO public."AI_Crypto_Bot_Positions"
         (id, portfolio_id, symbol, amount, entry_price, status, strategy_version,
@@ -1192,7 +1244,8 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
         ADD COLUMN market_price numeric,
         ADD COLUMN market_snapshot_at timestamptz,
         ADD COLUMN market_bid numeric,
-        ADD COLUMN market_ask numeric;
+        ADD COLUMN market_ask numeric,
+        ADD COLUMN strategy_version text NOT NULL DEFAULT '3.1.0-ema-1h';
     `);
 
     const grants = await database.query(`
@@ -1314,6 +1367,7 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
       evaluatedAt: new Date("2026-01-01T12:00:00.000Z"),
       outcome: "SKIPPED",
       reasonCode: "LOW_CONFIDENCE",
+      strategyVersion: "3.1.0-ema-1h",
       tradeId: null
     };
     assert.equal(await repository.recordPaperExecutionAttempt(database, attempt), true);

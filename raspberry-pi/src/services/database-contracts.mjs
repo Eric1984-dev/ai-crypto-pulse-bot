@@ -114,6 +114,10 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
   }),
   AI_Crypto_Bot_Positions: Object.freeze({
     strategy_version: "text",
+    target_price: "numeric",
+    stop_price: "numeric",
+    expiry_timestamp: "timestamp with time zone",
+    target_net_profit_pct: "numeric",
     last_exit_checked_at: "timestamp with time zone"
   }),
   AI_Crypto_Bot_Trades: Object.freeze({
@@ -157,7 +161,8 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     market_price: "numeric",
     market_snapshot_at: "timestamp with time zone",
     market_bid: "numeric",
-    market_ask: "numeric"
+    market_ask: "numeric",
+    strategy_version: "text"
   }),
   AI_Crypto_Bot_Analysis_Runs: Object.freeze({
     analysis_run_id: "uuid",
@@ -250,7 +255,8 @@ export const REQUIRED_PAPER_EXECUTION_AUDIT_CONSTRAINTS = Object.freeze([
 export const REQUIRED_PAPER_EXECUTION_AUDIT_SELECT_COLUMNS = Object.freeze([
   "evaluation_run_id",
   "portfolio_id",
-  "decision_id"
+  "decision_id",
+  "strategy_version"
 ]);
 
 export const REQUIRED_ANALYSIS_RUN_CONSTRAINTS = Object.freeze([
@@ -302,6 +308,10 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     high_water_price: "numeric",
     trailing_stop_price: "numeric",
     strategy_version: "text",
+    target_price: "numeric",
+    stop_price: "numeric",
+    expiry_timestamp: "timestamp with time zone",
+    target_net_profit_pct: "numeric",
     last_exit_checked_at: "timestamp with time zone",
     status: "text",
     created_at: "timestamp with time zone"
@@ -355,7 +365,8 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     market_price: "numeric",
     market_snapshot_at: "timestamp with time zone",
     market_bid: "numeric",
-    market_ask: "numeric"
+    market_ask: "numeric",
+    strategy_version: "text"
   }),
   AI_Crypto_Bot_Paper_Exit_Evaluations: Object.freeze({
     id: "uuid",

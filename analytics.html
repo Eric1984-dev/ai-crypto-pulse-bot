@@ -151,6 +151,18 @@
             <p class="dashboard-empty" data-analytics-strategies-empty hidden>No versioned strategy decisions are available.</p>
           </article>
           <article class="dashboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">Position Attribution</p><h2>Realized Strategy-Version Outcomes</h2></div></div>
+            <div class="history-table-wrap">
+              <table class="history-table analytics-table">
+                <caption class="visually-hidden">Realized closed-position outcomes by originating strategy version</caption>
+                <thead><tr><th scope="col">Opened By</th><th scope="col">Closed Positions</th><th scope="col">Win Rate</th><th scope="col">Profit Factor</th><th scope="col">Expectancy</th><th scope="col">Realized P&amp;L</th><th scope="col">Max Drawdown</th></tr></thead>
+                <tbody data-analytics-strategy-versions></tbody>
+              </table>
+            </div>
+            <p class="dashboard-empty" data-analytics-strategy-versions-empty hidden>No closed-position outcomes are available by strategy version.</p>
+            <p class="dashboard-muted">Outcomes are grouped by the strategy version persisted on the originating position and count one completed position once, including automatic exits.</p>
+          </article>
+          <article class="dashboard-panel">
             <div class="panel-heading"><div><p class="eyebrow">Strategy Evaluation</p><h2>Signal-to-Trade Funnel</h2></div></div>
             <div class="history-table-wrap">
               <table class="history-table analytics-table">

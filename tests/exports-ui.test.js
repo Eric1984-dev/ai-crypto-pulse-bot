@@ -112,7 +112,7 @@ function createExportManifest(asOf, {
     "candleWindows"
   ];
   return {
-    formatVersion: "cryptopulse-analysis-export-v4",
+    formatVersion: "cryptopulse-analysis-export-v5",
     asOf,
     sources,
     candleSelectionMode: "trades-and-linked-decisions",
@@ -310,7 +310,7 @@ test("full-history export paginates sequentially, retries rate limits, and split
   const runFiles = files;
   const manifest = JSON.parse(runFiles.get("manifest.json"));
   assert.equal(manifest.exportStatus, "complete");
-  assert.equal(manifest.formatVersion, "cryptopulse-analysis-export-v4");
+  assert.equal(manifest.formatVersion, "cryptopulse-analysis-export-v5");
   assert.equal(manifest.candleDataFormat.candleRowsAreUnique, true);
   const tradeFiles = [...runFiles.entries()].filter(([name]) => name.startsWith("trades-"));
   assert.equal(tradeFiles.length, 2);

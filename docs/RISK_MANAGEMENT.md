@@ -4,6 +4,40 @@
 
 The limits below describe the v3 paper experiment. Browser clients cannot write trades, positions, balances, or snapshots. The executor uses stored AI decisions and stored market data only. The operator reports that the v3 runtime, Phase 8.18 and Phase 8.19 migrations, and the Phase 8.19 exit follow-up are deployed. Read-only production catalog checks confirm the Phase 8.19 execution-reason constraint, indexes, and multi-SELL metrics view; a later trade query found two `PARTIAL_PROFIT_TAKE` SELL rows. Earlier read-only queries confirmed XSMOM entries and automatic exits; this is operational evidence, not a profitability result.
 
+### `3.2.0-inventory-scalper` forward paper pilot
+
+The local experimental strategy is paper-only and is not yet reported deployed
+or activated on the Pi. It reads only enabled watched markets, stored market
+snapshots, completed 5m candles, and 1h candles. A candidate requires fresh
+market/BTC 1h EMA50 regimes and a 5m pullback/reclaim with rising RSI; stale BTC
+data fails entries closed.
+
+The pilot allows at most five concurrent scalper positions, 30% combined
+portfolio exposure, six executed entries per market per UTC day, and one open
+position per market. Position size remains bounded by the existing portfolio
+and balance controls, the 10% per-position notional maximum, and a 0.25%
+portfolio-value stop-risk budget. The stop distance is capped at 0.75%; size is
+fixed after entry and cannot be increased. Global drawdown, emergency,
+cooldown, position-lock, and available-balance controls remain authoritative.
+
+Each position persists its entry, +0.50% after-modeled-cost net target price,
+hard stop, 30-minute expiry, and target-net-profit percentage. Those strategy
+fields are immutable after opening. The dedicated full-position exit branch
+uses the existing 1m monitor for target/stop/time checks and stored 1h data for
+regime invalidation. It never uses the generic 50% partial exit, EMA/Donchian
+ATR trail, or XSMOM policy. A 1m monitor can observe the target after a price
+gap or publication delay; the target is a paper fill model, not an exchange
+limit order or guaranteed realized return.
+
+Forward evaluation is for evidence collection only. Report executed entries,
+distinct closed positions, realized net expectancy, costs, win rate, and
+drawdown by the persisted strategy version. The local Analytics and
+recommendation changes group realized outcomes by the originating position
+version and count a closed position once, including automatic exits. Do not
+infer profitability from signal volume or activate the pilot until the
+operator has reviewed/applied Phase 8.27 and deployed the matching runtime.
+Phase 16.1 replay remains planned and separate.
+
 ### V3.1 faster shared-portfolio paper experiment
 
 The operator reports the active decision streams are `3.1.0-ema-1h` (1h EMA 12/26 cross,

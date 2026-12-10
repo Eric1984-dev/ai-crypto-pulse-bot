@@ -350,6 +350,13 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
           entry_price: 0.00453954,
           current_price: 0.05671234,
           unrealized_pnl: 100,
+          opened_by_strategy_version: "3.2.0-inventory-scalper",
+          latest_ai_decision: "SELL",
+          latest_ai_strategy_version: "current-signal-v1",
+          target_price: 0.06,
+          stop_price: 0.0045,
+          expiry_timestamp: "2026-03-20T10:30:00.000Z",
+          target_net_profit_pct: 0.5,
           created_at: "2026-03-20T10:00:00.000Z"
         },
         {
@@ -405,6 +412,12 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
           price: 1124,
           fees: 2.81,
           realized_pnl: 118.69,
+          strategy_version: "3.2.0-inventory-scalper",
+          execution_reason: "INVENTORY_SCALPER_TARGET_EXIT",
+          target_price: 1124,
+          stop_price: 990,
+          expiry_timestamp: "2026-03-20T10:30:00.000Z",
+          target_net_profit_pct: 0.5,
           created_at: generatedAt.toISOString()
         },
         {
@@ -488,7 +501,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   );
   assert.match(
     elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].textContent,
-    /Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?100\.00 · Opened .*11:00/
+    /OPENED BY: 3\.2\.0-inventory-scalper · CURRENT SIGNAL: SELL · current-signal-v1.*Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?100\.00 · Opened .*Net target 0\.5% · Target €\s?0\.06 · Stop €\s?0\.0045/s
   );
   assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.some((child) => (
     child && child.dataset && child.dataset.valueTone === "positive"
@@ -500,7 +513,7 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   )));
   assert.match(
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].textContent,
-    /SELL · Quantity: 1.*Exit: €\s?1,124\.00.*\+€118\.69 \(\+11\.84%\).*13:00.*Status: CLOSED/s
+    /Strategy: 3\.2\.0-inventory-scalper\nSELL · Quantity: 1\nNet target: 0\.5%\nTarget: €\s?1,124\.00\nStop: €\s?990\.00.*\+€118\.69 \(\+11\.84%\).*13:00.*Status: CLOSED/s
   );
   assert.equal(
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].children[1].className,

@@ -221,7 +221,7 @@
       buildAnalysisExportUrl("analysis-export-manifest"),
       signal
     );
-    if (manifest.formatVersion !== "cryptopulse-analysis-export-v4"
+    if (manifest.formatVersion !== "cryptopulse-analysis-export-v5"
       || typeof manifest.asOf !== "string" || !Number.isFinite(Date.parse(manifest.asOf))
       || !Array.isArray(manifest.sources)
       || manifest.sources.length !== analysisExportSources.length

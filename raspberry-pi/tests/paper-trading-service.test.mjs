@@ -30,8 +30,41 @@ function makeDecision(overrides = {}) {
   };
 }
 
+function makeInventoryScalperDecision(overrides = {}) {
+  return makeDecision({
+    strategy_name: "CryptoPulse Inventory Scalper 5m",
+    strategy_version: "3.2.0-inventory-scalper",
+    indicators: { stopPrice: 99.8 },
+    ...overrides
+  });
+}
+
+function makeInventoryScalperPosition(symbol, index, overrides = {}) {
+  return {
+    id: `00000000-0000-4000-8000-${String(index + 300).padStart(12, "0")}`,
+    symbol,
+    amount: "1",
+    entry_price: "100",
+    entry_cost_basis: "100",
+    current_price: "100",
+    unrealized_pnl: "0",
+    high_water_price: "100",
+    trailing_stop_price: null,
+    target_price: "101.2",
+    stop_price: "99.5",
+    expiry_timestamp: new Date(NOW.getTime() + 30 * 60 * 1000),
+    target_net_profit_pct: "0.5",
+    strategy_version: "3.2.0-inventory-scalper",
+    profit_partial_taken: false,
+    created_at: NOW,
+    last_exit_checked_at: NOW,
+    ...overrides
+  };
+}
+
 function makeRepository(overrides = {}) {
   const calls = [];
+  const buyInputs = [];
   const auditAttempts = [];
   const exitEvaluations = [];
   let state = {
@@ -45,6 +78,7 @@ function makeRepository(overrides = {}) {
   let positions = [];
   const repository = {
     calls,
+    buyInputs,
     auditAttempts,
     exitEvaluations,
     withTransaction: (operation) => operation({}),
@@ -96,14 +130,17 @@ function makeRepository(overrides = {}) {
     refreshPortfolioState: async () => Object.freeze({ ...state }),
     listExistingTradeKeys: async () => new Map(),
     listCooldowns: async () => new Map(),
+    listInventoryScalperDailyEntryCounts: async () => new Map(),
     quoteBuy: async () => ({
       amount: "1",
       execution_price: "100.1",
+      entry_price: "100.35025",
       cash_required: "100.35025",
       affordable: true
     }),
     insertBuy: async (_client, buyInput) => {
       calls.push("buy");
+      buyInputs.push(buyInput);
       const positionId = `00000000-0000-4000-8000-${String(20 + positions.length).padStart(12, "0")}`;
       const tradeState = {
         availableBalance: "9899.64975",
@@ -122,6 +159,10 @@ function makeRepository(overrides = {}) {
         high_water_price: buyInput.marketPrice,
         trailing_stop_price: null,
         strategy_version: buyInput.strategyVersion,
+        target_price: buyInput.positionMetadata?.targetPrice ?? null,
+        stop_price: buyInput.positionMetadata?.stopPrice ?? null,
+        expiry_timestamp: buyInput.positionMetadata?.expiryTimestamp ?? null,
+        target_net_profit_pct: buyInput.positionMetadata?.targetNetProfitPct ?? null,
         profit_partial_taken: false,
         created_at: NOW,
         last_exit_checked_at: NOW
@@ -1465,6 +1506,96 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
       assert.equal(repository.auditAttempts[0].reasonCode, expectedReason);
     });
   }
+});
+
+test("Inventory Scalper enforces its position, exposure, and UTC-day entry caps", async (t) => {
+  const cases = [
+    ["five concurrent positions", "INVENTORY_SCALPER_POSITION_LIMIT", {
+      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR"]
+        .map((symbol, index) => makeInventoryScalperPosition(symbol, index)),
+      listMarketData: async (_client, symbols) => symbols.map((symbol) => ({
+        symbol,
+        price: "100",
+        bid: "99.99",
+        ask: "100.01",
+        captured_at: NOW
+      }))
+    }],
+    ["portfolio exposure at thirty percent", "INVENTORY_SCALPER_EXPOSURE_LIMIT", {
+      listOpenPositions: async () => [makeInventoryScalperPosition("ETH-EUR", 0, {
+        amount: "30"
+      })],
+      listMarketData: async (_client, symbols) => symbols.map((symbol) => ({
+        symbol,
+        price: "100",
+        bid: "99.99",
+        ask: "100.01",
+        captured_at: NOW
+      }))
+    }],
+    ["six executed entries for the UTC day", "INVENTORY_SCALPER_DAILY_ENTRY_LIMIT", {
+      listInventoryScalperDailyEntryCounts: async () => new Map([[SYMBOL, 6]]),
+      listMarketData: async () => [{
+        symbol: SYMBOL,
+        price: "100",
+        bid: "99.99",
+        ask: "100.01",
+        captured_at: NOW
+      }]
+    }]
+  ];
+
+  for (const [name, reasonCode, overrides] of cases) {
+    await t.test(name, async () => {
+      const repository = makeRepository({
+        ...overrides,
+        listLatestDecisions: async () => [makeInventoryScalperDecision()]
+      });
+      const result = await makeService(repository).run();
+      assert.equal(result.tradesExecuted, 0);
+      assert.deepEqual(repository.calls, []);
+      assert.equal(repository.auditAttempts[0].reasonCode, reasonCode);
+      assert.equal(repository.auditAttempts[0].strategyVersion, "3.2.0-inventory-scalper");
+    });
+  }
+});
+
+test("Inventory Scalper stores a full-cost net target, hard stop, and 30-minute expiry", async () => {
+  let quoteInput;
+  const repository = makeRepository({
+    listLatestDecisions: async () => [makeInventoryScalperDecision()],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "100",
+      bid: "99.99",
+      ask: "100.01",
+      captured_at: NOW
+    }],
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return {
+        amount: "1",
+        execution_price: "100.1",
+        entry_price: "100.35025",
+        cash_required: "100.35025",
+        affordable: true
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+  const position = result.openPositions[0];
+  const metadata = repository.buyInputs[0].positionMetadata;
+  assert.equal(result.tradesExecuted, 1);
+  assert.equal(position.strategyVersion, "3.2.0-inventory-scalper");
+  assert.ok(Number(quoteInput.maxNotional) <= 1000);
+  assert.ok(Number(metadata.targetPrice) > 100.35025);
+  assert.equal(metadata.stopPrice, "99.800000000000");
+  assert.equal(metadata.targetNetProfitPct, "0.500000");
+  assert.equal(
+    new Date(metadata.expiryTimestamp).getTime() - NOW.getTime(),
+    30 * 60 * 1000
+  );
 });
 
 test("maximum open positions prevents a tenth virtual position across all strategies", async () => {

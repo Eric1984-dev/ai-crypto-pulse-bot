@@ -111,6 +111,7 @@ test("recommendation rendering uses safe text and displays EUR, confidence, samp
     confidenceLevel: "Preliminary",
     sampleSize: 12,
     sampleUnit: "scored decision outcomes",
+    strategyVersion: "3.2.0-inventory-scalper",
     analysisPeriod: "30d",
     generatedAt: "2026-03-21T12:00:00.000Z"
   }]);
@@ -120,7 +121,8 @@ test("recommendation rendering uses safe text and displays EUR, confidence, samp
 
   assert.equal(card.children[0].textContent, "<img src=x onerror=alert(1)>");
   assert.equal(card.children[2].children[0].children[1].textContent, "-€25.50");
-  assert.equal(card.children[2].children.length, 6);
+  assert.equal(card.children[2].children.length, 7);
+  assert.equal(card.children[2].children[4].children[1].textContent, "3.2.0-inventory-scalper");
   assert.match(documentRef.querySelector("[data-recommendations-updated]").textContent, /Last 30 days/);
 });
 

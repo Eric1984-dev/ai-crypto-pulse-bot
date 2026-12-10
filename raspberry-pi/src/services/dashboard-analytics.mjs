@@ -48,7 +48,8 @@ export function buildDashboardAnalytics({
   const strategyVersionPerformance = createStrategyVersionPerformance(
     decisionSummary,
     decisions,
-    sellTrades
+    sellTrades,
+    positions
   );
   const strategyFunnel = createStrategyExecutionFunnel(decisionSummary, strategyActivity);
   const indicatorAssociations = createIndicatorAssociations(decisions, sellTrades, period);
@@ -504,14 +505,15 @@ function matchBuyDecisionOutcomes(trades, decisionById) {
   return outcomes;
 }
 
-function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades) {
+function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades, positions) {
   const groups = new Map();
   for (const item of decisionSummary?.strategyVersions || []) {
     groups.set(`${item.strategyName}\u0000${item.strategyVersion}`, {
       strategyName: item.strategyName,
       strategyVersion: item.strategyVersion,
       decisionCount: item.decisionCount,
-      trades: []
+      trades: [],
+      positionMetadata: []
     });
   }
   if (!decisionSummary) {
@@ -525,34 +527,75 @@ function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades
           strategyName: decision.strategy_name,
           strategyVersion: decision.strategy_version,
           decisionCount: 0,
-          trades: []
+          trades: [],
+          positionMetadata: []
         });
       }
       groups.get(key).decisionCount += 1;
+    }
+  }
+  const strategyNameByVersion = new Map(
+    (decisionSummary?.strategyVersions || []).map((item) => [
+      item.strategyVersion,
+      item.strategyName
+    ])
+  );
+  for (const decision of decisions) {
+    if (decision.strategy_version && decision.strategy_name) {
+      strategyNameByVersion.set(decision.strategy_version, decision.strategy_name);
     }
   }
   const decisionById = new Map(decisions.map((decision) => [
     String(decision.id),
     decision
   ]));
-  for (const trade of sellTrades) {
-    const decision = trade.ai_decision_id
+  for (const trade of summarizeClosedTrades(sellTrades)) {
+    const linkedDecision = trade.ai_decision_id
       ? decisionById.get(String(trade.ai_decision_id))
       : null;
-    if (!decision || decision.decision !== "SELL"
-      || !decision.strategy_name || !decision.strategy_version) {
+    const strategyVersion = trade.strategy_version || linkedDecision?.strategy_version;
+    if (typeof strategyVersion !== "string" || strategyVersion.trim() === "") {
       continue;
     }
-    const key = `${decision.strategy_name}\u0000${decision.strategy_version}`;
+    const strategyName = strategyNameByVersion.get(strategyVersion)
+      || linkedDecision?.strategy_name || strategyVersion;
+    const key = `${strategyName}\u0000${strategyVersion}`;
     if (!groups.has(key)) {
       groups.set(key, {
-        strategyName: decision.strategy_name,
-        strategyVersion: decision.strategy_version,
+        strategyName,
+        strategyVersion,
         decisionCount: 0,
-        trades: []
+        trades: [],
+        positionMetadata: []
       });
     }
     groups.get(key).trades.push(trade);
+  }
+  for (const position of positions) {
+    if (position.strategy_version !== "3.2.0-inventory-scalper") {
+      continue;
+    }
+    const strategyVersion = position.strategy_version;
+    const strategyName = strategyNameByVersion.get(strategyVersion) || strategyVersion;
+    const key = `${strategyName}\u0000${strategyVersion}`;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        strategyName,
+        strategyVersion,
+        decisionCount: 0,
+        trades: [],
+        positionMetadata: []
+      });
+    }
+    groups.get(key).positionMetadata.push({
+      positionId: position.id,
+      status: position.status,
+      entryPrice: position.entry_price,
+      targetPrice: position.target_price,
+      stopPrice: position.stop_price,
+      expiryTimestamp: position.expiry_timestamp,
+      targetNetProfitPct: position.target_net_profit_pct
+    });
   }
 
   const versions = [...groups.values()].map((group) => {
@@ -571,6 +614,7 @@ function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades
       strategyName: group.strategyName,
       strategyVersion: group.strategyVersion,
       decisionCount: group.decisionCount,
+      positionMetadata: group.positionMetadata,
       ...summarizeStrategyTrades(sorted),
       byMarket: [...markets.entries()].map(([symbol, rows]) => ({
         symbol,

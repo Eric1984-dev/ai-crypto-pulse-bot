@@ -142,6 +142,10 @@
     renderConfidenceTable(documentRef, data.aiPerformance.confidenceBuckets);
     renderActionTable(documentRef, data.aiPerformance.actions);
     renderStrategyTable(documentRef, data.aiPerformance.strategies);
+    renderStrategyVersionPerformance(
+      documentRef,
+      data.strategyVersionPerformance?.versions || []
+    );
     renderStrategyFunnel(documentRef, data.strategyFunnel, data.strategyFunnel === undefined);
     renderSymbolTable(documentRef, trade.bestSymbols, trade.worstSymbols);
     renderPerformanceTable(documentRef, "daily", portfolio.dailyPerformance || [], 7);
@@ -208,6 +212,20 @@
     ]);
     renderTable(documentRef, "[data-analytics-strategies]", rows);
     setHidden(documentRef, "[data-analytics-strategies-empty]", rows.length > 0);
+  }
+
+  function renderStrategyVersionPerformance(documentRef, versions) {
+    const rows = versions.map((version) => [
+      `${version.strategyName} · ${version.strategyVersion}`,
+      formatCount(version.tradeCount),
+      formatPercent(version.winRate),
+      formatNumber(version.profitFactor),
+      colorCurrency(version.expectancy),
+      colorCurrency(version.realizedPnl),
+      colorCurrency(version.maxDrawdown)
+    ]);
+    renderTable(documentRef, "[data-analytics-strategy-versions]", rows);
+    setHidden(documentRef, "[data-analytics-strategy-versions-empty]", rows.length > 0);
   }
 
   function renderStrategyFunnel(documentRef, strategies = [], notProvided = false) {

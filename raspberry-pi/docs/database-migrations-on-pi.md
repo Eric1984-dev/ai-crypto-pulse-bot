@@ -1070,3 +1070,72 @@ constraint includes `MEANREV_STOP_LOSS_EXIT` and
 one `3.1.1-xsmom-daily` row. This is operator-provided output, not an
 independent query from this workspace. The runtime's post-migration active
 state and strategy behavior have not been independently verified.
+
+## Phase 8.27 Inventory Scalper metadata and attribution
+
+Phase 8.27 is an additive migration for the experimental, paper-only
+`3.2.0-inventory-scalper` pilot. It adds immutable position target/stop/expiry
+metadata, backfills and requires execution-audit strategy versions, extends
+audit/trade reason constraints, and registers the version in the existing
+forward-metrics view. It creates no tables and does not reset paper history.
+This workspace has not applied the migration or deployed the matching runtime
+or static dashboard.
+
+Do not apply until the operator has reviewed the SQL and verified a backup.
+Keep the runtime stopped while applying and verifying the migration. Use the
+single interactive SSH session and sudo-cache procedure at the top of this
+runbook. Since Phase 8.27 has no session-scoped role settings, apply it as the
+PostgreSQL owner:
+
+```bash
+sudo -u postgres psql \
+  --dbname=ai_crypto_bot_store \
+  --file=migrations/phase-8.27-inventory-scalper-metadata.sql
+```
+
+Require `COMMIT` and stop on any error; do not retry blindly or modify the
+migration to use `IF NOT EXISTS`. In the same `psql` session, verify the
+metadata columns, audit attribution, reason constraints, immutable trigger,
+and forward-metrics registration:
+
+```sql
+SELECT column_name
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'AI_Crypto_Bot_Positions'
+  AND column_name IN (
+    'target_price', 'stop_price', 'expiry_timestamp', 'target_net_profit_pct'
+  )
+ORDER BY column_name;
+
+SELECT count(*) AS missing_audit_strategy_versions
+FROM public."AI_Crypto_Bot_Paper_Execution_Audit"
+WHERE strategy_version IS NULL OR pg_catalog.btrim(strategy_version) = '';
+
+SELECT count(*) AS scalper_positions_missing_metadata
+FROM public."AI_Crypto_Bot_Positions"
+WHERE strategy_version = '3.2.0-inventory-scalper'
+  AND (target_price IS NULL OR stop_price IS NULL OR expiry_timestamp IS NULL
+       OR target_net_profit_pct IS NULL);
+
+SELECT strategy_version
+FROM public."AI_Crypto_Bot_Strategy_Forward_Metrics"
+WHERE strategy_version = '3.2.0-inventory-scalper';
+
+SELECT trigger.tgname, trigger.tgenabled
+FROM pg_catalog.pg_trigger AS trigger
+WHERE trigger.tgrelid = 'public."AI_Crypto_Bot_Positions"'::regclass
+  AND trigger.tgname =
+    'AI_Crypto_Bot_Positions_inventory_scalper_metadata_immutable';
+```
+
+The audit and missing-metadata counts must be zero; the metrics query and
+trigger lookup must each return one row. Confirm the trigger is enabled. Then
+deploy the matching Pi runtime and static dashboard through the operator's
+normal deployment process, keeping PAPER mode active and
+`ENABLE_LIVE_TRADING=false`. Before considering the pilot active, verify the
+runtime's strategy version, fresh/stale BTC and candle behavior, audit
+attribution, per-strategy caps, immutable position metadata, exit reasons,
+one closed-position outcome per position in Analytics, recommendation
+attribution, and dashboard/JSONL display. Do not infer profitability from
+successful migration or deployment.

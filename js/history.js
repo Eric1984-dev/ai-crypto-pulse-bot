@@ -145,14 +145,27 @@
     const pnlAmount = openPositionMetrics
       ? openPositionMetrics.unrealizedPnl
       : trade.side === "SELL" ? trade.realized_pnl : null;
+    const scalperMetadataDetails = trade.strategy_version === "3.2.0-inventory-scalper"
+      && trade.target_price !== null && trade.target_price !== undefined
+      ? [
+        `Net Target: ${formatters.formatSignedPercent(trade.target_net_profit_pct)}`,
+        `Target Price: ${formatters.formatPrice(trade.target_price)}`,
+        `Stop Price: ${formatters.formatPrice(trade.stop_price)}`,
+        `Expires: ${formatters.formatTimestamp(trade.expiry_timestamp)}`
+      ]
+      : [];
     const positionDetails = openPositionMetrics
       ? [
+        `OPENED BY: ${trade.strategy_version || "legacy-unknown"}`,
+        ...scalperMetadataDetails,
         `Entry Price: ${formatters.formatPrice(trade.openPosition.entry_price)}`,
         `Current Price: ${formatters.formatPrice(openPositionMetrics.currentPrice)}`,
         `Unrealized P&L: ${formatPnlSummary(openPositionMetrics.unrealizedPnl, openPositionMetrics.unrealizedPnlPercent)}`
       ]
       : trade.side === "SELL"
         ? [
+          `PRODUCED BY: ${trade.strategy_version || "legacy-unknown"}`,
+          ...scalperMetadataDetails,
           `Entry Price: ${formatters.formatPrice(closedTradeMetrics ? closedTradeMetrics.entryPrice : null)}`,
           `Exit Price: ${formatters.formatPrice(trade.price)}`,
           ...(trade.execution_reason === "ATR_TRAILING_EXIT"
@@ -165,13 +178,25 @@
                   ? ["Exit Rule: mean-reversion hard stop at -0.6% from simulated fill"]
                   : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
                     ? ["Exit Rule: mean-reversion trail armed at +0.7%, 0.25% under peak"]
+                    : trade.execution_reason === "INVENTORY_SCALPER_TARGET_EXIT"
+                      ? ["Exit Rule: Inventory Scalper +0.50% net target after modeled costs"]
+                      : trade.execution_reason === "INVENTORY_SCALPER_HARD_STOP_EXIT"
+                        ? ["Exit Rule: Inventory Scalper fixed hard stop"]
+                        : trade.execution_reason === "INVENTORY_SCALPER_TIME_STOP_EXIT"
+                          ? ["Exit Rule: Inventory Scalper 30-minute time stop"]
+                          : trade.execution_reason === "INVENTORY_SCALPER_REGIME_EXIT"
+                            ? ["Exit Rule: Inventory Scalper 1h regime invalidation"]
                     : []),
           `Realized P&L: ${formatPnlSummary(trade.realized_pnl, closedTradeMetrics ? closedTradeMetrics.realizedPnlPercent : null)}`
         ]
-        : [];
+        : [
+          `STRATEGY: ${trade.strategy_version || "legacy-unknown"}`,
+          ...scalperMetadataDetails
+        ];
     const values = [
       formatters.formatTimestamp(trade.created_at, "medium"),
       trade.symbol,
+      trade.strategy_version || "legacy-unknown",
       trade.side,
       formatters.formatPrice(trade.price),
       formatters.formatQuantity(trade.quantity),
@@ -201,7 +226,7 @@
     ];
     for (const [index, value] of values.entries()) {
       const cell = documentRef.createElement("td");
-      if (index === 5) {
+      if (index === 6) {
         cell.className = "trade-value-cell";
         const breakdown = documentRef.createElement("div");
         breakdown.className = "trade-value-breakdown";
@@ -216,7 +241,7 @@
           breakdown.append(line);
         }
         cell.append(breakdown);
-      } else if (index === 8) {
+      } else if (index === 9) {
         cell.className = "trade-position-cell";
         if (value.length) {
           const breakdown = documentRef.createElement("div");
@@ -233,24 +258,27 @@
         } else {
           cell.textContent = "—";
         }
+      } else if (index === 2) {
+        cell.className = "strategy-version-cell";
+        cell.textContent = value;
       } else if (index === 1) {
         cell.append(formatters.createMarketSymbol(documentRef, value));
-      } else if (index === 2) {
+      } else if (index === 3) {
         const actionLabel = formatters.createTradeActionLabel(documentRef, value);
         if (trade.side === "SELL") {
           formatters.setValueTone(actionLabel, trade.realized_pnl);
         }
         cell.append(actionLabel);
-      } else if (index === 3 && trade.side === "SELL") {
+      } else if (index === 4 && trade.side === "SELL") {
         const price = documentRef.createElement("span");
         price.textContent = value === null || value === undefined ? "—" : value;
         formatters.setValueTone(price, trade.realized_pnl);
         cell.append(price);
       } else {
         cell.textContent = value === null || value === undefined ? "—" : value;
-        if (index === 6) {
+        if (index === 7) {
           cell.dataset.valueTone = "warning";
-        } else if (index === 7) {
+        } else if (index === 8) {
           formatters.setValueTone(cell, pnlAmount);
         }
       }

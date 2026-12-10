@@ -21,6 +21,11 @@ decision-market snapshot under the previous ordering. That historical
 snapshot-to-analysis delay is a proxy for upstream ingestion and is not an
 isolated ingestion-stage duration. See the [snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md).
 
+The local Inventory Scalper uses 5m candles refreshed by this existing
+five-minute ingestion cycle and the existing 1m exit-only monitor; it adds no
+scheduler, runtime process, or provider request path. This pilot is not active
+on the Pi until the operator applies Phase 8.27 and deploys the matching code.
+
 The 156-market universe requires a separate 1m candle request per market. The
 runtime keeps checkpoint reads and writes in batches of at most five markets,
 but processes up to five batches concurrently (at most 25 candle requests in

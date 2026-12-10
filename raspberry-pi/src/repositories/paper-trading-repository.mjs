@@ -41,6 +41,11 @@ const PAPER_EXECUTION_REASONS = new Set([
   "REGULAR_STRATEGY_BUDGET_EXHAUSTED",
   "MEANREV_MARKET_FILTER",
   "MEANREV_BUDGET_EXHAUSTED",
+  "INVENTORY_SCALPER_POSITION_LIMIT",
+  "INVENTORY_SCALPER_EXPOSURE_LIMIT",
+  "INVENTORY_SCALPER_DAILY_ENTRY_LIMIT",
+  "INVENTORY_SCALPER_STOP_DISTANCE_INVALID",
+  "INVENTORY_SCALPER_RISK_BUDGET_EXHAUSTED",
   "COOLDOWN_ACTIVE",
   "DAILY_DRAWDOWN_LIMIT",
   "MAX_PORTFOLIO_DRAWDOWN",
@@ -118,7 +123,8 @@ const LATEST_DECISIONS_SQL = `
       ('3.1.0-meanrev-15m'::text, 0),
       ('3.1.0-ema-1h'::text, 1),
       ('3.1.0-donchian-1h'::text, 2),
-      ('3.1.1-xsmom-daily'::text, 3)
+      ('3.1.1-xsmom-daily'::text, 3),
+      ('3.2.0-inventory-scalper'::text, 4)
   ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
@@ -163,6 +169,10 @@ const OPEN_POSITIONS_SQL = `
          position.high_water_price,
          position.trailing_stop_price,
          position.strategy_version,
+         position.target_price,
+         position.stop_price,
+         position.expiry_timestamp,
+         position.target_net_profit_pct,
          position.last_exit_checked_at,
          position.created_at,
          EXISTS (
@@ -242,11 +252,59 @@ const POSITION_EXIT_CANDLES_SQL = `
       ORDER BY stored."timestamp" DESC
       LIMIT 16
     ) AS candle
+  ),
+  one_hour_candles AS (
+    SELECT candle.symbol,
+           candle.interval,
+           candle.open,
+           candle.high,
+           candle.low,
+           candle.close,
+           candle."timestamp"
+    FROM (
+      SELECT DISTINCT requested.symbol
+      FROM requested
+    ) AS requested_symbols
+    CROSS JOIN LATERAL (
+      SELECT stored.symbol,
+             stored.interval,
+             stored.open,
+             stored.high,
+             stored.low,
+             stored.close,
+             stored."timestamp"
+      FROM public."AI_Crypto_Bot_Candles" AS stored
+      WHERE stored.symbol = requested_symbols.symbol
+        AND stored.interval = '1h'
+        AND stored."timestamp" <= $2::timestamptz - INTERVAL '1 hour'
+      ORDER BY stored."timestamp" DESC
+      LIMIT 55
+    ) AS candle
   )
   SELECT * FROM minute_candles
   UNION ALL
   SELECT * FROM four_hour_candles
+  UNION ALL
+  SELECT * FROM one_hour_candles
   ORDER BY symbol ASC, interval ASC, "timestamp" ASC
+`;
+
+const INVENTORY_SCALPER_DAILY_ENTRIES_SQL = `
+  SELECT trade.symbol,
+         COUNT(*)::integer AS entry_count
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  WHERE trade.portfolio_id = $1::uuid
+    AND trade.strategy_version = '3.2.0-inventory-scalper'
+    AND trade.side = 'BUY'
+    AND trade.created_at >= (
+      pg_catalog.date_trunc('day', $2::timestamptz AT TIME ZONE 'UTC')
+      AT TIME ZONE 'UTC'
+    )
+    AND trade.created_at < (
+      pg_catalog.date_trunc('day', $2::timestamptz AT TIME ZONE 'UTC')
+      AT TIME ZONE 'UTC' + INTERVAL '1 day'
+    )
+  GROUP BY trade.symbol
 `;
 
 const UPDATE_POSITION_EXIT_STATE_SQL = `
@@ -463,10 +521,11 @@ const INSERT_PAPER_EXECUTION_AUDIT_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit"
     (evaluation_run_id, portfolio_id, decision_id, symbol, action, confidence,
      decision_at, evaluated_at, outcome, reason_code, trade_id, analysis_run_id,
-     market_price, market_snapshot_at, market_bid, market_ask)
+     market_price, market_snapshot_at, market_bid, market_ask, strategy_version)
   VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::numeric,
           $7::timestamptz, $8::timestamptz, $9::text, $10::text, $11::uuid,
-          $12::uuid, $13::numeric, $14::timestamptz, $15::numeric, $16::numeric)
+          $12::uuid, $13::numeric, $14::timestamptz, $15::numeric, $16::numeric,
+          $17::text)
   ON CONFLICT (evaluation_run_id, portfolio_id, decision_id) DO NOTHING
 `;
 
@@ -485,9 +544,11 @@ const INSERT_PAPER_EXIT_EVALUATION_SQL = `
 const INSERT_POSITION_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Positions"
     (portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl,
-     high_water_price, strategy_version)
+     high_water_price, strategy_version, target_price, stop_price,
+     expiry_timestamp, target_net_profit_pct)
   VALUES ($1::uuid, $2::text, $3::numeric, $4::numeric, $5::numeric, $6::numeric,
-          $5::numeric, $7::text)
+          $5::numeric, $7::text, $8::numeric, $9::numeric, $10::timestamptz,
+          $11::numeric)
   RETURNING id
 `;
 
@@ -726,6 +787,28 @@ export class PaperTradingRepository {
     return result.rows;
   }
 
+  async listInventoryScalperDailyEntryCounts(client, portfolioId, now) {
+    requireUuid(portfolioId, "portfolio id");
+    requireTimestamp(now, "Inventory Scalper entry-count timestamp");
+    const result = await client.query(INVENTORY_SCALPER_DAILY_ENTRIES_SQL, [
+      portfolioId,
+      now
+    ]);
+    const counts = new Map();
+    for (const row of result.rows) {
+      const symbol = requireSymbol(row.symbol);
+      const count = Number(row.entry_count);
+      if (!Number.isSafeInteger(count) || count < 0) {
+        throw new PaperTradingRepositoryError(
+          "The Inventory Scalper daily entry count is invalid.",
+          "PAPER_TRADING_DAILY_ENTRY_COUNT_INVALID"
+        );
+      }
+      counts.set(symbol, count);
+    }
+    return counts;
+  }
+
   async recordPaperExecutionAttempt(client, {
     evaluationRunId,
     portfolioId,
@@ -737,6 +820,7 @@ export class PaperTradingRepository {
     evaluatedAt,
     outcome,
     reasonCode,
+    strategyVersion,
     tradeId = null,
     analysisRunId = null,
     marketPrice = null,
@@ -747,6 +831,8 @@ export class PaperTradingRepository {
     if (!PAPER_EXECUTION_OUTCOMES.has(outcome)
       || !PAPER_EXECUTION_REASONS.has(reasonCode)
       || !["BUY", "SELL"].includes(action)
+      || typeof strategyVersion !== "string"
+      || !DECISION_STRATEGY_VERSIONS.has(strategyVersion)
       || (outcome === "EXECUTED" && tradeId === null)
       || (outcome === "SKIPPED" && tradeId !== null)) {
       throw new TypeError("The paper execution audit record is invalid.");
@@ -773,7 +859,8 @@ export class PaperTradingRepository {
       optionalNumeric(marketPrice, "execution market price"),
       optionalTimestamp(marketSnapshotAt, "execution market snapshot timestamp"),
       optionalNumeric(marketBid, "execution market bid"),
-      optionalNumeric(marketAsk, "execution market ask")
+      optionalNumeric(marketAsk, "execution market ask"),
+      strategyVersion
     ]);
     return result.rowCount === 1;
   }
@@ -876,6 +963,24 @@ export class PaperTradingRepository {
       if (position.trailing_stop_price !== null) {
         requireNumeric(position.trailing_stop_price, "position trailing stop price");
       }
+      if (position.strategy_version === "3.2.0-inventory-scalper") {
+        requireNumeric(position.target_price, "Inventory Scalper target price");
+        requireNumeric(position.stop_price, "Inventory Scalper stop price");
+        requireTimestamp(position.expiry_timestamp, "Inventory Scalper expiry timestamp");
+        requireNumeric(
+          position.target_net_profit_pct,
+          "Inventory Scalper target net profit"
+        );
+        if (Number(position.target_net_profit_pct) !== 0.5
+          || Number(position.target_price) <= Number(position.entry_price)
+          || Number(position.stop_price) <= 0
+          || Number(position.stop_price) >= Number(position.entry_price)) {
+          throw new PaperTradingRepositoryError(
+            "An Inventory Scalper position has invalid immutable exit metadata.",
+            "PAPER_TRADING_POSITION_INVALID"
+          );
+        }
+      }
     }
     return result.rows;
   }
@@ -900,7 +1005,7 @@ export class PaperTradingRepository {
       JSON.stringify(requested),
       now
     ]);
-    if (result.rows.length > positions.length * 1516) {
+    if (result.rows.length > positions.length * 1571) {
       throw new PaperTradingRepositoryError(
         "The position-exit candle query exceeded its bounded result.",
         "PAPER_TRADING_EXIT_CANDLES_INVALID"
@@ -908,7 +1013,7 @@ export class PaperTradingRepository {
     }
     for (const candle of result.rows) {
       requireSymbol(candle.symbol);
-      if (!["1m", "4h"].includes(candle.interval)) {
+      if (!["1m", "1h", "4h"].includes(candle.interval)) {
         throw new PaperTradingRepositoryError(
           "The position-exit candle query returned an unsupported interval.",
           "PAPER_TRADING_EXIT_CANDLES_INVALID"
@@ -1167,8 +1272,25 @@ export class PaperTradingRepository {
     symbol,
     strategyVersion,
     quote,
-    marketPrice
+    marketPrice,
+    positionMetadata = null
   }) {
+    if (strategyVersion === "3.2.0-inventory-scalper") {
+      if (!positionMetadata
+        || Number(requireNumeric(positionMetadata.targetPrice, "target price"))
+          <= Number(quote.entry_price)
+        || Number(requireNumeric(positionMetadata.stopPrice, "stop price")) <= 0
+        || Number(positionMetadata.stopPrice) >= Number(quote.entry_price)
+        || Number(requireNumeric(
+          positionMetadata.targetNetProfitPct,
+          "target net profit"
+        )) !== 0.5) {
+        throw new TypeError("Inventory Scalper position metadata is invalid.");
+      }
+      requireTimestamp(positionMetadata.expiryTimestamp, "position expiry timestamp");
+    } else if (positionMetadata !== null) {
+      throw new TypeError("Only Inventory Scalper positions may carry scalper exit metadata.");
+    }
     const position = await client.query(INSERT_POSITION_SQL, [
       portfolioId,
       symbol,
@@ -1176,7 +1298,11 @@ export class PaperTradingRepository {
       quote.entry_price,
       marketPrice,
       quote.unrealized_pnl,
-      strategyVersion
+      strategyVersion,
+      positionMetadata?.targetPrice ?? null,
+      positionMetadata?.stopPrice ?? null,
+      positionMetadata?.expiryTimestamp ?? null,
+      positionMetadata?.targetNetProfitPct ?? null
     ]);
     if (position.rowCount !== 1) {
       throw new PaperTradingRepositoryError(

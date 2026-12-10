@@ -24,7 +24,10 @@ const XSMOM_STRATEGY_VERSIONS = new Set([
   "3.1.1-xsmom-daily"
 ]);
 const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
+const INVENTORY_SCALPER_STRATEGY_VERSION = "3.2.0-inventory-scalper";
 const MINIMUM_ATR_CANDLES = 15;
+const INVENTORY_SCALPER_ONE_HOUR_MS = 60 * 60 * 1000;
+const INVENTORY_SCALPER_ONE_HOUR_FRESHNESS_MS = 2 * INVENTORY_SCALPER_ONE_HOUR_MS;
 
 export const POSITION_EXIT_POLICY = Object.freeze({
   version: "POSITION_EXIT_POLICY_V3_3_1",
@@ -49,8 +52,19 @@ export function assessPositionExit(
   oneMinuteCandles,
   fourHourCandles,
   now,
-  marketPriceIsFresh = true
+  marketPriceIsFresh = true,
+  oneHourCandles = []
 ) {
+  if (position.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION) {
+    return assessInventoryScalperPositionExit(
+      position,
+      marketPrice,
+      oneMinuteCandles,
+      oneHourCandles,
+      now,
+      marketPriceIsFresh
+    );
+  }
   if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
     return assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now);
   }
@@ -227,6 +241,145 @@ export function assessPositionExit(
       : candlePartialProfit ? "1M_CANDLE"
         : markPartialProfit ? "MARK_PRICE" : null
   });
+}
+
+function assessInventoryScalperPositionExit(
+  position,
+  marketPrice,
+  oneMinuteCandles,
+  oneHourCandles,
+  now,
+  marketPriceIsFresh
+) {
+  const nowMs = timestampMilliseconds(now);
+  const mark = decimalToScaled(marketPrice);
+  const target = decimalToScaled(position.target_price);
+  const stop = decimalToScaled(position.stop_price);
+  const expiryMs = timestampMilliseconds(position.expiry_timestamp);
+  const lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
+  const minuteQuality = validateOneMinuteCandles(
+    oneMinuteCandles,
+    lastExitCheckedAt,
+    nowMs
+  );
+  const highWater = maxScaled(
+    decimalToScaled(position.high_water_price ?? position.current_price),
+    marketPriceIsFresh ? mark : decimalToScaled(position.current_price)
+  );
+  let exitReason = "INVENTORY_SCALPER_HARD_STOP_EXIT";
+  let exitPrice = null;
+  let triggerCandleAt = null;
+  let triggerSource = null;
+  let checkedAt = lastExitCheckedAt;
+  let dataQuality = minuteQuality.reason;
+
+  for (const candle of minuteQuality.candles) {
+    const low = decimalToScaled(candle.low);
+    const high = decimalToScaled(candle.high);
+    if (low <= stop) {
+      exitPrice = decimalToScaled(candle.open) < stop
+        ? candle.open
+        : scaledToDecimal(stop);
+      exitReason = "INVENTORY_SCALPER_HARD_STOP_EXIT";
+      triggerCandleAt = candle.timestamp;
+      triggerSource = "1M_CANDLE";
+      checkedAt = candle.timestamp;
+      break;
+    }
+    if (high >= target) {
+      exitPrice = scaledToDecimal(target);
+      exitReason = "INVENTORY_SCALPER_TARGET_EXIT";
+      triggerCandleAt = candle.timestamp;
+      triggerSource = "1M_CANDLE";
+      checkedAt = candle.timestamp;
+      break;
+    }
+    checkedAt = candle.timestamp;
+  }
+
+  if (exitPrice === null && marketPriceIsFresh && mark <= stop) {
+    exitPrice = scaledToDecimal(mark);
+    exitReason = "INVENTORY_SCALPER_HARD_STOP_EXIT";
+    triggerSource = "MARK_PRICE";
+  } else if (exitPrice === null && marketPriceIsFresh && mark >= target) {
+    exitPrice = scaledToDecimal(mark);
+    exitReason = "INVENTORY_SCALPER_TARGET_EXIT";
+    triggerSource = "MARK_PRICE";
+  }
+
+  if (exitPrice === null && expiryMs <= nowMs) {
+    if (marketPriceIsFresh) {
+      exitPrice = scaledToDecimal(mark);
+      exitReason = "INVENTORY_SCALPER_TIME_STOP_EXIT";
+      triggerSource = "MARK_PRICE";
+    } else {
+      dataQuality = "STALE_MARKET_DATA";
+    }
+  }
+
+  if (exitPrice === null && marketPriceIsFresh) {
+    const regime = assessInventoryScalperOneHourRegime(oneHourCandles, nowMs);
+    if (regime.valid && !regime.closeAboveEma) {
+      exitPrice = scaledToDecimal(mark);
+      exitReason = "INVENTORY_SCALPER_REGIME_EXIT";
+      triggerSource = "MARK_PRICE";
+    } else if (!regime.valid && dataQuality === "VALID") {
+      dataQuality = regime.reason;
+    }
+  }
+
+  return Object.freeze({
+    highWaterPrice: scaledToDecimal(highWater),
+    trailingStopPrice: null,
+    atr: null,
+    exitReason,
+    dataQuality,
+    shouldExit: exitPrice !== null,
+    shouldTakePartialProfit: false,
+    exitPrice,
+    partialProfitTakePrice: null,
+    triggerCandleAt,
+    lastExitCheckedAt: checkedAt,
+    triggerSource
+  });
+}
+
+function assessInventoryScalperOneHourRegime(candles, nowMs) {
+  if (!Array.isArray(candles) || candles.length < 50) {
+    return { valid: false, reason: "INVENTORY_SCALPER_1H_DATA_UNAVAILABLE" };
+  }
+  const selected = normalizeAndSort(candles).slice(-50);
+  for (let index = 0; index < selected.length; index += 1) {
+    const candle = selected[index];
+    const timestamp = timestampMilliseconds(candle.timestamp);
+    if (timestamp + INVENTORY_SCALPER_ONE_HOUR_MS > nowMs
+      || timestamp % INVENTORY_SCALPER_ONE_HOUR_MS !== 0
+      || !validOhlc(candle)) {
+      return { valid: false, reason: "INVENTORY_SCALPER_INVALID_1H_CANDLE" };
+    }
+    if (index > 0
+      && timestamp - timestampMilliseconds(selected[index - 1].timestamp)
+        !== INVENTORY_SCALPER_ONE_HOUR_MS) {
+      return { valid: false, reason: "INVENTORY_SCALPER_GAPPED_1H_CANDLES" };
+    }
+  }
+  const latestCloseTime = timestampMilliseconds(selected.at(-1).timestamp)
+    + INVENTORY_SCALPER_ONE_HOUR_MS;
+  if (nowMs - latestCloseTime > INVENTORY_SCALPER_ONE_HOUR_FRESHNESS_MS) {
+    return { valid: false, reason: "INVENTORY_SCALPER_STALE_1H_CANDLES" };
+  }
+  const closes = selected.map(({ close }) => decimalToScaled(close));
+  const alphaNumerator = 2n;
+  const alphaDenominator = 51n;
+  let ema = closes[0];
+  for (const close of closes.slice(1)) {
+    ema = (close * alphaNumerator + ema * (alphaDenominator - alphaNumerator))
+      / alphaDenominator;
+  }
+  return {
+    valid: true,
+    closeAboveEma: closes.at(-1) > ema
+  };
 }
 
 function assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now) {
