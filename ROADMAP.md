@@ -628,44 +628,16 @@ or
 
 AI_Crypto_Bot_AI_Decisions exceeds 1 million rows.
 
-## Strategy Experiment - Confidence Threshold
+## Confidence Threshold - current Pi policy
 
-Status:
-Active Paper-Trading Experiment
-
-Change:
-
-Minimum Confidence
-70 -> 67
-
-Objective:
-
-Increase trade volume and collect additional Analytics data.
-
-Environment:
-
-Paper Trading only.
-
-Review after:
-
-- 25 closed trades
-or
-- 50 closed trades
-
-Evaluation Metrics:
-
-- Trade Count
-- Win Rate
-- Profit Factor
-- Portfolio Growth
-- Drawdown
-- Average Trade Return
-
-Possible Outcomes:
-
-- Keep 67
-- Return to 70
-- Further optimize based on Analytics evidence
+The paper executor enforces the project minimum confidence of 70. The
+historical 70-to-67 experiment belongs to the legacy SQL executor and is not
+active in the Raspberry Pi runtime. Current v3 strategy signals still carry
+confidence 100 as a rule-match value, so the gate does not rank or filter
+current strategy signals. Do not lower the threshold or invent a new score
+without cost-aware, chronological validation and an untouched holdout. Existing
+filter and exit evidence is summarized in
+`docs/reports/CONFIDENCE_FILTER_EXIT_EVIDENCE_REVIEW_2026-12-11.md`.
 
 ## Phase 19 - Live Trading Preparation
 

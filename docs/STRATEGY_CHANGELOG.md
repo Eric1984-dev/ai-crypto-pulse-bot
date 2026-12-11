@@ -33,6 +33,27 @@ niet uitgevoerd. De wijziging bewijst geen winstgevendheid.
 
 ---
 
+### Confidencebeleid afgestemd op de projectregel (2026-12-11)
+
+- De paper executor handhaaft nu de projectregel van minimaal 70 confidence
+  voor BUY. Ontbrekende, ongeldige of buiten 0-100 vallende waarden worden
+  fail-closed als `LOW_CONFIDENCE` geaudit. SELL blijft beschikbaar om posities
+  te sluiten.
+- Het historische voorstel om de drempel naar 67 te verlagen is geen actief
+  Raspberry Pi-experiment. Er is geen wijziging aan AI-confidenceberekening
+  of aan bestaande strategie-signalen gedaan.
+- De huidige v3-strategiecode kent directionele signalen confidence 100 toe.
+  De gate handhaaft daarmee de regel, maar rangschikt de signalen niet en
+  levert op zichzelf geen kwaliteitsfilter op.
+- Bestaande resultaten ondersteunen geen lagere drempel of nieuwe
+  confidenceformule. Zie
+  [confidence-, filter- en exitbewijs](./reports/CONFIDENCE_FILTER_EXIT_EVIDENCE_REVIEW_2026-12-11.md).
+
+Dit is een lokale codewijziging. Pi-rollout en productievalidatie zijn niet
+uitgevoerd.
+
+---
+
 ### Historische analysecontext en reproduceerbaarheid (Phase 8.21)
 
 **Status:** lokaal geïmplementeerd; Pi-migratie en runtime-rollout zijn niet

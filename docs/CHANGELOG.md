@@ -336,6 +336,7 @@ All notable project changes should be documented here.
 - Added migration-backed integration coverage for rejecting confidence 66 and accepting confidence 67
 - Left AI decision generation, confidence calculations, Analytics, SELL execution, and live-trading behavior unchanged
 - Documented the experiment and its 25-/50-closed-trade review checkpoints; production migration and deployment remain unverified
+- Historical SQL-executor experiment only; the current Pi paper executor uses the project minimum of 70.
 
 ### AI Analysis runtime optimization
 

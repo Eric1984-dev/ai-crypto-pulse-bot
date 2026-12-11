@@ -23,6 +23,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.10,
   maxOpenPositions: 9,
   maxOpenPositionsPerStrategy: 3,
+  minimumConfidence: 70,
   cooldownMs: 60 * 60 * 1000,
   meanRevMaxPositionNotional: 450,
   meanRevPortfolioReserve: 900,
@@ -1010,6 +1011,15 @@ function getBuySkipReason({
   }
   if (agentStatus === "STOPPED") {
     return "AGENT_STOPPED";
+  }
+  const confidence = typeof decision.confidence === "number"
+    ? decision.confidence
+    : typeof decision.confidence === "string" && decision.confidence.trim() !== ""
+      ? Number(decision.confidence)
+      : Number.NaN;
+  if (!Number.isFinite(confidence) || confidence < 0 || confidence > 100
+    || confidence < PAPER_TRADING_RULES.minimumConfidence) {
+    return "LOW_CONFIDENCE";
   }
   if (openPositions.some((position) => {
     const positionMarket = marketData.get(position.symbol);

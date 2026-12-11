@@ -614,14 +614,14 @@ test("paper trading config requires a distinct writer identity", () => {
   }), { code: "PAPER_TRADING_CONFIGURATION_INVALID" });
 });
 
-test("BUY decisions execute without confidence or timeframe-alignment gates", async () => {
+test("BUY decisions at confidence 70 execute without a timeframe-alignment gate", async () => {
   const analysisRunId = "00000000-0000-4000-8000-000000000099";
   const repository = makeRepository();
   repository.listLatestDecisions = async () => [{
     id: DECISION_ID,
     symbol: SYMBOL,
     decision: "BUY",
-    confidence: "1",
+    confidence: "70",
     indicators: { directionalAlignment: false },
     created_at: NOW,
     strategy_name: PAPER_STRATEGIES[0].name,
@@ -747,17 +747,42 @@ test("non-directional decisions do not create execution-audit records", async ()
   }
 });
 
-test("paper trading treats confidence as informational rather than an entry gate", async () => {
-  for (const confidence of ["0", "69.99", "100"]) {
+test("paper trading enforces the confidence floor and rejects invalid confidence", async (t) => {
+  for (const confidence of ["0", "69.99"]) {
+    await t.test(`confidence ${confidence} is below the floor`, async () => {
+      const repository = makeRepository({
+        listLatestDecisions: async () => [makeDecision({ confidence })]
+      });
+
+      const result = await makeService(repository).run();
+
+      assert.equal(result.tradesExecuted, 0);
+      assert.equal(result.skipped, 1);
+      assert.equal(repository.auditAttempts[0]?.outcome, "SKIPPED");
+      assert.equal(repository.auditAttempts[0]?.reasonCode, "LOW_CONFIDENCE");
+      assert.deepEqual(repository.calls, []);
+    });
+  }
+
+  for (const confidence of ["not-a-number", "100.01", "-0.01", null]) {
+    await t.test(`confidence ${confidence} is invalid`, async () => {
+      const repository = makeRepository({
+        listLatestDecisions: async () => [makeDecision({ confidence })]
+      });
+
+      const result = await makeService(repository).run();
+
+      assert.equal(result.tradesExecuted, 0);
+      assert.equal(result.skipped, 1);
+      assert.equal(repository.auditAttempts[0]?.outcome, "SKIPPED");
+      assert.equal(repository.auditAttempts[0]?.reasonCode, "LOW_CONFIDENCE");
+      assert.deepEqual(repository.calls, []);
+    });
+  }
+
+  for (const confidence of ["70", "100"]) {
     const repository = makeRepository({
-      listLatestDecisions: async () => [{
-        id: DECISION_ID,
-        symbol: SYMBOL,
-        decision: "BUY",
-        confidence,
-        indicators: { directionalAlignment: true },
-        created_at: NOW
-      }]
+      listLatestDecisions: async () => [makeDecision({ confidence })]
     });
 
     const result = await makeService(repository).run();
@@ -1380,13 +1405,13 @@ test("SELL without an open position and BUY without funds retain directional out
   });
 });
 
-test("repeated decision evaluations retain separate run identities without a confidence gate", async () => {
+test("repeated decision evaluations retain separate run identities at the confidence floor", async () => {
   const repository = makeRepository({
     listLatestDecisions: async () => [{
       id: DECISION_ID,
       symbol: SYMBOL,
       decision: "BUY",
-      confidence: "1",
+      confidence: "70",
       created_at: NOW
     }]
   });

@@ -92,9 +92,13 @@ bases, stale/incomplete 1h or daily histories, and markets whose median
 XSMOM entries.
 The original v3.1 strategies retain at most nine positions total, three per
 strategy family including legacy positions, one position per market, and a
-one-hour cooldown. The V2.1 confidence >=70 and daily/hourly-alignment
-execution gates remain removed. Confidence is informational and is not a
-calibrated probability.
+one-hour cooldown. The paper executor enforces the project minimum confidence
+of 70; missing, invalid, or out-of-range confidence is rejected using the
+`LOW_CONFIDENCE` audit reason. The historical daily/hourly-alignment execution
+gate remains removed. Current v3 strategy decisions assign confidence 100 to
+directional signals, so this gate currently enforces the policy but does not
+rank or distinguish those signals. Confidence is not a calibrated probability
+of profit.
 
 The 10%-of-portfolio position-notional cap, five-percent daily drawdown block,
 15% portfolio drawdown block, 20% emergency stop, 0.25% fee, and 0.10%
@@ -188,12 +192,19 @@ Maximum Open Positions:
 
 ---
 
-## Confidence Value (informational)
+## Confidence Gate
 
-There is no minimum confidence entry gate in the v3 paper executor. Strategy
-decisions carry a rule-match value for traceability; it is not a calibrated
-probability of profit. The historical V2.1 confidence floor of 70 is
-superseded for this local experiment.
+The paper executor rejects BUY decisions below confidence 70. Missing,
+non-numeric, or out-of-range confidence is rejected fail-closed with the
+`LOW_CONFIDENCE` audit reason. SELL decisions remain available to close
+positions regardless of confidence.
+
+The current v3 strategy engine assigns confidence 100 to BUY/SELL signals as a
+rule-match value. This satisfies the required floor but does not distinguish
+signal quality. Do not interpret it as a probability or lower the threshold
+based on historical row counts alone. A calibrated or strategy-specific score
+requires a separate, cost-aware chronological evaluation and an untouched
+holdout.
 
 ---
 

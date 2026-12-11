@@ -1,0 +1,66 @@
+Investigate why 3.2.0-inventory-scalper has not produced any executed trades since deployment.
+
+Use the database, execution audits, AI decisions, positions, trades, analytics and runtime-related tables.
+
+Provide a complete diagnostic report.
+
+Required analysis:
+
+1. Verify that 3.2.0-inventory-scalper is generating strategy evaluations.
+2. Count:
+   - BUY decisions
+   - HOLD decisions
+   - WAIT decisions
+   - executed BUY trades
+   - skipped executions
+
+3. Identify the most common reasons why entries are rejected.
+
+4. For each rejection reason provide:
+   - count
+   - percentage
+   - example symbols
+
+5. Determine whether the limiting factor is:
+
+   - BTC regime filter
+   - market EMA50 filter
+   - turnover filter
+   - spread filter
+   - candle freshness
+   - RSI requirement
+   - volatility band reclaim
+   - cost-feasibility requirement
+   - risk-manager limits
+   - portfolio limits
+   - position limits
+   - cooldown rules
+   - missing data
+
+6. Show the top 20 markets that came closest to producing a BUY decision.
+
+7. Show whether the strategy is producing candidate signals that are later rejected by cost-feasibility calculations.
+
+8. Confirm that:
+   - 5m candles are present
+   - 5m candles are fresh
+   - BTC-EUR benchmark data is available
+   - 1h candles are available
+   - the strategy is enabled
+
+9. Check whether any Inventory Scalper positions currently exist.
+
+10. Check whether any Inventory Scalper trades have ever been opened.
+
+11. Check whether Inventory Scalper appears in:
+   - Analytics
+   - Forward Metrics
+   - Dashboard strategy attribution
+
+Do not modify data.
+
+Do not change configuration.
+
+Do not propose optimizations.
+
+Only determine why Inventory Scalper is or is not producing trades and rank the blockers by frequency.
