@@ -88,7 +88,12 @@ count follows the same boundaries. This retains exact inclusive period
 semantics and leaves the original decision ledger unchanged. The transaction
 locks the decisions table against writes during the backfill; stop the runtime
 and apply it during a maintenance window. The migration and runtime change are
-local and have not been applied to production. See the operator [Pi migration
+reported applied on the Pi on 2026-12-11. A read-only verification confirmed
+222 hourly `total` rows summing to 1,021,158 decisions, matching the source
+decision count; the dashboard role has SELECT, and all three insert/update/
+delete maintenance triggers are enabled. These catalog/count checks confirm
+the installed schema and backfill consistency, not analytics latency or
+runtime health. Do not reapply the migration. See the operator [Pi migration
 runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
 
 ### Phase 8.30 AI candle read index
@@ -97,11 +102,13 @@ The additive [Phase 8.30 migration](../raspberry-pi/migrations/phase-8.30-coveri
 adds a covering index on `(symbol, interval, timestamp DESC)` with OHLCV
 columns included. It targets the bounded latest-candle reads used by AI
 analysis, preserving the existing 150-candle input and all strategy
-calculations. The larger index consumes disk and adds candle-write overhead;
-index-only reads also depend on PostgreSQL visibility-map state. No production
-latency improvement is claimed because this migration has not been applied or
-measured on the Pi. Apply only after checking free disk and following the
-operator [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
+calculations. The larger index consumes disk and adds candle-write overhead; index-only
+reads also depend on PostgreSQL visibility-map state. The migration is
+reported applied on the Pi on 2026-12-11; a read-only catalog query confirmed
+the index definition and an observed size of 88 MB. This is not a measured
+latency improvement. Monitor candle-query duration, write performance, and
+free disk; see the operator [Pi migration
+runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
 
 ## Naming
 

@@ -6,6 +6,43 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-11
+
+### Event Type
+
+Database Migration / Runtime Rollout
+
+### Description
+
+The operator reports deploying runtime commit `a3272af` to the Raspberry Pi
+and applying Phases 8.29 and 8.30 to PostgreSQL. A read-only catalog/data
+verification confirms the hourly decision summary exists, all three
+maintenance triggers are enabled, the configured dashboard role has SELECT,
+and the summary total (1,021,158 across 222 hourly total rows) matches the
+source decision count. The AI candle covering index exists with its expected
+OHLCV included columns and is 88 MB.
+
+### Result
+
+Database migration successful (read-only verification passed); runtime
+deployment is operator-reported.
+
+### Notes
+
+No post-rollout performance measurement or current runtime-process/version
+fingerprint was supplied. The optimization is expected to reduce repeated
+decision-history aggregation for Analytics and may avoid candle heap reads
+when PostgreSQL can use an index-only scan. It does not shorten strategy
+candle history, alter trading rules, or guarantee that cold-read timeouts or
+Analytics 503s are eliminated. Monitor Analytics/candle query duration,
+Agent ERROR recurrence, database write timings, and free disk before
+quantifying benefit. See the [query performance investigation](reports/QUERY_PERFORMANCE_AND_AGENT_ERROR_INVESTIGATION_2026-12-11.md)
+and [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
+
+---
+
+### Date
+
 2026-12-09 14:12 CET
 
 ### Event Type

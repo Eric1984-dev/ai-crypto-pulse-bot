@@ -1239,8 +1239,17 @@ is separate.
 
 ## Phase 8.29/8.30 Analytics and AI candle query performance
 
-These local changes address two measured database paths without changing
-strategy inputs:
+**Production status (2026-12-11):** The operator reports that runtime commit
+`a3272af` was deployed on the Pi and Phases 8.29/8.30 were applied. A
+read-only PostgreSQL verification confirms the summary table, 1,021,158
+backfilled decisions matching the source count, dashboard SELECT privilege,
+three enabled summary triggers, and the expected candle covering index
+(observed size 88 MB). The running service/version and post-rollout latency
+have not been independently measured. **Do not re-run these migrations on the
+current database**; they create objects without `IF NOT EXISTS`.
+
+These changes target two measured database paths without changing strategy
+inputs:
 
 - Phase 8.29 adds an hourly decision-summary table with insert, update, and
   delete maintenance. Analytics uses full interior hours from the summary and
@@ -1251,11 +1260,22 @@ strategy inputs:
   It does not reduce the 150-candle strategy input. The index adds storage and
   candle-write cost; check free disk before applying it.
 
-Both migrations and runtime changes are local and have not been applied to the
-Pi. Do not treat either as production-verified or claim a speedup. Apply them
-only when the matching runtime commit has been pulled and after the current
-Pi runtime is stopped and a verified database backup is complete. Phase 8.29
-is a full historical backfill and must run in a maintenance window.
+The deployment changes expected behavior, but does not guarantee every cold
+read will be fast or eliminate Agent ERROR/Analytics 503. Phase 8.29 replaces
+repeated Analytics aggregation over full interior hours with summary reads;
+edge hours remain raw and exact. Phase 8.30 may avoid heap reads for the AI
+candle query when PostgreSQL can use an index-only scan. It preserves all 150
+candles and therefore should not itself change strategy decisions. The new
+88 MB index adds disk use and write overhead; monitor free space, candle
+upsert timings, Analytics duration, and new timeout/error events before
+claiming a production improvement.
+
+The apply sequence below records the operator procedure used for these phases;
+it is retained for audit/reference and **must not be repeated on the current
+Pi**. For any future fresh database, first pull the reviewed runtime commit,
+stop the service, take a verified backup, and run migrations only once, in a
+maintenance window. Phase 8.29 performs a full historical backfill and blocks
+decision writes while it runs.
 
 In the existing interactive Pi shell, confirm the dashboard database role
 without showing any password, then connect as the schema owner:
@@ -1321,7 +1341,9 @@ WHERE schemaname = 'public'
 
 The two decision totals must match, the privilege must be `true`, all three
 triggers must be enabled (`tgenabled = 'O'`), and the index query must return
-one row with the OHLCV `INCLUDE` columns. Stop if any check differs. Only then
-start the runtime and verify startup, Analytics access, and an AI cycle using
-the normal operator procedure. Compare observed Analytics/candle query
-durations and error logs before concluding that production latency improved.
+one row with the OHLCV `INCLUDE` columns. These conditions have been
+independently confirmed by a read-only PostgreSQL query on the current Pi. For
+a future installation, stop if any check differs; only then start the runtime
+and verify startup, Analytics access, and an AI cycle using the normal
+operator procedure. Compare observed Analytics/candle query durations and
+error logs before concluding that production latency improved.

@@ -4,7 +4,9 @@
 **Mode:** Read-only production PostgreSQL inspection and query-plan sampling
 **Scope:** Intermittent dashboard Agent Status `ERROR` and high-impact runtime queries
 
-No production data, schema, index, runtime configuration, or code was changed.
+At the time of the initial diagnostic investigation, no production data,
+schema, index, runtime configuration, or code was changed. The separately
+documented Phase 8.29/8.30 rollout occurred afterward.
 
 ## Conclusion
 
@@ -115,18 +117,18 @@ candle-table dead-row backlog as the immediate explanation.
 
 ## Verification boundaries
 
-- Production reads were read-only. The query-plan checks executed only the
-  bounded SELECT for the failed batch.
+- The initial production investigation was read-only. The query-plan checks
+  executed only the bounded SELECT for the failed batch.
 - The operator supplied the journal excerpt; no SSH session was opened.
-- No migration, index change, runtime deployment, or Vercel deployment was
-  performed.
+- At the time of that initial investigation no migration, index change,
+  runtime deployment, or Vercel deployment had been performed.
 - The measured query plan is a live sample, not a guarantee of cold-cache
   performance under every runtime load.
 
-## Local performance implementation
+## Implementation and production rollout
 
-The user later authorized local code optimization. Two targeted changes have
-been implemented without changing strategy logic or production data:
+The user authorized two targeted changes without changing strategy logic or
+reducing source history or candle inputs:
 
 - **Analytics decision rollup (Phase 8.29):** A new hourly summary table
   stores the existing Analytics dimensions. The migration backfills current
@@ -145,21 +147,27 @@ been implemented without changing strategy logic or production data:
   reads depend on visibility-map state. This is a mitigation candidate, not
   proof that cold-page latency is eliminated.
 
-The new migrations and code are local only. Neither migration, runtime
-deployment, nor Vercel deployment was performed. Consequently there is no
-post-change production latency measurement or claim that Agent ERROR or
-Analytics 503 has been resolved. Phase 8.29 includes a transactional backfill
-and blocks decision writes while it runs; Phase 8.30 needs free-disk review.
-The [Pi migration runbook](../../raspberry-pi/docs/database-migrations-on-pi.md)
-contains the operator-controlled apply and verification sequence.
+The operator reports deploying runtime commit `a3272af` and applying both
+migrations on the Raspberry Pi on 2026-12-11. A subsequent read-only
+PostgreSQL check independently confirmed:
 
-A subsequent read-only Pi database check confirmed that neither the hourly
-summary table nor the proposed candle index exists yet. At that snapshot the
-candle table was estimated at 1,039,281 rows, with 111 MB of heap and 115 MB
-of existing indexes (226 MB total); its current symbol/interval/timestamp
-index was 74 MB. This confirms the index change has not reached production
-and reinforces checking free disk and measuring the added index size before
-accepting the storage/write trade-off. No rows were changed.
+- `AI_Crypto_Bot_Decision_Summary_Hours` exists and has 222 hourly `total`
+  rows whose counts sum to **1,021,158**, equal to the source decision count.
+- The configured dashboard role `ai_crypto_bot_runtime_reader` has SELECT on
+  the summary table.
+- All three summary-maintenance triggers (insert, update, delete) are enabled.
+- `AI_Crypto_Bot_Candles_strategy_read_idx` exists with the expected
+  `(symbol, interval, timestamp DESC)` keys and OHLCV `INCLUDE` columns; its
+  observed size is **88 MB**.
+
+These read-only checks verify database objects, access, trigger state, and
+backfill count consistency. They do not independently fingerprint the running
+Pi runtime, establish that the service restarted successfully, or measure
+query latency after rollout. No production query benchmark or post-rollout
+frequency of Agent ERROR / Analytics 503 has been supplied, so neither issue
+can yet be declared resolved. The new index adds disk use and candle-write
+work; check current free disk and observe write throughput. No decision or
+candle rows were modified by the verification query.
 
 Focused local validation passed:
 
@@ -169,12 +177,36 @@ Focused local validation passed:
 These checks use PGlite and verify backfill, batched inserts, update/delete
 maintenance, restricted-role inserts, exact partial-hour boundaries, existing
 Analytics aggregation results, runtime contracts, and index definition. They
-do not measure PostgreSQL production query speed or the physical size of the
-new index.
+do not measure PostgreSQL production query speed. The 88 MB index size above
+is a live catalog measurement, not evidence of a latency reduction.
 
 The reported Analytics HTTP 503 reference
 `ab38d9fe-4010-438a-beda-d548abba5421` was not present in the journal evidence
 available for the earlier read-only inspection. Its exact request-to-query
 failure correlation remains unverified; the optimization addresses the
 previously measured decision-summary bottleneck but does not establish that it
-caused that specific 503.
+caused that specific 503. The deployment is subsequent to the original
+request; continue checking for a fresh Analytics failure and correlate its
+reference with the Pi journal before attributing or ruling out a recurrence.
+
+## Expected operational effects
+
+- **Analytics:** Complete interior hours are answered from the compact rollup,
+  instead of aggregating every decision in the selected window. The first and
+  last partial hours are still read from the raw table, so results should
+  remain exact. Expect less repeated decision-history work; the improvement
+  depends on period boundaries, cache and concurrent database load.
+- **AI candle reads:** The new covering index can satisfy the selected candle
+  columns from index pages when PostgreSQL's visibility map permits it, which
+  may reduce heap-page reads and help cold-cache batches. It does not eliminate
+  physical-storage latency, and ordinary index scans may still visit the
+  heap.
+- **Trade behavior:** The query change preserves the full 150-candle history
+  and does not change indicators, signals, risk checks, or paper-trading
+  decisions. It should not itself cause a strategy or trade-frequency change.
+- **Costs and limits:** The 88 MB candle index consumes storage and adds write
+  amplification. The summary table and triggers add small work to each
+  decision insert/update/delete. Monitor free disk, candle-write timings,
+  Analytics latency, and `POSTGRES_QUERY_TIMEOUT`/`POSTGRES_READ_FAILED`
+  events. Compare fresh samples against the pre-change baseline before
+  quantifying success.
