@@ -58,6 +58,7 @@ function createHarness({
   fetchTicker,
   failSnapshotWriteFor,
   failCandleBatchWrite = false,
+  failCandleBatchQueryTimeout = false,
   readDelayMs = 0,
   writeDelayMs = 0,
   loggerOverride = logger
@@ -162,6 +163,15 @@ function createHarness({
         calls.candleUpsertBatches.push(rows.length);
         if (failCandleBatchWrite && new Set(rows.map(({ symbol }) => symbol)).size > 1) {
           throw Object.assign(new Error("batch constraint failure"), { code: "23514" });
+        }
+        if (failCandleBatchQueryTimeout && new Set(rows.map(({ symbol }) => symbol)).size > 1) {
+          const error = new Error("A PostgreSQL market-data write failed.", {
+            cause: new Error("Query read timeout")
+          });
+          error.name = "MarketIngestionStorageError";
+          error.code = "POSTGRES_WRITE_FAILED";
+          error.component = "postgres-write-transaction";
+          throw error;
         }
         for (const row of rows) {
           const key = `${row.symbol}\u0000${row.interval}\u0000${row.timestamp}`;
@@ -421,6 +431,19 @@ test("a failed grouped candle write falls back to isolated per-market writes", a
   assert.equal(result.candles[0].refreshed, 5);
   assert.equal(result.candles[0].failed, 0);
   assert.deepEqual(harness.calls.candleUpsertBatches, [5, 1, 1, 1, 1, 1]);
+});
+
+test("a PostgreSQL write timeout stops candle fallback retries", async () => {
+  const harness = createHarness({
+    markets: watchedMarkets(5),
+    failCandleBatchQueryTimeout: true
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+
+  assert.equal(result.candles[0].status, "database-unavailable");
+  assert.equal(result.candles[0].failed, 5);
+  assert.deepEqual(harness.calls.candleUpsertBatches, [5]);
 });
 
 test("candle batch logs include wall time and provider latency percentiles", async () => {

@@ -251,3 +251,68 @@ After operator-managed rollout, verify the runtime build and compare
 `retryable_gap_checkpoint` timings, `market-ingestion` failures, and candle
 write transaction phases in the Pi journal. Do not claim resolution based
 only on the local test or this read-only query-plan sample.
+
+## Follow-up: candle write timeouts and gap-resolution workload
+
+Later Pi-journal samples on 2026-12-11 recorded an `upsert_candles` timeout at
+21:11:54 and a `resolve_candle_gaps` timeout at 21:16:10. Both reached the
+PostgreSQL operation phase and hit the configured 8-second client timeout;
+pool acquisition was about 0–1 ms. The second failure identifies a separate
+write-path hotspot from the earlier retry-checkpoint read.
+
+Read-only production inspection found:
+
+- **208,129 unresolved 1m gap rows** across 159 markets. Across all intervals,
+  unresolved records represent about **17.1 million 1m**, **1.33 million 5m**,
+  **85,948 15m**, **2,213 1h**, **332 4h**, and **118 1d** expected candle
+  positions.
+- For the five-market sample, the existing resolution query covered about
+  **1.02 million expected candle positions** across its unresolved 1m gaps.
+  Gap records have a median 1m span of 2 minutes, but the maximum span is
+  almost 7.9 days.
+- Comparing those five markets' **500 most recent stored 1m candles** as a
+  representative batch range reduced overlapping candidates from 6,126 to
+  1,169 gaps (about **81% fewer**); expected positions requiring the expensive
+  completeness subquery fell from 1,016,801 to 82,618 (about **92% fewer**).
+  This is a read-only range comparison, not a timed production benchmark.
+- A read-only `EXPLAIN` of the resolver's equivalent SELECT showed a bitmap
+  scan over the selected symbols' gap rows, followed by a `generate_series`
+  and candle-index lookup subplan estimated at up to 1,000 timestamps per gap.
+  The prior UPDATE checked every unresolved gap for each supplied symbol,
+  regardless of whether the just-ingested candles overlapped that gap.
+
+This directly explains why `resolve_candle_gaps` can time out: a routine
+ingestion batch can repeatedly revisit large historical gap backlogs and
+expand each candidate gap into expected candle timestamps. The separate
+`upsert_candles` timeout is consistent with the observed overall write/I/O
+pressure, but these samples do not prove that the gap resolver alone caused
+that specific timeout.
+
+The local resolver now collects each symbol's minimum/maximum timestamp from
+the current ingestion batch and attempts resolution only for gap ranges that
+overlap those timestamps. It retains the full existing `generate_series`
+check for each overlapping gap, including the exclusive gap-end semantics.
+No database schema or production data change is required. Separately, local
+ingestion handling treats PostgreSQL query and connection timeouts as fatal
+for the current batch, avoiding the previous per-market fallback writes after
+a grouped timeout.
+
+Supporting Pi measurements from the same investigation found the PostgreSQL
+data on the SD-card device, about 80% device-active time during a short write
+sample, temperatures around 60–61 °C, and `get_throttled=0x80008`. These
+measurements support storage pressure and active thermal limiting as
+contributing constraints; they do not attribute an individual SQL timeout to
+a particular kernel or hardware wait.
+
+Focused validation passed:
+
+- `node --test raspberry-pi/tests/market-ingestion-repository.test.mjs raspberry-pi/tests/market-data-ingestion.test.mjs`
+  — **43 tests passed**, including overlap-bounded gap resolution and no
+  fallback writes after a PostgreSQL write timeout.
+
+At the last read-only runtime fingerprint, the Pi was still on `e5bd77b`;
+these follow-up changes are local and have not been deployed. Production
+recovery and latency improvement therefore remain unverified. After an
+operator-managed rollout, compare `resolve_candle_gaps` duration, timeout
+events, grouped-write fallback events, and full-cycle completion. Continue to
+treat the SD-card/thermal constraint as a remaining hardware-level risk.

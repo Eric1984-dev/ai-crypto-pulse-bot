@@ -277,25 +277,42 @@ export class MarketIngestionRepository {
   async resolveCandleGaps(rows) {
     const groups = new Map();
     for (const row of rows) {
-      const key = row.interval;
-      const symbols = groups.get(key) || new Set();
-      symbols.add(row.symbol);
-      groups.set(key, symbols);
+      const markets = groups.get(row.interval) || new Map();
+      const timestamp = Date.parse(row.timestamp);
+      const range = markets.get(row.symbol);
+      if (range) {
+        range.minTimestamp = Math.min(range.minTimestamp, timestamp);
+        range.maxTimestamp = Math.max(range.maxTimestamp, timestamp);
+      } else {
+        markets.set(row.symbol, {
+          minTimestamp: timestamp,
+          maxTimestamp: timestamp
+        });
+      }
+      groups.set(row.interval, markets);
     }
-    for (const [interval, symbols] of groups) {
+    for (const [interval, markets] of groups) {
+      const requestedMarkets = [...markets.entries()];
       try {
         await withWriteTransaction(this.pool, (client) => client.query(`
           UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
           SET resolved_at = now()
+          FROM unnest(
+            $2::text[],
+            $3::timestamptz[],
+            $4::timestamptz[]
+          ) AS requested(symbol, min_timestamp, max_timestamp)
           WHERE gap.interval = $1
-            AND gap.symbol = ANY($2::text[])
+            AND gap.symbol = requested.symbol
             AND gap.resolved_at IS NULL
+            AND gap.gap_start_at <= requested.max_timestamp
+            AND gap.gap_end_at > requested.min_timestamp
             AND NOT EXISTS (
               SELECT 1
               FROM generate_series(
                 gap.gap_start_at,
-                gap.gap_end_at - make_interval(secs => $3::double precision),
-                make_interval(secs => $3::double precision)
+                gap.gap_end_at - make_interval(secs => $5::double precision),
+                make_interval(secs => $5::double precision)
               ) AS expected(candle_timestamp)
               LEFT JOIN public."AI_Crypto_Bot_Candles" AS candle
                 ON candle.symbol = gap.symbol
@@ -303,7 +320,13 @@ export class MarketIngestionRepository {
                AND candle."timestamp" = expected.candle_timestamp
               WHERE candle.symbol IS NULL
             )
-        `, [interval, [...symbols], intervalDurationSeconds(interval)]), {
+        `, [
+          interval,
+          requestedMarkets.map(([symbol]) => symbol),
+          requestedMarkets.map(([, range]) => new Date(range.minTimestamp).toISOString()),
+          requestedMarkets.map(([, range]) => new Date(range.maxTimestamp).toISOString()),
+          intervalDurationSeconds(interval)
+        ]), {
           logger: this.logger,
           operationName: "resolve_candle_gaps"
         });

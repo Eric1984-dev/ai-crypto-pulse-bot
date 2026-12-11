@@ -1247,6 +1247,13 @@ function sameCandle(left, right) {
 }
 
 function isFatalDatabaseError(error) {
+  const diagnosticCode = createIngestionFailureDiagnostic(error, {
+    component: "postgres-write-transaction"
+  }).code;
+  if (diagnosticCode === "POSTGRES_QUERY_TIMEOUT"
+    || diagnosticCode === "POSTGRES_CONNECTION_TIMEOUT") {
+    return true;
+  }
   const code = error?.cause?.code || error?.code;
   return typeof code === "string"
     && (FATAL_DATABASE_CODES.has(code) || code.startsWith("08"));

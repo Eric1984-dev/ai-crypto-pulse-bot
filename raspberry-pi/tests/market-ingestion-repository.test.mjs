@@ -352,7 +352,11 @@ test("candle persistence batches five markets and resolves their gaps in one ope
   const pool = createPool();
   const repository = new MarketIngestionRepository(pool, { logger });
   const symbols = ["BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR", "ADA-EUR"];
-  const candles = symbols.map((symbol) => candle(symbol));
+  const startTimestamp = Date.parse("2026-11-10T12:00:00Z");
+  const candles = symbols.flatMap((symbol, index) => [
+    candle(symbol, new Date(startTimestamp + index * 60000).toISOString()),
+    candle(symbol, new Date(startTimestamp + (index + 2) * 60000).toISOString())
+  ]);
 
   assert.equal(await repository.upsertCandles(candles), 1);
 
@@ -362,11 +366,80 @@ test("candle persistence batches five markets and resolves their gaps in one ope
   const gapResolutions = pool.calls.filter(({ sql }) =>
     sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap'));
   assert.equal(gapResolutions.length, 1);
+  assert.match(gapResolutions[0].sql, /FROM unnest\(/);
+  assert.match(gapResolutions[0].sql, /gap\.gap_start_at <= requested\.max_timestamp/);
+  assert.match(gapResolutions[0].sql, /gap\.gap_end_at > requested\.min_timestamp/);
   assert.deepEqual(gapResolutions[0].values, [
     "1m",
     symbols,
+    symbols.map((_, index) =>
+      new Date(startTimestamp + index * 60000).toISOString()),
+    symbols.map((_, index) =>
+      new Date(startTimestamp + (index + 2) * 60000).toISOString()),
     60
   ]);
+});
+
+test("candle gap resolution checks only ranges overlapped by newly received candles", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candles" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        open numeric NOT NULL,
+        high numeric NOT NULL,
+        low numeric NOT NULL,
+        close numeric NOT NULL,
+        volume numeric NOT NULL,
+        "timestamp" timestamptz NOT NULL,
+        UNIQUE (symbol, interval, "timestamp")
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        gap_end_at timestamptz NOT NULL,
+        resolved_at timestamptz
+      );
+      INSERT INTO public."AI_Crypto_Bot_Candles"
+        (symbol, interval, open, high, low, close, volume, "timestamp")
+      VALUES
+        ('BTC-EUR', '1m', 100, 110, 90, 105, 3, '2026-11-10T12:00:00Z'),
+        ('BTC-EUR', '1m', 100, 110, 90, 105, 3, '2026-11-10T12:01:00Z'),
+        ('BTC-EUR', '1m', 100, 110, 90, 105, 3, '2026-11-10T12:02:00Z'),
+        ('BTC-EUR', '1m', 100, 110, 90, 105, 3, '2026-11-10T12:10:00Z'),
+        ('BTC-EUR', '1m', 100, 110, 90, 105, 3, '2026-11-10T12:11:00Z');
+      INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
+        (symbol, interval, gap_start_at, gap_end_at)
+      VALUES
+        ('BTC-EUR', '1m', '2026-11-10T12:00:00Z', '2026-11-10T12:05:00Z'),
+        ('BTC-EUR', '1m', '2026-11-10T12:04:00Z', '2026-11-10T12:07:00Z'),
+        ('BTC-EUR', '1m', '2026-11-10T12:10:00Z', '2026-11-10T12:12:00Z');
+    `);
+    const repository = new MarketIngestionRepository({
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    }, { logger });
+
+    await repository.upsertCandles([
+      candle("BTC-EUR", "2026-11-10T12:03:00.000Z"),
+      candle("BTC-EUR", "2026-11-10T12:04:00.000Z")
+    ]);
+
+    const gaps = await database.query(`
+      SELECT gap_start_at, resolved_at IS NOT NULL AS resolved
+      FROM public."AI_Crypto_Bot_Candle_Gaps"
+      ORDER BY gap_start_at
+    `);
+    assert.deepEqual(gaps.rows.map((gap) => gap.resolved), [true, false, false]);
+  } finally {
+    await database.close();
+  }
 });
 
 test("candle persistence rejects batches larger than five markets before connecting", async () => {
