@@ -210,3 +210,44 @@ reference with the Pi journal before attributing or ruling out a recurrence.
   Analytics latency, and `POSTGRES_QUERY_TIMEOUT`/`POSTGRES_READ_FAILED`
   events. Compare fresh samples against the pre-change baseline before
   quantifying success.
+
+## Follow-up: 1m ingestion gap-checkpoint timeout
+
+At approximately 21:00 CET on 2026-12-11, a read-only production check found
+the agent back at `ACTIVE`, with the latest completed analysis finishing at
+20:58 CET. This confirms recovery at that sample, not that the earlier
+market-ingestion timeout cannot recur.
+
+The reported 20:45 CET Agent ERROR was traced to the retryable candle-gap
+checkpoint read for a five-market `1m` batch. An `EXPLAIN ANALYZE` against
+that query shape found about 6,200 candidate rows and 2,204 heap blocks read
+in the measured run; execution took 63 ms with those pages cached. A
+result-equivalent lateral lookup was then measured against the same five
+markets and interval: it returned the same five earliest retryable gaps in
+1.6 ms and touched 47 shared buffers. It uses the existing unique
+`(symbol, interval, gap_start_at)` index and stops at the first due unresolved
+gap for each market, rather than aggregating every candidate gap.
+
+Local runtime code now uses that bounded lookup. A focused PGlite regression
+test checks that it returns only the earliest due unresolved gap per market,
+while excluding future retries, resolved rows, and other intervals. No
+production schema change or migration is needed. The operator must deploy the
+runtime change before it affects the Pi. Validation:
+`node --test raspberry-pi/tests/market-ingestion-repository.test.mjs` passed
+all 15 tests.
+
+The same live inspection found approximately 207,777 unresolved `1m` gap
+rows, of which 206,827 were retryable at the time, and an estimated 32,710
+dead tuples in the gap table. These values establish a large retry backlog
+and ongoing table churn; they do not prove that either one caused the timeout.
+The lateral query materially reduces heap access for the checkpoint lookup,
+but it does not explain or fix the separate candle-upsert/transaction-commit
+timeouts seen after the notification. Those write timeouts still need
+time-correlated PostgreSQL/runtime measurements if they recur.
+
+The change is therefore a measured reduction in one identified source of
+ingestion read work, not evidence that all Agent ERROR causes are eliminated.
+After operator-managed rollout, verify the runtime build and compare
+`retryable_gap_checkpoint` timings, `market-ingestion` failures, and candle
+write transaction phases in the Pi journal. Do not claim resolution based
+only on the local test or this read-only query-plan sample.

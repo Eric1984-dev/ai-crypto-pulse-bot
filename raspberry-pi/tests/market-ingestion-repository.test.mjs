@@ -220,6 +220,52 @@ test("candle checkpoint lateral lookup returns each requested market's latest in
   }
 });
 
+test("retryable candle-gap lookup returns the earliest eligible gap per market", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        retry_after_at timestamptz NOT NULL,
+        resolved_at timestamptz
+      );
+      CREATE UNIQUE INDEX "AI_Crypto_Bot_Candle_Gaps_start_unique"
+        ON public."AI_Crypto_Bot_Candle_Gaps" (symbol, interval, gap_start_at);
+      INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
+        (symbol, interval, gap_start_at, retry_after_at, resolved_at)
+      VALUES
+        ('BTC-EUR', '1m', '2026-11-10T12:00:00Z', '2026-11-10T12:05:00Z', NULL),
+        ('BTC-EUR', '1m', '2026-11-10T12:01:00Z', '2026-11-10T12:02:00Z', NULL),
+        ('BTC-EUR', '1m', '2026-11-10T12:02:00Z', '2026-11-10T12:00:00Z', '2026-11-10T12:03:00Z'),
+        ('BTC-EUR', '5m', '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z', NULL),
+        ('ETH-EUR', '1m', '2026-11-10T12:03:00Z', '2026-11-10T12:00:00Z', NULL);
+    `);
+    const repository = new MarketIngestionRepository({
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    }, { logger });
+
+    const checkpoints = await repository.getRetryableCandleGapCheckpoints(
+      ["BTC-EUR", "ETH-EUR", "SOL-EUR"],
+      "1m",
+      "2026-11-10T12:04:00.000Z"
+    );
+
+    assert.deepEqual(checkpoints, new Map([
+      ["BTC-EUR", Date.parse("2026-11-10T12:01:00Z")],
+      ["ETH-EUR", Date.parse("2026-11-10T12:03:00Z")]
+    ]));
+  } finally {
+    await database.close();
+  }
+});
+
 test("snapshot persistence uses explicit columns and the existing symbol key", async () => {
   const pool = createPool();
   const repository = new MarketIngestionRepository(pool, { logger });

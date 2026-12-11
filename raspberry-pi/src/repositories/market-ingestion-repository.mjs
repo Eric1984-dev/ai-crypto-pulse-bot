@@ -62,14 +62,19 @@ const CANDLE_LOCK_SQL = `
   LOCK TABLE public."AI_Crypto_Bot_Candles" IN SHARE ROW EXCLUSIVE MODE
 `;
 const RETRYABLE_CANDLE_GAPS_SQL = `
-  SELECT gap.symbol, MIN(gap.gap_start_at) AS gap_start_at
-  FROM public."AI_Crypto_Bot_Candle_Gaps" AS gap
-  WHERE gap.symbol = ANY($1::text[])
-    AND gap.interval = $2
-    AND gap.resolved_at IS NULL
-    AND gap.retry_after_at <= $3::timestamptz
-  GROUP BY gap.symbol
-  ORDER BY gap.symbol ASC
+  SELECT requested.symbol, retryable_gap.gap_start_at
+  FROM unnest($1::text[]) AS requested(symbol)
+  CROSS JOIN LATERAL (
+    SELECT gap.gap_start_at
+    FROM public."AI_Crypto_Bot_Candle_Gaps" AS gap
+    WHERE gap.symbol = requested.symbol
+      AND gap.interval = $2
+      AND gap.resolved_at IS NULL
+      AND gap.retry_after_at <= $3::timestamptz
+    ORDER BY gap.gap_start_at ASC
+    LIMIT 1
+  ) AS retryable_gap
+  ORDER BY requested.symbol ASC
 `;
 const MARK_CANDLE_GAP_RETRIED_SQL = `
   UPDATE public."AI_Crypto_Bot_Candle_Gaps"
