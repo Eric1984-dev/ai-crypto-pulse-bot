@@ -88,6 +88,39 @@ test("write transactions explicitly enable writes, commit success, and roll back
   assert.ok(failurePool.calls.some(({ sql }) => sql === "ROLLBACK"));
 });
 
+test("write transactions discard timed-out clients instead of waiting on rollback", async () => {
+  const calls = [];
+  const logger = createLogCapture();
+  const timeout = new Error("Query read timeout");
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql === "SELECT 1") {
+        throw timeout;
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    release(error) {
+      calls.push(error === timeout ? "DISCARD" : "RELEASE");
+    }
+  };
+  const pool = {
+    async connect() {
+      return client;
+    }
+  };
+
+  await assert.rejects(
+    withWriteTransaction(pool, (connection) => connection.query("SELECT 1"), { logger }),
+    (caught) => caught === timeout
+  );
+
+  assert.deepEqual(calls, ["BEGIN READ WRITE", "SELECT 1", "DISCARD"]);
+  assert.equal(logger.errors.length, 1);
+  assert.equal(logger.errors[0].phase, "operation");
+  assert.equal(logger.errors[0].code, "POSTGRES_QUERY_TIMEOUT");
+});
+
 test("write transaction logs safe pool-acquisition diagnostics and timing", async () => {
   const logger = createLogCapture();
   const error = Object.assign(new Error("timeout password=do-not-log"), {
@@ -367,6 +400,8 @@ test("candle persistence batches five markets and resolves their gaps in one ope
     sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap'));
   assert.equal(gapResolutions.length, 1);
   assert.match(gapResolutions[0].sql, /FROM unnest\(/);
+  assert.match(gapResolutions[0].sql, /SELECT count\(\*\)/i);
+  assert.doesNotMatch(gapResolutions[0].sql, /generate_series/i);
   assert.match(gapResolutions[0].sql, /gap\.gap_start_at <= requested\.max_timestamp/);
   assert.match(gapResolutions[0].sql, /gap\.gap_end_at > requested\.min_timestamp/);
   assert.deepEqual(gapResolutions[0].values, [

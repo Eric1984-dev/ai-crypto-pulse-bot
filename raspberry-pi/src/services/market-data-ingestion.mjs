@@ -703,6 +703,15 @@ export function createMarketDataIngestionService({
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
             databaseFailure = error;
+            recordFailure(error, {
+              stage: "candle-storage",
+              ...summarizeCandleStorageContext(
+                candleRows,
+                interval,
+                batchIndex,
+                marketBatches.length
+              )
+            });
           }
           for (const outcome of candleOutcomes) {
             if (databaseFailure) {
@@ -764,7 +773,10 @@ export function createMarketDataIngestionService({
           recordFailure(error, {
             stage: "candle-gap-storage",
             interval,
-            symbol: outcome.gaps[0].symbol
+            batch: batchIndex,
+            batchCount: marketBatches.length,
+            symbol: outcome.gaps[0].symbol,
+            ...summarizeCandleGapContext(outcome.gaps)
           });
         }
       }
@@ -1179,6 +1191,30 @@ function summarizeDurations(values) {
     p50: nearestRank(0.5),
     p95: nearestRank(0.95),
     max: sorted.length ? sorted[sorted.length - 1] : null
+  };
+}
+
+function summarizeCandleStorageContext(candles, interval, batch, batchCount) {
+  const symbols = [...new Set(candles.map(({ symbol }) => symbol))].sort();
+  const timestamps = candles.map(({ timestamp }) => Date.parse(timestamp));
+  return {
+    interval,
+    batch,
+    batchCount,
+    symbolCount: symbols.length,
+    symbols,
+    candleTimestampStart: new Date(Math.min(...timestamps)).toISOString(),
+    candleTimestampEnd: new Date(Math.max(...timestamps)).toISOString()
+  };
+}
+
+function summarizeCandleGapContext(gaps) {
+  const starts = gaps.map(({ gap_start_at }) => Date.parse(gap_start_at));
+  const ends = gaps.map(({ gap_end_at }) => Date.parse(gap_end_at));
+  return {
+    gapCount: gaps.length,
+    gapTimestampStart: new Date(Math.min(...starts)).toISOString(),
+    gapTimestampEnd: new Date(Math.max(...ends)).toISOString()
   };
 }
 

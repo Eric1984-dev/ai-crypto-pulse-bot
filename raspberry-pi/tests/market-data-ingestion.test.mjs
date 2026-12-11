@@ -434,16 +434,31 @@ test("a failed grouped candle write falls back to isolated per-market writes", a
 });
 
 test("a PostgreSQL write timeout stops candle fallback retries", async () => {
+  const failureLogs = [];
   const harness = createHarness({
     markets: watchedMarkets(5),
-    failCandleBatchQueryTimeout: true
+    failCandleBatchQueryTimeout: true,
+    loggerOverride: {
+      info() {},
+      error(message) {
+        failureLogs.push(JSON.parse(message));
+      }
+    }
   });
 
   const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+  const diagnostic = failureLogs.find(({ event, stage }) =>
+    event === "market_data_ingestion_failure" && stage === "candle-storage");
 
   assert.equal(result.candles[0].status, "database-unavailable");
   assert.equal(result.candles[0].failed, 5);
   assert.deepEqual(harness.calls.candleUpsertBatches, [5]);
+  assert.equal(diagnostic.interval, "1m");
+  assert.equal(diagnostic.batch, 0);
+  assert.equal(diagnostic.batchCount, 1);
+  assert.equal(diagnostic.symbolCount, 5);
+  assert.deepEqual(diagnostic.symbols, watchedMarkets(5).map(({ symbol }) => symbol).sort());
+  assert.ok(Date.parse(diagnostic.candleTimestampStart) <= Date.parse(diagnostic.candleTimestampEnd));
 });
 
 test("candle batch logs include wall time and provider latency percentiles", async () => {

@@ -57,7 +57,10 @@ export async function withWriteTransaction(pool, operation, {
       transactionElapsedMs: elapsedMs(transactionStartedAt),
       poolAcquireMs
     });
-    if (began) {
+    if (began && isClientQueryTimeout(error)) {
+      // Discard the client instead of queueing rollback behind a timed-out query.
+      releaseError = error;
+    } else if (began) {
       phase = "rollback";
       phaseStartedAt = performance.now();
       try {
@@ -104,4 +107,10 @@ function logTransactionFailure(logger, error, {
 
 function elapsedMs(startedAt) {
   return Math.max(0, Math.round(performance.now() - startedAt));
+}
+
+function isClientQueryTimeout(error) {
+  return createIngestionFailureDiagnostic(error, {
+    component: "postgres-write-transaction"
+  }).code === "POSTGRES_QUERY_TIMEOUT";
 }

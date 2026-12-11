@@ -307,19 +307,17 @@ export class MarketIngestionRepository {
             AND gap.resolved_at IS NULL
             AND gap.gap_start_at <= requested.max_timestamp
             AND gap.gap_end_at > requested.min_timestamp
-            AND NOT EXISTS (
-              SELECT 1
-              FROM generate_series(
-                gap.gap_start_at,
-                gap.gap_end_at - make_interval(secs => $5::double precision),
-                make_interval(secs => $5::double precision)
-              ) AS expected(candle_timestamp)
-              LEFT JOIN public."AI_Crypto_Bot_Candles" AS candle
-                ON candle.symbol = gap.symbol
-               AND candle.interval = gap.interval
-               AND candle."timestamp" = expected.candle_timestamp
-              WHERE candle.symbol IS NULL
-            )
+            AND (
+              SELECT count(*)
+              FROM public."AI_Crypto_Bot_Candles" AS candle
+              WHERE candle.symbol = gap.symbol
+                AND candle.interval = gap.interval
+                AND candle."timestamp" >= gap.gap_start_at
+                AND candle."timestamp" < gap.gap_end_at
+            ) = floor(
+              EXTRACT(EPOCH FROM (gap.gap_end_at - gap.gap_start_at))
+                / $5::numeric
+            )::bigint
         `, [
           interval,
           requestedMarkets.map(([symbol]) => symbol),
