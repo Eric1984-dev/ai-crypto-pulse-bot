@@ -1,0 +1,180 @@
+# Query Performance and Agent ERROR Investigation
+
+**Review date:** 2026-12-11
+**Mode:** Read-only production PostgreSQL inspection and query-plan sampling
+**Scope:** Intermittent dashboard Agent Status `ERROR` and high-impact runtime queries
+
+No production data, schema, index, runtime configuration, or code was changed.
+
+## Conclusion
+
+The latest recorded AI-analysis failure was caused by a PostgreSQL client-side
+timeout in the 15-minute candle read for a four-market batch. The query uses the
+intended composite candle index and returns only the latest 150 rows per market;
+it does not scan or sort the candle history. However, the same query shape and
+same four symbols took **9.12 seconds** in a live cold-cache `EXPLAIN ANALYZE`,
+then **12 milliseconds** on an immediate warm-cache repeat. The runtime journal
+recorded the query at **8.244 seconds** with `POSTGRES_QUERY_TIMEOUT`.
+
+This is strong evidence that the intermittent failure is cache-/I/O-sensitive,
+not a missing index or an unbounded query. PostgreSQL I/O timing is disabled,
+so the exact storage device or competing I/O source cannot be proven from the
+available data. Each AI run also performs the candle reads serially in bounded
+market batches, which increases total analysis time and exposure to a slow
+cold read.
+
+At the database snapshot, Agent Status was `ACTIVE` with no error message. The
+failure is intermittent and recovered; it is not currently a persistent
+`ERROR`.
+
+## Failure correlation
+
+The operator-provided Pi journal entry at 2026-12-11 12:00:43 local time says:
+
+- Operation: `ai_analysis_candles_15m_batch_5_size_4`
+- Duration: 8,244 ms
+- Error: `POSTGRES_QUERY_TIMEOUT`
+- Runtime stage: `ai-analysis`
+- Runtime failure: `POSTGRES_READ_FAILED`
+
+The matching failed analysis run is
+`3ca57b87-e7cf-406d-99d6-b5e177473d9b`. Its stored market universe maps batch 5
+(zero-based) to `STRK-EUR`, `LINK-EUR`, `GRT-EUR`, and `FIL-EUR`. The run row
+stores only the generic `POSTGRES_READ_FAILED`; the Pi journal provides the
+specific operation and timeout.
+
+## Live query-plan check
+
+The repository query shape was replayed read-only against those four markets
+and the 15m interval, with the same 150-row per-market limit:
+
+| Sample | Rows | Buffer activity | Execution |
+|---|---:|---|---:|
+| Cold-cache run | 600 | 188 shared hits, 70 shared reads | 9,115.9 ms |
+| Immediate warm-cache repeat | 600 | 258 shared hits, 0 shared reads | 12.2 ms |
+
+Both plans used a backward scan of
+`AI_Crypto_Bot_Candles_symbol_interval_timestamp_key`, with one bounded
+`LIMIT 150` lookup per symbol. The final sort was only over the 600 returned
+rows and used in-memory quicksort. There was no sequential scan of the candle
+table. A separate 1d four-market sample also used the same index and completed
+in 36 ms.
+
+The sharp cold-to-warm difference, together with the 70 buffer reads in the
+slow sample, points to slow cold-page reads or cache churn. It does not by
+itself distinguish Pi storage latency from other concurrent I/O. In this
+snapshot the candle table had about 1.08 million estimated live rows, 201
+estimated dead rows, and 13,671 of 13,672 pages marked all-visible; a recent
+autovacuum had completed. Those observations do not support a large
+candle-table dead-row backlog as the immediate explanation.
+
+## Other query-performance evidence
+
+- In the trailing seven-day analysis-run records, there were 16
+  `POSTGRES_READ_FAILED` runs and 18 `AI_DECISION_WRITE_FAILED` runs. The latest
+  read failure was the 15m candle timeout above; the latest write failure was
+  on 2026-12-09. Run records do not retain SQL text or timing per statement.
+- Completed AI analyses averaged 26.82 seconds; p95 was 53.79 seconds and the
+  maximum was 88.34 seconds. The AI service reads four strategy intervals for
+  156 enabled markets in batches of four, serially: up to 156 candle SELECT
+  round trips per full analysis. This is a material source of end-to-end
+  latency even when each statement is healthy.
+- `pg_stat_statements` is not installed and `track_io_timing` is `off`, so the
+  database cannot currently rank historical statements or attribute aggregate
+  disk-read time to a particular query. The database-wide buffer hit ratio was
+  99.11%, with 21.6 million block reads and 16.7 million buffer evictions in its
+  cumulative counters. The statistics reset timestamp is unavailable; these
+  totals are not a time-window rate and do not identify the source of reads.
+- The database reported 1.69 GB of cumulative temporary-file writes. This
+  cannot be attributed using the available statement statistics. A separate
+  documented Analytics decision-summary investigation measured a 56.7-second
+  30-day query on an earlier data snapshot; Analytics is a dashboard/API path,
+  not the AI-analysis candle query, but it may add shared database I/O when
+  requested.
+- The paper execution audit has a 32 KB heap and 77 MB of indexes for 111
+  current rows. This is a substantial index-size anomaly and deserves a
+  separate maintenance review. It does not explain the identified AI candle
+  SELECT failure, and no index was changed.
+- A point-in-time activity snapshot showed no database deadlocks and no
+  application connection-pool saturation. It cannot rule out past or
+  transient I/O contention.
+
+## Recommended next steps
+
+1. Do not treat this as an absent-index or full-table-scan problem. The
+   composite index is selected and the query is row-bounded.
+2. Before changing the global query timeout, compare targeted mitigations for
+   the 15m batch: smaller 15m batches versus an index-only/covering access
+   path. Both have trade-offs—more round trips in the first case, and larger
+   index/write costs in the second—and require measured validation.
+3. If authorized by the database operator, enable statement and I/O timing
+   telemetry so subsequent runtime errors can be tied to per-query latency and
+   physical-read time. No extension or server setting was changed.
+4. Review the audit-index size anomaly separately before any reindexing or
+   cleanup; no production maintenance was performed.
+
+## Verification boundaries
+
+- Production reads were read-only. The query-plan checks executed only the
+  bounded SELECT for the failed batch.
+- The operator supplied the journal excerpt; no SSH session was opened.
+- No migration, index change, runtime deployment, or Vercel deployment was
+  performed.
+- The measured query plan is a live sample, not a guarantee of cold-cache
+  performance under every runtime load.
+
+## Local performance implementation
+
+The user later authorized local code optimization. Two targeted changes have
+been implemented without changing strategy logic or production data:
+
+- **Analytics decision rollup (Phase 8.29):** A new hourly summary table
+  stores the existing Analytics dimensions. The migration backfills current
+  decisions and maintains summary rows for insert, update, and delete
+  statements. The Analytics grouped summary and its source decision count now
+  use complete interior hours from this table and query the raw decision
+  ledger only for the exact first/last-hour edges. Thus the original decision
+  history, inclusive time-window semantics, confidence groups, invalid-data
+  counts, and symbol/strategy labels remain intact. The dashboard database
+  role receives read-only access to the summary.
+- **AI candle covering index (Phase 8.30):** A new `(symbol, interval,
+  timestamp DESC) INCLUDE (open, high, low, close, volume)` index targets the
+  bounded AI candle reads. The query still returns the same 150 candles per
+  symbol and interval; the indicator history and strategy results are not
+  truncated. The larger index adds storage and write costs, and index-only
+  reads depend on visibility-map state. This is a mitigation candidate, not
+  proof that cold-page latency is eliminated.
+
+The new migrations and code are local only. Neither migration, runtime
+deployment, nor Vercel deployment was performed. Consequently there is no
+post-change production latency measurement or claim that Agent ERROR or
+Analytics 503 has been resolved. Phase 8.29 includes a transactional backfill
+and blocks decision writes while it runs; Phase 8.30 needs free-disk review.
+The [Pi migration runbook](../../raspberry-pi/docs/database-migrations-on-pi.md)
+contains the operator-controlled apply and verification sequence.
+
+A subsequent read-only Pi database check confirmed that neither the hourly
+summary table nor the proposed candle index exists yet. At that snapshot the
+candle table was estimated at 1,039,281 rows, with 111 MB of heap and 115 MB
+of existing indexes (226 MB total); its current symbol/interval/timestamp
+index was 74 MB. This confirms the index change has not reached production
+and reinforces checking free disk and measuring the added index size before
+accepting the storage/write trade-off. No rows were changed.
+
+Focused local validation passed:
+
+- `node --test tests/dashboard-repository.test.mjs tests/analytics-decision-summary-hours.test.mjs tests/covering-candle-read-index.test.mjs` — 22 tests passed.
+- `node --test tests/contract-validation.test.mjs` — 13 tests passed.
+
+These checks use PGlite and verify backfill, batched inserts, update/delete
+maintenance, restricted-role inserts, exact partial-hour boundaries, existing
+Analytics aggregation results, runtime contracts, and index definition. They
+do not measure PostgreSQL production query speed or the physical size of the
+new index.
+
+The reported Analytics HTTP 503 reference
+`ab38d9fe-4010-438a-beda-d548abba5421` was not present in the journal evidence
+available for the earlier read-only inspection. Its exact request-to-query
+failure correlation remains unverified; the optimization addresses the
+previously measured decision-summary bottleneck but does not establish that it
+caused that specific 503.

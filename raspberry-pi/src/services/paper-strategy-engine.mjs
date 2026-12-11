@@ -47,7 +47,7 @@ export const XSMOM_REBALANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 40;
 export const MEANREV_MIN_DAILY_TURNOVER_EUR = 500_000;
 export const MEANREV_MAX_SPREAD_PERCENT = 0.15;
-export const MEANREV_MARKET_DATA_MAX_AGE_MS = 60 * 1000;
+export const MEANREV_MARKET_DATA_MAX_AGE_MS = 15 * 1000;
 export const INVENTORY_SCALPER_STRATEGY_VERSION = "3.2.0-inventory-scalper";
 export const INVENTORY_SCALPER_MARKET_DATA_MAX_AGE_MS = 60 * 1000;
 export const INVENTORY_SCALPER_MIN_DAILY_TURNOVER_EUR = 1_000_000;
@@ -503,18 +503,31 @@ function analyzeMeanRevStrategy(context, heldPosition) {
   const rsi = recent.length >= MEANREV_RSI_PERIOD + 1
     ? calculateWilderRsi(contiguousCandles.map(({ close }) => close), MEANREV_RSI_PERIOD)
     : null;
+  const previousRsi = recent.length >= MEANREV_RSI_PERIOD + 2
+    ? calculateWilderRsi(
+      contiguousCandles.slice(0, -1).map(({ close }) => close),
+      MEANREV_RSI_PERIOD
+    )
+    : null;
   const current = recent.at(-1) || null;
+  const previous = recent.at(-2) || null;
   const priorVolumes = recent.slice(0, -1).map(({ volume }) => volume);
   const averageVolume = priorVolumes.length === MEANREV_VOLUME_PERIOD
     ? priorVolumes.reduce((sum, volume) => sum + volume, 0) / priorVolumes.length
     : null;
   const volumeConfirmed = current !== null && averageVolume !== null
     && averageVolume > 0 && current.volume > averageVolume;
+  const reversalConfirmed = current !== null && previous !== null
+    && rsi !== null && previousRsi !== null && rsi > previousRsi
+    && current.close > previous.high;
   const indicators = {
     rsi14: rsi === null ? null : round(rsi),
+    previousRsi14: previousRsi === null ? null : round(previousRsi),
     currentVolume: current?.volume ?? null,
     averageVolume20: averageVolume === null ? null : round(averageVolume),
     volumeAboveAverage: volumeConfirmed,
+    previousCandleHigh: previous === null ? null : round(previous.high),
+    reversalConfirmed,
     dailyTurnoverEur: context.marketData.price !== null
       && context.marketData.volume !== null
       ? round(context.marketData.price * context.marketData.volume)
@@ -540,12 +553,12 @@ function analyzeMeanRevStrategy(context, heldPosition) {
       indicators
     );
   }
-  if (rsi !== null && rsi < 30 && volumeConfirmed) {
+  if (rsi !== null && rsi < 30 && volumeConfirmed && reversalConfirmed) {
     return createDecision(
       MEANREV_STRATEGY,
       context,
       "BUY",
-      "MEANREV_RSI_OVERSOLD_VOLUME_CONFIRMATION",
+      "MEANREV_RSI_VOLUME_REVERSAL_CONFIRMATION",
       indicators
     );
   }

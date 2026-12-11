@@ -44,6 +44,19 @@ node --test raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests
 
 The Phase 8.15/8.16 migration tests use local PGlite and do not apply migrations to the live Pi database.
 
+Analytics and query-performance regressions cover the Phase 8.29 hourly
+summary backfill and insert/update/delete maintenance, exact Analytics period
+boundaries and counts, the Phase 8.30 covering candle index, and the dashboard
+database contract:
+
+```powershell
+Set-Location raspberry-pi
+node --test tests/dashboard-repository.test.mjs tests/analytics-decision-summary-hours.test.mjs tests/covering-candle-read-index.test.mjs tests/contract-validation.test.mjs
+```
+
+These are local PGlite tests only. They do not measure production query
+latency, apply either migration to the Pi, or deploy the runtime.
+
 The Inventory Scalper regression set covers deterministic/stale-data signal
 handling, risk caps and stop-based sizing, persisted target/stop/expiry values,
 dedicated full-position exits, Phase 8.27 schema constraints, originating

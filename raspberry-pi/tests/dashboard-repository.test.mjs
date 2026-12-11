@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { DashboardRepository } from "../src/repositories/dashboard-repository.mjs";
 import { SYSTEM_PROFILE_ID } from "../src/repositories/paper-trading-repository.mjs";
@@ -198,6 +199,16 @@ async function createDatabase() {
       '00000000-0000-4000-8000-000000000400'
     );
   `);
+  await database.exec("CREATE ROLE dashboard_reader LOGIN");
+  await database.query(
+    "SELECT pg_catalog.set_config('cryptopulse.dashboard_database_user', $1, false)",
+    ["dashboard_reader"]
+  );
+  const decisionSummaryMigration = await readFile(
+    new URL("../migrations/phase-8.29-hourly-decision-summary.sql", import.meta.url),
+    "utf8"
+  );
+  await database.exec(decisionSummaryMigration);
   return database;
 }
 
@@ -452,6 +463,53 @@ test("analytics aggregates large decision histories without loading every decisi
   }
 });
 
+test("analytics combines full hourly summaries with exact partial-hour boundaries", async () => {
+  const database = await createDatabase();
+  try {
+    const now = new Date();
+    const periodStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const records = [
+      ["00000000-0000-4000-8000-000000007001", "EDGE-START-EUR",
+        new Date(periodStart.getTime() + 10 * 60 * 1000)],
+      ["00000000-0000-4000-8000-000000007002", "INTERIOR-EUR",
+        new Date(now.getTime() - 2 * 60 * 60 * 1000)],
+      ["00000000-0000-4000-8000-000000007003", "EDGE-END-EUR",
+        new Date(now.getTime() - 10 * 60 * 1000)],
+      ["00000000-0000-4000-8000-000000007004", "OUTSIDE-START-EUR",
+        new Date(periodStart.getTime() - 1)],
+      ["00000000-0000-4000-8000-000000007005", "OUTSIDE-END-EUR",
+        new Date(now.getTime() + 1)]
+    ];
+    for (const [id, symbol, createdAt] of records) {
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+          (id, symbol, decision, confidence, reason, indicators,
+           strategy_name, strategy_version, created_at)
+        VALUES ($1::uuid, $2, 'BUY', 82, 'Boundary check.', '{}', 'Trend', 'v1', $3)
+      `, [id, symbol, createdAt.toISOString()]);
+    }
+
+    const repository = new DashboardRepository({
+      async connect() {
+        return {
+          query: database.query.bind(database),
+          release() {}
+        };
+      }
+    }, { logger: { error() {} } });
+    const analytics = await repository.getAnalytics({ period: "30d", now });
+
+    assert.equal(analytics.aiPerformance.decisionCount, 4);
+    assert.equal(analytics.sourceCounts.decisions, 4);
+    assert.deepEqual(
+      analytics.aiPerformance.bySymbol.map(({ label }) => label).sort(),
+      ["BTC-EUR", "EDGE-END-EUR", "EDGE-START-EUR", "INTERIOR-EUR"]
+    );
+  } finally {
+    await database.close();
+  }
+});
+
 test("analytics decision-summary failures are identified in safe PostgreSQL logs", async () => {
   const logs = [];
   const pool = {
@@ -464,7 +522,7 @@ test("analytics decision-summary failures are identified in safe PostgreSQL logs
           if (sql.includes('public."AI_Crypto_Bot_Portfolios"')) {
             return { rows: [{ id: "00000000-0000-4000-8000-000000000001" }] };
           }
-          if (sql.includes("WITH decisions AS")) {
+          if (sql.includes('FROM public."AI_Crypto_Bot_Decision_Summary_Hours"')) {
             throw Object.assign(new Error("private query details"), {
               code: "POSTGRES_QUERY_TIMEOUT"
             });

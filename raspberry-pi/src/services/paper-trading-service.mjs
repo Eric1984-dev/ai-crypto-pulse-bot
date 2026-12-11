@@ -33,7 +33,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   inventoryScalperMaxDailyEntriesPerMarket: 6,
   inventoryScalperRiskBudgetFraction: 0.0025,
   inventoryScalperTimeStopMs: 30 * 60 * 1000,
-  meanRevFeeRate: 0.0015,
+  meanRevFeeRate: 0.0025,
   regularPortfolioReserve: 1100,
   regularMaxOpenPositions: 7,
   marketDataFreshnessMs: 15 * 60 * 1000,

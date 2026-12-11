@@ -397,6 +397,80 @@ test("paper repository uses snapshot sequence for same-time daily baselines", as
   }
 });
 
+test("open Mean Reversion positions retain the fee from their original BUY trade", async () => {
+  const database = new PGlite();
+  try {
+    const portfolioId = "00000000-0000-4000-8000-000000000101";
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Positions" (
+        id uuid PRIMARY KEY,
+        portfolio_id uuid NOT NULL,
+        symbol text NOT NULL,
+        amount numeric NOT NULL,
+        entry_price numeric NOT NULL,
+        current_price numeric NOT NULL,
+        unrealized_pnl numeric NOT NULL,
+        high_water_price numeric NOT NULL,
+        trailing_stop_price numeric,
+        strategy_version text NOT NULL,
+        target_price numeric,
+        stop_price numeric,
+        expiry_timestamp timestamptz,
+        target_net_profit_pct numeric,
+        last_exit_checked_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL,
+        status text NOT NULL
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (
+        id uuid PRIMARY KEY,
+        position_id uuid NOT NULL,
+        side text NOT NULL,
+        execution_reason text,
+        fees numeric NOT NULL,
+        price numeric NOT NULL,
+        quantity numeric NOT NULL,
+        created_at timestamptz NOT NULL
+      );
+      INSERT INTO public."AI_Crypto_Bot_Positions"
+        (id, portfolio_id, symbol, amount, entry_price, current_price,
+         unrealized_pnl, high_water_price, strategy_version,
+         last_exit_checked_at, created_at, status)
+      VALUES
+        ('00000000-0000-4000-8000-000000000201', '${portfolioId}', 'BTC-EUR',
+         1, 100.15, 100, 0, 100, '3.1.0-meanrev-15m',
+         '2026-01-01T12:00:00Z', '2026-01-01T11:00:00Z', 'OPEN'),
+        ('00000000-0000-4000-8000-000000000202', '${portfolioId}', 'ETH-EUR',
+         1, 100.25, 100, 0, 100, '3.1.0-meanrev-15m',
+         '2026-01-01T12:00:00Z', '2026-01-01T11:00:00Z', 'OPEN');
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, position_id, side, fees, price, quantity, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000000301',
+         '00000000-0000-4000-8000-000000000201', 'BUY', 0.15, 100, 1,
+         '2026-01-01T11:00:00Z'),
+        ('00000000-0000-4000-8000-000000000302',
+         '00000000-0000-4000-8000-000000000202', 'BUY', 0.25, 100, 1,
+         '2026-01-01T11:00:00Z');
+    `);
+
+    const repository = new PaperTradingRepository({
+      connect: async () => ({
+        query: database.query.bind(database),
+        release() {}
+      })
+    });
+    const positions = await repository.listOpenPositions(database, portfolioId);
+
+    assert.deepEqual(
+      positions.map(({ symbol, entry_fee_basis_points }) =>
+        [symbol, entry_fee_basis_points]),
+      [["BTC-EUR", 15], ["ETH-EUR", 25]]
+    );
+  } finally {
+    await database.close();
+  }
+});
+
 test("paper repository rejects multiple system portfolios", async () => {
   const repository = new PaperTradingRepository({
     connect: async () => ({

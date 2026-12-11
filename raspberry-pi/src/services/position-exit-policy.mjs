@@ -5,7 +5,7 @@ const FOUR_HOUR_FRESHNESS_MS = 8 * 60 * 60 * 1000;
 const MEANREV_ACTIVATION_BASIS_POINTS = 70;
 const MEANREV_TRAILING_DISTANCE_BASIS_POINTS = 25;
 const MEANREV_STOP_LOSS_BASIS_POINTS = 60;
-const MEANREV_ENTRY_FEE_BASIS_POINTS = 15;
+const LEGACY_MEANREV_ENTRY_FEE_BASIS_POINTS = 15;
 const EXIT_NET_FACTOR_NUMERATOR = 9_965_025n;
 const EXIT_NET_FACTOR_DENOMINATOR = 10_000_000n;
 const ATR_STRATEGIES = new Set([
@@ -382,12 +382,25 @@ function assessInventoryScalperOneHourRegime(candles, nowMs) {
   };
 }
 
+function readMeanRevEntryFeeBasisPoints(position) {
+  const value = position.entry_fee_basis_points;
+  if (value === undefined || value === null) {
+    return LEGACY_MEANREV_ENTRY_FEE_BASIS_POINTS;
+  }
+  const basisPoints = Number(value);
+  if (!Number.isSafeInteger(basisPoints) || basisPoints < 0) {
+    throw new TypeError("A mean-reversion position has an invalid entry fee.");
+  }
+  return basisPoints;
+}
+
 function assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now) {
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
   const entryCostBasis = decimalToScaled(position.entry_price);
+  const entryFeeBasisPoints = readMeanRevEntryFeeBasisPoints(position);
   const entryPrice = entryCostBasis * 10_000n
-    / BigInt(10_000 + MEANREV_ENTRY_FEE_BASIS_POINTS);
+    / BigInt(10_000 + entryFeeBasisPoints);
   const hardStop = entryPrice
     * BigInt(10_000 - MEANREV_STOP_LOSS_BASIS_POINTS)
     / 10_000n;
@@ -431,6 +444,7 @@ function assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now)
         triggerSource: "1M_CANDLE"
       });
     }
+
     highWater = maxScaled(highWater, decimalToScaled(candle.high));
     if (highWater >= activationPrice) {
       const candidateStop = highWater

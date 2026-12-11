@@ -112,6 +112,16 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await runPendingPositionExitCheck();
+        stage = "paper-trading-snapshot-refresh";
+        await assertOwnership();
+        const executionSnapshotRefresh = await ingestMarketData({
+          intervals: [],
+          includeSnapshots: true
+        });
+        if (!["completed", "partial"].includes(executionSnapshotRefresh?.status)) {
+          throw new RuntimeCycleError(stage);
+        }
+
         stage = "paper-trading";
         await assertOwnership();
         stageTimes.paperTrading.startedAt = readTime(now()).toISOString();
@@ -144,6 +154,7 @@ export function createRuntimeCycle({
           stageTimes: freezeStageTimes(stageTimes),
           ingestion,
           snapshotRefresh,
+          executionSnapshotRefresh,
           analysis,
           trading,
           retention
@@ -155,6 +166,8 @@ export function createRuntimeCycle({
           candleIngestionDurationMs: ingestion.durationMs ?? null,
           snapshotRefreshStatus: snapshotRefresh.status,
           snapshotRefreshDurationMs: snapshotRefresh.durationMs ?? null,
+          executionSnapshotRefreshStatus: executionSnapshotRefresh.status,
+          executionSnapshotRefreshDurationMs: executionSnapshotRefresh.durationMs ?? null,
           analysisStatus: analysis.status,
           staleMarketDataDecisions: analysis.staleMarketDataDecisions ?? 0,
           tradingStatus: trading.status,

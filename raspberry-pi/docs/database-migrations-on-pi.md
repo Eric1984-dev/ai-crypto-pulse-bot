@@ -82,7 +82,8 @@ sudo -u postgres psql -X --set=ON_ERROR_STOP=1 \
 ```
 
 Gebruik deze vorm niet voor migraties die sessie-instellingen vereisen, zoals
-Phase 8.21, Phase 8.26 en Phase 8.28; volg daarvoor hun specifieke `psql`-stappen verderop.
+Phase 8.21, Phase 8.26, Phase 8.28 en Phase 8.29; volg daarvoor hun specifieke
+`psql`-stappen verderop.
 Voer verificatiequery's bij voorkeur in een interactieve `psql`-sessie uit,
 zodat PowerShell en SSH geen aanhalingstekens uit mixed-case PostgreSQL-
 identifiers kunnen verwijderen. Open die met `ssh -t` als je nog geen
@@ -142,7 +143,9 @@ ls -l migrations/phase-8.13-portfolio-snapshot-order.sql \
   migrations/phase-8.20-faster-paper-strategy-metrics.sql \
   migrations/phase-8.21-historical-analysis-context.sql \
   migrations/phase-8.22-analytics-decision-summary-index.sql \
-  migrations/phase-8.23-candle-autovacuum-tuning.sql
+  migrations/phase-8.23-candle-autovacuum-tuning.sql \
+  migrations/phase-8.29-hourly-decision-summary.sql \
+  migrations/phase-8.30-covering-candle-read-index.sql
 sudo -u postgres psql --dbname=ai_crypto_bot_store \
   --command="SELECT current_database(), current_user;"
 ```
@@ -1233,3 +1236,92 @@ session check. Inspect recent journal entries for successful startup and no
 fails or the local API is still unavailable, stop the restart loop and
 diagnose the new error before proceeding. The static Vercel dashboard rollout
 is separate.
+
+## Phase 8.29/8.30 Analytics and AI candle query performance
+
+These local changes address two measured database paths without changing
+strategy inputs:
+
+- Phase 8.29 adds an hourly decision-summary table with insert, update, and
+  delete maintenance. Analytics uses full interior hours from the summary and
+  reads the original decision table for the exact first/last-hour edges.
+  The migration backfills all decisions in one transaction and locks the
+  decision table against writes during that backfill.
+- Phase 8.30 adds a covering index for the existing bounded AI candle reads.
+  It does not reduce the 150-candle strategy input. The index adds storage and
+  candle-write cost; check free disk before applying it.
+
+Both migrations and runtime changes are local and have not been applied to the
+Pi. Do not treat either as production-verified or claim a speedup. Apply them
+only when the matching runtime commit has been pulled and after the current
+Pi runtime is stopped and a verified database backup is complete. Phase 8.29
+is a full historical backfill and must run in a maintenance window.
+
+In the existing interactive Pi shell, confirm the dashboard database role
+without showing any password, then connect as the schema owner:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+grep '^DATABASE_USER=' .env
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+```
+
+At the `psql` prompt, set the exact `DATABASE_USER` value from `.env` and
+apply each migration once, in order:
+
+```sql
+SELECT pg_catalog.set_config(
+  'cryptopulse.dashboard_database_user',
+  'REPLACE_WITH_DATABASE_USER',
+  false
+);
+\i migrations/phase-8.29-hourly-decision-summary.sql
+\i migrations/phase-8.30-covering-candle-read-index.sql
+```
+
+Do not submit the placeholder literally. Require each migration to report
+`COMMIT`. If Phase 8.29 commits but Phase 8.30 fails, keep the runtime stopped,
+inspect the failure and schema, and do not rerun Phase 8.29. Stop on any
+unexpected object collision; do not use `IF NOT EXISTS`.
+
+Verify the historical total, dashboard SELECT privilege, enabled maintenance
+triggers, and covering-index definition in the same `psql` session:
+
+```sql
+SELECT
+  COALESCE(SUM(decision_count), 0)::text AS summarized_decisions,
+  (SELECT COUNT(*)::text
+   FROM public."AI_Crypto_Bot_AI_Decisions") AS source_decisions
+FROM public."AI_Crypto_Bot_Decision_Summary_Hours"
+WHERE dimension = 'total';
+
+SELECT pg_catalog.has_table_privilege(
+  'REPLACE_WITH_DATABASE_USER',
+  'public."AI_Crypto_Bot_Decision_Summary_Hours"',
+  'SELECT'
+) AS dashboard_can_read_summary;
+
+SELECT trigger.tgname, trigger.tgenabled
+FROM pg_catalog.pg_trigger AS trigger
+WHERE trigger.tgrelid =
+  'public."AI_Crypto_Bot_AI_Decisions"'::regclass
+  AND trigger.tgname IN (
+    'AI_Crypto_Bot_AI_Decisions_hourly_summary_insert',
+    'AI_Crypto_Bot_AI_Decisions_hourly_summary_update',
+    'AI_Crypto_Bot_AI_Decisions_hourly_summary_delete'
+  )
+ORDER BY trigger.tgname;
+
+SELECT indexdef
+FROM pg_catalog.pg_indexes
+WHERE schemaname = 'public'
+  AND tablename = 'AI_Crypto_Bot_Candles'
+  AND indexname = 'AI_Crypto_Bot_Candles_strategy_read_idx';
+```
+
+The two decision totals must match, the privilege must be `true`, all three
+triggers must be enabled (`tgenabled = 'O'`), and the index query must return
+one row with the OHLCV `INCLUDE` columns. Stop if any check differs. Only then
+start the runtime and verify startup, Analytics access, and an AI cycle using
+the normal operator procedure. Compare observed Analytics/candle query
+durations and error logs before concluding that production latency improved.

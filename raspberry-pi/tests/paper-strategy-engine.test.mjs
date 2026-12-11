@@ -417,6 +417,7 @@ test("legacy XSMOM decision JSON remains byte-for-byte unchanged", () => {
 
 test("mean-reversion buys oversold 15m RSI only with above-average volume", () => {
   const data = createMarketData("SOL-EUR");
+  data.snapshot.captured_at = new Date(NOW.getTime() - 5_000);
   const fifteenMinuteCandles = data.candles.filter(({ interval }) => interval === "15m");
   fifteenMinuteCandles.slice(-15).forEach((candle, index) => {
     candle.close = 115 - index * 2;
@@ -425,6 +426,11 @@ test("mean-reversion buys oversold 15m RSI only with above-average volume", () =
     candle.low = candle.close - 0.2;
     candle.volume = index === 14 ? 150 : 100;
   });
+  const reclaim = fifteenMinuteCandles.at(-1);
+  reclaim.open = 89.5;
+  reclaim.close = 90;
+  reclaim.high = 90.2;
+  reclaim.low = 89.3;
   const result = analyze([data]);
   const decision = decisionFor(result, PAPER_STRATEGIES[3].version, "SOL-EUR");
 
@@ -438,7 +444,7 @@ test("mean-reversion buys oversold 15m RSI only with above-average volume", () =
   assert.equal(volumeBlocked.indicators.volumeAboveAverage, false);
 });
 
-test("mean-reversion uses only its watched-market liquidity filters, not legacy trend gates", () => {
+test("mean-reversion requires an oversold, high-volume candle to reclaim the previous high", () => {
   const symbol = "USDC-EUR";
   const data = {
     market: { symbol, enabled: true, priority: 1 },
@@ -449,7 +455,7 @@ test("mean-reversion uses only its watched-market liquidity filters, not legacy 
       volume: 6000,
       bid: 99.95,
       ask: 100.05,
-      captured_at: new Date(NOW.getTime() - 30_000)
+      captured_at: new Date(NOW.getTime() - 5_000)
     }
   };
   data.candles.slice(-15).forEach((candle, index) => {
@@ -459,12 +465,20 @@ test("mean-reversion uses only its watched-market liquidity filters, not legacy 
     candle.low = candle.close - 0.2;
     candle.volume = index === 14 ? 150 : 100;
   });
+  const reclaim = data.candles.filter(({ interval }) => interval === "15m").at(-1);
+  reclaim.open = 89.5;
+  reclaim.close = 90;
+  reclaim.high = 90.2;
+  reclaim.low = 89.3;
   const eligible = decisionFor(
     analyze([data]),
     PAPER_STRATEGIES[3].version,
     symbol
   );
   assert.equal(eligible.decision, "BUY");
+  assert.equal(eligible.indicators.reversalConfirmed, true);
+  assert.ok(eligible.indicators.rsi14 > eligible.indicators.previousRsi14);
+  assert.match(eligible.reason, /REVERSAL_CONFIRMATION/);
 
   data.snapshot.volume = 5000;
   assert.match(decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, symbol).reason,
@@ -475,10 +489,34 @@ test("mean-reversion uses only its watched-market liquidity filters, not legacy 
     /MEANREV_SPREAD_TOO_WIDE/);
 });
 
-test("mean-reversion does not create a BUY from a market snapshot older than one minute", () => {
+test("mean-reversion rejects oversold high-volume signals without a completed-candle reversal", () => {
   const symbol = "SOL-EUR";
   const data = createMarketData(symbol);
-  data.snapshot.captured_at = new Date(NOW.getTime() - 60_001);
+  data.snapshot.captured_at = new Date(NOW.getTime() - 5_000);
+  data.candles.filter(({ interval }) => interval === "15m").slice(-15)
+    .forEach((candle, index) => {
+      candle.close = 115 - index * 2;
+      candle.open = candle.close + 0.2;
+      candle.high = candle.open + 0.2;
+      candle.low = candle.close - 0.2;
+      candle.volume = index === 14 ? 150 : 100;
+    });
+
+  const decision = decisionFor(
+    analyze([data]),
+    PAPER_STRATEGIES[3].version,
+    symbol
+  );
+
+  assert.equal(decision.decision, "HOLD");
+  assert.equal(decision.indicators.volumeAboveAverage, true);
+  assert.equal(decision.indicators.reversalConfirmed, false);
+});
+
+test("mean-reversion does not create a BUY from a market snapshot older than fifteen seconds", () => {
+  const symbol = "SOL-EUR";
+  const data = createMarketData(symbol);
+  data.snapshot.captured_at = new Date(NOW.getTime() - 15_001);
   data.candles.filter(({ interval }) => interval === "15m").slice(-15)
     .forEach((candle, index) => {
       candle.close = 115 - index * 2;

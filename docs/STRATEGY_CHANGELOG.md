@@ -4,6 +4,35 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Mean-Reversion entry- en uitvoeringsbeveiliging (2026-12-11)
+
+De bestaande `3.1.0-meanrev-15m` blijft dezelfde strategy en versie; dit is
+paper trading en er wordt geen parallelle variant toegevoegd.
+
+- Een BUY vereist nu naast RSI(14) onder 30 en bovengemiddeld volume ook een
+  stijgende RSI en een gesloten 15m-candle die boven de high van de vorige
+  gesloten candle sluit. De extra bevestiging voorkomt dat alleen oversold
+  RSI plus verkoopvolume een BUY vormt.
+- Marktdata moet bij signaalvorming en uitvoering maximaal 15 seconden oud
+  zijn. De runtime ververst alle watched-market snapshots opnieuw na AI-analyse
+  en direct voor paper execution; uitvoeringscontrole blijft fail-closed.
+- Omdat paper fills direct worden uitgevoerd, gebruikt Mean Reversion nu de
+  bestaande 0,25% taker fee in plaats van een niet-gemodelde maker fee. Het
+  exitbeleid haalt de feitelijke entry-fee uit de BUY-ledgerregel, zodat reeds
+  open posities met de historische 0,15% aanname hun bestaande stopberekening
+  behouden.
+- Geen stop-, slippage-, risicobudget- of exitmonitorregels zijn verruimd.
+  Ontbrekende 1m-bars blijven expliciet als gaps zichtbaar; vertraagde
+  stopverwerking kan nog steeds een slechtere gesimuleerde fill geven.
+- De gerichte lokale tests voor strategie, uitvoering, exitbeleid, runtime en
+  repository zijn geslaagd (130/130). Pi-rollout en productievalidatie blijven
+  operator-beheerd; dit resultaat toont geen winstgevendheid aan.
+
+De code en tests zijn lokaal aangepast; Pi-rollout en live verificatie zijn
+niet uitgevoerd. De wijziging bewijst geen winstgevendheid.
+
+---
+
 ### Historische analysecontext en reproduceerbaarheid (Phase 8.21)
 
 **Status:** lokaal geïmplementeerd; Pi-migratie en runtime-rollout zijn niet
@@ -37,8 +66,12 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
   shared 20-day turnover, stablecoin, or long-term trend filters.
 - Require fresh snapshot turnover `price × volume > €500,000`, midpoint spread
   below 0.15%, and 21 or more contiguous closed 15m candles.
-- Enter when Wilder RSI(14) is below 30 and the latest candle volume is
-  strictly above the previous 20-candle average.
+- Enter when Wilder RSI(14) is below 30, the latest candle volume is strictly
+  above the previous 20-candle average, RSI is rising, and the latest closed
+  candle closes above the previous closed candle's high.
+- Market snapshots must be no older than 15 seconds at signal creation or
+  paper execution; the runtime refreshes snapshots after analysis immediately
+  before execution.
 - The existing 1m exit monitor uses a -0.6% hard price stop and arms a
   high-water trailing stop at +0.7%, trailing by 0.25%. No 4h ATR or generic
   partial-profit exit applies.
@@ -46,9 +79,9 @@ bewijs van een strategie-edge. Zie de [Phase 8.21-implementatierapportage](./rep
   notional per position, and a 30-minute per-coin mean-reversion cooldown.
   Other strategies retain seven combined slots and €1,100 allocation; one
   position per market and the nine-position system cap remain.
-- Assume a 0.15% maker fee for entry, existing 0.25% taker fee for automatic
-  exits, and existing 0.10% adverse slippage per side. Fills are immediate
-  simulations; no limit-order lifecycle or queue modeling was added.
+- Use the existing 0.25% taker fee for immediate simulated entry and exit fills,
+  plus existing 0.10% adverse slippage per side. No limit-order lifecycle or
+  queue modeling is used.
 - Preserve the EMA, Donchian, and XSMOM rules.
 
 ### Status and Limitations

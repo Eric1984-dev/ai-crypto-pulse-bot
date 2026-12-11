@@ -12,6 +12,15 @@ snapshots, completed 5m candles, and 1h candles. A candidate requires fresh
 market/BTC 1h EMA50 regimes and a 5m pullback/reclaim with rising RSI; stale BTC
 data fails entries closed.
 
+The existing `3.1.0-meanrev-15m` remains the active paper strategy version.
+Its BUY now additionally requires rising RSI and a completed 15m close above
+the preceding candle high. Market data must be no older than 15 seconds at
+signal creation and execution; the runtime refreshes watched-market snapshots
+again immediately before paper execution. Immediate simulated BUY fills use
+the existing 0.25% taker fee rather than assuming an unmodeled maker fill.
+Open positions retain the fee rate from their original BUY ledger row for
+stop calculations. These local changes are not a Pi deployment claim.
+
 The pilot allows at most five concurrent scalper positions, 30% combined
 portfolio exposure, six executed entries per market per UTC day, and one open
 position per market. Position size remains bounded by the existing portfolio
@@ -232,7 +241,7 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 ## Input and execution safeguards
 
 - Only the newest stored decision for an enabled market is considered.
-- Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened. Mean-reversion additionally requires its market snapshot to be no older than one minute both when generating a signal and immediately before paper BUY execution. Other strategies retain the 15-minute market-data limit.
+- Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened. Mean-reversion additionally requires its market snapshot to be no older than 15 seconds both when generating a signal and immediately before paper BUY execution. The runtime refreshes snapshots after AI analysis and immediately before paper execution. Other strategies retain the 15-minute market-data limit.
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete legacy candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
 - A portfolio cannot exceed nine open positions, seven regular-strategy positions plus two mean-reversion positions, or hold multiple open positions for the same market through the executor.

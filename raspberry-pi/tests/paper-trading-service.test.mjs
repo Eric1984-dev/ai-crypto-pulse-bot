@@ -252,7 +252,7 @@ function makeService(repository, logs = [], tradeNotifier = null) {
   });
 }
 
-test("mean-reversion uses its own cooldown, position cap, maker fee, and quote budget", async () => {
+test("mean-reversion uses its own cooldown, position cap, taker fee, and quote budget", async () => {
   let quoteInput;
   const portfolioState = {
     startingBalance: "2000",
@@ -273,7 +273,7 @@ test("mean-reversion uses its own cooldown, position cap, maker fee, and quote b
       volume: "6000",
       bid: "99.95",
       ask: "100.05",
-      captured_at: new Date(NOW.getTime() - 60 * 1000)
+      captured_at: new Date(NOW.getTime() - 5 * 1000)
     }],
     refreshPortfolioState: async () => portfolioState,
     listCooldowns: async () => ({
@@ -297,11 +297,11 @@ test("mean-reversion uses its own cooldown, position cap, maker fee, and quote b
   assert.equal(result.tradesExecuted, 1);
   assert.equal(quoteInput.availableBalance, "2000.000000000000");
   assert.equal(quoteInput.maxNotional, "450.000000000000");
-  assert.equal(quoteInput.feeRate, 0.0015);
+  assert.equal(quoteInput.feeRate, 0.0025);
   assert.equal(quoteInput.slippageRate, 0.001);
 });
 
-test("mean-reversion skips execution when its market quote is older than one minute", async () => {
+test("mean-reversion skips execution when its market quote is older than fifteen seconds", async () => {
   const repository = makeRepository({
     listLatestDecisions: async () => [makeDecision({
       strategy_name: PAPER_STRATEGIES[3].name,
@@ -313,7 +313,7 @@ test("mean-reversion skips execution when its market quote is older than one min
       volume: "6000",
       bid: "99.95",
       ask: "100.05",
-      captured_at: new Date(NOW.getTime() - 60_001)
+      captured_at: new Date(NOW.getTime() - 15_001)
     }]
   });
 
@@ -381,7 +381,7 @@ test("mean-reversion reserve accounts for entry fees when sizing a later positio
     1,
     JSON.stringify(repository.auditAttempts.map(({ reasonCode }) => reasonCode))
   );
-  assert.ok(Math.abs(Number(quoteInput.maxNotional) - 449.325 / 1.0015) < 1e-10);
+  assert.ok(Math.abs(Number(quoteInput.maxNotional) - 449.325 / 1.0025) < 1e-10);
 });
 
 test("regular strategies leave the €900 mean-reversion reserve untouched", async () => {

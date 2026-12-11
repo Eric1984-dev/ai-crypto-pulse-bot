@@ -22,7 +22,8 @@ export const REQUIRED_TABLES = Object.freeze([
   "AI_Crypto_Bot_Analysis_Runs",
   "AI_Crypto_Bot_Analysis_Run_Decisions",
   "AI_Crypto_Bot_Candle_Gaps",
-  "AI_Crypto_Bot_Paper_Exit_Evaluations"
+  "AI_Crypto_Bot_Paper_Exit_Evaluations",
+  "AI_Crypto_Bot_Decision_Summary_Hours"
 ]);
 export const XSMOM_REBALANCE_STATE_TABLE = "AI_Crypto_Bot_Strategy_Rebalance_State";
 
@@ -55,7 +56,8 @@ export const DASHBOARD_READ_TABLES = Object.freeze([
   "AI_Crypto_Bot_Analysis_Runs",
   "AI_Crypto_Bot_Analysis_Run_Decisions",
   "AI_Crypto_Bot_Candle_Gaps",
-  "AI_Crypto_Bot_Paper_Exit_Evaluations"
+  "AI_Crypto_Bot_Paper_Exit_Evaluations",
+  "AI_Crypto_Bot_Decision_Summary_Hours"
 ]);
 
 export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
@@ -217,6 +219,12 @@ export const REQUIRED_COLUMN_CONTRACTS = Object.freeze({
     exit_price: "numeric",
     exit_assessment: "jsonb",
     trade_id: "uuid"
+  }),
+  AI_Crypto_Bot_Decision_Summary_Hours: Object.freeze({
+    hour_start: "timestamp with time zone",
+    dimension: "text",
+    label: "text",
+    decision_count: "bigint"
   })
 });
 

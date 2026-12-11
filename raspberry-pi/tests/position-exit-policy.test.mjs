@@ -351,6 +351,26 @@ test("mean-reversion hard stop triggers at -0.6% without requiring 4h candles", 
   assert.equal(assessment.dataQuality, "NO_NEW_1M_CANDLES");
 });
 
+test("mean-reversion exit derives its hard stop from the persisted entry fee", () => {
+  const assessment = assessPositionExit(
+    position({
+      entry_price: "100.25",
+      current_price: "100",
+      high_water_price: "100",
+      strategy_version: MEANREV_VERSION,
+      entry_fee_basis_points: 25
+    }),
+    "99.4",
+    [],
+    [],
+    NOW
+  );
+
+  assert.equal(assessment.trailingStopPrice, "99.400000000000");
+  assert.equal(assessment.exitReason, "MEANREV_STOP_LOSS_EXIT");
+  assert.equal(assessment.shouldExit, true);
+});
+
 test("mean-reversion 1m monitor arms at +0.7% and trails 0.25% below the high", () => {
   const basePosition = position({
     entry_price: "100.15",

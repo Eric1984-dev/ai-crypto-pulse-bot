@@ -236,7 +236,11 @@ const ANALYTICS_TRADES_SQL = `
   LIMIT $4
 `;
 const ANALYTICS_DECISION_SUMMARY_SQL = `
-  WITH decisions AS (
+  WITH hour_bounds AS (
+    SELECT date_trunc('hour', $1::timestamptz, 'UTC') AS first_hour,
+           date_trunc('hour', $2::timestamptz, 'UTC') AS last_hour
+  ),
+  decisions AS (
     SELECT symbol, decision, confidence, strategy_name, strategy_version,
            CASE
              WHEN confidence >= 50 AND confidence <= 100 THEN CASE
@@ -268,8 +272,13 @@ const ANALYTICS_DECISION_SUMMARY_SQL = `
              OR strategy_version = ''
            ) AS is_invalid
     FROM public."AI_Crypto_Bot_AI_Decisions"
+    CROSS JOIN hour_bounds
     WHERE created_at >= $1::timestamptz
       AND created_at <= $2::timestamptz
+      AND (
+        created_at < hour_bounds.first_hour + interval '1 hour'
+        OR created_at >= hour_bounds.last_hour
+      )
   ),
   grouped AS (
     SELECT GROUPING(decision) AS group_decision,
@@ -299,7 +308,8 @@ const ANALYTICS_DECISION_SUMMARY_SQL = `
       (strategy_name, strategy_version, decision),
       (symbol)
     )
-  )
+  ),
+  edge_summary AS (
   SELECT 'total'::text AS dimension, NULL::text AS label, decision_count::text AS decision_count
   FROM grouped
   WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
@@ -368,6 +378,24 @@ const ANALYTICS_DECISION_SUMMARY_SQL = `
   FROM grouped
   WHERE group_decision = 1 AND group_confidence = 1 AND group_legacy = 1
     AND group_strategy = 1 AND group_version = 1 AND group_symbol = 0
+  ),
+  summary_rows AS (
+    SELECT dimension, label, decision_count::bigint AS decision_count
+    FROM edge_summary
+    UNION ALL
+    SELECT summary.dimension,
+           NULLIF(summary.label, ''),
+           summary.decision_count
+    FROM public."AI_Crypto_Bot_Decision_Summary_Hours" AS summary
+    CROSS JOIN hour_bounds
+    WHERE summary.hour_start >= hour_bounds.first_hour + interval '1 hour'
+      AND summary.hour_start < hour_bounds.last_hour
+  )
+  SELECT dimension,
+         label,
+         pg_catalog.sum(decision_count)::text AS decision_count
+  FROM summary_rows
+  GROUP BY dimension, label
 `;
 const ANALYTICS_STRATEGY_ACTIVITY_SQL = `
   WITH evaluated_buys AS (
@@ -485,6 +513,10 @@ const ANALYTICS_SNAPSHOTS_SQL = `
   LIMIT $5
 `;
 const ANALYTICS_SOURCE_COUNTS_SQL = `
+  WITH hour_bounds AS (
+    SELECT date_trunc('hour', $2::timestamptz, 'UTC') AS first_hour,
+           date_trunc('hour', $3::timestamptz, 'UTC') AS last_hour
+  )
   SELECT
     (SELECT COUNT(*) FROM public."AI_Crypto_Bot_Positions"
      WHERE portfolio_id = $1::uuid)::text AS positions,
@@ -492,8 +524,24 @@ const ANALYTICS_SOURCE_COUNTS_SQL = `
      WHERE portfolio_id = $1::uuid
        AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz)::text
       AS trades,
-    (SELECT COUNT(*) FROM public."AI_Crypto_Bot_AI_Decisions"
-     WHERE created_at >= $2::timestamptz AND created_at <= $3::timestamptz)::text
+    ((
+      SELECT COALESCE(SUM(summary.decision_count), 0)
+      FROM public."AI_Crypto_Bot_Decision_Summary_Hours" AS summary
+      CROSS JOIN hour_bounds
+      WHERE summary.dimension = 'total'
+        AND summary.hour_start >= hour_bounds.first_hour + interval '1 hour'
+        AND summary.hour_start < hour_bounds.last_hour
+    ) + (
+      SELECT COUNT(*)
+      FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
+      CROSS JOIN hour_bounds
+      WHERE decision.created_at >= $2::timestamptz
+        AND decision.created_at <= $3::timestamptz
+        AND (
+          decision.created_at < hour_bounds.first_hour + interval '1 hour'
+          OR decision.created_at >= hour_bounds.last_hour
+        )
+    ))::text
       AS decisions,
     (SELECT COUNT(*) FROM public."AI_Crypto_Bot_Portfolio_Snapshots"
      WHERE portfolio_id = $1::uuid

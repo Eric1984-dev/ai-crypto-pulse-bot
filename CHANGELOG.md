@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add hourly incremental Analytics decision summaries with exact partial-hour reads and a covering index for AI candle history queries. Add Phase 8.29/8.30 migrations and operator instructions; no strategy input or source decision history changes. Focused PGlite validation is local; production schema changes, deployment, and speedup remain unverified.
 - Align the v3.1 XSMOM exit reason and dashboard wording with the implemented top-eight hold range; clarify the 24-hour rebalance interval and synchronize active paper-exit documentation. No strategy thresholds, exit parameters, database state, or deployment settings changed.
 - Serialize market-ingestion database writes through the existing single-connection worker pool while retaining up to four concurrent provider requests, preventing concurrent per-market writes from timing out while acquiring a pool client. Label AI decision-batch write diagnostics for faster production fault isolation.
 - Defer and coalesce one-minute position-exit checks that become due during the full runtime cycle, then run them at safe boundaries between stages without concurrent paper trading. Expose deferred status and scheduled time in monitoring/dashboard; Pi rollout remains operator-managed.

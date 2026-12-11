@@ -76,6 +76,33 @@ Phase 8.27 is transactional and expects the existing audit/reason constraints
 and strategy-forward-metrics view; stop on any unexpected schema collision
 and inspect rather than retrying with `IF NOT EXISTS`.
 
+### Phase 8.29 hourly Analytics decision summary
+
+The additive [Phase 8.29 migration](../raspberry-pi/migrations/phase-8.29-hourly-decision-summary.sql)
+creates `AI_Crypto_Bot_Decision_Summary_Hours`, backfills existing decision
+history, and maintains hourly aggregates for inserts, updates, and deletes.
+The dashboard database role receives SELECT on the new table. Analytics uses
+complete interior hours from the summary and reads the raw decision table only
+for the selected period's first and last partial hours; the Analytics source
+count follows the same boundaries. This retains exact inclusive period
+semantics and leaves the original decision ledger unchanged. The transaction
+locks the decisions table against writes during the backfill; stop the runtime
+and apply it during a maintenance window. The migration and runtime change are
+local and have not been applied to production. See the operator [Pi migration
+runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
+
+### Phase 8.30 AI candle read index
+
+The additive [Phase 8.30 migration](../raspberry-pi/migrations/phase-8.30-covering-candle-read-index.sql)
+adds a covering index on `(symbol, interval, timestamp DESC)` with OHLCV
+columns included. It targets the bounded latest-candle reads used by AI
+analysis, preserving the existing 150-candle input and all strategy
+calculations. The larger index consumes disk and adds candle-write overhead;
+index-only reads also depend on PostgreSQL visibility-map state. No production
+latency improvement is claimed because this migration has not been applied or
+measured on the Pi. Apply only after checking free disk and following the
+operator [Pi migration runbook](../raspberry-pi/docs/database-migrations-on-pi.md).
+
 ## Naming
 
 All application tables, functions, triggers, policies, and explicitly named indexes use the required `AI_Crypto_Bot_` prefix. Table and object identifiers preserve the required mixed-case spelling and therefore must be double-quoted in PostgreSQL SQL and PostgREST table names. Unquoted PostgreSQL identifiers fold to lowercase.

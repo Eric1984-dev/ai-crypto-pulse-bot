@@ -175,6 +175,17 @@ const OPEN_POSITIONS_SQL = `
          position.target_net_profit_pct,
          position.last_exit_checked_at,
          position.created_at,
+         COALESCE((
+           SELECT pg_catalog.round(
+             trade.fees * 10000
+             / NULLIF(trade.price * trade.quantity, 0)
+           )::integer
+           FROM public."AI_Crypto_Bot_Trades" AS trade
+           WHERE trade.position_id = position.id
+             AND trade.side = 'BUY'
+           ORDER BY trade.created_at ASC, trade.id ASC
+           LIMIT 1
+         ), 15) AS entry_fee_basis_points,
          EXISTS (
            SELECT 1
            FROM public."AI_Crypto_Bot_Trades" AS trade
@@ -947,6 +958,14 @@ export class PaperTradingRepository {
       requireNumeric(position.current_price, "position current price");
       requireNumeric(position.unrealized_pnl, "position unrealized P&L");
       requireNumeric(position.high_water_price, "position high-water price");
+      if (position.strategy_version === "3.1.0-meanrev-15m"
+        && (!Number.isSafeInteger(Number(position.entry_fee_basis_points))
+          || Number(position.entry_fee_basis_points) < 0)) {
+        throw new PaperTradingRepositoryError(
+          "A Mean Reversion position has an invalid entry fee.",
+          "PAPER_TRADING_POSITION_INVALID"
+        );
+      }
       if (!POSITION_STRATEGY_VERSIONS.has(position.strategy_version)) {
         throw new PaperTradingRepositoryError(
           "An open paper position has an unsupported strategy version.",
