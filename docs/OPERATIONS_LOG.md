@@ -6,6 +6,46 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-12
+
+### Event Type
+
+Incident Investigation / Runtime Follow-up
+
+### Description
+
+Read-only Pi journal and PostgreSQL checks verified that runtime commit
+`cad7d15` was active after a 00:18:54 CET restart. Despite the previous
+gap-query and timeout-cleanup fix, the runtime logged an `upsert_candles`
+timeout on 1m at 00:31 and a `resolve_candle_gaps` timeout on 5m at 00:39;
+both lasted about eight seconds during SQL execution with zero pool wait.
+
+A read-only comparison of the failing 5m batch's 12-day time span found 1,575
+unresolved gaps selected by the resolver's broad min/max bounds, but only 14
+gaps containing any stored candle in the range. Pi telemetry sampled 60.1°C
+with the soft-temperature limit active (`get_throttled=0x80008`); a later
+sample showed the active flag clear and historical flag set. Root filesystem
+usage was 42%.
+
+### Result
+
+Additional code-level cause identified; local resolver refinement tested.
+Production issue remains open.
+
+### Notes
+
+The local resolver now checks only contiguous timestamp runs in newly received
+candles before applying the existing full-gap completeness count. The
+operator-managed Pi still needs this refinement. The independent 1m upsert
+timeout and thermal evidence require hardware cooling/storage remediation and
+post-change monitoring. No production writes, migrations, runtime changes, or
+deployments were performed. See the
+[investigation report](reports/AGENT_STATUS_INGESTION_WRITE_TIMEOUT_INVESTIGATION_2026-12-12.md).
+
+---
+
+### Date
+
 2026-12-11
 
 ### Event Type

@@ -115,3 +115,58 @@ guarantee resolution of timeouts in gap recording or other PostgreSQL writes.
 Do not raise the global timeout as a standalone fix. During a recurrence,
 correlate the new bounded diagnostics with read-only PostgreSQL wait data and
 Pi storage/thermal telemetry.
+
+## Follow-up after Pi rollout (2026-12-12)
+
+The operator-managed Pi was subsequently verified running commit
+`cad7d15c080284200567ae9638809d36fad72333`; the runtime started at 00:18:54
+CET. This confirms that the first local fix was deployed, but not that it
+resolved the production issue.
+
+The journal recorded two more client-side timeouts:
+
+| Time (CET) | Operation | Batch context | Duration | Pool wait |
+|---|---|---|---:|---:|
+| 00:31:07 | `upsert_candles` | 1m, batch 10/32, five symbols | 8,003 ms | 0 ms |
+| 00:39:03 | `resolve_candle_gaps` | 5m, batch 16/32, five symbols | 8,006 ms | 0 ms |
+
+Both occurred during SQL execution, with PostgreSQL `statement_timeout=0` and
+`lock_timeout=0`; the configured client-side timeout was the limit. The second
+batch's candle bounds covered 2026-11-29 09:50 through 2026-12-11 23:30 UTC.
+Across those five symbols and that interval, the resolver's broad per-symbol
+min/max predicate selected 1,575 unresolved gap records. A read-only
+comparison against stored 5m candles found only 14 of those records contained
+any candle timestamp in the range (seven each for BILL-EUR and XDC-EUR; none
+for BNT-EUR, LMWR-EUR, or MASK-EUR). This is an upper bound on the candidate
+gaps touched by the exact incoming batch because that batch contains only a
+subset of all stored candles in the range.
+
+The repository previously reduced each symbol's incoming batch to one
+minimum/maximum range. Sparse candle batches therefore caused the completeness
+count to run for unrelated gaps between received candles. The local follow-up
+now splits received candles into contiguous interval-aligned timestamp runs
+and selects only gaps intersecting one of those runs. It retains the indexed
+count over the full half-open gap range and resolves a gap only when every
+expected candle is present. A PGlite regression proves a fully populated gap
+between disjoint received runs is not needlessly rechecked. The focused
+repository and ingestion tests pass **44/44**. This refinement has not been
+deployed to the Pi.
+
+The independent `upsert_candles` timeout remains. A Pi sample reported
+60.1°C and `vcgencmd get_throttled=0x80008`, whose bit 3 indicates the
+soft-temperature limit was active; a later sample at 60.1°C reported
+`0x80000`, showing the current-limit bit clear but the historical-limit bit
+still set. The root filesystem was 42% used, so capacity exhaustion was not
+observed. The candle table occupied 319 MB total; its unique candle index was
+74 MB and the Phase 8.30 covering index 91 MB. These observations strengthen
+the case for thermal/storage pressure as a contributor but do not attribute
+either individual timeout to a specific device wait. The official
+[`vcgencmd get_throttled` bit definitions](https://github.com/raspberrypi/utils/blob/master/vcgencmd/vcgencmd.1)
+identify bits 3 and 19 as current and historical soft-temperature limiting.
+
+The status table later showed `ACTIVE` with no error, demonstrating recovery
+between cycles only. No production writes, migrations, runtime configuration
+changes, cooling changes, or deployments were performed from this workspace.
+The local resolver refinement plus operator-managed hardware cooling/storage
+remediation and several clean runtime cycles are still required before
+classifying the issue as resolved.

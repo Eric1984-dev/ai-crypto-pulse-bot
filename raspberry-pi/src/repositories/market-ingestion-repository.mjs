@@ -278,21 +278,32 @@ export class MarketIngestionRepository {
     const groups = new Map();
     for (const row of rows) {
       const markets = groups.get(row.interval) || new Map();
-      const timestamp = Date.parse(row.timestamp);
-      const range = markets.get(row.symbol);
-      if (range) {
-        range.minTimestamp = Math.min(range.minTimestamp, timestamp);
-        range.maxTimestamp = Math.max(range.maxTimestamp, timestamp);
-      } else {
-        markets.set(row.symbol, {
-          minTimestamp: timestamp,
-          maxTimestamp: timestamp
-        });
-      }
+      const timestamps = markets.get(row.symbol) || [];
+      timestamps.push(Date.parse(row.timestamp));
+      markets.set(row.symbol, timestamps);
       groups.set(row.interval, markets);
     }
-    for (const [interval, markets] of groups) {
-      const requestedMarkets = [...markets.entries()];
+    for (const [interval, markets] of groups.entries()) {
+      const requestedRanges = [];
+      const intervalDurationMs = CANDLE_INTERVAL_MS[interval];
+      for (const [symbol, marketTimestamps] of markets.entries()) {
+        const timestamps = [...new Set(marketTimestamps)].sort((left, right) => left - right);
+        let rangeStart = timestamps[0];
+        let rangeEnd = rangeStart;
+        const appendRange = () => requestedRanges.push({
+          symbol,
+          minTimestamp: new Date(rangeStart).toISOString(),
+          maxTimestamp: new Date(rangeEnd).toISOString()
+        });
+        for (const timestamp of timestamps.slice(1)) {
+          if (timestamp !== rangeEnd + intervalDurationMs) {
+            appendRange();
+            rangeStart = timestamp;
+          }
+          rangeEnd = timestamp;
+        }
+        appendRange();
+      }
       try {
         await withWriteTransaction(this.pool, (client) => client.query(`
           UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
@@ -320,9 +331,9 @@ export class MarketIngestionRepository {
             )::bigint
         `, [
           interval,
-          requestedMarkets.map(([symbol]) => symbol),
-          requestedMarkets.map(([, range]) => new Date(range.minTimestamp).toISOString()),
-          requestedMarkets.map(([, range]) => new Date(range.maxTimestamp).toISOString()),
+          requestedRanges.map(({ symbol }) => symbol),
+          requestedRanges.map(({ minTimestamp }) => minTimestamp),
+          requestedRanges.map(({ maxTimestamp }) => maxTimestamp),
           intervalDurationSeconds(interval)
         ]), {
           logger: this.logger,
