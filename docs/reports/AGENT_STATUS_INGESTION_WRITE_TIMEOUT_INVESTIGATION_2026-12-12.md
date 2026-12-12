@@ -244,3 +244,82 @@ all-candles-present rule. The targeted repository and ingestion tests pass
 **45/45**. No production writes, migrations, deployment, or restart were
 performed for this follow-up; the Pi remains on `b09e13e` and its recovery is
 not yet verified.
+
+## Follow-up after `b07b5a1` deployment and the 01:30 cycle failure
+
+Read-only SSH verified the Pi checkout at `b07b5a1` and the runtime process
+started at 01:24:50 CET. The preceding 01:24:09 `resolve_candle_gaps` timeout
+was emitted by the old process before this start; it does not show that the
+candidate-first resolver fix failed.
+
+The new process then hit a different failure at 01:30:18 CET:
+
+- `postgres_write_transaction_failed` identified `operationName=upsert_candles`,
+  `phase=operation`, `phaseDurationMs=8005`, and `poolAcquireMs=0`.
+- `market_data_ingestion_failure` identified 5m batch 14/32 and
+  `AUDIO-EUR`, `FUN-EUR`, `JTO-EUR`, `PIXEL-EUR`, and `SXT-EUR`.
+- The candle data covered 2026-11-27 through 2026-12-12. The failure code was
+  `POSTGRES_QUERY_TIMEOUT`, not a PostgreSQL SQLSTATE or connection-acquire
+  timeout.
+- The runtime consequently failed the full `market-ingestion` stage at
+  01:30:21 and wrote the generic Agent Status message. A read-only status check
+  at 01:35 showed recovery to `ACTIVE`; the service had remained running.
+  Later one-minute exit checks completed, but also reported gapped candles
+  and a stale LISTA-EUR observation.
+
+The failure path is now explicit: the node-postgres client query timer fires
+while the bounded candle-upsert statement is running; ingestion classifies
+`POSTGRES_QUERY_TIMEOUT` as fatal and returns `failed`; the runtime skips
+analysis/trading for that cycle and marks Agent Status `ERROR`. The prior
+runtime wrapper discarded the ingestion failure code, so status and push
+notification said only `RUNTIME_CYCLE_FAILED`. The underlying failure is
+therefore a client-side timeout during candle persistence, not the earlier
+gap-resolver SQL.
+
+The code/history review found two conditions that can combine to produce
+intermittent failures:
+
+- Bounded market batches were expanded to five concurrent batch waves, each
+  with up to five provider workers. All PostgreSQL work then funnels through
+  one serialized queue. In the failed 5m wave, `candle_upsert_batch` logged
+  20,289 ms of queue wait and 10,683 ms of operation time; neighboring gap
+  writes also accumulated substantial queue wait. This identifies application
+  burst/backlog, not a specific PostgreSQL lock.
+- At 01:36 CET, the Pi reported 60.1°C, `get_throttled=0x80008` (current and
+  historical soft-temperature limit), and an ARM clock of 1.2 GHz against the
+  configured 1.4 GHz maximum. At 01:31 the current-limit bit was clear
+  (`0x80000`). This confirms intermittent thermal throttling on the Pi, a
+  credible contributor to write-time variability, but the sample was not
+  taken during the 01:30 query and cannot prove that it caused that timeout.
+
+PostgreSQL reported `statement_timeout=0` and `lock_timeout=0`.
+`log_min_duration_statement=-1` and `track_io_timing=off` mean server logs do
+not identify the timed-out statement's wait cause. The post-failure
+`pg_stat_activity` sample showed only the diagnostic reads, so it cannot
+reconstruct a lock or I/O wait from 01:30. Table statistics did not show a
+large candle-table dead-tuple backlog; no user triggers were present on the
+candle table. The precise storage/lock cause at the timeout instant remains
+unproven.
+
+The local follow-up addresses the observed failure path without changing the
+global PostgreSQL timeout:
+
+- Give only bounded `upsert_candles` statements a 15-second minimum
+  node-postgres query timeout, while preserving any longer configured timeout.
+  Timed-out transactions still discard their client; they are not silently
+  treated as successful or retried.
+- Limit concurrent ingestion batch waves to two, reducing the maximum
+  in-flight provider requests from 25 to 10 before writes enter the single
+  serialized database queue.
+- Carry the safe `POSTGRES_QUERY_TIMEOUT` code from ingestion into the runtime
+  result, Agent Status message, and backend-error notification, while
+  preserving fail-closed behavior (no analysis or paper execution after a
+  failed full ingestion).
+
+The focused repository, ingestion, and runtime-cycle suites pass **57/57**.
+No production data/configuration was changed, and this follow-up has not been
+deployed. The code changes can reduce timeout exposure and prevent the
+diagnostic from being hidden, but a code deploy alone cannot remove the
+confirmed Pi thermal-throttling condition. Verify cooling/airflow and require
+multiple clean full cycles after rollout before declaring the incident
+resolved.

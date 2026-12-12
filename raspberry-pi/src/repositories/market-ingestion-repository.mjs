@@ -10,6 +10,7 @@ import { CANDLE_INTERVAL_MS } from "../services/candle-intervals.mjs";
 export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
 export const MAX_CANDLES_PER_MARKET_REQUEST = 500;
 export const CANDLE_WRITE_BATCH_SIZE = 100;
+export const CANDLE_WRITE_QUERY_TIMEOUT_MS = 15_000;
 const MAX_CANDLES_PER_INGESTION_BATCH =
   MAX_CANDLES_PER_MARKET_REQUEST * MAX_INGESTION_MARKETS_PER_BATCH;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
@@ -227,7 +228,8 @@ export class MarketIngestionRepository {
         CANDLE_LOCK_SQL,
         buildCandleValues,
         fallbackCandleUpsert,
-        "upsert_candles"
+        "upsert_candles",
+        CANDLE_WRITE_QUERY_TIMEOUT_MS
       );
     }
     await this.resolveCandleGaps(rows);
@@ -413,16 +415,27 @@ export class MarketIngestionRepository {
     lockSql,
     buildValuesForRows,
     fallback,
-    operationName = "upsert_market_data"
+    operationName = "upsert_market_data",
+    queryTimeoutMillis = null
   ) {
     const values = buildValuesForRows(rows);
     try {
       return await withWriteTransaction(
         this.pool,
-        async (client) => (await client.query(
-          upsertSql.replace("%VALUES%", values.sql),
-          values.parameters
-        )).rowCount,
+        async (client) => {
+          const text = upsertSql.replace("%VALUES%", values.sql);
+          if (queryTimeoutMillis === null || !client.connectionParameters) {
+            return (await client.query(text, values.parameters)).rowCount;
+          }
+          return (await client.query({
+            text,
+            values: values.parameters,
+            query_timeout: Math.max(
+              queryTimeoutMillis,
+              client.connectionParameters?.query_timeout || 0
+            )
+          })).rowCount;
+        },
         { logger: this.logger, operationName }
       );
     } catch (error) {

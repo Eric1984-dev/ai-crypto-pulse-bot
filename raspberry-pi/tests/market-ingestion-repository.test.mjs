@@ -2,19 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import {
+  CANDLE_WRITE_QUERY_TIMEOUT_MS,
   MarketIngestionRepository
 } from "../src/repositories/market-ingestion-repository.mjs";
 import { withWriteTransaction } from "../src/database/write-transaction.mjs";
 
 const logger = { error() {} };
 
-function createPool({ query } = {}) {
+function createPool({ query, queryTimeoutMs } = {}) {
   const calls = [];
   const client = {
-    async query(sql, values = []) {
-      calls.push({ sql, values });
+    ...(queryTimeoutMs === undefined
+      ? {}
+      : { connectionParameters: { query_timeout: queryTimeoutMs } }),
+    async query(input, values = []) {
+      const queryConfig = typeof input === "object" ? input : null;
+      const sql = queryConfig ? queryConfig.text : input;
+      const queryValues = queryConfig ? queryConfig.values || [] : values;
+      calls.push({
+        sql,
+        values: queryValues,
+        ...(queryConfig ? { queryConfig } : {})
+      });
       if (query) {
-        return query(sql, values);
+        return query(sql, queryValues);
       }
       return { rows: [], rowCount: 1 };
     },
@@ -379,6 +390,20 @@ test("candle persistence is idempotent and splits a market response into bounded
   assert.equal(writes.length, 3);
   assert.deepEqual(writes.map(({ values }) => values.length), [800, 800, 40]);
   assert.ok(writes.every(({ sql }) => /DO UPDATE/.test(sql)));
+});
+
+test("candle upserts use at least 15 seconds without lowering a longer pool timeout", async () => {
+  for (const [poolTimeout, expectedTimeout] of [[8_000, 15_000], [20_000, 20_000]]) {
+    const pool = createPool({ queryTimeoutMs: poolTimeout });
+    const repository = new MarketIngestionRepository(pool, { logger });
+
+    await repository.upsertCandles([candle()]);
+
+    const write = pool.calls.find(({ sql }) =>
+      sql.includes('ON CONFLICT (symbol, interval, "timestamp")'));
+    assert.equal(write.queryConfig.query_timeout, expectedTimeout);
+  }
+  assert.equal(CANDLE_WRITE_QUERY_TIMEOUT_MS, 15_000);
 });
 
 test("candle persistence batches five markets and resolves contiguous candle ranges", async () => {

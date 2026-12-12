@@ -277,10 +277,17 @@ test("position exits complete within the paper-trading stage", async () => {
 });
 
 test("critical ingestion failures mark ERROR and skip downstream stages", async () => {
+  const logs = [];
   const { cycle, calls, statusUpdates } = makeCycle({
     ingestMarketData: async () => {
       calls.push("ingestion");
-      return { status: "failed" };
+      return { status: "failed", failureCode: "POSTGRES_QUERY_TIMEOUT" };
+    },
+    logger: {
+      info() {},
+      error(message) {
+        logs.push(JSON.parse(message));
+      }
     }
   });
 
@@ -288,8 +295,15 @@ test("critical ingestion failures mark ERROR and skip downstream stages", async 
 
   assert.equal(result.status, "FAILED");
   assert.equal(result.stage, "market-ingestion");
+  assert.equal(result.code, "POSTGRES_QUERY_TIMEOUT");
   assert.deepEqual(calls, ["ingestion"]);
   assert.equal(statusUpdates.at(-1).status, "ERROR");
+  assert.equal(
+    statusUpdates.at(-1).errorMessage,
+    "Runtime cycle failed during market-ingestion (POSTGRES_QUERY_TIMEOUT)."
+  );
+  assert.equal(logs.find(({ event }) => event === "runtime_cycle_failed").code,
+    "POSTGRES_QUERY_TIMEOUT");
 });
 
 test("backend error push is deduplicated until a cycle succeeds", async () => {

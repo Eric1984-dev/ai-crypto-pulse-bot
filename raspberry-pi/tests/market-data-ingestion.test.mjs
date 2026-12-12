@@ -341,7 +341,7 @@ test("full 102-market ingestion completes every snapshot and interval batch with
   assert.ok(harness.calls.snapshotBatches.every((size) => size <= 5));
   assert.equal(harness.calls.candleRequests.length, 102 * 6);
   assert.equal(harness.calls.candles.length, 102 * 6);
-  assert.equal(maximumConcurrentRequests, 25);
+  assert.equal(maximumConcurrentRequests, 10);
   assert.deepEqual(result.candles.map(({ interval, batchCount, refreshed }) =>
     ({ interval, batchCount, refreshed })), SUPPORTED_INGESTION_INTERVALS.map((interval) =>
     ({ interval, batchCount: 21, refreshed: 102 })));
@@ -472,6 +472,7 @@ test("a PostgreSQL write timeout stops candle fallback retries", async () => {
 
   assert.equal(result.candles[0].status, "database-unavailable");
   assert.equal(result.candles[0].failed, 5);
+  assert.equal(result.failureCode, "POSTGRES_QUERY_TIMEOUT");
   assert.deepEqual(harness.calls.candleUpsertBatches, [5]);
   assert.equal(diagnostic.interval, "1m");
   assert.equal(diagnostic.batch, 0);

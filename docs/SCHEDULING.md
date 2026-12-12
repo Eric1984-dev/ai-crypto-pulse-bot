@@ -28,8 +28,8 @@ on the Pi until the operator applies Phase 8.27 and deploys the matching code.
 
 The 156-market universe requires a separate 1m candle request per market. The
 runtime keeps checkpoint reads and writes in batches of at most five markets,
-but processes up to five batches concurrently (at most 25 candle requests in
-flight). Public Bitvavo requests are paced to at most 180 rate-limit points per
+and processes up to two batches concurrently (at most ten candle requests in
+flight) to limit bursts into its serialized PostgreSQL write queue. Public Bitvavo requests are paced to at most 180 rate-limit points per
 minute; single-market ticker and candlestick endpoints cost one point, while
 the all-ticker request costs 25. Bitvavo documents a default unauthenticated
 allowance of 1,000 points per minute. This leaves substantial headroom for
@@ -40,6 +40,10 @@ runtime now logs each candle batch's duration and request-duration percentiles.
 Request duration includes local rate-limit queueing and response parsing; compare
 it with batch wall time to assess the remaining checkpoint/write work after
 rollout.
+
+The two-batch ceiling is a conservative local follow-up to repeated write
+timeouts and a production sample showing active Pi soft-temperature
+throttling. Its effect on full-cycle duration has not yet been measured.
 
 A one-minute full cycle would still raise the 1m candle-request rate from about
 31 to 156 requests per minute, in addition to running analysis and paper

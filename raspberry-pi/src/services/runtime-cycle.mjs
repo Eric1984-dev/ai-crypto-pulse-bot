@@ -70,7 +70,12 @@ export function createRuntimeCycle({
           includeSnapshots: false
         });
         if (!["completed", "partial"].includes(ingestion?.status)) {
-          throw new RuntimeCycleError(stage);
+          const cause = typeof ingestion?.failureCode === "string"
+            ? Object.assign(new Error("Market-data ingestion failed."), {
+              code: ingestion.failureCode
+            })
+            : undefined;
+          throw new RuntimeCycleError(stage, cause);
         }
         stages.ingestion = ingestion.status;
         await runPendingPositionExitCheck();
@@ -187,6 +192,7 @@ export function createRuntimeCycle({
         if (failedStageTiming?.startedAt && !failedStageTiming.completedAt) {
           failedStageTiming.completedAt = readTime(now()).toISOString();
         }
+        const code = safeCode(failure.cause?.code || failure.code);
         let errorStatusPersisted = false;
         let errorOccurredAt;
         if (failure.code !== "RUNTIME_OWNERSHIP_LOCK_LOST") {
@@ -195,7 +201,7 @@ export function createRuntimeCycle({
             await updateAgentStatus({
               status: "ERROR",
               lastRunAt: null,
-              errorMessage: `Runtime cycle failed during ${failure.stage}.`,
+              errorMessage: `Runtime cycle failed during ${failure.stage} (${code}).`,
               updatedAt: errorOccurredAt
             });
             errorStatusPersisted = true;
@@ -206,7 +212,6 @@ export function createRuntimeCycle({
             }));
           }
         }
-        const code = safeCode(failure.cause?.code || failure.code);
         if (errorStatusPersisted && notifyBackendError && !errorNotificationActive) {
           errorNotificationActive = true;
           try {

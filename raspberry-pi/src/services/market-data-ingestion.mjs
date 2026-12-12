@@ -16,7 +16,7 @@ export const SUPPORTED_INGESTION_INTERVALS = Object.freeze(["1m", "5m", "15m", "
 export const MAX_INGESTION_WORKERS = 5;
 export const INITIAL_CANDLE_BOOTSTRAP_LIMIT = 150;
 export const MAX_POSITION_EXIT_MARKETS = 9;
-const MAX_CONCURRENT_INGESTION_BATCHES = 5;
+const MAX_CONCURRENT_INGESTION_BATCHES = 2;
 const MAX_CANDLE_CATCH_UP_LIMIT = MAX_CANDLES_PER_MARKET_REQUEST;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const GLOBAL_PROVIDER_FAILURES = new Set([
@@ -128,6 +128,7 @@ export function createMarketDataIngestionService({
         skipped: 0
       },
       candles: [],
+      failureCode: null,
       providerRequests: 0,
       warnings: []
     };
@@ -707,6 +708,10 @@ export function createMarketDataIngestionService({
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
             databaseFailure = error;
+            overall.failureCode = createIngestionFailureDiagnostic(error, {
+              component: "postgres-write-transaction"
+            }).code;
+            intervalResult.failureCode = overall.failureCode;
             recordFailure(error, {
               stage: "candle-storage",
               ...summarizeCandleStorageContext(
