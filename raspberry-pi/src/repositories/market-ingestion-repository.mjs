@@ -14,6 +14,7 @@ export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
 export const MAX_CANDLES_PER_MARKET_REQUEST = 500;
 export const CANDLE_WRITE_BATCH_SIZE = 100;
 export const CANDLE_WRITE_QUERY_TIMEOUT_MS = 15_000;
+const MIN_CANDLE_UPSERT_TIMEOUT_RETRY_SIZE = 25;
 const MAX_CANDLES_PER_INGESTION_BATCH =
   MAX_CANDLES_PER_MARKET_REQUEST * MAX_INGESTION_MARKETS_PER_BATCH;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
@@ -229,18 +230,49 @@ export class MarketIngestionRepository {
     let persisted = 0;
     for (let offset = 0; offset < rows.length; offset += CANDLE_WRITE_BATCH_SIZE) {
       const batch = rows.slice(offset, offset + CANDLE_WRITE_BATCH_SIZE);
-      persisted += await this.writeWithConstraintFallback(
-        batch,
-        CANDLE_UPSERT_SQL,
-        CANDLE_LOCK_SQL,
-        buildCandleValues,
-        fallbackCandleUpsert,
-        "upsert_candles",
-        CANDLE_WRITE_QUERY_TIMEOUT_MS
-      );
+      try {
+        persisted += await this.writeCandleBatch(batch);
+      } catch (error) {
+        if (batch.length < MIN_CANDLE_UPSERT_TIMEOUT_RETRY_SIZE * 2
+          || !isPostgresQueryTimeout(error)) {
+          throw error;
+        }
+        const midpoint = Math.ceil(batch.length / 2);
+        const retryBatches = [batch.slice(0, midpoint), batch.slice(midpoint)];
+        this.logCandleUpsertTimeoutSplit(batch.length, retryBatches);
+        for (const retryBatch of retryBatches) {
+          persisted += await this.writeCandleBatch(retryBatch);
+        }
+      }
     }
     await this.resolveCandleGaps(rows);
     return persisted;
+  }
+
+  async writeCandleBatch(batch) {
+    return this.writeWithConstraintFallback(
+      batch,
+      CANDLE_UPSERT_SQL,
+      CANDLE_LOCK_SQL,
+      buildCandleValues,
+      fallbackCandleUpsert,
+      "upsert_candles",
+      CANDLE_WRITE_QUERY_TIMEOUT_MS
+    );
+  }
+
+  logCandleUpsertTimeoutSplit(batchSize, retryBatches) {
+    const log = typeof this.logger.warn === "function" ? this.logger.warn : this.logger.error;
+    if (typeof log !== "function") {
+      return;
+    }
+    log.call(this.logger, JSON.stringify({
+      event: "market_candle_upsert_timeout_split",
+      component: "market-ingestion-repository",
+      code: "POSTGRES_QUERY_TIMEOUT",
+      batchSize,
+      retryBatchSizes: retryBatches.map(({ length }) => length)
+    }));
   }
 
   async recordCandleGaps(rows) {
@@ -614,6 +646,12 @@ function buildValues(rows, columns) {
     return `(${placeholders.join(", ")})`;
   });
   return { sql: tuples.join(", "), parameters };
+}
+
+function isPostgresQueryTimeout(error) {
+  return createIngestionFailureDiagnostic(error, {
+    component: "postgres-write-transaction"
+  }).code === "POSTGRES_QUERY_TIMEOUT";
 }
 
 function validateMarketBatch(symbols) {

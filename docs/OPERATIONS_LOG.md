@@ -6,6 +6,45 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-12 12:35 CET
+
+### Event Type
+
+Incident Investigation / Candle UPSERT Timeout Recovery
+
+### Description
+
+Read-only SSH verified Pi commit `5582760` and captured the 12:29:32 CET
+failure: 1m `upsert_candles`, market batch 30/32, five symbols, historical
+candle range 2026-12-05 through 2026-12-12, 15,003 ms operation timeout and
+1 ms pool acquisition. The runtime cycle failed during `market-ingestion`.
+Concurrent dashboard/monitoring API reads also timed out acquiring their
+separate API pool. At 12:35 CET, the Pi reported 61.2°C and
+`vcgencmd get_throttled=0x80008`; Raspberry Pi documentation defines bit 3 as
+an active soft-temperature limit.
+
+### Result
+
+Local repository code now makes one bounded retry of a timed-out candle
+upsert as two smaller idempotent writes. Focused repository, ingestion, and
+runtime-cycle tests pass (61/61).
+
+### Notes
+
+The client timeout and active thermal limit are directly observed, but the
+PostgreSQL wait cause at 12:29 is not proven. The database has slow-statement
+logging disabled, `track_io_timing` is off, and `pg_stat_statements` is absent;
+a later `pg_stat_activity` sample had no lock waiters and cannot reconstruct
+the earlier query. The code change is local and not deployed; no production
+writes, migrations, hardware changes, or restart were performed. Operator
+rollout, cooling remediation, and multiple clean cycles remain necessary
+before recovery can be confirmed. See the
+[incident report](reports/AGENT_ERROR_CANDLE_UPSERT_TIMEOUT_RECOVERY_2026-12-12.md).
+
+---
+
+### Date
+
 2026-12-12 11:53 CET
 
 ### Event Type

@@ -484,6 +484,45 @@ test("candle persistence is idempotent and splits a market response into bounded
   assert.ok(writes.every(({ sql }) => /DO UPDATE/.test(sql)));
 });
 
+test("a timed-out candle upsert retries once as two smaller idempotent writes", async () => {
+  const attemptedSizes = [];
+  const warnings = [];
+  const pool = createPool({
+    query: async (sql, values) => {
+      if (sql.includes('ON CONFLICT (symbol, interval, "timestamp")')) {
+        const rowCount = values.length / 8;
+        attemptedSizes.push(rowCount);
+        if (rowCount > 50) {
+          throw new Error("Query read timeout");
+        }
+        return { rows: [], rowCount };
+      }
+      return { rows: [], rowCount: 0 };
+    }
+  });
+  const repository = new MarketIngestionRepository(pool, {
+    logger: {
+      error() {},
+      warn(message) {
+        warnings.push(JSON.parse(message));
+      }
+    }
+  });
+  const candles = Array.from({ length: 100 }, (_, index) =>
+    candle("BTC-EUR", new Date(Date.parse("2026-11-10T12:00:00Z")
+      + index * 60000).toISOString()));
+
+  assert.equal(await repository.upsertCandles(candles), 100);
+  assert.deepEqual(attemptedSizes, [100, 50, 50]);
+  assert.deepEqual(warnings, [{
+    event: "market_candle_upsert_timeout_split",
+    component: "market-ingestion-repository",
+    code: "POSTGRES_QUERY_TIMEOUT",
+    batchSize: 100,
+    retryBatchSizes: [50, 50]
+  }]);
+});
+
 test("candle upserts use at least 15 seconds without lowering a longer pool timeout", async () => {
   for (const [poolTimeout, expectedTimeout] of [[8_000, 15_000], [20_000, 20_000]]) {
     const pool = createPool({ queryTimeoutMs: poolTimeout });
