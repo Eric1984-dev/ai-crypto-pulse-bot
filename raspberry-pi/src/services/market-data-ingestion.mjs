@@ -198,6 +198,7 @@ export function createMarketDataIngestionService({
         skipped: 0
       },
       candles: [],
+      failureCode: null,
       providerRequests: 0,
       warnings: []
     };
@@ -292,6 +293,7 @@ export function createMarketDataIngestionService({
         } catch (error) {
           if (isFatalDatabaseError(error)) {
             databaseUnavailable = true;
+            setDatabaseFailureCode(result, error);
             result.snapshots.failed += validRows.length;
             recordFailure(error, {
               stage: "position-exit-snapshot-storage",
@@ -316,6 +318,7 @@ export function createMarketDataIngestionService({
                 });
                 if (isFatalDatabaseError(marketError)) {
                   databaseUnavailable = true;
+                  setDatabaseFailureCode(result, marketError);
                   break;
                 }
               }
@@ -425,6 +428,7 @@ export function createMarketDataIngestionService({
       } catch (error) {
         if (isFatalDatabaseError(error)) {
           databaseUnavailable = true;
+          setDatabaseFailureCode(result, error);
           result.snapshots.failed += prepared.length;
           recordFailure(error, { stage: "snapshot-storage", batch: batchIndex });
           break;
@@ -444,6 +448,7 @@ export function createMarketDataIngestionService({
             recordFailure(marketError, { stage: "snapshot-storage", symbol: row.symbol });
             if (isFatalDatabaseError(marketError)) {
               databaseUnavailable = true;
+              setDatabaseFailureCode(result, marketError);
               break;
             }
           }
@@ -508,6 +513,7 @@ export function createMarketDataIngestionService({
         intervalResult.attempted += marketBatch.length;
         intervalResult.failed += marketBatch.length;
         intervalResult.databaseUnavailable = true;
+        setDatabaseFailureCode(overall, error);
         recordFailure(error, { stage: "candle-checkpoint", interval, batch: batchIndex });
         await writeFailureEvents(marketBatch.map(({ symbol }) => scannerEvent(
           symbol,
@@ -531,6 +537,7 @@ export function createMarketDataIngestionService({
           intervalResult.attempted += marketBatch.length;
           intervalResult.failed += marketBatch.length;
           intervalResult.databaseUnavailable = true;
+          setDatabaseFailureCode(overall, error);
           recordFailure(error, { stage: "candle-gap-checkpoint", interval, batch: batchIndex });
           return;
         }
@@ -577,12 +584,26 @@ export function createMarketDataIngestionService({
             Math.max(2, Math.floor((referenceTime - fetchStart) / intervalDuration) + 1)
           );
         if (retryGapTimestamp !== undefined) {
-          await serializeDatabaseOperation(() => ingestionRepository.markCandleGapRetried(
-            market.symbol,
-            interval,
-            new Date(retryGapTimestamp).toISOString(),
-            new Date(referenceTime).toISOString()
-          ), databaseTimings, "candle_gap_retry");
+          try {
+            await serializeDatabaseOperation(() => ingestionRepository.markCandleGapRetried(
+              market.symbol,
+              interval,
+              new Date(retryGapTimestamp).toISOString(),
+              new Date(referenceTime).toISOString()
+            ), databaseTimings, "candle_gap_retry");
+          } catch (error) {
+            if (isFatalDatabaseError(error)) {
+              intervalResult.databaseUnavailable = true;
+              setDatabaseFailureCode(overall, error);
+            }
+            recordFailure(error, {
+              stage: "candle-gap-retry",
+              interval,
+              batch: batchIndex,
+              symbol: market.symbol
+            });
+            return { status: "failed", errorCode: safeErrorCode(error), error };
+          }
         }
         let providerRequestCompleted = false;
         let providerRequestStartedAt = null;
@@ -685,6 +706,7 @@ export function createMarketDataIngestionService({
           }
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
+            setDatabaseFailureCode(overall, error);
           }
           if (error instanceof BitvavoProviderError
             && GLOBAL_PROVIDER_FAILURES.has(error.code)) {
@@ -695,8 +717,18 @@ export function createMarketDataIngestionService({
       });
 
       const candleOutcomes = outcomes.filter(({ status }) => status === "refreshed");
-      const candleRows = candleOutcomes.flatMap(({ candles }) => candles);
-      let databaseFailure = null;
+      let databaseFailure = outcomes.find(({ error }) =>
+        error && isFatalDatabaseError(error))?.error || null;
+      if (databaseFailure) {
+        intervalResult.databaseUnavailable = true;
+        setDatabaseFailureCode(overall, databaseFailure);
+        for (const outcome of candleOutcomes) {
+          outcome.storageError = databaseFailure;
+        }
+      }
+      const candleRows = databaseFailure
+        ? []
+        : candleOutcomes.flatMap(({ candles }) => candles);
       if (candleRows.length > 0) {
         try {
           intervalResult.candlesPersisted += await serializeDatabaseOperation(
@@ -708,9 +740,7 @@ export function createMarketDataIngestionService({
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
             databaseFailure = error;
-            overall.failureCode = createIngestionFailureDiagnostic(error, {
-              component: "postgres-write-transaction"
-            }).code;
+            setDatabaseFailureCode(overall, error);
             intervalResult.failureCode = overall.failureCode;
             recordFailure(error, {
               stage: "candle-storage",
@@ -740,6 +770,7 @@ export function createMarketDataIngestionService({
                 if (isFatalDatabaseError(fallbackError)) {
                   intervalResult.databaseUnavailable = true;
                   databaseFailure = fallbackError;
+                  setDatabaseFailureCode(overall, fallbackError);
                 }
                 recordFailure(fallbackError, {
                   stage: "candle-storage",
@@ -778,6 +809,7 @@ export function createMarketDataIngestionService({
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
             databaseFailure = error;
+            setDatabaseFailureCode(overall, error);
           }
           recordFailure(error, {
             stage: "candle-gap-storage",
@@ -1302,6 +1334,12 @@ function isFatalDatabaseError(error) {
   const code = error?.cause?.code || error?.code;
   return typeof code === "string"
     && (FATAL_DATABASE_CODES.has(code) || code.startsWith("08"));
+}
+
+function setDatabaseFailureCode(result, error) {
+  result.failureCode ||= createIngestionFailureDiagnostic(error, {
+    component: "postgres-write-transaction"
+  }).code;
 }
 
 function safeErrorCode(error) {

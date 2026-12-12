@@ -59,6 +59,7 @@ function createHarness({
   failSnapshotWriteFor,
   failCandleBatchWrite = false,
   failCandleBatchQueryTimeout = false,
+  failCandleGapWrite = false,
   readDelayMs = 0,
   writeDelayMs = 0,
   loggerOverride = logger
@@ -146,6 +147,15 @@ function createHarness({
     },
     async recordCandleGaps(rows) {
       return trackedWrite(async () => {
+        if (failCandleGapWrite) {
+          const error = new Error("A PostgreSQL market-data write failed.", {
+            cause: new Error("Query read timeout")
+          });
+          error.name = "MarketIngestionStorageError";
+          error.code = "POSTGRES_WRITE_FAILED";
+          error.component = "postgres-write-transaction";
+          throw error;
+        }
         calls.gaps.push(...rows);
         return rows.length;
       });
@@ -480,6 +490,33 @@ test("a PostgreSQL write timeout stops candle fallback retries", async () => {
   assert.equal(diagnostic.symbolCount, 5);
   assert.deepEqual(diagnostic.symbols, watchedMarkets(5).map(({ symbol }) => symbol).sort());
   assert.ok(Date.parse(diagnostic.candleTimestampStart) <= Date.parse(diagnostic.candleTimestampEnd));
+});
+
+test("a candle-gap write timeout fails ingestion with its specific failure code", async () => {
+  const failureLogs = [];
+  const harness = createHarness({
+    markets: watchedMarkets(1),
+    checkpoints: new Map([["MKT000-EUR:1m", nowMs - 4 * 60_000]]),
+    fetchCandles: async (_symbol, interval) => [
+      rawCandle(interval, nowMs - 2 * 60_000)
+    ],
+    failCandleGapWrite: true,
+    loggerOverride: {
+      info() {},
+      error(message) {
+        failureLogs.push(JSON.parse(message));
+      }
+    }
+  });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+  const diagnostic = failureLogs.find(({ event, stage }) =>
+    event === "market_data_ingestion_failure" && stage === "candle-gap-storage");
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.candles[0].status, "database-unavailable");
+  assert.equal(result.failureCode, "POSTGRES_QUERY_TIMEOUT");
+  assert.equal(diagnostic.code, "POSTGRES_QUERY_TIMEOUT");
 });
 
 test("candle batch logs include wall time and provider latency percentiles", async () => {

@@ -1,4 +1,7 @@
-import { withWriteTransaction } from "../database/write-transaction.mjs";
+import {
+  queryWithMinimumTimeout,
+  withWriteTransaction
+} from "../database/write-transaction.mjs";
 import {
   queryReadOnly,
   readTimestamp,
@@ -178,13 +181,17 @@ export class MarketIngestionRepository {
     try {
       const result = await withWriteTransaction(
         this.pool,
-        (client) => client.query(MARK_CANDLE_GAP_RETRIED_SQL, [
+        (client) => queryWithMinimumTimeout(client, MARK_CANDLE_GAP_RETRIED_SQL, [
           symbol,
           interval,
           gapStartAt,
           retriedAt
-        ]),
-        { logger: this.logger, operationName: "mark_candle_gap_retried" }
+        ], CANDLE_WRITE_QUERY_TIMEOUT_MS),
+        {
+          logger: this.logger,
+          operationName: "mark_candle_gap_retried",
+          queryTimeoutMillis: CANDLE_WRITE_QUERY_TIMEOUT_MS
+        }
       );
       if (result.rowCount !== 1) {
         throw new MarketCheckpointError("retryable candle gap disappeared before retry");
@@ -246,26 +253,41 @@ export class MarketIngestionRepository {
       const batch = rows.slice(offset, offset + CANDLE_WRITE_BATCH_SIZE);
       const values = buildCandleGapValues(batch);
       try {
-        const result = await withWriteTransaction(this.pool, (client) => client.query(`
-          INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
+        const result = await withWriteTransaction(this.pool, (client) =>
+          queryWithMinimumTimeout(client, `
+          INSERT INTO public."AI_Crypto_Bot_Candle_Gaps" AS stored
             (symbol, interval, gap_start_at, gap_end_at, observed_condition,
              cause_code, detected_at, last_detected_at, retry_after_at)
           VALUES ${values.sql}
           ON CONFLICT (symbol, interval, gap_start_at) DO UPDATE
           SET gap_end_at = GREATEST(
-                public."AI_Crypto_Bot_Candle_Gaps".gap_end_at,
+                stored.gap_end_at,
                 EXCLUDED.gap_end_at
               ),
               observed_condition = EXCLUDED.observed_condition,
               cause_code = COALESCE(
                 EXCLUDED.cause_code,
-                public."AI_Crypto_Bot_Candle_Gaps".cause_code
+                stored.cause_code
               ),
-              last_detected_at = EXCLUDED.last_detected_at
-          WHERE public."AI_Crypto_Bot_Candle_Gaps".resolved_at IS NULL
-        `, values.parameters), {
+              last_detected_at = GREATEST(
+                stored.last_detected_at,
+                EXCLUDED.last_detected_at
+              )
+          WHERE stored.resolved_at IS NULL
+            AND (
+              stored.gap_end_at < EXCLUDED.gap_end_at
+              OR stored.observed_condition IS DISTINCT FROM EXCLUDED.observed_condition
+              OR (
+                EXCLUDED.cause_code IS NOT NULL
+                AND stored.cause_code IS DISTINCT FROM EXCLUDED.cause_code
+              )
+              OR stored.last_detected_at
+                <= EXCLUDED.last_detected_at - INTERVAL '1 hour'
+            )
+        `, values.parameters, CANDLE_WRITE_QUERY_TIMEOUT_MS), {
           logger: this.logger,
-          operationName: "record_candle_gaps"
+          operationName: "record_candle_gaps",
+          queryTimeoutMillis: CANDLE_WRITE_QUERY_TIMEOUT_MS
         });
         persisted += result.rowCount;
       } catch (error) {
@@ -307,7 +329,8 @@ export class MarketIngestionRepository {
         appendRange();
       }
       try {
-        await withWriteTransaction(this.pool, (client) => client.query(`
+        await withWriteTransaction(this.pool, (client) =>
+          queryWithMinimumTimeout(client, `
           WITH requested_ranges AS (
             SELECT requested.symbol, requested.min_timestamp, requested.max_timestamp
             FROM unnest(
@@ -362,9 +385,10 @@ export class MarketIngestionRepository {
           requestedRanges.map(({ maxTimestamp }) => maxTimestamp),
           intervalDurationSeconds(interval),
           [...markets.keys()]
-        ]), {
+        ], CANDLE_WRITE_QUERY_TIMEOUT_MS), {
           logger: this.logger,
-          operationName: "resolve_candle_gaps"
+          operationName: "resolve_candle_gaps",
+          queryTimeoutMillis: CANDLE_WRITE_QUERY_TIMEOUT_MS
         });
       } catch (error) {
         this.logWriteFailure(error, "candle_gap_resolution");
@@ -424,19 +448,14 @@ export class MarketIngestionRepository {
         this.pool,
         async (client) => {
           const text = upsertSql.replace("%VALUES%", values.sql);
-          if (queryTimeoutMillis === null || !client.connectionParameters) {
-            return (await client.query(text, values.parameters)).rowCount;
-          }
-          return (await client.query({
+          return (await queryWithMinimumTimeout(
+            client,
             text,
-            values: values.parameters,
-            query_timeout: Math.max(
-              queryTimeoutMillis,
-              client.connectionParameters?.query_timeout || 0
-            )
-          })).rowCount;
+            values.parameters,
+            queryTimeoutMillis
+          )).rowCount;
         },
-        { logger: this.logger, operationName }
+        { logger: this.logger, operationName, queryTimeoutMillis }
       );
     } catch (error) {
       if (error?.code !== "42P10") {
@@ -449,12 +468,18 @@ export class MarketIngestionRepository {
       return await withWriteTransaction(
         this.pool,
         async (client) => {
-          await client.query(lockSql);
-          return fallback(client, values);
+          await queryWithMinimumTimeout(
+            client,
+            lockSql,
+            undefined,
+            queryTimeoutMillis
+          );
+          return fallback(client, values, queryTimeoutMillis);
         },
         {
           logger: this.logger,
-          operationName: `${operationName}_legacy_fallback`
+          operationName: `${operationName}_legacy_fallback`,
+          queryTimeoutMillis
         }
       );
     } catch (error) {
@@ -506,8 +531,8 @@ async function fallbackSnapshotUpsert(client, values) {
   return updated.rowCount + inserted.rowCount;
 }
 
-async function fallbackCandleUpsert(client, values) {
-  const updated = await client.query(`
+async function fallbackCandleUpsert(client, values, queryTimeoutMillis) {
+  const updated = await queryWithMinimumTimeout(client, `
     UPDATE public."AI_Crypto_Bot_Candles" AS stored
     SET open = incoming.open,
         high = incoming.high,
@@ -519,8 +544,8 @@ async function fallbackCandleUpsert(client, values) {
     WHERE stored.symbol = incoming.symbol
       AND stored.interval = incoming.interval
       AND stored."timestamp" = incoming."timestamp"
-  `, values.parameters);
-  const inserted = await client.query(`
+  `, values.parameters, queryTimeoutMillis);
+  const inserted = await queryWithMinimumTimeout(client, `
     INSERT INTO public."AI_Crypto_Bot_Candles"
       (symbol, interval, open, high, low, close, volume, "timestamp")
     SELECT incoming.symbol, incoming.interval, incoming.open, incoming.high,
@@ -534,7 +559,7 @@ async function fallbackCandleUpsert(client, values) {
         AND stored.interval = incoming.interval
         AND stored."timestamp" = incoming."timestamp"
     )
-  `, values.parameters);
+  `, values.parameters, queryTimeoutMillis);
   return updated.rowCount + inserted.rowCount;
 }
 

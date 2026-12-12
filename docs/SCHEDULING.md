@@ -41,9 +41,16 @@ Request duration includes local rate-limit queueing and response parsing; compar
 it with batch wall time to assess the remaining checkpoint/write work after
 rollout.
 
-The two-batch ceiling is a conservative local follow-up to repeated write
-timeouts and a production sample showing active Pi soft-temperature
-throttling. Its effect on full-cycle duration has not yet been measured.
+Candle persistence, gap recording/retry/resolution, and their transaction
+boundaries use a 15-second minimum client-side query timeout while preserving a
+longer configured timeout. Repeated unchanged open-gap observations refresh
+`last_detected_at` no more often than hourly to avoid rewriting the same ledger
+rows every cycle. These safeguards do not increase the global database timeout
+or guarantee that the hardware/storage path will complete within that bound.
+
+The two-batch ceiling is active in Pi commit `897284c`; its effect on full-cycle
+duration has not yet been measured. The query-timeout scope and gap-write
+coalescing follow-up described above await operator rollout.
 
 A one-minute full cycle would still raise the 1m candle-request rate from about
 31 to 156 requests per minute, in addition to running analysis and paper

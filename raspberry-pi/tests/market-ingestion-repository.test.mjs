@@ -99,6 +99,23 @@ test("write transactions explicitly enable writes, commit success, and roll back
   assert.ok(failurePool.calls.some(({ sql }) => sql === "ROLLBACK"));
 });
 
+test("write transactions apply the operation timeout floor to transaction boundaries", async () => {
+  for (const [poolTimeout, expectedTimeout] of [[8_000, 15_000], [20_000, 20_000]]) {
+    const pool = createPool({ queryTimeoutMs: poolTimeout });
+    await withWriteTransaction(pool, (client) => client.query("SELECT 1"), {
+      logger,
+      operationName: "upsert_candles",
+      queryTimeoutMillis: CANDLE_WRITE_QUERY_TIMEOUT_MS
+    });
+
+    const boundaries = pool.calls.filter(({ sql }) =>
+      sql === "BEGIN READ WRITE" || sql === "COMMIT");
+    assert.equal(boundaries.length, 2);
+    assert.ok(boundaries.every(({ queryConfig }) =>
+      queryConfig.query_timeout === expectedTimeout));
+  }
+});
+
 test("write transactions discard timed-out clients instead of waiting on rollback", async () => {
   const calls = [];
   const logger = createLogCapture();
@@ -324,7 +341,7 @@ test("snapshot persistence uses explicit columns and the existing symbol key", a
 });
 
 test("candle gaps are validated, upserted, and scheduled for a bounded retry", async () => {
-  const pool = createPool();
+  const pool = createPool({ queryTimeoutMs: 8_000 });
   const repository = new MarketIngestionRepository(pool, { logger });
   const gap = {
     symbol: "BTC-EUR",
@@ -342,12 +359,87 @@ test("candle gaps are validated, upserted, and scheduled for a bounded retry", a
   const insert = pool.calls.find(({ sql }) =>
     sql.includes('INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"'));
   assert.match(insert.sql, /ON CONFLICT \(symbol, interval, gap_start_at\) DO UPDATE/);
+  const timedQueries = pool.calls.filter(({ sql }) =>
+    sql === "BEGIN READ WRITE" || sql === "COMMIT"
+      || sql.includes('INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"'));
+  assert.ok(timedQueries.every(({ queryConfig }) =>
+    queryConfig.query_timeout === CANDLE_WRITE_QUERY_TIMEOUT_MS));
   assert.equal(insert.values[0], gap.symbol);
   assert.equal(insert.values[5], null);
+  assert.match(insert.sql, /last_detected_at\s*<=\s*EXCLUDED\.last_detected_at\s*-\s*INTERVAL '1 hour'/);
   await assert.rejects(repository.recordCandleGaps([{
     ...gap,
     gap_end_at: "2026-11-10T12:01:30.000Z"
   }]), { code: "INVALID_STORED_DATA" });
+});
+
+test("repeated unresolved gap observations do not rewrite the ledger more than hourly", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        gap_end_at timestamptz NOT NULL,
+        observed_condition text NOT NULL,
+        cause_code text,
+        detected_at timestamptz NOT NULL,
+        last_detected_at timestamptz NOT NULL,
+        retry_after_at timestamptz NOT NULL,
+        resolved_at timestamptz
+      );
+      CREATE UNIQUE INDEX "AI_Crypto_Bot_Candle_Gaps_start_unique"
+        ON public."AI_Crypto_Bot_Candle_Gaps" (symbol, interval, gap_start_at);
+    `);
+    const pool = {
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    };
+    const repository = new MarketIngestionRepository(pool, { logger });
+    const gap = {
+      symbol: "BTC-EUR",
+      interval: "1m",
+      gap_start_at: "2026-11-10T12:00:00.000Z",
+      gap_end_at: "2026-11-10T12:03:00.000Z",
+      observed_condition: "CANDLE_OMITTED",
+      cause_code: null,
+      detected_at: "2026-11-10T12:05:00.000Z",
+      last_detected_at: "2026-11-10T12:05:00.000Z",
+      retry_after_at: "2026-11-10T12:20:00.000Z"
+    };
+
+    assert.equal(await repository.recordCandleGaps([gap]), 1);
+    assert.equal(await repository.recordCandleGaps([{
+      ...gap,
+      detected_at: "2026-11-10T12:20:00.000Z",
+      last_detected_at: "2026-11-10T12:20:00.000Z"
+    }]), 0);
+    let rows = await database.query(`
+      SELECT last_detected_at
+      FROM public."AI_Crypto_Bot_Candle_Gaps"
+      WHERE symbol = 'BTC-EUR'
+    `);
+    assert.equal(Date.parse(rows.rows[0].last_detected_at), Date.parse(gap.last_detected_at));
+
+    assert.equal(await repository.recordCandleGaps([{
+      ...gap,
+      detected_at: "2026-11-10T13:06:00.000Z",
+      last_detected_at: "2026-11-10T13:06:00.000Z"
+    }]), 1);
+    rows = await database.query(`
+      SELECT last_detected_at
+      FROM public."AI_Crypto_Bot_Candle_Gaps"
+      WHERE symbol = 'BTC-EUR'
+    `);
+    assert.equal(Date.parse(rows.rows[0].last_detected_at), Date.parse("2026-11-10T13:06:00.000Z"));
+  } finally {
+    await database.close();
+  }
 });
 
 test("snapshot persistence falls back safely when the legacy unique constraint is absent", async () => {
@@ -402,6 +494,12 @@ test("candle upserts use at least 15 seconds without lowering a longer pool time
     const write = pool.calls.find(({ sql }) =>
       sql.includes('ON CONFLICT (symbol, interval, "timestamp")'));
     assert.equal(write.queryConfig.query_timeout, expectedTimeout);
+    const transactionQueries = pool.calls.filter(({ sql }) =>
+      sql === "BEGIN READ WRITE" || sql === "COMMIT"
+      || sql.includes('ON CONFLICT (symbol, interval, "timestamp")')
+      || sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap'));
+    assert.ok(transactionQueries.every(({ queryConfig }) =>
+      queryConfig.query_timeout === expectedTimeout));
   }
   assert.equal(CANDLE_WRITE_QUERY_TIMEOUT_MS, 15_000);
 });

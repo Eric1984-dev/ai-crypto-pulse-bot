@@ -5,13 +5,18 @@ const OPERATION_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
 export async function withWriteTransaction(pool, operation, {
   logger = console,
-  operationName = "unspecified"
+  operationName = "unspecified",
+  queryTimeoutMillis = null
 } = {}) {
   if (!pool || typeof pool.connect !== "function" || typeof operation !== "function") {
     throw new TypeError("A PostgreSQL pool and write operation are required.");
   }
   if (typeof operationName !== "string" || !OPERATION_NAME_PATTERN.test(operationName)) {
     throw new TypeError("A safe PostgreSQL write operation name is required.");
+  }
+  if (queryTimeoutMillis !== null
+    && (!Number.isSafeInteger(queryTimeoutMillis) || queryTimeoutMillis < 1)) {
+    throw new TypeError("A positive PostgreSQL query timeout is required.");
   }
 
   const transactionStartedAt = performance.now();
@@ -39,14 +44,19 @@ export async function withWriteTransaction(pool, operation, {
   phase = "begin";
   phaseStartedAt = performance.now();
   try {
-    await client.query("BEGIN READ WRITE");
+    await queryWithMinimumTimeout(
+      client,
+      "BEGIN READ WRITE",
+      undefined,
+      queryTimeoutMillis
+    );
     began = true;
     phase = "operation";
     phaseStartedAt = performance.now();
     const result = await operation(client);
     phase = "commit";
     phaseStartedAt = performance.now();
-    await client.query("COMMIT");
+    await queryWithMinimumTimeout(client, "COMMIT", undefined, queryTimeoutMillis);
     began = false;
     return result;
   } catch (error) {
@@ -64,7 +74,7 @@ export async function withWriteTransaction(pool, operation, {
       phase = "rollback";
       phaseStartedAt = performance.now();
       try {
-        await client.query("ROLLBACK");
+        await queryWithMinimumTimeout(client, "ROLLBACK", undefined, queryTimeoutMillis);
       } catch (rollbackError) {
         releaseError = rollbackError;
         logger.error(JSON.stringify({
@@ -83,6 +93,22 @@ export async function withWriteTransaction(pool, operation, {
   } finally {
     client.release(releaseError);
   }
+}
+
+export function queryWithMinimumTimeout(client, text, values, minimumTimeoutMillis) {
+  if (minimumTimeoutMillis === null || minimumTimeoutMillis === undefined
+    || !client.connectionParameters) {
+    return values === undefined
+      ? client.query(text)
+      : client.query(text, values);
+  }
+
+  const configuredTimeoutMillis = Number(client.connectionParameters.query_timeout) || 0;
+  return client.query({
+    text,
+    ...(values === undefined ? {} : { values }),
+    query_timeout: Math.max(minimumTimeoutMillis, configuredTimeoutMillis)
+  });
 }
 
 function logTransactionFailure(logger, error, {

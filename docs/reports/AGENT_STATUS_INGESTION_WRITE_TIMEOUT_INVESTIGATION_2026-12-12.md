@@ -323,3 +323,70 @@ diagnostic from being hidden, but a code deploy alone cannot remove the
 confirmed Pi thermal-throttling condition. Verify cooling/airflow and require
 multiple clean full cycles after rollout before declaring the incident
 resolved.
+
+## Follow-up after `897284c` rollout (2026-12-12)
+
+At 11:53 CET, read-only SSH confirmed that `cryptopulse-runtime.service` was
+active on commit `897284c`. The previous 15-second candle-upsert fix was
+therefore deployed, but the Pi journal showed repeated `POSTGRES_QUERY_TIMEOUT`
+failures at the still-effective eight-second client limit:
+
+- `resolve_candle_gaps` failed during the SQL operation.
+- `record_candle_gaps` failed during both SQL execution and transaction
+  commit; one batch contained 398 gap records for `COTI-EUR`, another 294 for
+  `GLMR-EUR`.
+- `upsert_candles` failed during `COMMIT` after its data statement had been
+  given the 15-second minimum.
+
+This identifies a concrete omission in the previous fix: its per-query timeout
+was applied only to the candle-upsert statement, not to the transaction's
+`BEGIN`/`COMMIT` statements or the separate gap record, retry, and resolver
+transactions. The `record_candle_gaps` failure also reached the runtime as the
+generic `RUNTIME_CYCLE_FAILED`, because only the grouped candle-upsert path
+copied the underlying safe error code.
+
+The database snapshot had recovered to `ACTIVE` after the latest observed
+failure; this is transient recovery, not proof of resolution. During the
+preceding eight hours, the scanner-event table contained 73 generic
+`CANDLE_DATA_STORAGE_ERROR` rows; over 24 hours it contained 346. These rows
+do not include the interval or SQL operation, so the journal is required to
+attribute the transaction failures. Five separate AI-analysis runs also
+failed with `POSTGRES_READ_FAILED` during the same eight-hour window; they are
+a distinct read path and are not treated as ingestion failures here.
+
+The live gap ledger contains 291,415 unresolved rows: 222,788 for 1m, 52,717
+for 5m, and 14,512 for 15m, with smaller counts for the other intervals.
+289,933 unresolved rows have been observed repeatedly; 62,867 are older than
+seven days and the maximum retry count is 196. PostgreSQL reports 77,988,888
+gap-table updates, 34,873 estimated dead tuples, and a 123 MB total relation
+size. The database statistics reset time is `NULL`, so the update counter is
+cumulative over an unknown period and is not presented as an hourly rate.
+
+The existing gap upsert refreshed `last_detected_at` on every conflict for an
+unresolved gap, even if its range, condition, and known cause were unchanged.
+That guarantees a heap update for repeated observations and adds write
+amplification to the already large gap ledger. The local follow-up changes the
+upsert to skip no-op conflicts, apply meaningful metadata changes immediately,
+and refresh `last_detected_at` no more often than hourly. Retry scheduling and
+the gap-completeness invariant are unchanged.
+
+The local code follow-up also:
+
+- Applies the existing 15-second minimum (without changing the global pool
+  timeout or lowering a longer configured value) to candle upserts, gap
+  recording/retry/resolution, and each transaction boundary, including
+  `COMMIT`.
+- Propagates safe database failure codes from all fatal ingestion writes and
+  checkpoint paths, including gap recording, instead of hiding them behind
+  `RUNTIME_CYCLE_FAILED`.
+- Catches retry-marking failures and preserves fail-closed behavior so a
+  failed database operation does not allow dependent candle writes to
+  continue.
+
+Focused repository, ingestion, and runtime-cycle tests pass **60/60**,
+including regression checks for transaction-boundary timeouts, preservation
+of longer configured timeouts, hourly gap-observation coalescing, and
+failure-code propagation. No production rows, schema, settings, or hardware
+were changed. The new follow-up is local and awaits operator rollout; require
+multiple clean full cycles and review the current Pi thermal/storage state
+before declaring the issue resolved.

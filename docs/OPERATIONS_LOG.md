@@ -6,6 +6,40 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-12 11:53 CET
+
+### Event Type
+
+Incident Investigation / Ingestion Timeout Follow-up
+
+### Description
+
+Read-only SSH confirmed the Pi service active on commit `897284c`. The journal
+showed repeated 8-second `POSTGRES_QUERY_TIMEOUT`s in `resolve_candle_gaps`,
+`record_candle_gaps`, and `upsert_candles` during `COMMIT`. The previous
+15-second override covered only the upsert SQL statement. Read-only PostgreSQL
+checks found 291,415 unresolved candle gaps (289,933 repeatedly observed),
+34,873 estimated dead tuples, and 77,988,888 lifetime gap-table updates; the
+database statistics reset time is unavailable.
+
+### Result
+
+The timeout-scope mismatch and repeated no-op gap-row updates are addressed in
+local code. Focused ingestion/repository/runtime tests pass (60/60).
+
+### Notes
+
+The local follow-up applies the 15-second minimum to all candle write
+statements and transaction boundaries, coalesces unchanged gap observations
+to at most hourly, and preserves specific failure codes for fatal database
+errors. No production data, schema, runtime configuration, or hardware state
+was changed. Pi rollout and post-rollout recovery remain unverified. See the
+[investigation report](reports/AGENT_STATUS_INGESTION_WRITE_TIMEOUT_INVESTIGATION_2026-12-12.md).
+
+---
+
+### Date
+
 2026-12-12
 
 ### Event Type
