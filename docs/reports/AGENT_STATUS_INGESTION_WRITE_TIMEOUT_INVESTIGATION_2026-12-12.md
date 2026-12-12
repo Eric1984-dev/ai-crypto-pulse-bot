@@ -170,3 +170,39 @@ changes, cooling changes, or deployments were performed from this workspace.
 The local resolver refinement plus operator-managed hardware cooling/storage
 remediation and several clean runtime cycles are still required before
 classifying the issue as resolved.
+
+## Follow-up after `d31b138` rollout (2026-12-12)
+
+The Pi checkout and runtime were confirmed on `d31b138`. A read-only
+PostgreSQL sample at 00:10 UTC showed `AI_Crypto_Bot_Status=ERROR` with
+`Runtime position exit monitor failed.` The two open positions were
+`LISTA-EUR` and `TRX-EUR`; their latest stored 1m candles were respectively
+22:15 UTC and 00:07 UTC. They had 639 and 2,355 unresolved 1m gap records.
+The earliest retryable gaps began at 09:22 UTC and 19:26 UTC on December 3,
+so the exit-only refresh was retrying historical data instead of limiting
+itself to current candles.
+
+Replaying the repository's contiguous-range construction over stored candles
+in the 500-minute retry windows produced 50 disjoint ranges for LISTA-EUR and
+84 for TRX-EUR. Those ranges matched 42 and 43 distinct unresolved gaps,
+respectively, producing 2,100 and 3,612 range/gap matches. The resolver used
+`UPDATE ... FROM unnest(...)`; a long gap spanning multiple ranges could
+therefore match repeatedly while the correlated full-gap candle count was
+evaluated. This is the first production evidence explaining why narrowing
+from broad min/max ranges alone did not stop the repeated resolver timeouts.
+
+The local follow-up:
+
+- Replaces the `UPDATE ... FROM` range join with an `EXISTS` semijoin, so each
+  gap row is selected once while retaining the complete half-open gap count
+  and resolution invariant.
+- Skips historical gap-retry lookup and refetching during the one-minute
+  position-exit refresh. That path still fetches from each market's latest
+  stored checkpoint; full market ingestion retains historical gap retries.
+- Adds regression coverage for deduplicating disjoint-range matches and for
+  keeping historical retries out of the exit-only refresh.
+
+The targeted repository and ingestion tests pass **45/45**. This change is
+local only: no production writes, migrations, deployment, or runtime restart
+were performed. At the sampled time production was still in `ERROR`; recovery
+and reduced query latency must be verified after operator-managed rollout.

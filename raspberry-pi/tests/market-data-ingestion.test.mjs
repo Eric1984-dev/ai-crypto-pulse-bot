@@ -74,6 +74,7 @@ function createHarness({
     targetedTickerRequests: [],
     gaps: [],
     gapRetries: [],
+    retryableGapReads: [],
     activeReads: 0,
     maxConcurrentReads: 0,
     activeWrites: 0,
@@ -133,6 +134,7 @@ function createHarness({
       });
     },
     async getRetryableCandleGapCheckpoints(symbols, interval) {
+      calls.retryableGapReads.push({ symbols: [...symbols], interval });
       return trackedRead(async () => new Map(symbols
         .filter((symbol) => retryableGaps.has(`${symbol}:${interval}`))
         .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)])));
@@ -269,6 +271,24 @@ test("full 102-market ingestion completes every snapshot and interval batch with
     assert.deepEqual(harness.calls.candleRequests.map(({ symbol: requested, interval }) =>
       ({ symbol: requested, interval })), [{ symbol, interval: "1m" }]);
     assert.equal(harness.calls.candles.length, 1);
+  });
+
+  test("position exit refresh skips historical candle-gap retries", async () => {
+    const market = watchedMarkets(1)[0];
+    const latestCandle = nowMs - INTERVAL_MS["1m"];
+    const oldGap = latestCandle - 60 * INTERVAL_MS["1m"];
+    const harness = createHarness({
+      markets: [market],
+      checkpoints: new Map([[`${market.symbol}:1m`, latestCandle]]),
+      retryableGaps: new Map([[`${market.symbol}:1m`, oldGap]])
+    });
+
+    const result = await harness.service.refreshPositionExitData({ symbols: [market.symbol] });
+
+    assert.equal(result.status, "completed");
+    assert.deepEqual(harness.calls.candleRequests.map(({ start }) => start), [latestCandle]);
+    assert.deepEqual(harness.calls.retryableGapReads, []);
+    assert.deepEqual(harness.calls.gapRetries, []);
   });
 
   test("position exit refresh rejects duplicate, invalid, and excessive symbol lists", async () => {

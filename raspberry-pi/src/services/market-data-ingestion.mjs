@@ -215,7 +215,9 @@ export function createMarketDataIngestionService({
       return result;
     }
 
-    const intervalResult = await ingestInterval(markets, "1m", result);
+    const intervalResult = await ingestInterval(markets, "1m", result, {
+      retryGaps: false
+    });
     result.candles.push(intervalResult);
     if (intervalResult.databaseUnavailable) {
       result.status = "failed";
@@ -466,7 +468,7 @@ export function createMarketDataIngestionService({
     return { providerUnavailable, databaseUnavailable };
   }
 
-  async function ingestInterval(markets, interval, overall) {
+  async function ingestInterval(markets, interval, overall, { retryGaps = true } = {}) {
     const intervalResult = {
       interval,
       status: "completed",
@@ -515,20 +517,22 @@ export function createMarketDataIngestionService({
       }
 
       const batchTime = currentTimeMs();
-      let retryableGaps;
-      try {
-        retryableGaps = await serializeDatabaseOperation(() =>
-          ingestionRepository.getRetryableCandleGapCheckpoints(
-            marketBatch.map(({ symbol }) => symbol),
-            interval,
-            new Date(batchTime).toISOString()
-          ), databaseTimings, "retryable_gap_checkpoint");
-      } catch (error) {
-        intervalResult.attempted += marketBatch.length;
-        intervalResult.failed += marketBatch.length;
-        intervalResult.databaseUnavailable = true;
-        recordFailure(error, { stage: "candle-gap-checkpoint", interval, batch: batchIndex });
-        return;
+      let retryableGaps = new Map();
+      if (retryGaps) {
+        try {
+          retryableGaps = await serializeDatabaseOperation(() =>
+            ingestionRepository.getRetryableCandleGapCheckpoints(
+              marketBatch.map(({ symbol }) => symbol),
+              interval,
+              new Date(batchTime).toISOString()
+            ), databaseTimings, "retryable_gap_checkpoint");
+        } catch (error) {
+          intervalResult.attempted += marketBatch.length;
+          intervalResult.failed += marketBatch.length;
+          intervalResult.databaseUnavailable = true;
+          recordFailure(error, { stage: "candle-gap-checkpoint", interval, batch: batchIndex });
+          return;
+        }
       }
 
       const outcomes = await mapLimited(marketBatch, concurrency, async (market) => {

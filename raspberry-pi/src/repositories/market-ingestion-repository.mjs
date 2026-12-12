@@ -308,16 +308,19 @@ export class MarketIngestionRepository {
         await withWriteTransaction(this.pool, (client) => client.query(`
           UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
           SET resolved_at = now()
-          FROM unnest(
-            $2::text[],
-            $3::timestamptz[],
-            $4::timestamptz[]
-          ) AS requested(symbol, min_timestamp, max_timestamp)
           WHERE gap.interval = $1
-            AND gap.symbol = requested.symbol
             AND gap.resolved_at IS NULL
-            AND gap.gap_start_at <= requested.max_timestamp
-            AND gap.gap_end_at > requested.min_timestamp
+            AND EXISTS (
+              SELECT 1
+              FROM unnest(
+                $2::text[],
+                $3::timestamptz[],
+                $4::timestamptz[]
+              ) AS requested(symbol, min_timestamp, max_timestamp)
+              WHERE gap.symbol = requested.symbol
+                AND gap.gap_start_at <= requested.max_timestamp
+                AND gap.gap_end_at > requested.min_timestamp
+            )
             AND (
               SELECT count(*)
               FROM public."AI_Crypto_Bot_Candles" AS candle
