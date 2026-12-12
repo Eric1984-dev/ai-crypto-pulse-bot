@@ -206,3 +206,41 @@ The targeted repository and ingestion tests pass **45/45**. This change is
 local only: no production writes, migrations, deployment, or runtime restart
 were performed. At the sampled time production was still in `ERROR`; recovery
 and reduced query latency must be verified after operator-managed rollout.
+
+## Follow-up after `b09e13e` restart (2026-12-12)
+
+The operator restarted the runtime at 01:16:34 CET. A read-only SSH check
+confirmed the Pi checkout was on `b09e13e`. The journal showed
+`resolve_candle_gaps` timing out at 8,004 ms and 8,001 ms during the
+position-exit refresh at 01:17 and 01:18 CET. Pool acquisition was 0 ms; both
+failures affected `LISTA-EUR` and `TRX-EUR` over a current-candle batch from
+22:15 UTC through 00:16 UTC. The same resolver then timed out in a normal
+five-market full-ingestion batch at 01:20 CET. The read-only status sample at
+00:19 UTC was still `ERROR`.
+
+The `b09e13e` exit-refresh change was active: its candle batch began at the
+latest stored checkpoint, not the December 3 retry gap. Thus historical retries
+were not the remaining timeout trigger. The production `EXPLAIN` of the
+deployed resolver exposed the planner-order problem: PostgreSQL scanned the
+1m gap index using only `interval='1m'`, and applied the correlated full-gap
+`COUNT(*)` as a scan filter before the range semi-join. The plan estimated
+1,061 rows for that scan and a cost of 1,863,436.78. Production table
+statistics showed 276,992 estimated live gap rows, 44,736 dead rows, and a
+last analyze on December 6. These are planner estimates and table statistics,
+not measured execution time.
+
+A read-only plan replay for the five-market failure batch showed that a
+materialized candidate CTE alone could still choose a sequential scan,
+estimated at 212,162 unresolved 1m gaps. Adding a direct filter for the
+unique batch-symbol list changed that plan to use the existing
+`AI_Crypto_Bot_Candle_Gaps_start_unique` index and moved the candle-count
+subplan after candidate materialization; its estimated planner cost was
+9,871.07. This is a plan-cost comparison, not a measured latency claim.
+
+The new local follow-up materializes distinct candidate gaps, filters by the
+batch's unique symbols, then performs the full completeness count and updates
+only complete gaps. It adds no schema changes and retains the half-open,
+all-candles-present rule. The targeted repository and ingestion tests pass
+**45/45**. No production writes, migrations, deployment, or restart were
+performed for this follow-up; the Pi remains on `b09e13e` and its recovery is
+not yet verified.

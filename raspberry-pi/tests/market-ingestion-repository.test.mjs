@@ -399,7 +399,11 @@ test("candle persistence batches five markets and resolves contiguous candle ran
   const gapResolutions = pool.calls.filter(({ sql }) =>
     sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap'));
   assert.equal(gapResolutions.length, 1);
-  assert.match(gapResolutions[0].sql, /AND EXISTS\s*\(\s*SELECT 1\s+FROM unnest\(/);
+  assert.match(gapResolutions[0].sql, /candidate_gaps AS MATERIALIZED/i);
+  assert.match(gapResolutions[0].sql, /complete_gaps AS MATERIALIZED/i);
+  assert.match(gapResolutions[0].sql, /CROSS JOIN LATERAL/i);
+  assert.match(gapResolutions[0].sql, /gap\.symbol = ANY\(\$6::text\[\]\)/);
+  assert.doesNotMatch(gapResolutions[0].sql, /UPDATE[\s\S]*FROM unnest\(/i);
   assert.match(gapResolutions[0].sql, /SELECT count\(\*\)/i);
   assert.doesNotMatch(gapResolutions[0].sql, /generate_series/i);
   assert.match(gapResolutions[0].sql, /gap\.gap_start_at <= requested\.max_timestamp/);
@@ -415,7 +419,8 @@ test("candle persistence batches five markets and resolves contiguous candle ran
       new Date(startTimestamp + index * 60000).toISOString(),
       new Date(startTimestamp + (index + 2) * 60000).toISOString()
     ]),
-    60
+    60,
+    symbols
   ]);
 });
 

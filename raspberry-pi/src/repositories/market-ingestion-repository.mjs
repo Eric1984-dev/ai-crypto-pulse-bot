@@ -306,38 +306,60 @@ export class MarketIngestionRepository {
       }
       try {
         await withWriteTransaction(this.pool, (client) => client.query(`
-          UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
-          SET resolved_at = now()
-          WHERE gap.interval = $1
-            AND gap.resolved_at IS NULL
-            AND EXISTS (
-              SELECT 1
-              FROM unnest(
-                $2::text[],
-                $3::timestamptz[],
-                $4::timestamptz[]
-              ) AS requested(symbol, min_timestamp, max_timestamp)
-              WHERE gap.symbol = requested.symbol
+          WITH requested_ranges AS (
+            SELECT requested.symbol, requested.min_timestamp, requested.max_timestamp
+            FROM unnest(
+              $2::text[],
+              $3::timestamptz[],
+              $4::timestamptz[]
+            ) AS requested(symbol, min_timestamp, max_timestamp)
+          ),
+          candidate_gaps AS MATERIALIZED (
+            SELECT DISTINCT
+              candidate.symbol,
+              candidate.interval,
+              candidate.gap_start_at,
+              candidate.gap_end_at
+            FROM requested_ranges AS requested
+            CROSS JOIN LATERAL (
+              SELECT gap.symbol, gap.interval, gap.gap_start_at, gap.gap_end_at
+              FROM public."AI_Crypto_Bot_Candle_Gaps" AS gap
+              WHERE gap.interval = $1
+                AND gap.symbol = ANY($6::text[])
+                AND gap.symbol = requested.symbol
+                AND gap.resolved_at IS NULL
                 AND gap.gap_start_at <= requested.max_timestamp
                 AND gap.gap_end_at > requested.min_timestamp
-            )
-            AND (
+            ) AS candidate
+          ),
+          complete_gaps AS MATERIALIZED (
+            SELECT candidate.symbol, candidate.interval, candidate.gap_start_at
+            FROM candidate_gaps AS candidate
+            WHERE (
               SELECT count(*)
               FROM public."AI_Crypto_Bot_Candles" AS candle
-              WHERE candle.symbol = gap.symbol
-                AND candle.interval = gap.interval
-                AND candle."timestamp" >= gap.gap_start_at
-                AND candle."timestamp" < gap.gap_end_at
+              WHERE candle.symbol = candidate.symbol
+                AND candle.interval = candidate.interval
+                AND candle."timestamp" >= candidate.gap_start_at
+                AND candle."timestamp" < candidate.gap_end_at
             ) = floor(
-              EXTRACT(EPOCH FROM (gap.gap_end_at - gap.gap_start_at))
+              EXTRACT(EPOCH FROM (candidate.gap_end_at - candidate.gap_start_at))
                 / $5::numeric
             )::bigint
+          )
+          UPDATE public."AI_Crypto_Bot_Candle_Gaps" AS gap
+          SET resolved_at = now()
+          FROM complete_gaps AS complete
+          WHERE gap.symbol = complete.symbol
+            AND gap.interval = complete.interval
+            AND gap.gap_start_at = complete.gap_start_at
         `, [
           interval,
           requestedRanges.map(({ symbol }) => symbol),
           requestedRanges.map(({ minTimestamp }) => minTimestamp),
           requestedRanges.map(({ maxTimestamp }) => maxTimestamp),
-          intervalDurationSeconds(interval)
+          intervalDurationSeconds(interval),
+          [...markets.keys()]
         ]), {
           logger: this.logger,
           operationName: "resolve_candle_gaps"
