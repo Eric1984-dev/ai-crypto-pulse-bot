@@ -300,3 +300,74 @@ No confidence or strategy threshold was changed in this follow-up. A valid
 frequency experiment should isolate one rule and be evaluated on chronological
 paper data with costs and an untouched period, rather than equating a higher
 trade count with better trades.
+
+## Paper-only Mean Reversion replay — 2026-12-13
+
+This follow-up used read-only production decisions, trades, and candle rows.
+It did not change trading rules, production data, schema, runtime
+configuration, or deployment.
+
+### Replay method and limits
+
+The sample contains 39 `3.1.0-meanrev-15m` BUY decisions recorded before the
+20:06 CET Mean Reversion hardening on 11 December. For each decision, the
+replay selected up to 150 closed 15m candles, retained only the latest
+contiguous segment, and reconstructed Wilder RSI(14) with the seed and
+smoothing used by `paper-strategy-engine.mjs`. It tested candle-close cutoffs
+at both the saved market-snapshot time and decision persistence time; the
+reported aggregate classifications were unchanged.
+
+The exact strategy-evaluation timestamp is not stored on each decision, so
+these recorded timestamps are proxies, not a byte-for-byte reconstruction of
+the runtime inputs. More importantly, reconstructed RSI matched the stored
+`rsi14` within 0.05 points for only 20 of the 39 decisions. The other 19
+cannot support a reliable counterfactual classification; later candle
+correction or unavailable timing detail may explain the mismatch.
+
+### Findings
+
+- The replay found 3/39 rows satisfying the reconstructed rising-RSI and
+  close-above-previous-high checks; 2/39 also retained reconstructed RSI below
+  30. Restricting to the 20 RSI-aligned rows, only 2 passed both the old
+  oversold condition and the new reversal confirmation.
+- Eight of the 39 signals correspond to actual BUY entries. Seven were
+  classified as failing the reconstructed reversal checks and one as passing.
+  Their linked SELL-ledger `realized_pnl` sums to -€15.02; the seven classified
+  as blocked sum to -€17.28 and the one classified as passing sums to +€2.26.
+  These subgroup comparisons are provisional because of the RSI mismatch.
+  Across the eight BUY rows, recorded entry fees total €5.39 and slippage
+  totals €3.59.
+- Within the 20 RSI-aligned rows, three correspond to executed entries: one
+  passes and two fail the reconstructed reversal checks. Their linked SELL
+  `realized_pnl` sums are +€2.26 and -€10.40 respectively. This is a very
+  small, selected sample, not evidence that the rule improves performance.
+- The 39 pre-hardening snapshots were reported as 0–15 seconds old at analysis
+  run start. That does not establish their exact age at strategy evaluation,
+  so the stricter 15-second gate cannot be identified as the cause of those
+  historical signals being absent later.
+- Two post-hardening `MEANREV_ENTRY_NOT_CONFIRMED` rows on 13 December are
+  repeats of one BTC-EUR 15m setup, not two independent opportunities. Both
+  snapshots were fresh at decision persistence (0.302s and 0.529s old);
+  recorded RSI fell from 32.2574 to 28.8028 and the close did not reclaim the
+  previous high of €44,611. Over the subsequent 1m-candle windows, gross
+  price excursions were -0.337%/+0.888% and -0.319%/+0.907%, with the
+  four-hour closes +0.468% and +0.579% from the recorded decision prices.
+  These are market-price excursions only: no hypothetical fills, fees,
+  slippage, or strategy exits were simulated. They show that a filtered
+  setup later recovered, not that it would have produced a profitable trade.
+
+### Conclusion
+
+The 70 confidence gate remains ruled out as the cause of the signal drop: it
+applies after signal generation, and the historical BUY decisions had
+confidence 100. The reversal confirmation did block at least one distinct
+recent BTC-EUR setup that subsequently recovered, while the executed
+pre-hardening sample was loss-making in its SELL ledger. Because 19/39
+historical RSI reconstructions do not align and the post-hardening price
+sample is only one repeated setup, the replay cannot establish whether the
+hardening improved or reduced risk-adjusted performance. Do not loosen the
+rule based on trade-count pressure or this limited replay; collect more
+forward-paper observations or perform a validated chronological replay first.
+
+No tests were run for this documentation-only follow-up. No strategy or risk
+threshold was changed, and no deployment was performed.
