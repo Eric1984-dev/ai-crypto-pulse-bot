@@ -679,6 +679,22 @@ test("candle persistence batches five markets and resolves contiguous candle ran
   ]);
 });
 
+test("candle gap resolution failures retain the failed database operation", async () => {
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps"')) {
+        throw new Error("Query read timeout");
+      }
+      return { rows: [], rowCount: 1 };
+    }
+  });
+  const repository = new MarketIngestionRepository(pool, { logger });
+
+  await assert.rejects(repository.upsertCandles([candle()]), (error) =>
+    error.code === "POSTGRES_WRITE_FAILED"
+    && error.operationName === "resolve_candle_gaps");
+});
+
 test("candle gap resolution checks only ranges overlapped by newly received candles", async () => {
   const database = new PGlite();
   try {

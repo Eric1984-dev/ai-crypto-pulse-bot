@@ -500,6 +500,12 @@ test("a PostgreSQL write timeout stops candle fallback retries", async () => {
   assert.equal(diagnostic.symbolCount, 5);
   assert.deepEqual(diagnostic.symbols, watchedMarkets(5).map(({ symbol }) => symbol).sort());
   assert.ok(Date.parse(diagnostic.candleTimestampStart) <= Date.parse(diagnostic.candleTimestampEnd));
+  const storageEvents = harness.calls.events.filter(({ event_type }) =>
+    event_type === "CANDLE_DATA_STORAGE_ERROR");
+  assert.equal(storageEvents.length, 5);
+  assert.ok(storageEvents.every(({ reason }) =>
+    reason.includes("upsert_candles: POSTGRES_QUERY_TIMEOUT")
+    && !reason.includes("Query read timeout")));
 });
 
 test("a candle-gap write timeout fails ingestion with its specific failure code", async () => {
@@ -527,6 +533,12 @@ test("a candle-gap write timeout fails ingestion with its specific failure code"
   assert.equal(result.candles[0].status, "database-unavailable");
   assert.equal(result.failureCode, "POSTGRES_QUERY_TIMEOUT");
   assert.equal(diagnostic.code, "POSTGRES_QUERY_TIMEOUT");
+  const storageEvents = harness.calls.events.filter(({ event_type }) =>
+    event_type === "CANDLE_DATA_STORAGE_ERROR");
+  assert.equal(storageEvents.length, 1);
+  assert.ok(storageEvents.every(({ reason }) =>
+    reason.includes("record_candle_gaps: POSTGRES_QUERY_TIMEOUT")
+    && !reason.includes("Query read timeout")));
 });
 
 test("candle batch logs include wall time and provider latency percentiles", async () => {

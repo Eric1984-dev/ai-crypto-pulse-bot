@@ -99,11 +99,12 @@ const MARK_CANDLE_GAP_RETRIED_SQL = `
 `;
 
 export class MarketIngestionStorageError extends Error {
-  constructor(cause) {
+  constructor(cause, operationName) {
     super("A PostgreSQL market-data write failed.", { cause });
     this.name = "MarketIngestionStorageError";
     this.code = "POSTGRES_WRITE_FAILED";
     this.component = "postgres-write-transaction";
+    this.operationName = operationName;
   }
 }
 
@@ -134,7 +135,7 @@ export class MarketIngestionRepository {
       this.pool,
       CANDLE_CHECKPOINT_SQL,
       [symbols, interval],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "candle_checkpoint" }
     );
     const requestedSymbols = new Set(symbols);
     const checkpoints = new Map();
@@ -183,7 +184,7 @@ export class MarketIngestionRepository {
       this.pool,
       RETRYABLE_CANDLE_GAPS_SQL,
       [symbols, interval, checkedAt, earliestRetryableAt],
-      { logger: this.logger }
+      { logger: this.logger, operationName: "retryable_gap_checkpoint" }
     );
     const requestedSymbols = new Set(symbols);
     const checkpoints = new Map();
@@ -226,7 +227,7 @@ export class MarketIngestionRepository {
         throw error;
       }
       this.logWriteFailure(error, "candle_gap_retry");
-      throw new MarketIngestionStorageError(error);
+      throw new MarketIngestionStorageError(error, "mark_candle_gap_retried");
     }
   }
 
@@ -342,7 +343,7 @@ export class MarketIngestionRepository {
         persisted += result.rowCount;
       } catch (error) {
         this.logWriteFailure(error, "candle_gaps");
-        throw new MarketIngestionStorageError(error);
+        throw new MarketIngestionStorageError(error, "record_candle_gaps");
       }
     }
     return persisted;
@@ -442,7 +443,7 @@ export class MarketIngestionRepository {
         });
       } catch (error) {
         this.logWriteFailure(error, "candle_gap_resolution");
-        throw new MarketIngestionStorageError(error);
+        throw new MarketIngestionStorageError(error, "resolve_candle_gaps");
       }
     }
   }
@@ -479,7 +480,7 @@ export class MarketIngestionRepository {
       );
     } catch (error) {
       this.logWriteFailure(error, "scanner_events");
-      throw new MarketIngestionStorageError(error);
+      throw new MarketIngestionStorageError(error, "insert_scanner_events");
     }
   }
 
@@ -510,7 +511,7 @@ export class MarketIngestionRepository {
     } catch (error) {
       if (error?.code !== "42P10") {
         this.logWriteFailure(error, "market_data");
-        throw new MarketIngestionStorageError(error);
+        throw new MarketIngestionStorageError(error, operationName);
       }
     }
 
@@ -534,7 +535,7 @@ export class MarketIngestionRepository {
       );
     } catch (error) {
       this.logWriteFailure(error, "market_data_legacy_constraint_fallback");
-      throw new MarketIngestionStorageError(error);
+      throw new MarketIngestionStorageError(error, `${operationName}_legacy_fallback`);
     }
   }
 

@@ -5,10 +5,11 @@ import { createIngestionFailureDiagnostic } from "../services/ingestion-diagnost
 const OPERATION_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
 export class RepositoryUnavailableError extends Error {
-  constructor(cause) {
+  constructor(cause, operationName) {
     super("A PostgreSQL read operation failed.", { cause });
     this.name = "RepositoryUnavailableError";
     this.code = "POSTGRES_READ_FAILED";
+    this.operationName = operationName;
   }
 }
 
@@ -47,7 +48,7 @@ export async function queryReadOnly(
         ...createIngestionFailureDiagnostic(error, { component: "postgres-read" })
       }));
     }
-    throw new RepositoryUnavailableError(error);
+    throw new RepositoryUnavailableError(error, operationName);
   }
 }
 

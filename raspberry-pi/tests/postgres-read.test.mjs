@@ -26,7 +26,8 @@ test("failed read logs a safe operation name and elapsed duration", async () => 
   await assert.rejects(queryReadOnly(pool, "SELECT private_value", ["secret"], {
     logger: { error: (message) => logs.push(JSON.parse(message)) },
     operationName: "ai_analysis_candles_1h_batch_4"
-  }), RepositoryUnavailableError);
+  }), (error) => error instanceof RepositoryUnavailableError
+    && error.operationName === "ai_analysis_candles_1h_batch_4");
 
   assert.equal(logs.length, 1);
   assert.equal(logs[0].event, "postgres_read_api_failed");

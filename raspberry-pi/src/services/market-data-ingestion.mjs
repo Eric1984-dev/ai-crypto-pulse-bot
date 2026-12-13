@@ -518,7 +518,11 @@ export function createMarketDataIngestionService({
         await writeFailureEvents(marketBatch.map(({ symbol }) => scannerEvent(
           symbol,
           "CANDLE_DATA_STORAGE_ERROR",
-          "The latest stored candle checkpoint could not be read."
+          databaseFailureReason(
+            "The latest stored candle checkpoint could not be read",
+            error,
+            "candle_checkpoint"
+          )
         )));
         return;
       }
@@ -807,6 +811,8 @@ export function createMarketDataIngestionService({
           );
         } catch (error) {
           outcome.storageError = error;
+          outcome.storageOperationName =
+            findDatabaseOperationName(error) || "record_candle_gaps";
           if (isFatalDatabaseError(error)) {
             intervalResult.databaseUnavailable = true;
             databaseFailure = error;
@@ -832,7 +838,11 @@ export function createMarketDataIngestionService({
           failureEvents.push(scannerEvent(
             market.symbol,
             "CANDLE_DATA_STORAGE_ERROR",
-            "The validated candle data could not be stored."
+            databaseFailureReason(
+              "The validated candle data could not be stored",
+              outcome.storageError,
+              outcome.storageOperationName || "upsert_candles"
+            )
           ));
         } else if (outcome.status === "refreshed") {
           intervalResult.refreshed += 1;
@@ -1293,6 +1303,28 @@ async function mapLimited(items, concurrency, operation) {
 
 function scannerEvent(symbol, eventType, reason) {
   return { symbol, event_type: eventType, reason };
+}
+
+function databaseFailureReason(message, error, fallbackOperationName) {
+  const diagnostic = createIngestionFailureDiagnostic(error, {
+    component: "postgres-write-transaction"
+  });
+  const operationName = findDatabaseOperationName(error) || fallbackOperationName;
+  return `${message} (${operationName}: ${diagnostic.code}).`;
+}
+
+function findDatabaseOperationName(error) {
+  let current = error;
+  const visited = new Set();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    if (typeof current.operationName === "string"
+      && /^[a-z][a-z0-9_]{0,63}$/.test(current.operationName)) {
+      return current.operationName;
+    }
+    current = current.cause;
+  }
+  return null;
 }
 
 function skippedInterval(interval, marketCount, code) {
