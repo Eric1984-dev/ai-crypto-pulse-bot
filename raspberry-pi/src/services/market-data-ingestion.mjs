@@ -531,7 +531,8 @@ export function createMarketDataIngestionService({
             ingestionRepository.getRetryableCandleGapCheckpoints(
               marketBatch.map(({ symbol }) => symbol),
               interval,
-              new Date(batchTime).toISOString()
+              new Date(batchTime).toISOString(),
+              checkpoints
             ), databaseTimings, "retryable_gap_checkpoint");
         } catch (error) {
           intervalResult.attempted += marketBatch.length;

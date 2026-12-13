@@ -132,6 +132,13 @@ Any previously configured third-party jobs cannot be verified or disabled from t
 
 The Pi runtime's scheduler, single-owner lock, cycle order, skipped-missed-cycle behavior, and failure recovery are described in the [runtime foundation](../raspberry-pi/docs/runtime-foundation.md) and [Phase 7.7 operational validation](../raspberry-pi/docs/phase-7.7-operational-validation.md). Do not run a second scheduler or manually invoke trading while the runtime owns execution.
 
+On process startup, the scheduler queues every candle interval for its next
+cycle. If a cycle misses UTC interval slots, those intervals are coalesced into
+the next cycle rather than replaying every missed slot. Intervals with failed,
+skipped, or unavailable ingestion results are queued for retry. This is a local
+recovery change; its effect on the Pi has not yet been verified after rollout.
+See the [candle-gap and scheduler recovery investigation](./reports/CANDLE_GAP_RETRY_AND_SCHEDULER_RECOVERY_2026-12-13.md).
+
 ## Optional archive copy
 
 The separate archive CLI is manually invoked and is not scheduled. Its current use is not verified; it must not block or alter ingestion, AI, paper trading, or runtime monitoring. See the [archive reports](./reports/AI_DECISION_ARCHIVE_AGENT_INSTALLATION.md) for the retained copy-only utility.

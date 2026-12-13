@@ -290,18 +290,28 @@ test("retryable candle-gap lookup returns the earliest eligible gap per market",
         interval text NOT NULL,
         gap_start_at timestamptz NOT NULL,
         retry_after_at timestamptz NOT NULL,
+        observed_condition text NOT NULL,
+        cause_code text,
         resolved_at timestamptz
       );
       CREATE UNIQUE INDEX "AI_Crypto_Bot_Candle_Gaps_start_unique"
         ON public."AI_Crypto_Bot_Candle_Gaps" (symbol, interval, gap_start_at);
       INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
-        (symbol, interval, gap_start_at, retry_after_at, resolved_at)
+        (symbol, interval, gap_start_at, retry_after_at, observed_condition,
+         cause_code, resolved_at)
       VALUES
-        ('BTC-EUR', '1m', '2026-11-10T12:00:00Z', '2026-11-10T12:05:00Z', NULL),
-        ('BTC-EUR', '1m', '2026-11-10T12:01:00Z', '2026-11-10T12:02:00Z', NULL),
-        ('BTC-EUR', '1m', '2026-11-10T12:02:00Z', '2026-11-10T12:00:00Z', '2026-11-10T12:03:00Z'),
-        ('BTC-EUR', '5m', '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z', NULL),
-        ('ETH-EUR', '1m', '2026-11-10T12:03:00Z', '2026-11-10T12:00:00Z', NULL);
+        ('BTC-EUR', '1m', '2026-11-10T12:00:00Z', '2026-11-10T12:05:00Z',
+          'CANDLE_OMITTED', NULL, NULL),
+        ('BTC-EUR', '1m', '2026-11-10T12:01:00Z', '2026-11-10T12:02:00Z',
+          'PROVIDER_REQUEST_FAILED', 'PROVIDER_TIMEOUT', NULL),
+        ('BTC-EUR', '1m', '2026-11-10T12:02:00Z', '2026-11-10T12:00:00Z',
+          'PROVIDER_REQUEST_FAILED', 'PROVIDER_TIMEOUT', '2026-11-10T12:03:00Z'),
+        ('BTC-EUR', '5m', '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z',
+          'PROVIDER_REQUEST_FAILED', 'PROVIDER_TIMEOUT', NULL),
+        ('ETH-EUR', '1m', '2026-11-09T12:03:00Z', '2026-11-10T12:00:00Z',
+          'PROVIDER_REQUEST_FAILED', 'PROVIDER_TIMEOUT', NULL),
+        ('ETH-EUR', '1m', '2026-11-10T12:03:00Z', '2026-11-10T12:00:00Z',
+          'PROVIDER_REQUEST_FAILED', 'PROVIDER_TIMEOUT', NULL);
     `);
     const repository = new MarketIngestionRepository({
       async connect() {
@@ -315,7 +325,11 @@ test("retryable candle-gap lookup returns the earliest eligible gap per market",
     const checkpoints = await repository.getRetryableCandleGapCheckpoints(
       ["BTC-EUR", "ETH-EUR", "SOL-EUR"],
       "1m",
-      "2026-11-10T12:04:00.000Z"
+      "2026-11-10T12:04:00.000Z",
+      new Map([
+        ["BTC-EUR", Date.parse("2026-11-10T12:03:00Z")],
+        ["ETH-EUR", Date.parse("2026-11-10T12:03:00Z")]
+      ])
     );
 
     assert.deepEqual(checkpoints, new Map([
@@ -437,6 +451,85 @@ test("repeated unresolved gap observations do not rewrite the ledger more than h
       WHERE symbol = 'BTC-EUR'
     `);
     assert.equal(Date.parse(rows.rows[0].last_detected_at), Date.parse("2026-11-10T13:06:00.000Z"));
+  } finally {
+    await database.close();
+  }
+});
+
+test("successful candle omission clears stale failure causes and disables retry", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        gap_end_at timestamptz NOT NULL,
+        observed_condition text NOT NULL,
+        cause_code text,
+        detected_at timestamptz NOT NULL,
+        last_detected_at timestamptz NOT NULL,
+        retry_after_at timestamptz NOT NULL,
+        resolved_at timestamptz,
+        retry_count integer NOT NULL DEFAULT 0,
+        last_retry_at timestamptz
+      );
+      CREATE UNIQUE INDEX "AI_Crypto_Bot_Candle_Gaps_start_unique"
+        ON public."AI_Crypto_Bot_Candle_Gaps" (symbol, interval, gap_start_at);
+    `);
+    const pool = {
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    };
+    const repository = new MarketIngestionRepository(pool, { logger });
+    const failedGap = {
+      symbol: "BTC-EUR",
+      interval: "1m",
+      gap_start_at: "2026-11-10T12:00:00.000Z",
+      gap_end_at: "2026-11-10T12:01:00.000Z",
+      observed_condition: "PROVIDER_REQUEST_FAILED",
+      cause_code: "PROVIDER_TIMEOUT",
+      detected_at: "2026-11-10T12:00:00.000Z",
+      last_detected_at: "2026-11-10T12:00:00.000Z",
+      retry_after_at: "2026-11-10T12:15:00.000Z"
+    };
+    await repository.recordCandleGaps([failedGap]);
+
+    const checkpoints = new Map([
+      ["BTC-EUR", Date.parse("2026-11-10T12:01:00.000Z")]
+    ]);
+    assert.equal((await repository.getRetryableCandleGapCheckpoints(
+      ["BTC-EUR"],
+      "1m",
+      "2026-11-10T13:00:00.000Z",
+      checkpoints
+    )).has("BTC-EUR"), true);
+
+    await repository.recordCandleGaps([{
+      ...failedGap,
+      observed_condition: "CANDLE_OMITTED",
+      cause_code: null,
+      detected_at: "2026-11-10T13:00:00.000Z",
+      last_detected_at: "2026-11-10T13:00:00.000Z"
+    }]);
+
+    const stored = await database.query(`
+      SELECT observed_condition, cause_code
+      FROM public."AI_Crypto_Bot_Candle_Gaps"
+      WHERE symbol = 'BTC-EUR'
+    `);
+    assert.equal(stored.rows[0].observed_condition, "CANDLE_OMITTED");
+    assert.equal(stored.rows[0].cause_code, null);
+    assert.equal((await repository.getRetryableCandleGapCheckpoints(
+      ["BTC-EUR"],
+      "1m",
+      "2026-11-10T13:00:00.000Z",
+      checkpoints
+    )).has("BTC-EUR"), false);
   } finally {
     await database.close();
   }

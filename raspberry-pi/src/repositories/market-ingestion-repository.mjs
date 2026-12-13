@@ -68,7 +68,8 @@ const CANDLE_LOCK_SQL = `
 `;
 const RETRYABLE_CANDLE_GAPS_SQL = `
   SELECT requested.symbol, retryable_gap.gap_start_at
-  FROM unnest($1::text[]) AS requested(symbol)
+  FROM unnest($1::text[], $4::timestamptz[])
+    AS requested(symbol, earliest_retryable_at)
   CROSS JOIN LATERAL (
     SELECT gap.gap_start_at
     FROM public."AI_Crypto_Bot_Candle_Gaps" AS gap
@@ -76,6 +77,11 @@ const RETRYABLE_CANDLE_GAPS_SQL = `
       AND gap.interval = $2
       AND gap.resolved_at IS NULL
       AND gap.retry_after_at <= $3::timestamptz
+      AND (
+        gap.observed_condition = 'PROVIDER_REQUEST_FAILED'
+        OR gap.cause_code IS NOT NULL
+      )
+      AND gap.gap_start_at >= requested.earliest_retryable_at
     ORDER BY gap.gap_start_at ASC
     LIMIT 1
   ) AS retryable_gap
@@ -146,19 +152,37 @@ export class MarketIngestionRepository {
     return checkpoints;
   }
 
-  async getRetryableCandleGapCheckpoints(symbols, interval, checkedAt) {
+  async getRetryableCandleGapCheckpoints(
+    symbols,
+    interval,
+    checkedAt,
+    latestCheckpoints
+  ) {
     validateMarketBatch(symbols);
     validateInterval(interval);
     if (!Number.isFinite(Date.parse(checkedAt))) {
       throw new TypeError("A valid candle-gap retry timestamp is required.");
     }
+    if (!(latestCheckpoints instanceof Map)) {
+      throw new TypeError("Latest candle checkpoints are required for gap retries.");
+    }
     if (symbols.length === 0) {
       return new Map();
     }
+    const checkedAtMs = Date.parse(checkedAt);
+    const maximumLookbackMs = MAX_CANDLES_PER_MARKET_REQUEST * CANDLE_INTERVAL_MS[interval];
+    const earliestRetryableAt = symbols.map((symbol) => {
+      const checkpoint = latestCheckpoints.get(symbol);
+      const anchor = checkpoint === undefined ? checkedAtMs : checkpoint;
+      if (!Number.isSafeInteger(anchor) || anchor < 0) {
+        throw new TypeError("A valid latest candle checkpoint is required for gap retries.");
+      }
+      return new Date(Math.max(0, anchor - maximumLookbackMs)).toISOString();
+    });
     const result = await queryReadOnly(
       this.pool,
       RETRYABLE_CANDLE_GAPS_SQL,
-      [symbols, interval, checkedAt],
+      [symbols, interval, checkedAt, earliestRetryableAt],
       { logger: this.logger }
     );
     const requestedSymbols = new Set(symbols);
@@ -297,10 +321,7 @@ export class MarketIngestionRepository {
                 EXCLUDED.gap_end_at
               ),
               observed_condition = EXCLUDED.observed_condition,
-              cause_code = COALESCE(
-                EXCLUDED.cause_code,
-                stored.cause_code
-              ),
+              cause_code = EXCLUDED.cause_code,
               last_detected_at = GREATEST(
                 stored.last_detected_at,
                 EXCLUDED.last_detected_at

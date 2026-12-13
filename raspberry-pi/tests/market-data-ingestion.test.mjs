@@ -134,8 +134,18 @@ function createHarness({
           .map((symbol) => [symbol, checkpoints.get(`${symbol}:${interval}`)]));
       });
     },
-    async getRetryableCandleGapCheckpoints(symbols, interval) {
-      calls.retryableGapReads.push({ symbols: [...symbols], interval });
+    async getRetryableCandleGapCheckpoints(
+      symbols,
+      interval,
+      checkedAt,
+      latestCheckpoints
+    ) {
+      calls.retryableGapReads.push({
+        symbols: [...symbols],
+        interval,
+        checkedAt,
+        latestCheckpoints: new Map(latestCheckpoints)
+      });
       return trackedRead(async () => new Map(symbols
         .filter((symbol) => retryableGaps.has(`${symbol}:${interval}`))
         .map((symbol) => [symbol, retryableGaps.get(`${symbol}:${interval}`)])));
@@ -669,6 +679,10 @@ test("retryable candle gaps are refetched from their start with bounded retry sc
   assert.equal(result.candles[0].gapRetries, 1);
   assert.equal(harness.calls.gapRetries.length, 1);
   assert.equal(harness.calls.gapRetries[0].gapStartAt, new Date(gapStart).toISOString());
+  assert.equal(
+    harness.calls.retryableGapReads[0].latestCheckpoints.get(market.symbol),
+    Date.parse("2026-11-10T11:59:00.000Z")
+  );
 });
 
 test("existing markets catch up in bounded pages without missing or duplicating candles", async () => {

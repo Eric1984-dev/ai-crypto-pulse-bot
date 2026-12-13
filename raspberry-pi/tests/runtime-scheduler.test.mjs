@@ -28,7 +28,7 @@ test("candle cadence follows the fixed five-minute UTC cycle", () => {
   );
 });
 
-test("scheduler aligns to UTC slots and does not overlap or catch up missed cycles", async () => {
+test("scheduler aligns to UTC slots and does not overlap cycles", async () => {
   let currentTime = Date.parse("2026-01-01T12:01:00.000Z");
   const timers = new Map();
   let nextTimerId = 0;
@@ -60,6 +60,7 @@ test("scheduler aligns to UTC slots and does not overlap or catch up missed cycl
   firstTimer.callback();
   await Promise.resolve();
   assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].intervals, ["1m", "5m", "15m", "1h", "4h", "1d"]);
   assert.equal(scheduler.running, true);
 
   currentTime = Date.parse("2026-01-01T12:07:00.000Z");
@@ -70,6 +71,101 @@ test("scheduler aligns to UTC slots and does not overlap or catch up missed cycl
   assert.equal(await scheduler.stop(), true);
   assert.equal(timers.size, 0);
   assert.equal(RUNTIME_CYCLE_INTERVAL_MS, 300000);
+});
+
+test("scheduler coalesces missed daily intervals into the next cycle", async () => {
+  let currentTime = Date.parse("2026-12-12T23:51:00.000Z");
+  const timers = new Map();
+  let nextTimerId = 0;
+  const calls = [];
+  let finishCycle;
+  const scheduler = createRuntimeScheduler({
+    now: () => currentTime,
+    setTimer(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, dueAt: currentTime + delay });
+      return id;
+    },
+    clearTimer(id) {
+      timers.delete(id);
+    },
+    runCycle: (cycle) => {
+      calls.push(cycle);
+      return new Promise((resolve) => {
+        finishCycle = resolve;
+      });
+    }
+  });
+  const fireAt = (timestamp) => {
+    const entry = [...timers.entries()].find(([, timer]) => timer.dueAt === timestamp);
+    assert.ok(entry, `expected a timer at ${new Date(timestamp).toISOString()}`);
+    timers.delete(entry[0]);
+    currentTime = timestamp;
+    entry[1].callback();
+  };
+
+  scheduler.start();
+  fireAt(Date.parse("2026-12-12T23:55:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+
+  currentTime = Date.parse("2026-12-13T00:02:00.000Z");
+  finishCycle();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scheduler.nextCycleAt.toISOString(), "2026-12-13T00:05:00.000Z");
+
+  fireAt(Date.parse("2026-12-13T00:05:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].intervals, ["1m", "5m", "15m", "1h", "4h", "1d"]);
+
+  finishCycle();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await scheduler.stop(), true);
+});
+
+test("scheduler retries candle intervals after a failed cycle", async () => {
+  let currentTime = Date.parse("2026-01-01T12:01:00.000Z");
+  const timers = new Map();
+  let nextTimerId = 0;
+  const calls = [];
+  const scheduler = createRuntimeScheduler({
+    now: () => currentTime,
+    setTimer(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, dueAt: currentTime + delay });
+      return id;
+    },
+    clearTimer(id) {
+      timers.delete(id);
+    },
+    runCycle: async (cycle) => {
+      calls.push(cycle);
+      return calls.length === 1 ? { status: "FAILED" } : { status: "COMPLETED" };
+    },
+    logger: { error() {} }
+  });
+  const fireAt = (timestamp) => {
+    const entry = [...timers.entries()].find(([, timer]) => timer.dueAt === timestamp);
+    assert.ok(entry, `expected a timer at ${new Date(timestamp).toISOString()}`);
+    timers.delete(entry[0]);
+    currentTime = timestamp;
+    entry[1].callback();
+  };
+
+  scheduler.start();
+  fireAt(Date.parse("2026-01-01T12:05:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scheduler.nextCycleAt.toISOString(), "2026-01-01T12:10:00.000Z");
+
+  fireAt(Date.parse("2026-01-01T12:10:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].intervals, ["1m", "5m", "15m", "1h", "4h", "1d"]);
+  assert.equal(await scheduler.stop(), true);
 });
 
 test("minute position-exit checks are serialized with the full five-minute cycle", async () => {

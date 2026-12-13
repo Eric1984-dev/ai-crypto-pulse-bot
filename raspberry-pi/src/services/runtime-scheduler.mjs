@@ -175,6 +175,7 @@ export function createRuntimeScheduler({
   let nextSlot = null;
   let nextPositionExitSlot = null;
   let pendingPositionExitSlot = null;
+  const pendingCandleIntervals = new Set(ORDERED_INTERVALS);
 
   return Object.freeze({
     start() {
@@ -242,12 +243,31 @@ export function createRuntimeScheduler({
     nextSlot = (Math.floor(currentTime / cycleIntervalMs) + 1) * cycleIntervalMs;
     timer = setTimer(() => {
       timer = null;
-      if (stopping || activeCycle) {
+      const scheduledSlot = new Date(nextSlot);
+      const scheduledSlotMs = scheduledSlot.getTime();
+      const currentTime = readClock(now);
+      addMissedCandleIntervals(
+        scheduledSlotMs,
+        currentTime,
+        cycleIntervalMs,
+        pendingCandleIntervals
+      );
+      if (stopping) {
+        return;
+      }
+      if (activeCycle) {
+        for (const interval of dueCandleIntervals(scheduledSlot)) {
+          pendingCandleIntervals.add(interval);
+        }
         scheduleNext();
         return;
       }
-      const scheduledSlot = new Date(nextSlot);
+      const dueIntervals = new Set(dueCandleIntervals(scheduledSlot));
+      const intervals = ORDERED_INTERVALS.filter((interval) =>
+        pendingCandleIntervals.has(interval) || dueIntervals.has(interval));
+      pendingCandleIntervals.clear();
       const pendingPositionExitCheck = activePositionExitCheck;
+      let cycleSucceeded = false;
       activeCycle = Promise.resolve(pendingPositionExitCheck)
         .then(() => {
           if (stopping) {
@@ -255,11 +275,28 @@ export function createRuntimeScheduler({
           }
           return runCycle({
             slot: scheduledSlot,
-            intervals: dueCandleIntervals(scheduledSlot),
+            intervals: Object.freeze(intervals),
             runPendingPositionExitCheck
           });
         })
+        .then((result) => {
+          if (stopping || result?.status === "FAILED") {
+            return;
+          }
+          for (const intervalResult of result?.ingestion?.candles || []) {
+            if (intervalResult.failed > 0
+              || intervalResult.skipped > 0
+              || intervalResult.databaseUnavailable
+              || intervalResult.providerUnavailable) {
+              pendingCandleIntervals.add(intervalResult.interval);
+            }
+          }
+          cycleSucceeded = true;
+        })
         .catch((error) => {
+          for (const interval of intervals) {
+            pendingCandleIntervals.add(interval);
+          }
           logger.error(JSON.stringify({
             event: "runtime_cycle_unhandled_failure",
             code: safeCode(error?.code),
@@ -268,6 +305,17 @@ export function createRuntimeScheduler({
           stopAfterOwnershipLoss(error);
         })
         .finally(() => {
+          if (!cycleSucceeded && !stopping) {
+            for (const interval of intervals) {
+              pendingCandleIntervals.add(interval);
+            }
+          }
+          addMissedCandleIntervals(
+            scheduledSlotMs,
+            readClock(now),
+            cycleIntervalMs,
+            pendingCandleIntervals
+          );
           activeCycle = null;
           if (pendingPositionExitSlot !== null && !stopping) {
             const deferredSlot = pendingPositionExitSlot;
@@ -383,6 +431,15 @@ function readClock(now) {
     throw new TypeError("The runtime scheduler clock returned an invalid timestamp.");
   }
   return timestamp;
+}
+
+function addMissedCandleIntervals(afterSlot, currentTime, cycleIntervalMs, pendingIntervals) {
+  const latestElapsedSlot = Math.floor(currentTime / cycleIntervalMs) * cycleIntervalMs;
+  for (let slot = afterSlot + cycleIntervalMs; slot <= latestElapsedSlot; slot += cycleIntervalMs) {
+    for (const interval of dueCandleIntervals(new Date(slot))) {
+      pendingIntervals.add(interval);
+    }
+  }
 }
 
 function safeCode(value) {
