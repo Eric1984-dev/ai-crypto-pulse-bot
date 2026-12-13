@@ -25,6 +25,10 @@ const XSMOM_STRATEGY_VERSIONS = new Set([
 ]);
 const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
 const INVENTORY_SCALPER_STRATEGY_VERSION = "3.2.0-inventory-scalper";
+const CRASH_REBOUND_STRATEGY_VERSION = "3.3.0-crash-rebound";
+// Crash Rebound keeps only a wide hard stop here; its 12% trailing stop and 72-hour time
+// stop are strategy SELL decisions on closed hourly candles (paper-strategy-engine).
+export const CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS = 1000;
 const MINIMUM_ATR_CANDLES = 15;
 const INVENTORY_SCALPER_ONE_HOUR_MS = 60 * 60 * 1000;
 const INVENTORY_SCALPER_ONE_HOUR_FRESHNESS_MS = 2 * INVENTORY_SCALPER_ONE_HOUR_MS;
@@ -67,6 +71,15 @@ export function assessPositionExit(
   }
   if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
     return assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now);
+  }
+  if (position.strategy_version === CRASH_REBOUND_STRATEGY_VERSION) {
+    return assessCrashReboundPositionExit(
+      position,
+      marketPrice,
+      oneMinuteCandles,
+      now,
+      marketPriceIsFresh
+    );
   }
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
@@ -394,6 +407,58 @@ function readMeanRevEntryFeeBasisPoints(position) {
   return basisPoints;
 }
 
+function assessCrashReboundPositionExit(
+  position,
+  marketPrice,
+  oneMinuteCandles,
+  now,
+  marketPriceIsFresh
+) {
+  const mark = decimalToScaled(marketPrice);
+  const nowMs = timestampMilliseconds(now);
+  const economics = getPositionEconomics(position);
+  const stop = maximumLossPrice(economics, CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS);
+  let highWater = decimalToScaled(position.high_water_price ?? position.current_price);
+  let lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
+  const minuteQuality = validateOneMinuteCandles(oneMinuteCandles, lastExitCheckedAt, nowMs);
+  const dataQuality = minuteQuality.reason;
+  for (const candle of minuteQuality.candles) {
+    const low = decimalToScaled(candle.low);
+    if (low <= stop) {
+      const open = decimalToScaled(candle.open);
+      return assessment({
+        highWater,
+        stop,
+        atr: null,
+        stopReason: "MAX_POSITION_LOSS_EXIT",
+        dataQuality,
+        shouldExit: true,
+        exitPrice: scaledToDecimal(open < stop ? open : stop),
+        triggerCandleAt: candle.timestamp,
+        lastExitCheckedAt: candle.timestamp,
+        triggerSource: "1M_CANDLE"
+      });
+    }
+    highWater = maxScaled(highWater, decimalToScaled(candle.high));
+    lastExitCheckedAt = candle.timestamp;
+  }
+  if (marketPriceIsFresh) {
+    highWater = maxScaled(highWater, mark);
+  }
+  const shouldExit = marketPriceIsFresh && mark <= stop;
+  return assessment({
+    highWater,
+    stop,
+    atr: null,
+    stopReason: "MAX_POSITION_LOSS_EXIT",
+    dataQuality,
+    shouldExit,
+    exitPrice: shouldExit ? scaledToDecimal(mark) : null,
+    lastExitCheckedAt,
+    triggerSource: shouldExit ? "MARK_PRICE" : null
+  });
+}
+
 function assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now) {
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
@@ -596,10 +661,13 @@ function getPositionEconomics(position) {
   return { amount, entryCostBasis, amountAfterExitCosts };
 }
 
-function maximumLossPrice(economics) {
+function maximumLossPrice(
+  economics,
+  maximumLossBasisPoints = POSITION_EXIT_POLICY.maximumLossBasisPoints
+) {
   const { entryCostBasis } = economics;
   const maximumLoss = entryCostBasis
-    * BigInt(POSITION_EXIT_POLICY.maximumLossBasisPoints)
+    * BigInt(maximumLossBasisPoints)
     / 10_000n;
   const minimumNetProceeds = entryCostBasis - maximumLoss;
   return minimumNetExitPrice(economics, minimumNetProceeds);

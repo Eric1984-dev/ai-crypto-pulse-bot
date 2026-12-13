@@ -129,6 +129,7 @@ function createFixture({
       aiAnalysisRepository,
       refreshMarketSnapshots,
       xsmomRebalanceClockMode,
+      activeStrategyVersions: PAPER_STRATEGIES.map(({ version }) => version),
       logger: {
         info(message) {
           logs.push(JSON.parse(message));

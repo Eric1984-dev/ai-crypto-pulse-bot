@@ -1816,3 +1816,76 @@ test("a losing exit blocks a new BUY for 24 hours and then releases the market",
     );
   });
 });
+
+test("Crash Rebound may hold five positions and skips only the 24-hour loss cooldown", async (t) => {
+  const crashDecision = (symbol) => makeDecision({
+    symbol,
+    strategy_name: "CryptoPulse Crash Rebound 1h",
+    strategy_version: "3.3.0-crash-rebound",
+    indicators: { rank: 1 }
+  });
+  const crashPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR"]
+    .slice(0, count)
+    .map((symbol, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 60).padStart(12, "0")}`,
+      symbol,
+      amount: "1",
+      entry_price: "10",
+      entry_cost_basis: "10",
+      current_price: "10",
+      unrealized_pnl: "0",
+      high_water_price: "10",
+      trailing_stop_price: null,
+      strategy_version: "3.3.0-crash-rebound"
+    }));
+  const allMarkets = async (_client, symbols) =>
+    symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+
+  await t.test("a fourth basket position is allowed", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [crashDecision("ZZZ-EUR")],
+      listOpenPositions: async () => crashPositions(3),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("a sixth basket position is refused", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [crashDecision("ZZZ-EUR")],
+      listOpenPositions: async () => crashPositions(5),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+  });
+
+  await t.test("a recent losing exit does not block the rebound entry", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [crashDecision(SYMBOL)],
+      listCooldowns: async () => ({
+        all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
+        meanRev: new Map(),
+        lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 3 * 60 * 60 * 1000)]])
+      })
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("the ordinary 60-minute cooldown still applies", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [crashDecision(SYMBOL)],
+      listCooldowns: async () => ({
+        all: new Map([[SYMBOL, new Date(NOW.getTime() - 10 * 60 * 1000)]]),
+        meanRev: new Map(),
+        lossExit: new Map()
+      })
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
+  });
+});

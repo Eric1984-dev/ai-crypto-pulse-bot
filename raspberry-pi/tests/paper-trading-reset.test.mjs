@@ -8,15 +8,17 @@ const resetUrl = new URL("../sql/reset-system-paper-data.sql", import.meta.url);
 const startUrl = new URL("../sql/start-system-paper-portfolio-2000.sql", import.meta.url);
 const systemProfileId = "00000000-0000-4000-8000-000000000100";
 
-function executableSql(url) {
+function executableSql(url, { keepMarketData = "off" } = {}) {
   return readFileSync(fileURLToPath(url), "utf8")
     .split(/\r?\n/)
     .filter((line) => !line.trimStart().startsWith("\\"))
     .join("\n")
-    .replaceAll("'ai_crypto_bot_store'", "'postgres'");
+    .replaceAll("'ai_crypto_bot_store'", "'postgres'")
+    .replaceAll(":'keep_market_data'", `'${keepMarketData}'`);
 }
 
 const resetSql = executableSql(resetUrl);
+const resetKeepingMarketDataSql = executableSql(resetUrl, { keepMarketData: "on" });
 const startSql = executableSql(startUrl);
 
 async function createDatabase({
@@ -395,6 +397,37 @@ test("paper reset fails closed when another portfolio references an AI decision"
       trade_count: 2,
       position_count: 1,
       snapshot_count: 1
+    }]);
+  } finally {
+    await database.close();
+  }
+});
+
+test("paper reset can keep market data and candle history for a clean strategy restart", async () => {
+  const database = await createDatabase({ historicalContext: true });
+  try {
+    await database.exec(resetKeepingMarketDataSql);
+    const result = await database.query(`
+      SELECT
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Trades") AS trade_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Positions") AS position_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_AI_Decisions") AS decision_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Analysis_Runs") AS analysis_run_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Market_Data") AS market_data_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Candles") AS candle_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Candle_Gaps") AS candle_gap_count,
+        (SELECT portfolio_value::text FROM public."AI_Crypto_Bot_Portfolios"
+         WHERE user_id = '00000000-0000-4000-8000-000000000100'::uuid) AS portfolio_value
+    `);
+    assert.deepEqual(result.rows, [{
+      trade_count: 0,
+      position_count: 0,
+      decision_count: 0,
+      analysis_run_count: 0,
+      market_data_count: 1,
+      candle_count: 1,
+      candle_gap_count: 1,
+      portfolio_value: "2000"
     }]);
   } finally {
     await database.close();

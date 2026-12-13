@@ -10,6 +10,8 @@ import {
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
 
 const NOW = new Date("2026-03-20T12:00:00.000Z");
+// Strategy logic tests cover every registered strategy, including those switched off in production.
+const ALL_STRATEGY_VERSIONS = PAPER_STRATEGIES.map(({ version }) => version);
 
 function createMarketData(symbol, {
   hourly = "flat",
@@ -81,6 +83,7 @@ function analyze(rows, options = {}) {
     candlesBySymbol,
     snapshotsBySymbol,
     now: NOW,
+    activeStrategyVersions: ALL_STRATEGY_VERSIONS,
     ...options
   });
 }

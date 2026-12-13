@@ -4,6 +4,23 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Crash Rebound 1h toegevoegd, enige actieve strategie (2026-12-14)
+
+Paper trading; nieuwe versie `3.3.0-crash-rebound`. Zie het
+[rapport](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md).
+
+- **Signaal:** BTC-EUR sluit minstens 20% onder de 72-uurs high. Daarna wordt
+  binnen 72 uur gewacht op een groene uurclose die minstens 3% boven de low ligt.
+  Dan worden de 5 sterkste herstellers gekocht uit 12 grote munten.
+- **Exits:** 12% trailing stop op uurcloses, 72 uur tijdslimiet, of 10%
+  harde stop (op 1m-candles).
+- **Afwijkingen:** het maximum staat op 5 posities (in plaats van 3), en de
+  24-uurs verlies-cooldown geldt niet voor deze strategie.
+- **Alleen deze strategie is actief.** EMA 1h, Donchian 1h, XSMOM daily, Mean
+  Reversion 15m en Inventory Scalper 5m hebben `active: false`. Ze maken geen
+  nieuwe beslissingen meer en beheren alleen nog posities die ze nog open
+  hebben. Terugdraaien: zet `active: true` in `PAPER_STRATEGIES`.
+
 ### Mean Reversion uit, XSMOM-regimepoort, verlies-cooldown (2026-12-13)
 
 Paper trading; geen versiebump (de versies `3.1.0-meanrev-15m` en

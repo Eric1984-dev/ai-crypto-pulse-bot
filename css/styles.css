@@ -1388,6 +1388,10 @@ a:focus-visible {
   --strategy-color: #e89bb7;
 }
 
+.strategy-item-crash {
+  --strategy-color: #f28b6b;
+}
+
 .strategy-list > .strategy-item > strong {
   color: var(--strategy-color);
 }

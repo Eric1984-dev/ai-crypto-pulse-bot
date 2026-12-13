@@ -97,6 +97,25 @@ sudo -u postgres psql --set=ON_ERROR_STOP=1 \
   --file=sql/reset-system-paper-data.sql
 ```
 
+### Schone start en marktdata behouden (aanbevolen voor Crash Rebound)
+
+Met `--set=keep_market_data=on` wist de reset alle handelshistorie, maar
+behoudt hij marktsnapshots, candles en candle-gaps. Crash Rebound heeft
+minstens 73 verse 1h-candles nodig. Met behouden candles kan de strategie dus
+meteen verder, in plaats van eerst dagen historie op te bouwen:
+
+```bash
+sudo -u postgres psql --set=ON_ERROR_STOP=1 \
+  --set=confirm_paper_reset=on \
+  --set=keep_market_data=on \
+  --dbname=ai_crypto_bot_store \
+  --file=sql/reset-system-paper-data.sql
+```
+
+De NOTICE eindigt dan met `Market data kept: t`. De verwachte tellingen
+hieronder blijven gelden, behalve dat `market_data`, `candles` en
+`candle_gaps` niet `0` zijn.
+
 Controleer de nieuwe portefeuille en basissnapshot:
 
 ```bash

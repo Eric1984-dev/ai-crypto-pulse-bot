@@ -434,7 +434,9 @@ test("legacy XSMOM positions remain valid and share the new daily rebalance cloc
           rows: [{
             portfolio_id: portfolioId,
             symbol: "BTC-EUR",
-            strategy_version: "3.0.0-xsmom-slow"
+            strategy_version: "3.0.0-xsmom-slow",
+            created_at: new Date("2026-03-18T10:00:00.000Z"),
+            entry_price: "41234.5"
           }]
         };
       }
@@ -451,7 +453,9 @@ test("legacy XSMOM positions remain valid and share the new daily rebalance cloc
 
   assert.deepEqual(context.openPositions, [{
     symbol: "BTC-EUR",
-    strategy_version: "3.0.0-xsmom-slow"
+    strategy_version: "3.0.0-xsmom-slow",
+    created_at: "2026-03-18T10:00:00.000Z",
+    entry_price: 41234.5
   }]);
   assert.equal(context.latestXsmomTradeAt, "2026-03-19T12:00:00.000Z");
   assert.deepEqual(tradeQuery.values, [

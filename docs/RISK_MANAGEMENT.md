@@ -181,6 +181,26 @@ Prior V2.0/V2.1 research below and in the linked reports is historical evidence
 only; its confidence, alignment, and BUY-filter rules are not current v3 entry
 gates.
 
+### `3.3.0-crash-rebound` (only active strategy since 2026-12-14)
+
+Crash Rebound passes through the same Risk Manager. These global limits apply
+unchanged:
+
+- 9 open positions;
+- 10% position notional;
+- confidence 70;
+- 60-minute cooldown;
+- daily (5%) and portfolio (15%) drawdown limits;
+- emergency state.
+
+Three documented exceptions apply to this strategy only:
+
+- up to 5 Crash Rebound positions (`crashReboundMaxOpenPositions`);
+- a 10% cost-basis hard stop instead of 5%, with no ATR or partial-profit exits;
+- no 24-hour per-market loss cooldown, because each episode buys once.
+
+Strategy exits are a 12% trailing stop on hourly closes and a 72-hour time stop.
+
 ## Trading Mode
 
 Current Mode:

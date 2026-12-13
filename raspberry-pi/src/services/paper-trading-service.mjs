@@ -8,6 +8,8 @@ import {
   POSITION_EXIT_POLICY
 } from "./position-exit-policy.mjs";
 import {
+  CRASH_REBOUND_RULES,
+  CRASH_REBOUND_STRATEGY_VERSION,
   getPaperStrategyFamily,
   INVENTORY_SCALPER_STRATEGY_VERSION,
   INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT,
@@ -35,6 +37,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   inventoryScalperMaxDailyEntriesPerMarket: 6,
   inventoryScalperRiskBudgetFraction: 0.0025,
   inventoryScalperTimeStopMs: 30 * 60 * 1000,
+  crashReboundMaxOpenPositions: CRASH_REBOUND_RULES.basketSize,
   meanRevFeeRate: 0.0025,
   regularPortfolioReserve: 1100,
   regularMaxOpenPositions: 7,
@@ -1067,6 +1070,7 @@ function getBuySkipReason({
   const isMeanRev = decision.strategy_version === MEANREV_STRATEGY_VERSION;
   const isInventoryScalper =
     decision.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION;
+  const isCrashRebound = decision.strategy_version === CRASH_REBOUND_STRATEGY_VERSION;
   if (isMeanRev && !isMeanRevMarketEligible(marketData.get(decision.symbol))) {
     return "MEANREV_MARKET_FILTER";
   }
@@ -1096,7 +1100,9 @@ function getBuySkipReason({
     ? PAPER_TRADING_RULES.meanRevMaxOpenPositions
     : isInventoryScalper
       ? PAPER_TRADING_RULES.inventoryScalperMaxOpenPositions
-      : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+      : isCrashRebound
+        ? PAPER_TRADING_RULES.crashReboundMaxOpenPositions
+        : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
   const budget = getStrategyBudget(openPositions, state);
@@ -1118,7 +1124,10 @@ function getBuySkipReason({
   )) {
     return "COOLDOWN_ACTIVE";
   }
-  if (isInCooldown(lossExitAt, currentTime, PAPER_TRADING_RULES.lossCooldownMs)) {
+  // Crash Rebound buys right after market-wide stop-outs by design, so the 24-hour
+  // per-market loss cooldown does not apply to it; the regular cooldown still does.
+  if (!isCrashRebound
+    && isInCooldown(lossExitAt, currentTime, PAPER_TRADING_RULES.lossCooldownMs)) {
     return "COOLDOWN_ACTIVE";
   }
   if (isAtOrBelowFraction(

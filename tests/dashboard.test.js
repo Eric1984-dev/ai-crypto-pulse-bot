@@ -891,30 +891,22 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.ok(strategyOverview);
   assert.match(strategyOverview[1], /<summary class="panel-heading">/);
   assert.doesNotMatch(strategyOverview[0].match(/^<details[^>]*>/)[0], /\sopen(?:\s|>)/);
-  assert.match(strategyOverview[1], /3\.1\.0-ema-1h/);
-  assert.match(strategyOverview[1], /3\.1\.0-donchian-1h/);
-  assert.match(strategyOverview[1], /3\.1\.1-xsmom-daily/);
-  assert.doesNotMatch(strategyOverview[1], /meanrev/);
-  assert.doesNotMatch(strategyOverview[1], /Mean Reversion/);
-  assert.match(strategyOverview[1], /3\.2\.0-inventory-scalper/);
+  assert.match(strategyOverview[1], /3\.3\.0-crash-rebound/);
+  for (const inactive of ["ema-1h", "donchian-1h", "xsmom-daily", "meanrev", "inventory-scalper", "Mean Reversion"]) {
+    assert.doesNotMatch(strategyOverview[1], new RegExp(inactive));
+  }
   assert.doesNotMatch(html, /disabled-strategies-heading|Switched-off strategies|Paused strategies|glancePausedStrategies/);
   assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  for (const strategy of ["ema", "donchian", "xsmom", "scalper"]) {
-    assert.match(strategyOverview[1], new RegExp(`strategy-item-${strategy}`));
-  }
-  assert.match(strategyOverview[1], /hourly price trend to turn upward/);
-  assert.match(strategyOverview[1], /recent 55-hour high/);
-  assert.match(strategyOverview[1], /risen over both the past 3 and 7 days/);
-  assert.match(strategyOverview[1], /3-day gain is no more than 40%/);
-  assert.match(strategyOverview[1], /only buys when Bitcoin and Ethereum are both above their own 50-day trend lines/);
-  assert.match(strategyOverview[1], /modeled \+0\.50% net target/);
-  assert.match(strategyOverview[1], /30-minute time exits/);
+  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 1);
+  assert.match(strategyOverview[1], /strategy-item-crash/);
+  assert.match(strategyOverview[1], /Bitcoin at least 20% below its 72-hour high/);
+  assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /1-minute candles for all strategies; 4-hour ATR exits apply only to the original three/);
-  assert.match(styles, /\.strategy-item-scalper\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
+  assert.match(strategyOverview[1], /only strategy that opens new paper positions/);
+  assert.match(styles, /\.strategy-item-crash\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
 
@@ -1959,9 +1951,10 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
 
   dashboard.renderDashboard(data, dashboardDocument, null);
 
-  assert.match(text("glanceTradingStatus"), /Market trend is negative.*Donchian and Momentum make no new purchases/);
+  assert.match(text("glanceTradingStatus"), /waiting for a market crash/);
+  assert.doesNotMatch(text("glanceTradingStatus"), /Donchian|Momentum|EMA|Scalper/);
   assert.match(text("glanceMarketTrend"), /^Negative/);
-  assert.equal(text("glanceActiveStrategies"), "EMA 1h, Donchian 1h, Momentum daily, Inventory Scalper 5m");
+  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h");
   assert.equal(text("glanceOpenPositions"), "2");
   assert.equal(text("glanceDailyPnl"), "-€3.50");
   assert.equal(text("glanceWeeklyPnl"), "€12.25");
@@ -1978,7 +1971,7 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
   const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /Trading is active\. The market trend is not available yet\./);
+  assert.match(text("glanceTradingStatus"), /^Active and waiting for a market crash/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
   assert.equal(text("glanceLastRefusedTrade"), "No refused trades recorded.");

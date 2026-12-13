@@ -61,7 +61,10 @@
     INVENTORY_SCALPER_TARGET_EXIT: "Position closed after reaching its profit target.",
     INVENTORY_SCALPER_HARD_STOP_EXIT: "Position closed by the protective stop-loss.",
     INVENTORY_SCALPER_TIME_STOP_EXIT: "Position closed because its 30-minute time limit ended.",
-    INVENTORY_SCALPER_REGIME_EXIT: "Position closed because the market trend turned negative."
+    INVENTORY_SCALPER_REGIME_EXIT: "Position closed because the market trend turned negative.",
+    CRASH_REBOUND_TRIGGERED: "Bought after a market crash and a confirmed bounce.",
+    CRASH_REBOUND_TRAILING_STOP: "Crash Rebound position closed by its 12% trailing stop.",
+    CRASH_REBOUND_TIME_STOP: "Crash Rebound position closed after its 72-hour holding time."
   });
 
   const STRATEGY_NAMES = Object.freeze({
@@ -70,14 +73,12 @@
     "3.1.0-xsmom-daily": "Momentum daily",
     "3.1.1-xsmom-daily": "Momentum daily",
     "3.1.0-meanrev-15m": "Mean Reversion 15m",
-    "3.2.0-inventory-scalper": "Inventory Scalper 5m"
+    "3.2.0-inventory-scalper": "Inventory Scalper 5m",
+    "3.3.0-crash-rebound": "Crash Rebound 1h"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
-    "EMA 1h",
-    "Donchian 1h",
-    "Momentum daily",
-    "Inventory Scalper 5m"
+    "Crash Rebound 1h"
   ]);
 
   function describeReason(code) {
@@ -94,7 +95,7 @@
       : "Unknown strategy";
   }
 
-  function describeTradingStatus({ agentStatus, emergencyStatus, regime } = {}) {
+  function describeTradingStatus({ agentStatus, emergencyStatus } = {}) {
     if (emergencyStatus === "EMERGENCY_STOP") {
       return "Emergency stop: no new purchases are made.";
     }
@@ -107,16 +108,7 @@
     if (agentStatus === "ERROR") {
       return "The agent reported an error: no new purchases until it recovers.";
     }
-    if (regime && regime.regimeAvailable === false) {
-      return "Bitcoin and Ethereum trend data is unavailable: Donchian and Momentum make no new purchases.";
-    }
-    if (regime && regime.regimeBullish === false) {
-      return "Market trend is negative: Donchian and Momentum make no new purchases. EMA 1h and Inventory Scalper can still trade.";
-    }
-    if (regime && regime.regimeBullish === true) {
-      return "Trading is active and the market trend is positive.";
-    }
-    return "Trading is active. The market trend is not available yet.";
+    return "Active and waiting for a market crash: Crash Rebound buys only after Bitcoin falls at least 20% within 72 hours and then bounces.";
   }
 
   function describeMarketTrend(regime) {

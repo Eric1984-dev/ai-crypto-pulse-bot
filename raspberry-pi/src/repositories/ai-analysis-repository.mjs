@@ -90,7 +90,9 @@ const EXISTING_DECISIONS_SQL = `
 const PAPER_STRATEGY_POSITIONS_SQL = `
   SELECT portfolio.id AS portfolio_id,
          position.symbol,
-         position.strategy_version
+         position.strategy_version,
+         position.created_at,
+         position.entry_price
   FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
   LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
     ON position.portfolio_id = portfolio.id
@@ -329,7 +331,7 @@ export class AiAnalysisRepository {
     }
     const openPositions = portfolioResult.rows
       .filter(({ symbol }) => symbol !== null)
-      .map(({ symbol, strategy_version }) => {
+      .map(({ symbol, strategy_version, created_at, entry_price }) => {
         if (typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol)
           || !STRATEGY_VERSIONS.has(strategy_version)) {
           throw new AiAnalysisRepositoryError(
@@ -337,7 +339,14 @@ export class AiAnalysisRepository {
             "The paper strategy context contains an unsupported open position."
           );
         }
-        return Object.freeze({ symbol, strategy_version });
+        const openedAt = created_at instanceof Date ? created_at : new Date(created_at);
+        const entryPrice = Number(entry_price);
+        return Object.freeze({
+          symbol,
+          strategy_version,
+          created_at: Number.isFinite(openedAt.getTime()) ? openedAt.toISOString() : null,
+          entry_price: Number.isFinite(entryPrice) && entryPrice > 0 ? entryPrice : null
+        });
       });
     if (openPositions.length > 9) {
       throw new AiAnalysisRepositoryError(

@@ -8,10 +8,19 @@
   \echo 'Refusing reset: pass --set=confirm_paper_reset=on to confirm.'
   \quit 3
 \endif
+-- Optional: --set=keep_market_data=on keeps market snapshots, candles and candle gaps,
+-- so strategies that need long candle history can trade straight after the reset.
+\if :{?keep_market_data}
+\else
+  \set keep_market_data off
+\endif
 
 BEGIN;
 
 SELECT pg_catalog.pg_advisory_xact_lock(882018081::bigint);
+SELECT pg_catalog.set_config(
+  'cryptopulse.reset_keep_market_data', :'keep_market_data', true
+);
 
 DO $reset$
 DECLARE
@@ -38,6 +47,10 @@ DECLARE
   v_strategy_performance_deleted integer := 0;
   v_backtests_deleted integer := 0;
   v_analytics_deleted integer := 0;
+  v_keep_market_data boolean := COALESCE(
+    NULLIF(pg_catalog.current_setting('cryptopulse.reset_keep_market_data', true), ''),
+    'off'
+  )::boolean;
 BEGIN
   IF pg_catalog.current_database() <> 'ai_crypto_bot_store' THEN
     RAISE EXCEPTION 'Expected database ai_crypto_bot_store, connected to %',
@@ -186,15 +199,17 @@ BEGIN
     GET DIAGNOSTICS v_analysis_runs_deleted = ROW_COUNT;
   END IF;
 
-  DELETE FROM public."AI_Crypto_Bot_Market_Data";
-  GET DIAGNOSTICS v_market_data_deleted = ROW_COUNT;
+  IF NOT v_keep_market_data THEN
+    DELETE FROM public."AI_Crypto_Bot_Market_Data";
+    GET DIAGNOSTICS v_market_data_deleted = ROW_COUNT;
 
-  DELETE FROM public."AI_Crypto_Bot_Candles";
-  GET DIAGNOSTICS v_candles_deleted = ROW_COUNT;
+    DELETE FROM public."AI_Crypto_Bot_Candles";
+    GET DIAGNOSTICS v_candles_deleted = ROW_COUNT;
 
-  IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Candle_Gaps"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Candle_Gaps";
-    GET DIAGNOSTICS v_candle_gaps_deleted = ROW_COUNT;
+    IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Candle_Gaps"') IS NOT NULL THEN
+      DELETE FROM public."AI_Crypto_Bot_Candle_Gaps";
+      GET DIAGNOSTICS v_candle_gaps_deleted = ROW_COUNT;
+    END IF;
   END IF;
 
   DELETE FROM public."AI_Crypto_Bot_Scanner_Events";
@@ -235,7 +250,7 @@ BEGIN
   );
 
   RAISE NOTICE
-    'Paper reset complete at EUR 2000. Deleted: execution audits %, exit evaluations %, analysis-run links %, analysis runs %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, candle gaps %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
+    'Paper reset complete at EUR 2000. Deleted: execution audits %, exit evaluations %, analysis-run links %, analysis runs %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, candle gaps %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Market data kept: %. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
     v_audit_deleted,
     v_exit_evaluations_deleted,
     v_analysis_run_decisions_deleted,
@@ -253,7 +268,8 @@ BEGIN
     v_strategy_changes_deleted,
     v_strategy_performance_deleted,
     v_backtests_deleted,
-    v_analytics_deleted;
+    v_analytics_deleted,
+    v_keep_market_data;
 END;
 $reset$;
 

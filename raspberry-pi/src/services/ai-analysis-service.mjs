@@ -5,6 +5,7 @@ import {
 } from "./ai-engine.mjs";
 import {
   PAPER_STRATEGIES,
+  ACTIVE_PAPER_STRATEGY_VERSIONS,
   analyzePaperStrategies,
   PAPER_STRATEGY_INTERVALS
 } from "./paper-strategy-engine.mjs";
@@ -32,6 +33,7 @@ export function createAiAnalysisService({
   aiAnalysisRepository,
   refreshMarketSnapshots = null,
   xsmomRebalanceClockMode = "legacy",
+  activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   logger = console,
   now = () => new Date(),
   strategyFingerprint = createStrategyFingerprint
@@ -130,6 +132,7 @@ export function createAiAnalysisService({
           latestXsmomTradeAt: strategyContext.latestXsmomTradeAt,
           lastXsmomRebalanceAt: strategyContext.lastXsmomRebalanceAt,
           xsmomRebalanceClockMode,
+          activeStrategyVersions,
           now: analysisTime
         });
         for (const error of strategyResult.strategyErrors) {

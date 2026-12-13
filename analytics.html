@@ -12,17 +12,18 @@
     <title>Analytics · CryptoPulse</title>
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="/css/dashboard-modern.css">
     <script src="/js/main.js" defer></script>
     <script src="/js/runtime-api-config.js" defer></script>
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
     <script src="/js/formatters.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <script src="/js/analytics.js" defer></script>
   </head>
-  <body data-auth-page="protected">
+  <body class="dashboard-modern" data-auth-page="protected">
     <header class="site-header">
       <div class="header-inner">
         <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"> AI Crypto Bot <span class="paper-mode-badge">PAPER MODE</span></a>
@@ -46,23 +47,27 @@
         </nav>
       </div>
     </header>
-    <main class="page-shell" data-analytics-page>
-      <p data-auth-message role="status" aria-live="polite"></p>
-      <p class="eyebrow">Performance</p>
-      <h1>Analytics &amp; Strategy Insights</h1>
-      <p class="page-description">Evaluate recent realized trade outcomes, AI decision quality, and portfolio performance using account-scoped paper-trading data. Current balances, open positions, and total P&amp;L remain current account metrics.</p>
-      <div class="analytics-toolbar">
-        <label class="export-filter">
-          History range
-          <select data-analytics-range aria-label="Analytics history range">
-            <option value="30d" selected>Last 30 Days</option>
-            <option value="90d">Last 90 Days</option>
-            <option value="365d">Last 365 Days</option>
-          </select>
-        </label>
-        <p class="dashboard-muted" data-analytics-updated role="status" aria-live="polite"></p>
-        <a class="history-search-button" href="/exports.html#analytics-exports">Export Analytics CSVs</a>
+    <main class="page-shell dashboard-shell analytics-shell" data-analytics-page>
+      <div class="analytics-hero">
+        <div>
+          <p class="eyebrow">Performance</p>
+          <h1>Analytics</h1>
+          <p class="dashboard-muted">Realized paper-trading results, portfolio growth, and strategy outcomes.</p>
+        </div>
+        <div class="analytics-toolbar">
+          <label class="analytics-range">
+            <span>Period</span>
+            <select data-analytics-range aria-label="Analytics history range">
+              <option value="30d" selected>Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="365d">Last 365 days</option>
+            </select>
+          </label>
+          <a class="analytics-export-link" href="/exports.html#analytics-exports">Export CSVs</a>
+        </div>
       </div>
+      <p data-auth-message role="status" aria-live="polite"></p>
+      <p class="dashboard-muted analytics-updated" data-analytics-updated role="status" aria-live="polite"></p>
       <p class="dashboard-updated" data-analytics-loading role="status" aria-live="polite">Loading analytics…</p>
       <p class="dashboard-error" data-analytics-error role="alert" hidden></p>
       <button class="dashboard-retry" data-analytics-retry type="button" hidden>Try again</button>
@@ -70,160 +75,183 @@
       <section class="dashboard-section" aria-labelledby="analytics-trade-heading">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Trade Performance</p>
-            <h2 id="analytics-trade-heading">Trading results</h2>
+            <p class="eyebrow">Trade performance</p>
+            <h2 id="analytics-trade-heading">Results</h2>
           </div>
           <span class="dashboard-muted"><span data-analytics-value="closedTrades">—</span> closed trades</span>
         </div>
         <dl class="dashboard-metrics analytics-metrics">
-          <div class="metric-card"><dt>Win Rate</dt><dd data-analytics-value="winRate">—</dd></div>
-          <div class="metric-card"><dt>Loss Rate</dt><dd data-analytics-value="lossRate">—</dd></div>
-          <div class="metric-card"><dt>Average Win</dt><dd data-analytics-value="averageWin">—</dd></div>
-          <div class="metric-card"><dt>Average Loss</dt><dd data-analytics-value="averageLoss">—</dd></div>
-          <div class="metric-card"><dt>Profit Factor</dt><dd data-analytics-value="profitFactor">—</dd></div>
+          <div class="metric-card metric-card-primary"><dt>Total P&amp;L (all time)</dt><dd data-analytics-value="totalPnl">—</dd></div>
           <div class="metric-card"><dt>Realized P&amp;L</dt><dd data-analytics-value="realizedPnl">—</dd></div>
-          <div class="metric-card"><dt>Unrealized P&amp;L</dt><dd data-analytics-value="unrealizedPnl">—</dd></div>
-          <div class="metric-card"><dt>Total P&amp;L (All Time)</dt><dd data-analytics-value="totalPnl">—</dd></div>
-          <div class="metric-card"><dt>Best Trade</dt><dd data-analytics-value="bestTrade">—</dd></div>
-          <div class="metric-card"><dt>Worst Trade</dt><dd data-analytics-value="worstTrade">—</dd></div>
-          <div class="metric-card"><dt>Largest Winner</dt><dd data-analytics-value="largestWinner">—</dd></div>
-          <div class="metric-card"><dt>Largest Loser</dt><dd data-analytics-value="largestLoser">—</dd></div>
-          <div class="metric-card"><dt>Average Hold Time</dt><dd data-analytics-value="averageHoldTime">—</dd></div>
-          <div class="metric-card"><dt>Open Positions</dt><dd data-analytics-value="openPositions">—</dd></div>
-          <div class="metric-card"><dt>Closed Positions</dt><dd data-analytics-value="closedPositions">—</dd></div>
+          <div class="metric-card"><dt>Win rate</dt><dd data-analytics-value="winRate">—</dd></div>
+          <div class="metric-card"><dt>Profit factor</dt><dd data-analytics-value="profitFactor">—</dd></div>
         </dl>
-        <div class="dashboard-grid analytics-table-grid">
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Market Results</p><h2>Best and Worst Markets</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">Closed-trade performance by market</caption>
-                <thead><tr><th scope="col">Market</th><th scope="col">Closed Trades</th><th scope="col">Win Rate</th><th scope="col">Realized P&amp;L</th></tr></thead>
-                <tbody data-analytics-symbols></tbody>
-              </table>
-            </div>
-            <p class="dashboard-empty" data-analytics-symbols-empty hidden>No closed trades are available for market ranking.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="dashboard-section" aria-labelledby="analytics-ai-heading">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">AI Decision Quality</p>
-            <h2 id="analytics-ai-heading">Decision outcomes</h2>
-          </div>
-          <span class="dashboard-muted"><span data-analytics-value="decisionCount">—</span> recorded decisions</span>
-        </div>
-        <p class="analytics-insight">Best confidence range by average outcome P&amp;L: <strong data-analytics-best-confidence>—</strong>. Worst confidence range: <strong data-analytics-worst-confidence>—</strong>.</p>
-        <p class="card-description">BUY outcomes are linked to the realized result of their paired SELL. SELL outcomes use their stored realized P&amp;L. HOLD outcomes use the later realized result while a position was open, or current unrealized P&amp;L when it remains open. Decisions without a linked position outcome are unscored.</p>
-        <div class="dashboard-grid analytics-table-grid">
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Confidence</p><h2>Confidence Ranges</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">AI decision outcomes by confidence range</caption>
-                <thead><tr><th scope="col">Range</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Win Rate</th><th scope="col">Average P&amp;L</th><th scope="col">Net P&amp;L</th></tr></thead>
-                <tbody data-analytics-confidence></tbody>
-              </table>
-            </div>
-            <p class="dashboard-muted">Ranges are [70, 75), [75, 80), [80, 85), and [85, 100]. Decisions below 70 are not included in these groups: <span data-analytics-below-70>—</span>.</p>
-          </article>
-          <article class="dashboard-panel analytics-action-results">
-            <div class="panel-heading"><div><p class="eyebrow">Action Results</p><h2><span class="trade-action-buy">BUY</span>, <span class="trade-action-sell">SELL</span>, and HOLD Effectiveness</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">AI decision outcomes by action</caption>
-                <thead><tr><th scope="col">Action</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Unscored</th><th scope="col">Win Rate</th><th scope="col">Net P&amp;L</th></tr></thead>
-                <tbody data-analytics-actions></tbody>
-              </table>
-            </div>
-          </article>
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Strategy Evaluation</p><h2>Strategy Performance</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">AI decision outcomes by strategy</caption>
-                <thead><tr><th scope="col">Strategy</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Win Rate</th><th scope="col">Net P&amp;L</th></tr></thead>
-                <tbody data-analytics-strategies></tbody>
-              </table>
-            </div>
-            <p class="dashboard-empty" data-analytics-strategies-empty hidden>No versioned strategy decisions are available.</p>
-          </article>
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Position Attribution</p><h2>Realized Strategy-Version Outcomes</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">Realized closed-position outcomes by originating strategy version</caption>
-                <thead><tr><th scope="col">Opened By</th><th scope="col">Closed Positions</th><th scope="col">Win Rate</th><th scope="col">Profit Factor</th><th scope="col">Expectancy</th><th scope="col">Realized P&amp;L</th><th scope="col">Max Drawdown</th></tr></thead>
-                <tbody data-analytics-strategy-versions></tbody>
-              </table>
-            </div>
-            <p class="dashboard-empty" data-analytics-strategy-versions-empty hidden>No closed-position outcomes are available by strategy version.</p>
-            <p class="dashboard-muted">Outcomes are grouped by the strategy version persisted on the originating position and count one completed position once, including automatic exits.</p>
-          </article>
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Strategy Evaluation</p><h2>Signal-to-Trade Funnel</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table">
-                <caption class="visually-hidden">Strategy BUY decisions, paper execution attempts, position and market constraints, and outcomes</caption>
-                <thead><tr><th scope="col">Strategy Version</th><th scope="col">BUY Decisions</th><th scope="col">Evaluated Attempts</th><th scope="col">Entries Executed</th><th scope="col">Position-Limit Blocks</th><th scope="col">Market-Occupied Blocks</th><th scope="col">Other Skips</th><th scope="col">Duplicates</th><th scope="col">Open Now</th><th scope="col">Closed in Period</th></tr></thead>
-                <tbody data-analytics-strategy-funnel></tbody>
-              </table>
-            </div>
-            <p class="dashboard-empty" data-analytics-strategy-funnel-empty hidden>No strategy funnel data is available for this period.</p>
-            <p class="dashboard-muted">BUY decisions are recorded strategy signals; evaluated attempts have an execution-audit row. Position-limit blocks are global or per-strategy caps; market-occupied blocks are the one-position-per-market guard. Decision, audit, and closed-position counts use the selected period; open positions are the current count. Global cycle skips before per-decision evaluation are not included.</p>
-          </article>
-        </div>
+        <details class="dashboard-extra-metrics">
+          <summary>Show trade details</summary>
+          <dl class="dashboard-metrics analytics-metrics analytics-metrics-detail">
+            <div class="metric-card"><dt>Unrealized P&amp;L</dt><dd data-analytics-value="unrealizedPnl">—</dd></div>
+            <div class="metric-card"><dt>Loss rate</dt><dd data-analytics-value="lossRate">—</dd></div>
+            <div class="metric-card"><dt>Average win</dt><dd data-analytics-value="averageWin">—</dd></div>
+            <div class="metric-card"><dt>Average loss</dt><dd data-analytics-value="averageLoss">—</dd></div>
+            <div class="metric-card"><dt>Best trade</dt><dd data-analytics-value="bestTrade">—</dd></div>
+            <div class="metric-card"><dt>Worst trade</dt><dd data-analytics-value="worstTrade">—</dd></div>
+            <div class="metric-card"><dt>Largest winner</dt><dd data-analytics-value="largestWinner">—</dd></div>
+            <div class="metric-card"><dt>Largest loser</dt><dd data-analytics-value="largestLoser">—</dd></div>
+            <div class="metric-card"><dt>Average hold time</dt><dd data-analytics-value="averageHoldTime">—</dd></div>
+            <div class="metric-card"><dt>Open positions</dt><dd data-analytics-value="openPositions">—</dd></div>
+            <div class="metric-card"><dt>Closed positions</dt><dd data-analytics-value="closedPositions">—</dd></div>
+          </dl>
+        </details>
       </section>
 
       <section class="dashboard-section" aria-labelledby="analytics-portfolio-heading">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Portfolio Performance</p>
+            <p class="eyebrow">Portfolio</p>
             <h2 id="analytics-portfolio-heading">Growth and drawdown</h2>
           </div>
-          <span class="dashboard-muted"><span data-analytics-value="portfolioGrowth">—</span> portfolio growth</span>
+          <span class="dashboard-muted"><span data-analytics-value="portfolioGrowth">—</span> growth</span>
         </div>
         <div class="dashboard-grid analytics-chart-grid">
           <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Equity Curve</p><h2>Portfolio Value</h2></div></div>
+            <div class="panel-heading"><div><p class="eyebrow">Equity curve</p><h2>Portfolio value</h2></div></div>
             <div class="chart-frame">
               <canvas data-analytics-chart="equity" aria-label="Daily portfolio equity curve" role="img" hidden></canvas>
               <p class="dashboard-empty" data-analytics-chart-empty="equity">Portfolio history will appear after the first snapshot.</p>
             </div>
           </article>
           <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Drawdown History</p><h2>Daily Drawdown</h2></div></div>
+            <div class="panel-heading"><div><p class="eyebrow">Drawdown</p><h2>Daily drawdown</h2></div></div>
             <div class="chart-frame">
               <canvas data-analytics-chart="drawdown" aria-label="Daily portfolio drawdown history" role="img" hidden></canvas>
               <p class="dashboard-empty" data-analytics-chart-empty="drawdown">Drawdown history will appear after the first snapshot.</p>
             </div>
           </article>
         </div>
-        <div class="dashboard-grid analytics-period-grid">
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Daily Performance</p><h2>Recent Days</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table"><caption class="visually-hidden">Daily portfolio performance</caption><thead><tr><th scope="col">Date (UTC)</th><th scope="col">Period P&amp;L</th><th scope="col">Portfolio Value</th></tr></thead><tbody data-analytics-period="daily"></tbody></table>
+        <details class="dashboard-panel dashboard-list-panel analytics-collapsible">
+          <summary class="panel-heading"><div><p class="eyebrow">Periods</p><h2>Daily, weekly, and monthly results</h2></div></summary>
+          <div class="analytics-period-grid">
+            <div>
+              <h3 class="analytics-subheading">Recent days</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table"><caption class="visually-hidden">Daily portfolio performance</caption><thead><tr><th scope="col">Date (UTC)</th><th scope="col">P&amp;L</th><th scope="col">Value</th></tr></thead><tbody data-analytics-period="daily"></tbody></table>
+              </div>
+              <p class="dashboard-empty" data-analytics-period-empty="daily" hidden>No daily snapshots are available.</p>
             </div>
-            <p class="dashboard-empty" data-analytics-period-empty="daily" hidden>No daily snapshots are available.</p>
-          </article>
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Weekly Performance</p><h2>Recent Weeks</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table"><caption class="visually-hidden">Weekly portfolio performance</caption><thead><tr><th scope="col">Week Starting (UTC)</th><th scope="col">Period P&amp;L</th><th scope="col">Portfolio Value</th></tr></thead><tbody data-analytics-period="weekly"></tbody></table>
+            <div>
+              <h3 class="analytics-subheading">Recent weeks</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table"><caption class="visually-hidden">Weekly portfolio performance</caption><thead><tr><th scope="col">Week starting (UTC)</th><th scope="col">P&amp;L</th><th scope="col">Value</th></tr></thead><tbody data-analytics-period="weekly"></tbody></table>
+              </div>
+              <p class="dashboard-empty" data-analytics-period-empty="weekly" hidden>No weekly snapshots are available.</p>
             </div>
-            <p class="dashboard-empty" data-analytics-period-empty="weekly" hidden>No weekly snapshots are available.</p>
-          </article>
-          <article class="dashboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">Monthly Performance</p><h2>Recent Months</h2></div></div>
-            <div class="history-table-wrap">
-              <table class="history-table analytics-table"><caption class="visually-hidden">Monthly portfolio performance</caption><thead><tr><th scope="col">Month (UTC)</th><th scope="col">Period P&amp;L</th><th scope="col">Portfolio Value</th></tr></thead><tbody data-analytics-period="monthly"></tbody></table>
+            <div>
+              <h3 class="analytics-subheading">Recent months</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table"><caption class="visually-hidden">Monthly portfolio performance</caption><thead><tr><th scope="col">Month (UTC)</th><th scope="col">P&amp;L</th><th scope="col">Value</th></tr></thead><tbody data-analytics-period="monthly"></tbody></table>
+              </div>
+              <p class="dashboard-empty" data-analytics-period-empty="monthly" hidden>No monthly snapshots are available.</p>
             </div>
-            <p class="dashboard-empty" data-analytics-period-empty="monthly" hidden>No monthly snapshots are available.</p>
-          </article>
+          </div>
+        </details>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="analytics-strategy-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Strategies</p>
+            <h2 id="analytics-strategy-heading">Strategy results</h2>
+          </div>
         </div>
+        <article class="dashboard-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Closed positions</p><h2>Realized results by strategy</h2></div></div>
+          <div class="history-table-wrap">
+            <table class="history-table analytics-table">
+              <caption class="visually-hidden">Realized closed-position outcomes by originating strategy version</caption>
+              <thead><tr><th scope="col">Strategy</th><th scope="col">Closed</th><th scope="col">Win rate</th><th scope="col">Profit factor</th><th scope="col">Expectancy</th><th scope="col">Realized P&amp;L</th><th scope="col">Max drawdown</th></tr></thead>
+              <tbody data-analytics-strategy-versions></tbody>
+            </table>
+          </div>
+          <p class="dashboard-empty" data-analytics-strategy-versions-empty hidden>No closed positions yet. Results appear here after the first completed trade.</p>
+        </article>
+        <details class="dashboard-panel dashboard-list-panel analytics-collapsible">
+          <summary class="panel-heading"><div><p class="eyebrow">Signal to trade</p><h2>Strategy funnel</h2></div></summary>
+          <div class="history-table-wrap">
+            <table class="history-table analytics-table">
+              <caption class="visually-hidden">Strategy BUY decisions, paper execution attempts, position and market constraints, and outcomes</caption>
+              <thead><tr><th scope="col">Strategy</th><th scope="col">BUY signals</th><th scope="col">Evaluated</th><th scope="col">Executed</th><th scope="col">Position limit</th><th scope="col">Market occupied</th><th scope="col">Other skips</th><th scope="col">Duplicates</th><th scope="col">Open now</th><th scope="col">Closed</th></tr></thead>
+              <tbody data-analytics-strategy-funnel></tbody>
+            </table>
+          </div>
+          <p class="dashboard-empty" data-analytics-strategy-funnel-empty hidden>No strategy funnel data is available for this period.</p>
+          <p class="dashboard-muted">A BUY signal is not the same as an executed paper entry: risk checks, position limits, and cooldowns can block it.</p>
+        </details>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="analytics-market-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Markets</p>
+            <h2 id="analytics-market-heading">Best and worst markets</h2>
+          </div>
+        </div>
+        <article class="dashboard-panel">
+          <div class="history-table-wrap">
+            <table class="history-table analytics-table">
+              <caption class="visually-hidden">Closed-trade performance by market</caption>
+              <thead><tr><th scope="col">Market</th><th scope="col">Closed trades</th><th scope="col">Win rate</th><th scope="col">Realized P&amp;L</th></tr></thead>
+              <tbody data-analytics-symbols></tbody>
+            </table>
+          </div>
+          <p class="dashboard-empty" data-analytics-symbols-empty hidden>No closed trades are available for market ranking.</p>
+        </article>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="analytics-ai-heading">
+        <details class="dashboard-panel dashboard-list-panel analytics-collapsible">
+          <summary class="panel-heading">
+            <div>
+              <p class="eyebrow">Decision quality</p>
+              <h2 id="analytics-ai-heading">Decision outcomes <span class="dashboard-panel-count">(<span data-analytics-value="decisionCount">—</span> decisions)</span></h2>
+            </div>
+          </summary>
+          <p class="analytics-insight">Best confidence range: <strong data-analytics-best-confidence>—</strong>. Worst: <strong data-analytics-worst-confidence>—</strong>.</p>
+          <div class="analytics-decision-grid">
+            <div>
+              <h3 class="analytics-subheading">Confidence ranges</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table">
+                  <caption class="visually-hidden">AI decision outcomes by confidence range</caption>
+                  <thead><tr><th scope="col">Range</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Win rate</th><th scope="col">Avg P&amp;L</th><th scope="col">Net P&amp;L</th></tr></thead>
+                  <tbody data-analytics-confidence></tbody>
+                </table>
+              </div>
+              <p class="dashboard-muted">Decisions below 70 confidence are not grouped: <span data-analytics-below-70>—</span>.</p>
+            </div>
+            <div class="analytics-action-results">
+              <h3 class="analytics-subheading"><span class="trade-action-buy">BUY</span>, <span class="trade-action-sell">SELL</span>, and HOLD</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table">
+                  <caption class="visually-hidden">AI decision outcomes by action</caption>
+                  <thead><tr><th scope="col">Action</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Unscored</th><th scope="col">Win rate</th><th scope="col">Net P&amp;L</th></tr></thead>
+                  <tbody data-analytics-actions></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 class="analytics-subheading">Decisions by strategy</h3>
+              <div class="history-table-wrap">
+                <table class="history-table analytics-table">
+                  <caption class="visually-hidden">AI decision outcomes by strategy</caption>
+                  <thead><tr><th scope="col">Strategy</th><th scope="col">Decisions</th><th scope="col">Scored</th><th scope="col">Win rate</th><th scope="col">Net P&amp;L</th></tr></thead>
+                  <tbody data-analytics-strategies></tbody>
+                </table>
+              </div>
+              <p class="dashboard-empty" data-analytics-strategies-empty hidden>No versioned strategy decisions are available.</p>
+            </div>
+          </div>
+          <p class="dashboard-muted">BUY outcomes use the realized result of their paired SELL; HOLD outcomes use the later or current result of the open position. Decisions without a linked position are unscored.</p>
+        </details>
       </section>
 
       <p class="analytics-data-quality" data-analytics-data-quality hidden></p>

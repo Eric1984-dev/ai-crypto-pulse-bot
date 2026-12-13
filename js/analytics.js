@@ -25,6 +25,12 @@
   });
 
   const supportedPeriods = new Set(["30d", "90d", "365d"]);
+  const REQUEST_TIMEOUT_MS = 25000;
+  const RETRY_DELAY_MS = 1500;
+  const CACHE_MAX_AGE_MS = 15 * 60 * 1000;
+  const CACHE_KEY_PREFIX = "cryptopulse.analytics.v1.";
+  const CHART_LIBRARY_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js";
+  const RETRYABLE_STATUSES = new Set([502, 503, 504]);
   const runtimeApiUrl = (path) => {
     if (!globalThis.CryptoPulseRuntimeApi) {
       throw new Error("Raspberry Pi runtime API is not configured.");
@@ -52,16 +58,51 @@
     return new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
-  async function fetchAnalyticsResponse(fetchImpl, url, options) {
-    let response = await fetchImpl(url, options);
+  async function fetchWithTimeout(fetchImpl, url, options, timeoutMs) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        controller?.abort();
+        const error = new Error("The analytics request timed out.");
+        error.timedOut = true;
+        reject(error);
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([
+        fetchImpl(url, controller ? { ...options, signal: controller.signal } : options),
+        timeout
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // One automatic retry covers a cold Raspberry Pi database cache or a dropped tunnel request.
+  async function fetchAnalyticsResponse(fetchImpl, url, options, {
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    retryDelayMs = RETRY_DELAY_MS
+  } = {}) {
+    let response;
+    try {
+      response = await fetchWithTimeout(fetchImpl, url, options, timeoutMs);
+    } catch {
+      await waitForRetry(retryDelayMs);
+      return fetchWithTimeout(fetchImpl, url, options, timeoutMs);
+    }
     if (response.status === 429) {
       await waitForRetry(getRateLimitRetryDelay(response));
-      response = await fetchImpl(url, options);
+      return fetchWithTimeout(fetchImpl, url, options, timeoutMs);
+    }
+    if (RETRYABLE_STATUSES.has(response.status)) {
+      await waitForRetry(retryDelayMs);
+      return fetchWithTimeout(fetchImpl, url, options, timeoutMs);
     }
     return response;
   }
 
-  async function requestAnalytics(fetchImpl, period = "30d") {
+  async function requestAnalytics(fetchImpl, period = "30d", requestOptions = {}) {
     if (!supportedPeriods.has(period)) {
       throw new TypeError("A valid analytics date range is required.");
     }
@@ -73,7 +114,7 @@
       credentials: "include",
       headers: { Accept: "application/json" }
     };
-    const response = await fetchAnalyticsResponse(fetchImpl, url, options);
+    const response = await fetchAnalyticsResponse(fetchImpl, url, options, requestOptions);
     if (response.status === 401) {
       const error = new Error("Authentication is required.");
       error.status = 401;
@@ -103,7 +144,13 @@
     return data;
   }
 
-  function renderAnalytics(data, documentRef, ChartConstructor, existingCharts = new Map()) {
+  function renderAnalytics(
+    data,
+    documentRef,
+    ChartConstructor,
+    existingCharts = new Map(),
+    { chartsPending = false } = {}
+  ) {
     const trade = data.tradePerformance;
     const portfolio = data.portfolio;
     setText(documentRef, "winRate", formatPercent(trade.winRate));
@@ -152,27 +199,39 @@
     renderPerformanceTable(documentRef, "weekly", portfolio.weeklyPerformance || [], 4);
     renderPerformanceTable(documentRef, "monthly", portfolio.monthlyPerformance || [], 4);
 
-    const charts = new Map(existingCharts);
-    charts.set("equity", renderChart(
-      documentRef,
-      "equity",
-      portfolio.equityCurve,
-      ChartConstructor,
-      charts.get("equity")
-    ));
-    charts.set("drawdown", renderChart(
-      documentRef,
-      "drawdown",
-      portfolio.drawdownHistory,
-      ChartConstructor,
-      charts.get("drawdown")
-    ));
+    const charts = renderCharts(data, documentRef, ChartConstructor, existingCharts, chartsPending);
     renderDataQuality(documentRef, data.dataQuality);
     const updated = documentRef.querySelector("[data-analytics-updated]");
     if (updated) {
       updated.textContent = `Updated ${formatTimestamp(data.generatedAt)} · ${periodLabels.get(data.period) || periodLabels.get("30d")}`;
     }
     return charts;
+  }
+
+  function renderCharts(data, documentRef, ChartConstructor, existingCharts, chartsPending = false) {
+    const charts = new Map(existingCharts);
+    charts.set("equity", renderChart(
+      documentRef,
+      "equity",
+      data.portfolio.equityCurve,
+      ChartConstructor,
+      charts.get("equity"),
+      chartsPending
+    ));
+    charts.set("drawdown", renderChart(
+      documentRef,
+      "drawdown",
+      data.portfolio.drawdownHistory,
+      ChartConstructor,
+      charts.get("drawdown"),
+      chartsPending
+    ));
+    return charts;
+  }
+
+  function hasChartPoints(data) {
+    return [data?.portfolio?.equityCurve, data?.portfolio?.drawdownHistory]
+      .some((points) => Array.isArray(points) && points.length > 0);
   }
 
   function renderConfidenceTable(documentRef, buckets) {
@@ -309,7 +368,7 @@
     }
   }
 
-  function renderChart(documentRef, type, points, ChartConstructor, previousChart) {
+  function renderChart(documentRef, type, points, ChartConstructor, previousChart, pending = false) {
     const canvas = documentRef.querySelector(`[data-analytics-chart="${type}"]`);
     const emptyState = documentRef.querySelector(`[data-analytics-chart-empty="${type}"]`);
     previousChart?.destroy?.();
@@ -331,7 +390,9 @@
       }
       if (emptyState) {
         emptyState.hidden = false;
-        emptyState.textContent = "The portfolio chart is currently unavailable.";
+        emptyState.textContent = pending
+          ? "Loading chart…"
+          : "The portfolio chart is currently unavailable.";
       }
       return null;
     }
@@ -408,15 +469,84 @@
     element.hidden = issues.length === 0;
   }
 
+  function readCachedAnalytics(windowRef, period, now = Date.now()) {
+    try {
+      const raw = windowRef.sessionStorage?.getItem(CACHE_KEY_PREFIX + period);
+      const cached = raw ? JSON.parse(raw) : null;
+      if (!cached || typeof cached.savedAt !== "number" || !cached.data
+        || now - cached.savedAt > CACHE_MAX_AGE_MS || cached.data.period !== period
+        || !cached.data.tradePerformance || !cached.data.portfolio
+        || !Array.isArray(cached.data.portfolio.equityCurve)
+        || !Array.isArray(cached.data.aiPerformance?.confidenceBuckets)) {
+        return null;
+      }
+      return cached.data;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeCachedAnalytics(windowRef, period, data, now = Date.now()) {
+    try {
+      windowRef.sessionStorage?.setItem(
+        CACHE_KEY_PREFIX + period,
+        JSON.stringify({ savedAt: now, data })
+      );
+    } catch {
+      // Storage can be full or blocked; the page works without the cache.
+    }
+  }
+
   function startAnalytics({
     windowRef = window,
     documentRef = document,
     fetchImpl = windowRef.fetch.bind(windowRef),
-    ChartConstructor = windowRef.Chart
+    ChartConstructor = windowRef.Chart,
+    requestOptions = {}
   } = {}) {
     if (!documentRef.querySelector("[data-analytics-page]")) {
       return () => {};
     }
+    let chartLibrary = typeof ChartConstructor === "function" ? ChartConstructor : null;
+    let chartLoader = null;
+    const canLoadChartLibrary = () => !chartLibrary
+      && typeof windowRef.document?.createElement === "function"
+      && Boolean(windowRef.document.head);
+    // Chart.js is fetched only when there is something to draw, so a slow CDN never
+    // delays the figures and tables.
+    const loadChartLibrary = () => {
+      if (chartLibrary) {
+        return Promise.resolve(chartLibrary);
+      }
+      if (!canLoadChartLibrary()) {
+        return Promise.resolve(null);
+      }
+      chartLoader ||= new Promise((resolve) => {
+        const script = windowRef.document.createElement("script");
+        script.src = CHART_LIBRARY_URL;
+        script.async = true;
+        script.onload = () => {
+          chartLibrary = typeof windowRef.Chart === "function" ? windowRef.Chart : null;
+          resolve(chartLibrary);
+        };
+        script.onerror = () => resolve(null);
+        windowRef.document.head.append(script);
+      });
+      return chartLoader;
+    };
+    let latestData = null;
+    const show = (data) => {
+      latestData = data;
+      const chartsPending = !chartLibrary && hasChartPoints(data) && canLoadChartLibrary();
+      charts = renderAnalytics(data, documentRef, chartLibrary, charts, { chartsPending });
+      if (chartsPending) {
+        void loadChartLibrary().then((library) => {
+          if (!disposed && latestData === data) {
+            charts = renderCharts(data, documentRef, library, charts, false);
+          }
+        });
+      }
+    };
 
     const loading = documentRef.querySelector("[data-analytics-loading]");
     const error = documentRef.querySelector("[data-analytics-error]");
@@ -455,10 +585,15 @@
         error.hidden = true;
         error.textContent = "";
       }
-      const currentLoad = requestAnalytics(fetchImpl, period)
+      const cached = readCachedAnalytics(windowRef, period);
+      if (cached) {
+        show(cached);
+      }
+      const currentLoad = requestAnalytics(fetchImpl, period, requestOptions)
         .then((data) => {
           if (!disposed && currentSequence === requestSequence) {
-            charts = renderAnalytics(data, documentRef, ChartConstructor, charts);
+            writeCachedAnalytics(windowRef, period, data);
+            show(data);
           }
         })
         .catch((requestError) => {
@@ -467,6 +602,16 @@
           }
           if (requestError.status === 401 && typeof windowRef.location?.assign === "function") {
             windowRef.location.assign("/login.html?next=%2Fanalytics.html");
+            return;
+          }
+          if (cached) {
+            const updated = documentRef.querySelector("[data-analytics-updated]");
+            if (updated) {
+              updated.textContent = `Showing saved data from ${formatTimestamp(cached.generatedAt)}. The latest refresh failed.`;
+            }
+            if (retry) {
+              retry.hidden = false;
+            }
             return;
           }
           if (error) {
@@ -605,6 +750,7 @@
 
   return {
     formatDuration,
+    fetchAnalyticsResponse,
     renderAnalytics,
     requestAnalytics,
     startAnalytics

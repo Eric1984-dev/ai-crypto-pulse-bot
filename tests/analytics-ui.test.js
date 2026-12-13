@@ -187,18 +187,27 @@ test("analytics retries a rate-limited request once using Retry-After", async ()
 
 test("analytics load errors show HTTP status and request reference", async () => {
   const documentRef = createDocument();
+  let requests = 0;
   const windowRef = {
-    fetch: async () => ({
-      ok: false,
-      status: 503,
-      headers: { get: () => "analytics-request-123" }
-    }),
+    fetch: async () => {
+      requests += 1;
+      return {
+        ok: false,
+        status: 503,
+        headers: { get: () => "analytics-request-123" }
+      };
+    },
     addEventListener() {},
     removeEventListener() {},
     location: { assign() {} }
   };
-  const cleanup = analytics.startAnalytics({ windowRef, documentRef });
-  await new Promise((resolve) => setImmediate(resolve));
+  const cleanup = analytics.startAnalytics({
+    windowRef,
+    documentRef,
+    requestOptions: { retryDelayMs: 0 }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(requests, 2, "a 503 is retried once before the error is shown");
 
   const error = documentRef.querySelector("[data-analytics-error]");
   assert.equal(error.hidden, false);
@@ -316,4 +325,49 @@ test("analytics tables have accessible captions and scoped column headers", () =
     assert.ok(headers.length > 0);
     assert.ok(headers.every(([header]) => /\bscope="col"/.test(header)));
   }
+});
+
+test("analytics requests time out and retry once instead of loading forever", async () => {
+  let calls = 0;
+  const response = await analytics.fetchAnalyticsResponse(async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Promise(() => {});
+    }
+    return { ok: true, status: 200 };
+  }, "/api", {}, { timeoutMs: 10, retryDelayMs: 0 });
+  assert.equal(calls, 2);
+  assert.equal(response.status, 200);
+});
+
+test("analytics shows recent cached data immediately and keeps it when a refresh fails", async () => {
+  const documentRef = createDocument();
+  const store = new Map();
+  const sessionStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value)
+  };
+  let fail = false;
+  const windowRef = {
+    sessionStorage,
+    fetch: async () => fail
+      ? { ok: false, status: 500, headers: { get: () => null } }
+      : { ok: true, status: 200, async json() { return { data: buildAnalyticsData() }; } },
+    addEventListener() {},
+    removeEventListener() {},
+    location: { assign() {} }
+  };
+  const firstCleanup = analytics.startAnalytics({ windowRef, documentRef });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  firstCleanup();
+  assert.equal(store.size, 1);
+
+  const secondDocument = createDocument();
+  fail = true;
+  const cleanup = analytics.startAnalytics({ windowRef, documentRef: secondDocument });
+  assert.equal(secondDocument.querySelector('[data-analytics-value="winRate"]').textContent, "75%");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(secondDocument.querySelector("[data-analytics-error]").hidden, true);
+  assert.match(secondDocument.querySelector("[data-analytics-updated]").textContent, /saved data/);
+  cleanup();
 });

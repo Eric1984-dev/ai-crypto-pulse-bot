@@ -3,33 +3,52 @@ export const PAPER_STRATEGIES = Object.freeze([
     name: "CryptoPulse EMA 1h",
     version: "3.1.0-ema-1h",
     family: "ema",
-    priority: 1
+    priority: 1,
+    active: false
   }),
   Object.freeze({
     name: "CryptoPulse Donchian 1h Regime",
     version: "3.1.0-donchian-1h",
     family: "donchian",
-    priority: 2
+    priority: 2,
+    active: false
   }),
   Object.freeze({
     name: "CryptoPulse Cross-Sectional Momentum Daily",
     version: "3.1.1-xsmom-daily",
     family: "xsmom",
-    priority: 3
+    priority: 3,
+    active: false
   }),
   Object.freeze({
     name: "CryptoPulse Mean Reversion 15m",
     version: "3.1.0-meanrev-15m",
     family: "meanrev",
-    priority: 0
+    priority: 0,
+    active: false
   }),
   Object.freeze({
     name: "CryptoPulse Inventory Scalper 5m",
     version: "3.2.0-inventory-scalper",
     family: "inventory-scalper",
-    priority: 4
+    priority: 4,
+    active: false
+  }),
+  Object.freeze({
+    name: "CryptoPulse Crash Rebound 1h",
+    version: "3.3.0-crash-rebound",
+    family: "crash-rebound",
+    priority: 5,
+    active: true
   })
 ]);
+
+// Only active strategies may open new positions. Inactive strategies stay registered so
+// their history remains readable and any position they still hold keeps exit management.
+export const ACTIVE_PAPER_STRATEGIES = Object.freeze(PAPER_STRATEGIES.filter(({ active }) => active));
+export const ACTIVE_PAPER_STRATEGY_VERSIONS = Object.freeze(
+  ACTIVE_PAPER_STRATEGIES.map(({ version }) => version)
+);
 
 export const LEGACY_PAPER_STRATEGIES = Object.freeze([
   Object.freeze({ version: "3.0.0-ema-4h", family: "ema" }),
@@ -55,6 +74,24 @@ export const INVENTORY_SCALPER_MIN_DAILY_TURNOVER_EUR = 1_000_000;
 export const INVENTORY_SCALPER_MAX_SPREAD_PERCENT = 0.05;
 export const INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT = 0.5;
 export const INVENTORY_SCALPER_MAX_STOP_DISTANCE_PCT = 0.75;
+export const CRASH_REBOUND_STRATEGY_VERSION = "3.3.0-crash-rebound";
+// Research basis: docs/reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md
+export const CRASH_REBOUND_RULES = Object.freeze({
+  markets: Object.freeze([
+    "BTC-EUR", "ETH-EUR", "SOL-EUR", "XRP-EUR", "ADA-EUR", "LINK-EUR",
+    "DOGE-EUR", "LTC-EUR", "AVAX-EUR", "DOT-EUR", "BCH-EUR", "XLM-EUR"
+  ]),
+  drawdownLookbackHours: 72,
+  drawdownTriggerPct: 20,
+  armWindowHours: 72,
+  bouncePct: 3,
+  episodeCooldownHours: 72,
+  basketSize: 5,
+  trailingStopPct: 12,
+  hardStopPct: 10,
+  maxHoldHours: 72,
+  entryWindowMs: 60 * 60 * 1000
+});
 
 const STABLECOIN_BASES = new Set([
   "AEUR",
@@ -92,6 +129,8 @@ const DONCHIAN_STRATEGY = PAPER_STRATEGIES[1];
 const XSMOM_STRATEGY = PAPER_STRATEGIES[2];
 const MEANREV_STRATEGY = PAPER_STRATEGIES[3];
 const INVENTORY_SCALPER_STRATEGY = PAPER_STRATEGIES[4];
+const CRASH_REBOUND_STRATEGY = PAPER_STRATEGIES[5];
+const CRASH_REBOUND_MARKETS = new Set(CRASH_REBOUND_RULES.markets);
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
 );
@@ -108,6 +147,7 @@ export function analyzePaperStrategies({
   latestXsmomTradeAt = null,
   lastXsmomRebalanceAt = null,
   xsmomRebalanceClockMode = "legacy",
+  activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   now = new Date()
 }) {
   const analysisTime = readTime(now);
@@ -115,6 +155,10 @@ export function analyzePaperStrategies({
     || !(snapshotsBySymbol instanceof Map) || !Array.isArray(openPositions)) {
     throw new TypeError("Paper strategy inputs are invalid.");
   }
+  if (!Array.isArray(activeStrategyVersions)) {
+    throw new TypeError("The active paper strategy versions are invalid.");
+  }
+  const activeVersions = new Set(activeStrategyVersions);
   if (!["legacy", "persistent"].includes(xsmomRebalanceClockMode)) {
     throw new TypeError("The XSMOM rebalance clock mode is invalid.");
   }
@@ -149,8 +193,19 @@ export function analyzePaperStrategies({
           marketContexts
         });
       }
+      if (strategy.version === CRASH_REBOUND_STRATEGY.version) {
+        strategyState = Object.freeze({
+          marketContexts,
+          crashRebound: assessCrashRebound(marketContexts, openPositions, analysisTime)
+        });
+      }
       for (const context of contexts) {
         const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
+        if (!heldPosition && (!activeVersions.has(strategy.version)
+          || (strategy.version === CRASH_REBOUND_STRATEGY.version
+            && !CRASH_REBOUND_MARKETS.has(context.symbol)))) {
+          continue;
+        }
         strategyDecisions.push(createStrategyDecision(
           strategy,
           context,
@@ -231,6 +286,9 @@ function createMarketContext({ symbol, candles, snapshot, now }) {
 }
 
 function createStrategyDecision(strategy, context, heldPosition, strategyState) {
+  if (strategy.version === CRASH_REBOUND_STRATEGY.version) {
+    return analyzeCrashReboundStrategy(context, heldPosition, strategyState.crashRebound);
+  }
   if (strategy.version === MEANREV_STRATEGY.version) {
     return analyzeMeanRevStrategy(context, heldPosition);
   }
@@ -863,6 +921,188 @@ function rankXsmomMarkets(contexts) {
   }).filter(({ eligible }) => eligible)
     .sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol));
   return new Map(ranked.map(({ symbol }, index) => [symbol, index + 1]));
+}
+
+// Crash Rebound: after Bitcoin falls at least 20% below its 72-hour high, wait for a
+// confirmed bounce (a green hourly close at least 3% above the episode low), then buy
+// the strongest rebounders in a fixed liquid basket. Exits: 12% trailing stop on closed
+// hourly candles, 72-hour time stop (strategy SELL) and a 10% hard stop (exit policy).
+export function detectCrashReboundEpisode(btcHourlyCandles, now) {
+  const rules = CRASH_REBOUND_RULES;
+  const tail = contiguousTail(btcHourlyCandles, ONE_HOUR_MS);
+  if (tail.length < rules.drawdownLookbackHours + 1) {
+    return Object.freeze({ available: false, reason: "CRASH_REBOUND_BTC_DATA_UNAVAILABLE" });
+  }
+  if (!isFresh(tail.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, now)) {
+    return Object.freeze({ available: false, reason: "CRASH_REBOUND_STALE_BTC_CANDLES" });
+  }
+  let armed = null;
+  let cooldownUntil = Number.NEGATIVE_INFINITY;
+  let lastTrigger = null;
+  let drawdownPct = null;
+  for (let index = rules.drawdownLookbackHours - 1; index < tail.length; index += 1) {
+    const candle = tail[index];
+    const openTime = Date.parse(candle.timestamp);
+    let windowHigh = Number.NEGATIVE_INFINITY;
+    for (let cursor = index - rules.drawdownLookbackHours + 1; cursor <= index; cursor += 1) {
+      windowHigh = Math.max(windowHigh, tail[cursor].high);
+    }
+    drawdownPct = (candle.close / windowHigh - 1) * 100;
+    if (openTime < cooldownUntil) {
+      continue;
+    }
+    if (!armed && drawdownPct <= -rules.drawdownTriggerPct) {
+      armed = { at: openTime, low: candle.low };
+    }
+    if (!armed) {
+      continue;
+    }
+    armed.low = Math.min(armed.low, candle.low);
+    if (openTime - armed.at > rules.armWindowHours * ONE_HOUR_MS) {
+      armed = null;
+    } else if (candle.close >= armed.low * (1 + rules.bouncePct / 100)
+      && candle.close > candle.open) {
+      lastTrigger = { index, openTime, low: armed.low, drawdownPct };
+      armed = null;
+      cooldownUntil = openTime + rules.episodeCooldownHours * ONE_HOUR_MS;
+    }
+  }
+  const latest = tail.at(-1);
+  const latestCloseTime = Date.parse(latest.timestamp) + ONE_HOUR_MS;
+  const triggered = lastTrigger !== null
+    && lastTrigger.index === tail.length - 1
+    && now.getTime() - latestCloseTime <= rules.entryWindowMs;
+  return Object.freeze({
+    available: true,
+    reason: null,
+    triggered,
+    drawdownPct,
+    armed: armed !== null,
+    episodeLow: lastTrigger ? lastTrigger.low : armed ? armed.low : null,
+    triggerBarAt: lastTrigger ? new Date(lastTrigger.openTime).toISOString() : null
+  });
+}
+
+function assessCrashRebound(marketContexts, openPositions, now) {
+  const btc = contextLookup(marketContexts, "BTC-EUR");
+  const episode = btc
+    ? detectCrashReboundEpisode(btc.candles.get("1h").candles, now)
+    : Object.freeze({ available: false, reason: "CRASH_REBOUND_BTC_DATA_UNAVAILABLE" });
+  const positionOpen = openPositions.some(({ strategy_version: version }) =>
+    version === CRASH_REBOUND_STRATEGY_VERSION);
+  const lookback = CRASH_REBOUND_RULES.drawdownLookbackHours;
+  const ranked = [];
+  for (const symbol of CRASH_REBOUND_RULES.markets) {
+    const context = contextLookup(marketContexts, symbol);
+    if (!context || !context.eligible) {
+      continue;
+    }
+    const tail = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
+    if (tail.length < lookback + 1
+      || !isFresh(tail.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, now)) {
+      continue;
+    }
+    const window = tail.slice(-(lookback + 1));
+    const low = Math.min(...window.map((candle) => candle.low));
+    ranked.push({ symbol, reboundPct: (tail.at(-1).close / low - 1) * 100 });
+  }
+  ranked.sort((left, right) => right.reboundPct - left.reboundPct
+    || left.symbol.localeCompare(right.symbol));
+  return Object.freeze({
+    episode,
+    positionOpen,
+    ranks: new Map(ranked.map(({ symbol, reboundPct }, index) => [symbol, {
+      rank: index + 1,
+      reboundPct
+    }]))
+  });
+}
+
+function analyzeCrashReboundStrategy(context, heldPosition, state) {
+  const rules = CRASH_REBOUND_RULES;
+  const episode = state.episode;
+  const ranking = state.ranks.get(context.symbol) || null;
+  const indicators = {
+    btcDrawdownPct: episode.available ? round(episode.drawdownPct) : null,
+    btcDrawdownTriggerPct: rules.drawdownTriggerPct,
+    episodeArmed: episode.available ? episode.armed : null,
+    episodeLow: episode.available && episode.episodeLow !== null ? round(episode.episodeLow) : null,
+    triggerBarAt: episode.available ? episode.triggerBarAt : null,
+    rank: ranking ? ranking.rank : null,
+    reboundPct: ranking ? round(ranking.reboundPct) : null,
+    basketSize: rules.basketSize
+  };
+  if (heldPosition) {
+    return assessCrashReboundExit(context, heldPosition, indicators);
+  }
+  if (!context.eligible) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "WAIT", context.exclusionReason, indicators);
+  }
+  if (!episode.available) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "WAIT", episode.reason, indicators);
+  }
+  if (!episode.triggered) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD", "CRASH_REBOUND_NO_TRIGGER", indicators);
+  }
+  if (state.positionOpen) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD", "CRASH_REBOUND_EPISODE_ACTIVE", indicators);
+  }
+  if (!ranking || ranking.rank > rules.basketSize) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD", "CRASH_REBOUND_NOT_IN_BASKET", indicators);
+  }
+  return createDecision(CRASH_REBOUND_STRATEGY, context, "BUY", "CRASH_REBOUND_TRIGGERED", indicators);
+}
+
+function assessCrashReboundExit(context, heldPosition, indicators) {
+  const rules = CRASH_REBOUND_RULES;
+  const openedAt = heldPosition.created_at instanceof Date
+    ? heldPosition.created_at.getTime()
+    : Date.parse(heldPosition.created_at);
+  const entryPrice = finiteNumber(heldPosition.entry_price);
+  const tail = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
+  if (!Number.isFinite(openedAt) || entryPrice === null || entryPrice <= 0) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD",
+      "CRASH_REBOUND_POSITION_DATA_UNAVAILABLE", indicators);
+  }
+  if (tail.length === 0 || !isFresh(tail.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, context.now)) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD",
+      "CRASH_REBOUND_STALE_1H_CANDLES", indicators);
+  }
+  const entryBarOpen = Math.floor(openedAt / ONE_HOUR_MS) * ONE_HOUR_MS;
+  const sinceEntry = tail.filter(({ timestamp }) => Date.parse(timestamp) >= entryBarOpen);
+  const highWater = Math.max(entryPrice, ...sinceEntry.map(({ high }) => high));
+  const trailingStop = highWater * (1 - rules.trailingStopPct / 100);
+  const latestClose = tail.at(-1).close;
+  const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const exitIndicators = {
+    ...indicators,
+    highWaterPrice: round(highWater),
+    trailingStopPrice: round(trailingStop),
+    latestClose: round(latestClose),
+    heldHours: round(heldHours)
+  };
+  if (latestClose <= trailingStop) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "SELL",
+      "CRASH_REBOUND_TRAILING_STOP", exitIndicators);
+  }
+  if (heldHours >= rules.maxHoldHours) {
+    return createDecision(CRASH_REBOUND_STRATEGY, context, "SELL",
+      "CRASH_REBOUND_TIME_STOP", exitIndicators);
+  }
+  return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD",
+    "CRASH_REBOUND_POSITION_HELD", exitIndicators);
+}
+
+function contiguousTail(candles, intervalMs) {
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return [];
+  }
+  let start = candles.length - 1;
+  while (start > 0
+    && Date.parse(candles[start].timestamp) - Date.parse(candles[start - 1].timestamp) === intervalMs) {
+    start -= 1;
+  }
+  return candles.slice(start);
 }
 
 function createDecision(strategy, context, decision, reason, details) {
