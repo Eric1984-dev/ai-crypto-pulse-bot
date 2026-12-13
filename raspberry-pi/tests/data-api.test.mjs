@@ -191,6 +191,8 @@ function createRepositories(pool, logger = { error() {} }, dashboardOverrides = 
           openPositions: { count: 0, items: [] },
           openPositionAiStatus: { count: 0, items: [] },
           recentTrades: { count: 0, items: [] },
+          latestRejectedTrade: { symbol: "BTC-EUR", reason: "COOLDOWN_ACTIVE" },
+          tradingRegime: { regimeAvailable: true, regimeBullish: false },
           portfolioSnapshots: [],
           emergencyState: { status: "NORMAL" },
           lastMarketDataAt: null
@@ -603,6 +605,8 @@ test("market summary and dashboard expose bounded stored data without synthesizi
     });
     assert.equal(body.data.recentTrades.count, 0);
     assert.equal(body.data.emergencyState.status, "NORMAL");
+    assert.deepEqual(body.data.tradingRegime, { regimeAvailable: true, regimeBullish: false });
+    assert.equal(body.data.latestRejectedTrade.reason, "COOLDOWN_ACTIVE");
   });
 });
 

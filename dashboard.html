@@ -207,10 +207,6 @@
             <dd data-dashboard-value="glanceActiveStrategies">—</dd>
           </div>
           <div>
-            <dt>Paused strategies</dt>
-            <dd data-dashboard-value="glancePausedStrategies">—</dd>
-          </div>
-          <div>
             <dt>Open positions</dt>
             <dd data-dashboard-value="glanceOpenPositions">—</dd>
           </div>
@@ -386,17 +382,6 @@
           </ul>
           <p class="dashboard-muted">EMA and Donchian use closed 1-hour candles, XSMOM uses daily candles, and Inventory Scalper uses closed 5-minute and 1-hour candles plus a fresh snapshot. The existing exit monitor uses 1-minute candles for all strategies; 4-hour ATR exits apply only to the original three. All strategies use the paper portfolio; their separate position and budget limits, cooldowns, and risk checks can block a BUY signal.</p>
           <a class="dashboard-link" href="/analytics.html">View the strategy signal-to-trade funnel</a>
-        </details>
-        <details class="dashboard-panel dashboard-list-panel" aria-labelledby="disabled-strategies-heading">
-          <summary class="panel-heading">
-            <div>
-              <p class="eyebrow">Not trading</p>
-              <h2 id="disabled-strategies-heading">Switched-off strategies</h2>
-            </div>
-          </summary>
-          <ul class="dashboard-list strategy-list">
-            <li class="strategy-item strategy-item-meanrev"><strong>Mean Reversion 15m · 3.1.0-meanrev-15m</strong><span>Switched off for new purchases: it lost money in the paper results and none of the filters tested made it profitable. Positions it already holds are still managed by their stop-loss and trailing stop. It looked for oversold rebounds on closed 15-minute candles (Wilder RSI(14) below 30, volume above the previous 20-candle average, 24-hour turnover above €500,000, spread below 0.15%).</span></li>
-          </ul>
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">

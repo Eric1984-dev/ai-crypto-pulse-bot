@@ -79,9 +79,6 @@
     "Momentum daily",
     "Inventory Scalper 5m"
   ]);
-  const DISABLED_STRATEGIES = Object.freeze([
-    "Mean Reversion 15m (new purchases switched off)"
-  ]);
 
   function describeReason(code) {
     if (typeof code !== "string") {
@@ -136,7 +133,6 @@
 
   return Object.freeze({
     ACTIVE_STRATEGIES,
-    DISABLED_STRATEGIES,
     describeReason,
     describeStrategy,
     describeTradingStatus,

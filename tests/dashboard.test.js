@@ -86,7 +86,6 @@ function createDashboardDocument() {
     "[data-dashboard-value=\"glanceTradingStatus\"]",
     "[data-dashboard-value=\"glanceMarketTrend\"]",
     "[data-dashboard-value=\"glanceActiveStrategies\"]",
-    "[data-dashboard-value=\"glancePausedStrategies\"]",
     "[data-dashboard-value=\"glanceOpenPositions\"]",
     "[data-dashboard-value=\"glanceDailyPnl\"]",
     "[data-dashboard-value=\"glanceWeeklyPnl\"]",
@@ -213,7 +212,8 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
       }
     }
   };
-  dashboard.renderArchiveHealth(health, dashboardDocument);
+  const failureClock = { now: Date.parse("2026-11-06T12:00:00.000Z") };
+  dashboard.renderArchiveHealth(health, dashboardDocument, failureClock);
 
   assert.equal(elements.get("[data-dashboard-activity-status=\"ai-analysis\"]")[0].textContent, "Completed");
   assert.equal(elements.get("[data-dashboard-activity-status=\"paper-trading\"]")[0].textContent, "Skipped");
@@ -226,10 +226,18 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "2026-11-06T11:56:00.000Z");
   assert.match(elements.get("[data-dashboard-runtime-error]")[0].textContent, /AI_DECISION_WRITE_FAILED/);
   assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, false);
+  dashboard.renderArchiveHealth(health, dashboardDocument, {
+    now: Date.parse("2026-11-06T23:58:00.000Z")
+  });
+  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, false, "still shown at exactly 12h");
+  dashboard.renderArchiveHealth(health, dashboardDocument, {
+    now: Date.parse("2026-11-06T23:58:01.000Z")
+  });
+  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, true, "hidden after 12h");
   dashboard.renderArchiveHealth({
     ...health,
     runtime: { ...health.runtime, lastFailure: null }
-  }, dashboardDocument);
+  }, dashboardDocument, failureClock);
   assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, true);
   dashboard.renderArchiveHealth({
     ...health,
@@ -889,14 +897,8 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.doesNotMatch(strategyOverview[1], /meanrev/);
   assert.doesNotMatch(strategyOverview[1], /Mean Reversion/);
   assert.match(strategyOverview[1], /3\.2\.0-inventory-scalper/);
-  const disabledStrategies = html.match(
-    /<details class="dashboard-panel dashboard-list-panel" aria-labelledby="disabled-strategies-heading">([\s\S]*?)<\/details>/
-  );
-  assert.ok(disabledStrategies);
-  assert.doesNotMatch(disabledStrategies[0].match(/^<details[^>]*>/)[0], /\sopen(?:\s|>)/);
-  assert.match(disabledStrategies[1], /strategy-item-meanrev/);
-  assert.match(disabledStrategies[1], /3\.1\.0-meanrev-15m/);
-  assert.match(disabledStrategies[1], /Switched off for new purchases/);
+  assert.doesNotMatch(html, /disabled-strategies-heading|Switched-off strategies|Paused strategies|glancePausedStrategies/);
+  assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
   for (const strategy of ["ema", "donchian", "xsmom", "scalper"]) {
@@ -907,8 +909,6 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /risen over both the past 3 and 7 days/);
   assert.match(strategyOverview[1], /3-day gain is no more than 40%/);
   assert.match(strategyOverview[1], /only buys when Bitcoin and Ethereum are both above their own 50-day trend lines/);
-  assert.match(disabledStrategies[1], /Wilder RSI\(14\) below 30/);
-  assert.match(disabledStrategies[1], /turnover above €500,000, spread below 0\.15%/);
   assert.match(strategyOverview[1], /modeled \+0\.50% net target/);
   assert.match(strategyOverview[1], /30-minute time exits/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
@@ -1962,7 +1962,6 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
   assert.match(text("glanceTradingStatus"), /Market trend is negative.*Donchian and Momentum make no new purchases/);
   assert.match(text("glanceMarketTrend"), /^Negative/);
   assert.equal(text("glanceActiveStrategies"), "EMA 1h, Donchian 1h, Momentum daily, Inventory Scalper 5m");
-  assert.match(text("glancePausedStrategies"), /Mean Reversion 15m/);
   assert.equal(text("glanceOpenPositions"), "2");
   assert.equal(text("glanceDailyPnl"), "-€3.50");
   assert.equal(text("glanceWeeklyPnl"), "€12.25");

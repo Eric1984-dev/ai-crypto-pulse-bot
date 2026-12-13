@@ -503,6 +503,8 @@ export function registerDataRoutes(router, repositories, {
         openPositionAiStatus: accountData.openPositionAiStatus,
         nearBuyMarkets: { count: nearBuyMarkets.length, items: nearBuyMarkets },
         recentTrades: accountData.recentTrades,
+        latestRejectedTrade: accountData.latestRejectedTrade ?? null,
+        tradingRegime: accountData.tradingRegime ?? null,
         portfolioSnapshots: accountData.portfolioSnapshots,
         lastMarketDataAt: accountData.lastMarketDataAt || latestTimestamp(marketData),
         watchedMarkets: {

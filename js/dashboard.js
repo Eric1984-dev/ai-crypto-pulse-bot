@@ -177,7 +177,7 @@
   function renderArchiveHealth(
     health,
     documentRef,
-    { unavailable = false, cpuCriticalSamples = 0 } = {}
+    { unavailable = false, cpuCriticalSamples = 0, now = Date.now() } = {}
   ) {
     const statusFields = ["server", "postgresql", "database"];
     const serviceStates = [];
@@ -240,7 +240,7 @@
         ? `${formatGigabytes(diskUsedBytes)} used · ${formatGigabytes(diskTotalBytes)} total`
         : "—";
     }
-    renderRuntimeActivity(health, documentRef);
+    renderRuntimeActivity(health, documentRef, now);
     const modelElement = documentRef.querySelector("[data-archive-health=\"model\"]");
     const model = typeof system.model === "string" ? system.model.trim() : "";
     const validModel = model.length > 0 && model.length <= 128
@@ -1238,7 +1238,6 @@
     }));
     setText(documentRef, "glanceMarketTrend", plainLanguage.describeMarketTrend(regime));
     setText(documentRef, "glanceActiveStrategies", plainLanguage.ACTIVE_STRATEGIES.join(", "));
-    setText(documentRef, "glancePausedStrategies", plainLanguage.DISABLED_STRATEGIES.join(", "));
     setText(documentRef, "glanceOpenPositions", formatCount(openPositions.count));
     setText(documentRef, "glanceDailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
     setText(documentRef, "glanceWeeklyPnl", formatCurrency(portfolio.weeklyPnl), portfolio.weeklyPnl);
@@ -1268,7 +1267,9 @@
     }
   }
 
-  function renderRuntimeFailure(failure, documentRef) {
+  const RUNTIME_FAILURE_DISPLAY_MS = 12 * 60 * 60 * 1000;
+
+  function renderRuntimeFailure(failure, documentRef, nowMs = Date.now()) {
     const element = documentRef.querySelector("[data-dashboard-runtime-error]");
     if (!element) {
       return;
@@ -1280,7 +1281,10 @@
       && /^[A-Z0-9_]{1,48}$/.test(failure.code)
       && typeof failure.occurredAt === "string"
       && Number.isFinite(Date.parse(failure.occurredAt));
-    if (!validFailure) {
+    // Only show a runtime error for 12 hours; older ones are history, not news.
+    const recentFailure = validFailure
+      && nowMs - Date.parse(failure.occurredAt) <= RUNTIME_FAILURE_DISPLAY_MS;
+    if (!recentFailure) {
       element.textContent = "";
       element.hidden = true;
       return;
@@ -1289,10 +1293,10 @@
     element.hidden = false;
   }
 
-  function renderRuntimeActivity(health, documentRef) {
+  function renderRuntimeActivity(health, documentRef, nowMs) {
     const cycle = health && health.runtime && health.runtime.lastCycle;
     const runtime = health && health.runtime;
-    renderRuntimeFailure(runtime && runtime.lastFailure, documentRef);
+    renderRuntimeFailure(runtime && runtime.lastFailure, documentRef, nowMs);
     const cycleAt = cycle && typeof cycle.cycleAt === "string"
       && Number.isFinite(Date.parse(cycle.cycleAt))
       ? cycle.cycleAt
