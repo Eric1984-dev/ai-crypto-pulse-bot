@@ -132,6 +132,16 @@ fresh 24h turnover `price × volume > €500,000`, a valid bid/ask midpoint spre
 below 0.15%, at least 21 contiguous closed 15m candles, Wilder RSI(14) below
 30, and current volume strictly above the previous 20-candle mean.
 
+**Update 2026-12-13 (local code, not deployed):** new mean-reversion entries are
+switched off (`MEANREV_ENTRIES_ENABLED = false`; the engine returns HOLD with
+`MEANREV_ENTRIES_DISABLED` instead of BUY) and its portfolio reserve is `0`
+(`meanRevPortfolioReserve`), so any mean-reversion BUY that still reached the
+executor would be rejected as `MEANREV_BUDGET_EXHAUSTED`. Positions it already
+holds keep their stop-loss and trailing exits. The regular-strategy exposure cap
+stays at €1,100, so the freed reserve raises the available balance but not that
+cap. See the [change report](reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md). The allocation below describes the
+retired design.
+
 Its isolated allocation is at most two concurrent positions, €450 gross entry
 notional per position, and €900 of combined entry-cost-basis headroom. Regular
 strategies together are capped at seven positions and €1,100 of open
@@ -213,6 +223,20 @@ holdout.
 Regular-strategy entry cooldown: one hour after any paper trade for that
 market. Mean-reversion entries use a separate 30-minute cooldown based only on
 that strategy's own trades. SELL exits are not blocked by entry cooldowns.
+
+Loss cooldown (2026-12-13, local code, not deployed): after any SELL leg with a
+negative `realized_pnl` in a market, no strategy may open a new BUY in that
+market for 24 hours (`lossCooldownMs`). The existing one-hour and 30-minute
+cooldowns are unchanged. Rejections reuse the audited reason `COOLDOWN_ACTIVE`;
+no new reason code or migration was added. The cooldown is read from the
+trade ledger and is also set in memory when a loss exit happens in the same
+cycle.
+
+XSMOM regime gate (2026-12-13, local code, not deployed): XSMOM entries now
+require the same BTC and ETH daily-EMA50 regime as Donchian. Regime off gives
+HOLD with `BTC_ETH_REGIME_OFF`; missing or ineligible BTC/ETH data gives HOLD
+with `BTC_ETH_REGIME_DATA_UNAVAILABLE`. Held positions and XSMOM exits are
+unchanged.
 
 ---
 

@@ -226,12 +226,16 @@ test("1h Donchian breakout entries require both BTC and ETH daily EMA50 regimes"
 });
 
 test("daily cross-sectional momentum holds the top eight and exits at rank 9 or worse", () => {
-  const rows = Array.from({ length: 12 }, (_, index) =>
-    createMarketData(`COIN${String(index + 1).padStart(2, "0")}-EUR`, {
-      daily: "up"
-    })
-  );
-  rows.forEach(({ candles }, index) => {
+  const rows = [
+    ...Array.from({ length: 12 }, (_, index) =>
+      createMarketData(`COIN${String(index + 1).padStart(2, "0")}-EUR`, {
+        daily: "up"
+      })
+    ),
+    createMarketData("BTC-EUR", { daily: "up" }),
+    createMarketData("ETH-EUR", { daily: "up" })
+  ];
+  rows.slice(0, 12).forEach(({ candles }, index) => {
     candles.filter(({ interval }) => interval === "1d").forEach((candle, candleIndex) => {
       const close = 100 + candleIndex * (index + 1) * 0.03;
       candle.close = close;
@@ -286,7 +290,11 @@ test("XSMOM preserves the observed 32% winner and blocks only above the 40% entr
     });
 
     return decisionFor(
-      analyze([data]),
+      analyze([
+        data,
+        createMarketData("BTC-EUR", { daily: "up" }),
+        createMarketData("ETH-EUR", { daily: "up" })
+      ]),
       PAPER_STRATEGIES[2].version,
       "PUMP-EUR"
     );
@@ -434,13 +442,16 @@ test("mean-reversion buys oversold 15m RSI only with above-average volume", () =
   const result = analyze([data]);
   const decision = decisionFor(result, PAPER_STRATEGIES[3].version, "SOL-EUR");
 
-  assert.equal(decision.decision, "BUY");
+  assert.equal(decision.decision, "HOLD");
+  assert.match(decision.reason, /MEANREV_ENTRIES_DISABLED/);
   assert.ok(decision.indicators.rsi14 < 30);
   assert.equal(decision.indicators.volumeAboveAverage, true);
+  assert.equal(decision.indicators.reversalConfirmed, true);
 
   fifteenMinuteCandles.at(-1).volume = 100;
   const volumeBlocked = decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, "SOL-EUR");
   assert.equal(volumeBlocked.decision, "HOLD");
+  assert.match(volumeBlocked.reason, /MEANREV_ENTRY_NOT_CONFIRMED/);
   assert.equal(volumeBlocked.indicators.volumeAboveAverage, false);
 });
 
@@ -475,10 +486,10 @@ test("mean-reversion requires an oversold, high-volume candle to reclaim the pre
     PAPER_STRATEGIES[3].version,
     symbol
   );
-  assert.equal(eligible.decision, "BUY");
+  assert.equal(eligible.decision, "HOLD");
   assert.equal(eligible.indicators.reversalConfirmed, true);
   assert.ok(eligible.indicators.rsi14 > eligible.indicators.previousRsi14);
-  assert.match(eligible.reason, /REVERSAL_CONFIRMATION/);
+  assert.match(eligible.reason, /MEANREV_ENTRIES_DISABLED/);
 
   data.snapshot.volume = 5000;
   assert.match(decisionFor(analyze([data]), PAPER_STRATEGIES[3].version, symbol).reason,
@@ -586,4 +597,87 @@ test("Inventory Scalper fails closed for stale BTC regime data and stale 5m cand
   );
   assert.equal(candleBlocked.decision, "WAIT");
   assert.match(candleBlocked.reason, /INVENTORY_SCALPER_STALE_5M_CANDLES/);
+});
+
+test("XSMOM entries follow the same BTC and ETH daily EMA50 regime as Donchian", () => {
+  const target = createMarketData("SOL-EUR", { daily: "up" });
+  const bullish = [
+    target,
+    createMarketData("BTC-EUR", { daily: "up" }),
+    createMarketData("ETH-EUR", { daily: "up" })
+  ];
+  const xsmom = PAPER_STRATEGIES[2].version;
+  const donchian = PAPER_STRATEGIES[1].version;
+
+  const open = decisionFor(analyze(bullish), xsmom, "SOL-EUR");
+  assert.equal(open.decision, "BUY", open.reason);
+
+  const bearishBtc = [target, createMarketData("BTC-EUR", { daily: "down" }), bullish[2]];
+  const btcOff = decisionFor(analyze(bearishBtc), xsmom, "SOL-EUR");
+  assert.equal(btcOff.decision, "HOLD");
+  assert.match(btcOff.reason, /BTC_ETH_REGIME_OFF/);
+  assert.equal(btcOff.indicators.regimeBullish, false);
+  assert.equal(btcOff.indicators.btcAboveDailyEma50, false);
+  assert.equal(btcOff.indicators.ethAboveDailyEma50, true);
+
+  const bearishEth = [target, bullish[1], createMarketData("ETH-EUR", { daily: "down" })];
+  assert.match(decisionFor(analyze(bearishEth), xsmom, "SOL-EUR").reason, /BTC_ETH_REGIME_OFF/);
+
+  const sameRegime = decisionFor(analyze(bearishBtc), donchian, "SOL-EUR");
+  assert.match(sameRegime.reason, /BTC_ETH_REGIME_OFF/);
+});
+
+test("XSMOM holds with the Donchian data-unavailable code when BTC or ETH is missing", () => {
+  const xsmom = PAPER_STRATEGIES[2].version;
+  const missing = decisionFor(
+    analyze([createMarketData("SOL-EUR", { daily: "up" })]),
+    xsmom,
+    "SOL-EUR"
+  );
+  assert.equal(missing.decision, "HOLD");
+  assert.match(missing.reason, /BTC_ETH_REGIME_DATA_UNAVAILABLE/);
+  assert.equal(missing.indicators.regimeAvailable, false);
+
+  const staleEth = createMarketData("ETH-EUR", { daily: "up", staleHourly: true });
+  const withStale = decisionFor(
+    analyze([
+      createMarketData("SOL-EUR", { daily: "up" }),
+      createMarketData("BTC-EUR", { daily: "up" }),
+      staleEth
+    ]),
+    xsmom,
+    "SOL-EUR"
+  );
+  assert.equal(withStale.decision, "HOLD");
+  assert.match(withStale.reason, /BTC_ETH_REGIME_DATA_UNAVAILABLE/);
+});
+
+test("the XSMOM regime gate does not change exits of held positions", () => {
+  const xsmom = PAPER_STRATEGIES[2].version;
+  const rows = [
+    createMarketData("SOL-EUR", { daily: "up" }),
+    createMarketData("BTC-EUR", { daily: "down" }),
+    createMarketData("ETH-EUR", { daily: "down" })
+  ];
+  const held = decisionFor(
+    analyze(rows, { openPositions: [{ symbol: "SOL-EUR", strategy_version: xsmom }] }),
+    xsmom,
+    "SOL-EUR"
+  );
+  assert.equal(held.decision, "HOLD");
+  assert.match(held.reason, /XSMOM_HYSTERESIS_HOLD/);
+});
+
+test("mean-reversion keeps managing held positions while new entries stay disabled", () => {
+  const data = createMarketData("SOL-EUR");
+  data.snapshot.captured_at = new Date(NOW.getTime() - 5_000);
+  const held = decisionFor(
+    analyze([data], {
+      openPositions: [{ symbol: "SOL-EUR", strategy_version: PAPER_STRATEGIES[3].version }]
+    }),
+    PAPER_STRATEGIES[3].version,
+    "SOL-EUR"
+  );
+  assert.equal(held.decision, "HOLD");
+  assert.match(held.reason, /MEANREV_POSITION_HELD/);
 });

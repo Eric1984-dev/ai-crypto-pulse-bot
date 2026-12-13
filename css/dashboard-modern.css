@@ -1,0 +1,386 @@
+/* Dashboard-only modern theme. Loaded after styles.css and scoped to body.dashboard-modern. */
+
+body.dashboard-modern {
+  --dm-bg: #0a0e17;
+  --dm-card: rgb(255 255 255 / 4%);
+  --dm-card-strong: rgb(255 255 255 / 6.5%);
+  --dm-line: rgb(255 255 255 / 8%);
+  --dm-line-strong: rgb(255 255 255 / 14%);
+  --dm-text: #eef2fa;
+  --dm-muted: #93a0b8;
+  --dm-radius: 18px;
+  --dm-glow: rgb(91 156 255 / 22%);
+  --surface: #131a28;
+  --surface-raised: #182033;
+  --border: var(--dm-line);
+  --muted: var(--dm-muted);
+  --accent: #6aa6ff;
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  color: var(--dm-text);
+  background:
+    radial-gradient(900px 520px at 8% -8%, rgb(91 156 255 / 16%), transparent 62%),
+    radial-gradient(780px 480px at 100% 0%, rgb(52 211 153 / 10%), transparent 60%),
+    var(--dm-bg);
+  background-attachment: fixed;
+}
+
+/* Header */
+body.dashboard-modern .site-header {
+  border-bottom: 1px solid var(--dm-line);
+  background: rgb(10 14 23 / 72%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+body.dashboard-modern .header-inner,
+body.dashboard-modern .footer-inner,
+body.dashboard-modern .page-shell {
+  width: min(1240px, calc(100% - 40px));
+}
+
+body.dashboard-modern .header-inner {
+  min-height: 68px;
+}
+
+body.dashboard-modern .brand {
+  letter-spacing: -0.02em;
+}
+
+body.dashboard-modern .brand-mark {
+  border-radius: 10px;
+}
+
+body.dashboard-modern .paper-mode-badge {
+  border-color: rgb(251 191 36 / 40%);
+  background: rgb(251 191 36 / 10%);
+}
+
+body.dashboard-modern .nav-trigger {
+  border-radius: 999px;
+  border-color: var(--dm-line-strong);
+  background: var(--dm-card);
+}
+
+body.dashboard-modern .nav-menu {
+  border: 1px solid var(--dm-line-strong);
+  border-radius: 14px;
+  background: rgb(16 22 35 / 94%);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
+}
+
+/* Page grid */
+body.dashboard-modern .dashboard-shell {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+  padding-block: 22px 72px;
+}
+
+body.dashboard-modern .dashboard-shell > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+body.dashboard-modern .dashboard-shell > p:empty,
+body.dashboard-modern .dashboard-shell > [hidden] {
+  display: none;
+}
+
+@media (min-width: 1040px) {
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
+    grid-column: 1 / span 7;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-glance {
+    grid-column: 8 / -1;
+    grid-row: span 1;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
+    grid-column: 1 / span 5;
+  }
+
+  body.dashboard-modern .dashboard-shell > .chart-panel {
+    grid-column: 6 / -1;
+  }
+}
+
+/* Cards */
+body.dashboard-modern .metric-card,
+body.dashboard-modern .dashboard-panel,
+body.dashboard-modern .dashboard-extra-metrics,
+body.dashboard-modern .glance-list,
+body.dashboard-modern .realtime-status {
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius);
+  background: var(--dm-card);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 5%) inset, 0 18px 40px rgb(0 0 0 / 28%);
+  backdrop-filter: blur(10px);
+}
+
+body.dashboard-modern .dashboard-panel {
+  padding: 20px;
+}
+
+body.dashboard-modern .section-heading,
+body.dashboard-modern .panel-heading {
+  margin-bottom: 14px;
+}
+
+body.dashboard-modern .eyebrow {
+  color: #7fb0ff;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+}
+
+body.dashboard-modern h2 {
+  letter-spacing: -0.02em;
+}
+
+/* KPI cards */
+body.dashboard-modern .dashboard-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body.dashboard-modern .metric-card {
+  min-height: 112px;
+  padding: 16px 18px;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+body.dashboard-modern .metric-card:hover {
+  border-color: var(--dm-line-strong);
+  transform: translateY(-1px);
+}
+
+body.dashboard-modern .metric-card-primary {
+  border: 1px solid rgb(106 166 255 / 40%);
+  border-top: 1px solid rgb(106 166 255 / 40%);
+  background: linear-gradient(150deg, rgb(106 166 255 / 20%), rgb(106 166 255 / 5%) 70%);
+  box-shadow: 0 0 0 1px rgb(106 166 255 / 10%) inset, 0 18px 40px rgb(0 0 0 / 30%), 0 0 36px var(--dm-glow);
+}
+
+body.dashboard-modern .metric-card[data-value-tone="positive"],
+body.dashboard-modern .metric-card[data-value-tone="negative"] {
+  border-top: 1px solid var(--dm-line);
+}
+
+body.dashboard-modern .metric-card[data-value-tone="positive"] {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 5%) inset, 0 18px 40px rgb(0 0 0 / 28%), 0 0 26px rgb(52 211 153 / 10%);
+}
+
+body.dashboard-modern .metric-card[data-value-tone="negative"] {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 5%) inset, 0 18px 40px rgb(0 0 0 / 28%), 0 0 26px rgb(255 96 120 / 10%);
+}
+
+body.dashboard-modern .metric-card dt {
+  color: var(--dm-muted);
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+}
+
+body.dashboard-modern .metric-card dd {
+  font-size: clamp(22px, 3.2vw, 30px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+body.dashboard-modern .dashboard-extra-metrics > summary {
+  color: var(--dm-muted);
+}
+
+/* At a glance hero */
+body.dashboard-modern .dashboard-glance {
+  position: relative;
+}
+
+body.dashboard-modern .glance-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  padding: 18px 20px;
+  border-color: rgb(106 166 255 / 28%);
+  background: linear-gradient(160deg, rgb(106 166 255 / 11%), rgb(255 255 255 / 3%) 60%);
+}
+
+body.dashboard-modern .glance-list dt {
+  color: var(--dm-muted);
+  font-size: 10.5px;
+}
+
+body.dashboard-modern .glance-list dd {
+  color: var(--dm-text);
+  font-size: 13.5px;
+}
+
+body.dashboard-modern .glance-list > .glance-wide:first-child dd {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+body.dashboard-modern .glance-list [data-value-tone] {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Activity strip */
+body.dashboard-modern .activity-strip {
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius);
+  background: var(--dm-card);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 24%);
+}
+
+body.dashboard-modern .activity-strip dt {
+  color: var(--dm-muted);
+}
+
+body.dashboard-modern .activity-strip[data-agent-state="error"] {
+  border-color: rgb(255 96 120 / 45%);
+  background: linear-gradient(105deg, rgb(255 96 120 / 14%), rgb(255 255 255 / 3%));
+}
+
+body.dashboard-modern .activity-note {
+  color: var(--dm-muted);
+}
+
+/* Pi health chip */
+body.dashboard-modern .dashboard-pi-health {
+  margin-bottom: 0;
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+}
+
+body.dashboard-modern .dashboard-pi-health[data-state="normal"] {
+  border-color: rgb(52 211 153 / 32%);
+  background: rgb(52 211 153 / 9%);
+}
+
+/* Status pills */
+body.dashboard-modern .status-pill {
+  min-height: 26px;
+  border-color: var(--dm-line-strong);
+  background: var(--dm-card-strong);
+}
+
+/* Agent brain: unchanged artwork and animation, blended into the card */
+body.dashboard-modern .status-panel {
+  overflow: hidden;
+}
+
+body.dashboard-modern .agent-brain {
+  margin-top: 6px;
+  border-radius: 16px;
+}
+
+body.dashboard-modern .agent-brain-stage {
+  width: min(100%, 460px);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
+  box-shadow: none;
+  -webkit-mask-image: radial-gradient(circle at center, #000 58%, rgb(0 0 0 / 0%) 98%);
+  mask-image: radial-gradient(circle at center, #000 58%, rgb(0 0 0 / 0%) 98%);
+}
+
+body.dashboard-modern .agent-status-monitor {
+  margin-top: 10px;
+  border: 1px solid var(--dm-line);
+  border-radius: 14px;
+  background: var(--dm-card);
+}
+
+body.dashboard-modern .agent-status-title {
+  color: #8fbaff;
+}
+
+body.dashboard-modern .archive-health-panel {
+  margin-top: 10px;
+}
+
+/* Lists, collapsible panels */
+body.dashboard-modern .dashboard-grid-lists {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading {
+  margin-bottom: 0;
+  border-radius: 12px;
+}
+
+body.dashboard-modern .dashboard-list-panel[open] > .panel-heading {
+  margin-bottom: 12px;
+}
+
+body.dashboard-modern .dashboard-list > li {
+  border-color: var(--dm-line);
+}
+
+body.dashboard-modern .strategy-list > .strategy-item {
+  border-radius: 12px;
+}
+
+body.dashboard-modern .dashboard-muted,
+body.dashboard-modern .dashboard-empty {
+  color: var(--dm-muted);
+}
+
+body.dashboard-modern .dashboard-link {
+  color: #8fbaff;
+}
+
+/* Chart card fills the row next to the brain */
+body.dashboard-modern .chart-panel {
+  align-self: stretch;
+  min-height: 0;
+}
+
+/* Footer */
+body.dashboard-modern .site-footer {
+  border-top: 1px solid var(--dm-line);
+  background: transparent;
+}
+
+/* Narrow screens: one column, tighter spacing */
+@media (max-width: 1039px) {
+  body.dashboard-modern .dashboard-shell {
+    gap: 14px;
+  }
+}
+
+@media (max-width: 560px) {
+  body.dashboard-modern .header-inner,
+  body.dashboard-modern .footer-inner,
+  body.dashboard-modern .page-shell {
+    width: calc(100% - 24px);
+  }
+
+  body.dashboard-modern .dashboard-panel {
+    padding: 16px;
+  }
+
+  body.dashboard-modern .glance-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.dashboard-modern .agent-brain-stage {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.dashboard-modern .metric-card {
+    transition: none;
+  }
+
+  body.dashboard-modern .metric-card:hover {
+    transform: none;
+  }
+}

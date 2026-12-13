@@ -251,6 +251,9 @@ test("dashboard repository reads only the standalone system portfolio and bounde
     assert.equal(result.portfolio.realizedPnl, 9);
     assert.equal(result.portfolio.unrealizedPnl, 10);
     assert.equal(result.portfolio.winRate, 100);
+    assert.equal(result.portfolio.weeklyPnl, 9);
+    assert.equal(result.latestRejectedTrade, null);
+    assert.equal(result.tradingRegime, null);
     assert.equal(result.openPositions.items[0].current_market_price, 50600);
     assert.equal(result.openPositionAiStatus.items[0].amount, 0.02);
     assert.equal(result.openPositionAiStatus.items[0].entry_price, 50000);
@@ -1531,6 +1534,67 @@ test("Inventory Scalper metadata follows position attribution through analytics,
     );
     assert.equal(exportedAttempt.strategy_version, "3.2.0-inventory-scalper");
     assert.equal(exportedAttempt.target_price, 102);
+  } finally {
+    await database.close();
+  }
+});
+
+test("dashboard repository adds weekly P&L, the latest rejected trade, and the BTC/ETH regime", async () => {
+  const database = await createDatabase();
+  try {
+    await database.exec(`
+      INSERT INTO public."AI_Crypto_Bot_Trades"
+        (id, portfolio_id, ai_decision_id, symbol, side, price, quantity, fees, realized_pnl, created_at)
+      VALUES ('00000000-0000-4000-8000-000000000401',
+        '00000000-0000-4000-8000-000000000200',
+        '00000000-0000-4000-8000-000000000700', 'ETH-EUR', 'SELL', 100, 1, 1, -4,
+        NOW() - INTERVAL '6 days'),
+        ('00000000-0000-4000-8000-000000000402',
+        '00000000-0000-4000-8000-000000000200',
+        '00000000-0000-4000-8000-000000000700', 'ADA-EUR', 'SELL', 100, 1, 1, -100,
+        NOW() - INTERVAL '8 days');
+      INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+        (id, symbol, decision, confidence, reason, indicators, strategy_name, strategy_version, created_at)
+      VALUES
+        ('00000000-0000-4000-8000-000000000710', 'BTC-EUR', 'HOLD', 0,
+         'BTC_ETH_REGIME_OFF: Donchian.',
+         '{"regimeAvailable": true, "regimeBullish": false}',
+         'CryptoPulse Donchian 1h Regime', '3.1.0-donchian-1h', NOW() - INTERVAL '2 minutes'),
+        ('00000000-0000-4000-8000-000000000711', 'BTC-EUR', 'HOLD', 0,
+         'BTC_ETH_REGIME_OFF: Donchian.',
+         '{"regimeAvailable": true, "regimeBullish": true}',
+         'CryptoPulse Donchian 1h Regime', '3.1.0-donchian-1h', NOW() - INTERVAL '30 minutes');
+      INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (
+        id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
+        confidence, decision_at, evaluated_at, outcome, reason_code, trade_id,
+        strategy_version
+      )
+      VALUES
+        ('00000000-0000-4000-8000-000000000910', '00000000-0000-4000-8000-000000000911',
+         '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000000700',
+         'ALGO-EUR', 'BUY', 80, NOW(), NOW() - INTERVAL '10 minutes', 'SKIPPED',
+         'MAX_OPEN_POSITIONS', NULL, '3.1.1-xsmom-daily'),
+        ('00000000-0000-4000-8000-000000000912', '00000000-0000-4000-8000-000000000913',
+         '00000000-0000-4000-8000-000000000200', '00000000-0000-4000-8000-000000000700',
+         'PEPE-EUR', 'BUY', 80, NOW(), NOW() - INTERVAL '1 minute', 'SKIPPED',
+         'COOLDOWN_ACTIVE', NULL, '3.1.0-ema-1h');
+    `);
+    const repository = new DashboardRepository({
+      async connect() {
+        return { query: database.query.bind(database), release() {} };
+      }
+    }, { logger: { error() {} } });
+
+    const result = await repository.getSystemDashboardData();
+
+    assert.equal(result.portfolio.weeklyPnl, 5);
+    assert.equal(result.latestRejectedTrade.symbol, "PEPE-EUR");
+    assert.equal(result.latestRejectedTrade.reason_code, "COOLDOWN_ACTIVE");
+    assert.equal(result.latestRejectedTrade.strategy_version, "3.1.0-ema-1h");
+    assert.deepEqual(
+      { ...result.tradingRegime, evaluatedAt: undefined },
+      { regimeAvailable: true, regimeBullish: false, evaluatedAt: undefined }
+    );
   } finally {
     await database.close();
   }

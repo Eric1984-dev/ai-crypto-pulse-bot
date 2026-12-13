@@ -454,7 +454,11 @@ const COOLDOWN_SQL = `
          MAX(trade.created_at) AS latest_trade_at,
          MAX(trade.created_at) FILTER (
            WHERE trade.strategy_version = $3::text
-         ) AS latest_meanrev_trade_at
+         ) AS latest_meanrev_trade_at,
+         MAX(trade.created_at) FILTER (
+           WHERE trade.side = 'SELL'
+             AND trade.realized_pnl < 0
+         ) AS latest_loss_exit_at
   FROM public."AI_Crypto_Bot_Trades" AS trade
   WHERE trade.portfolio_id = $1
     AND trade.symbol = ANY($2::text[])
@@ -1220,7 +1224,7 @@ export class PaperTradingRepository {
       throw new TypeError("A supported mean-reversion strategy version is required.");
     }
     if (symbols.length === 0) {
-      return { all: new Map(), meanRev: new Map() };
+      return { all: new Map(), meanRev: new Map(), lossExit: new Map() };
     }
     const result = await client.query(COOLDOWN_SQL, [
       portfolioId,
@@ -1229,9 +1233,16 @@ export class PaperTradingRepository {
     ]);
     const all = new Map();
     const meanRev = new Map();
+    const lossExit = new Map();
     for (const row of result.rows) {
       const symbol = requireSymbol(row.symbol);
       all.set(symbol, requireTimestamp(row.latest_trade_at, "trade timestamp"));
+      if (row.latest_loss_exit_at !== null && row.latest_loss_exit_at !== undefined) {
+        lossExit.set(
+          symbol,
+          requireTimestamp(row.latest_loss_exit_at, "loss exit timestamp")
+        );
+      }
       if (row.latest_meanrev_trade_at !== null) {
         meanRev.set(
           symbol,
@@ -1239,7 +1250,7 @@ export class PaperTradingRepository {
         );
       }
     }
-    return { all, meanRev };
+    return { all, meanRev, lossExit };
   }
 
   async quoteBuy(client, {

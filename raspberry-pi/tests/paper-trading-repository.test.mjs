@@ -129,7 +129,7 @@ test("paper repository quotes bounded buys with strategy-specific fees and slipp
   }
 });
 
-test("paper repository returns independent global and mean-reversion cooldowns", async () => {
+test("paper repository returns independent global, mean-reversion and loss-exit cooldowns", async () => {
   const database = new PGlite();
   try {
     await database.exec(`
@@ -137,17 +137,23 @@ test("paper repository returns independent global and mean-reversion cooldowns",
         portfolio_id uuid NOT NULL,
         symbol text NOT NULL,
         strategy_version text NOT NULL,
+        side text NOT NULL,
+        realized_pnl numeric,
         created_at timestamptz NOT NULL
       );
       INSERT INTO public."AI_Crypto_Bot_Trades"
-        (portfolio_id, symbol, strategy_version, created_at)
+        (portfolio_id, symbol, strategy_version, side, realized_pnl, created_at)
       VALUES
         ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', '3.1.0-ema-1h',
-          '2026-01-01T10:00:00Z'),
+          'BUY', NULL, '2026-01-01T10:00:00Z'),
         ('00000000-0000-4000-8000-000000000001', 'BTC-EUR', '3.1.0-meanrev-15m',
-          '2026-01-01T10:30:00Z'),
+          'SELL', 1.5, '2026-01-01T10:30:00Z'),
         ('00000000-0000-4000-8000-000000000001', 'ETH-EUR', '3.1.0-xsmom-daily',
-          '2026-01-01T10:15:00Z');
+          'SELL', -2.5, '2026-01-01T09:00:00Z'),
+        ('00000000-0000-4000-8000-000000000001', 'ETH-EUR', '3.1.0-xsmom-daily',
+          'BUY', NULL, '2026-01-01T10:15:00Z'),
+        ('00000000-0000-4000-8000-000000000001', 'SOL-EUR', '3.1.0-ema-1h',
+          'SELL', 0, '2026-01-01T08:00:00Z');
     `);
     const repository = new PaperTradingRepository({
       connect: async () => ({
@@ -158,15 +164,19 @@ test("paper repository returns independent global and mean-reversion cooldowns",
     const cooldowns = await repository.listCooldowns(
       { query: database.query.bind(database) },
       "00000000-0000-4000-8000-000000000001",
-      ["BTC-EUR", "ETH-EUR"]
+      ["BTC-EUR", "ETH-EUR", "SOL-EUR"]
     );
 
     assert.deepEqual(cooldowns.all, new Map([
       ["BTC-EUR", new Date("2026-01-01T10:30:00.000Z")],
-      ["ETH-EUR", new Date("2026-01-01T10:15:00.000Z")]
+      ["ETH-EUR", new Date("2026-01-01T10:15:00.000Z")],
+      ["SOL-EUR", new Date("2026-01-01T08:00:00.000Z")]
     ]));
     assert.deepEqual(cooldowns.meanRev, new Map([
       ["BTC-EUR", new Date("2026-01-01T10:30:00.000Z")]
+    ]));
+    assert.deepEqual(cooldowns.lossExit, new Map([
+      ["ETH-EUR", new Date("2026-01-01T09:00:00.000Z")]
     ]));
   } finally {
     await database.close();

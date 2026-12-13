@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createPaperTradingDatabaseConfig,
   createPaperTradingService,
+  PAPER_TRADING_RULES,
   createTradeIdempotencyKey,
   createPositionExitIdempotencyKey,
   createPositionPartialProfitIdempotencyKey
@@ -252,8 +253,8 @@ function makeService(repository, logs = [], tradeNotifier = null) {
   });
 }
 
-test("mean-reversion uses its own cooldown, position cap, taker fee, and quote budget", async () => {
-  let quoteInput;
+test("mean-reversion BUY decisions are rejected because its portfolio reserve is zero", async () => {
+  assert.equal(PAPER_TRADING_RULES.meanRevPortfolioReserve, 0);
   const portfolioState = {
     startingBalance: "2000",
     availableBalance: "2000",
@@ -275,30 +276,15 @@ test("mean-reversion uses its own cooldown, position cap, taker fee, and quote b
       ask: "100.05",
       captured_at: new Date(NOW.getTime() - 5 * 1000)
     }],
-    refreshPortfolioState: async () => portfolioState,
-    listCooldowns: async () => ({
-      all: new Map([[SYMBOL, NOW]]),
-      meanRev: new Map()
-    }),
-    quoteBuy: async (_client, input) => {
-      quoteInput = input;
-      return {
-        amount: "4.48",
-        execution_price: "100.1",
-        entry_price: "100.25015",
-        cash_required: "449.120672",
-        affordable: true
-      };
-    }
+    refreshPortfolioState: async () => portfolioState
   });
 
   const result = await makeService(repository).run();
 
-  assert.equal(result.tradesExecuted, 1);
-  assert.equal(quoteInput.availableBalance, "2000.000000000000");
-  assert.equal(quoteInput.maxNotional, "450.000000000000");
-  assert.equal(quoteInput.feeRate, 0.0025);
-  assert.equal(quoteInput.slippageRate, 0.001);
+  assert.equal(result.tradesExecuted, 0);
+  assert.equal(repository.auditAttempts[0].outcome, "SKIPPED");
+  assert.equal(repository.auditAttempts[0].reasonCode, "MEANREV_BUDGET_EXHAUSTED");
+  assert.deepEqual(repository.calls, []);
 });
 
 test("mean-reversion skips execution when its market quote is older than fifteen seconds", async () => {
@@ -325,66 +311,7 @@ test("mean-reversion skips execution when its market quote is older than fifteen
   assert.deepEqual(repository.calls, []);
 });
 
-test("mean-reversion reserve accounts for entry fees when sizing a later position", async () => {
-  let quoteInput;
-  const portfolioState = {
-    startingBalance: "2000",
-    availableBalance: "1549.325",
-    portfolioValue: "2000",
-    peakValue: "2000",
-    dailyStartValue: "2000",
-    openPositions: 1
-  };
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeDecision({
-      strategy_name: PAPER_STRATEGIES[3].name,
-      strategy_version: PAPER_STRATEGIES[3].version
-    })],
-    listOpenPositions: async () => [{
-      id: "00000000-0000-4000-8000-000000000103",
-      symbol: "ETH-EUR",
-      amount: "4.5",
-      entry_price: "100.15",
-      current_price: "100",
-      high_water_price: "100",
-      trailing_stop_price: null,
-      last_exit_checked_at: NOW,
-      created_at: NOW,
-      strategy_version: PAPER_STRATEGIES[3].version
-    }],
-    listMarketData: async () => [SYMBOL, "ETH-EUR"].map((symbol) => ({
-      symbol,
-      price: "100",
-      volume: "6000",
-      bid: "99.95",
-      ask: "100.05",
-      captured_at: NOW
-    })),
-    refreshPortfolioState: async () => portfolioState,
-    listCooldowns: async () => ({ all: new Map(), meanRev: new Map() }),
-    quoteBuy: async (_client, input) => {
-      quoteInput = input;
-      return {
-        amount: "4.48",
-        execution_price: "100.1",
-        entry_price: "100.25015",
-        cash_required: "449.120672",
-        affordable: true
-      };
-    }
-  });
-
-  const result = await makeService(repository).run();
-
-  assert.equal(
-    result.tradesExecuted,
-    1,
-    JSON.stringify(repository.auditAttempts.map(({ reasonCode }) => reasonCode))
-  );
-  assert.ok(Math.abs(Number(quoteInput.maxNotional) - 449.325 / 1.0025) < 1e-10);
-});
-
-test("regular strategies leave the €900 mean-reversion reserve untouched", async () => {
+test("regular strategies can use the full balance now that the mean-reversion reserve is zero", async () => {
   let quoteInput;
   const portfolioState = {
     startingBalance: "2000",
@@ -411,7 +338,7 @@ test("regular strategies leave the €900 mean-reversion reserve untouched", asy
   const result = await makeService(repository).run();
 
   assert.equal(result.tradesExecuted, 1);
-  assert.equal(quoteInput.availableBalance, "1100.000000000000");
+  assert.equal(quoteInput.availableBalance, "2000.000000000000");
   assert.equal(quoteInput.maxNotional, "200.000000000000");
   assert.equal(quoteInput.feeRate, 0.0025);
 });
@@ -1556,6 +1483,13 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
         [SYMBOL, new Date(NOW.getTime() - 60 * 1000)]
       ])
     }],
+    ["loss cooldown within 24 hours", "COOLDOWN_ACTIVE", {
+      listCooldowns: async () => ({
+        all: new Map(),
+        meanRev: new Map(),
+        lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 23 * 60 * 60 * 1000)]])
+      })
+    }],
     ["emergency pause", "TRADING_PAUSED", {
       getLatestEmergencyStatus: async () => "PAUSED"
     }],
@@ -1838,5 +1772,47 @@ test("paper trading surfaces audit-write failures instead of losing attribution"
   await assert.rejects(makeService(repository).run(), {
     code: "42501",
     component: "paper-trading-service"
+  });
+});
+
+test("a losing exit blocks a new BUY for 24 hours and then releases the market", async (t) => {
+  const lossExitAgo = (hours) => async () => ({
+    all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
+    meanRev: new Map(),
+    lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - hours * 60 * 60 * 1000)]])
+  });
+
+  await t.test("23 hours after the loss", async () => {
+    const repository = makeRepository({ listCooldowns: lossExitAgo(23) });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
+  });
+
+  await t.test("25 hours after the loss", async () => {
+    const repository = makeRepository({ listCooldowns: lossExitAgo(25) });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("a repository without loss-exit data keeps the ordinary cooldown only", async () => {
+    const repository = makeRepository({
+      listCooldowns: async () => ({
+        all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
+        meanRev: new Map()
+      })
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("invalid loss-exit state fails closed", async () => {
+    const repository = makeRepository({
+      listCooldowns: async () => ({ all: new Map(), meanRev: new Map(), lossExit: {} })
+    });
+    await assert.rejects(
+      () => makeService(repository).run(),
+      { code: "PAPER_TRADING_COOLDOWN_DATA_INVALID" }
+    );
   });
 });

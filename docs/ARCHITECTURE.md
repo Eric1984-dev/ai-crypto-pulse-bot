@@ -42,7 +42,7 @@ in the [loss-review report](reports/STRATEGY_LOSS_REVIEW_2026-12-09.md).
 
 The local executor priority is mean reversion, EMA, Donchian, then XSMOM. All
 strategies share one portfolio and the existing global risk/emergency controls.
-Mean reversion has two reserved slots and a €900 notional allocation, capped at
+Since 2026-12-13 mean reversion makes no new entries and its reserve is `0`; the following describes the retired design. Mean reversion has two reserved slots and a €900 notional allocation, capped at
 €450 per position; the other strategies together have seven slots and €1,100
 of notional headroom. There are still at most nine positions and one open
 position per market. Mean-reversion entries use their own 30-minute

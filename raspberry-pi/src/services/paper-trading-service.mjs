@@ -25,8 +25,9 @@ export const PAPER_TRADING_RULES = Object.freeze({
   maxOpenPositionsPerStrategy: 3,
   minimumConfidence: 70,
   cooldownMs: 60 * 60 * 1000,
+  lossCooldownMs: 24 * 60 * 60 * 1000,
   meanRevMaxPositionNotional: 450,
-  meanRevPortfolioReserve: 900,
+  meanRevPortfolioReserve: 0,
   meanRevMaxOpenPositions: 2,
   meanRevCooldownMs: 30 * 60 * 1000,
   inventoryScalperMaxOpenPositions: 5,
@@ -289,6 +290,7 @@ export function createPaperTradingService({
               );
             let cooldowns = new Map();
             let meanRevCooldowns = new Map();
+            let lossExitCooldowns = new Map();
             let inventoryScalperDailyEntries = new Map();
             if (!exitOnly) {
               const cooldownState = await repository.listCooldowns(
@@ -303,7 +305,12 @@ export function createPaperTradingService({
               const meanRevCooldownMap = cooldownState instanceof Map
                 ? new Map()
                 : cooldownState?.meanRev;
-              if (!(allCooldowns instanceof Map) || !(meanRevCooldownMap instanceof Map)) {
+              const lossExitCooldownMap = cooldownState instanceof Map
+                || cooldownState?.lossExit === undefined
+                ? new Map()
+                : cooldownState.lossExit;
+              if (!(allCooldowns instanceof Map) || !(meanRevCooldownMap instanceof Map)
+                || !(lossExitCooldownMap instanceof Map)) {
                 throw new PaperTradingServiceError(
                   "PAPER_TRADING_COOLDOWN_DATA_INVALID",
                   "The paper-trading repository returned invalid cooldown state."
@@ -311,6 +318,7 @@ export function createPaperTradingService({
               }
               cooldowns = allCooldowns;
               meanRevCooldowns = meanRevCooldownMap;
+              lossExitCooldowns = lossExitCooldownMap;
               if (decisions.some(({ strategy_version: version }) =>
                 version === INVENTORY_SCALPER_STRATEGY_VERSION
               )) {
@@ -583,6 +591,9 @@ export function createPaperTradingService({
               if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
                 meanRevCooldowns.set(position.symbol, currentTime);
               }
+              if (Number(quote.realized_pnl) < 0) {
+                lossExitCooldowns.set(position.symbol, currentTime);
+              }
               state = updatePeak(state);
               result.tradesExecuted += 1;
               result.automaticExits += 1;
@@ -673,6 +684,7 @@ export function createPaperTradingService({
                   cooldownAt: decision.strategy_version === MEANREV_STRATEGY_VERSION
                     ? meanRevCooldowns.get(decision.symbol)
                     : cooldowns.get(decision.symbol),
+                  lossExitAt: lossExitCooldowns.get(decision.symbol),
                   state
                 });
                 if (skipReason) {
@@ -881,6 +893,9 @@ export function createPaperTradingService({
               if (decision.strategy_version === MEANREV_STRATEGY_VERSION) {
                 meanRevCooldowns.set(decision.symbol, currentTime);
               }
+              if (decision.decision === "SELL" && Number(executedTrades.at(-1)?.realizedPnl) < 0) {
+                lossExitCooldowns.set(decision.symbol, currentTime);
+              }
               state = updatePeak(state);
               result.tradesExecuted += 1;
             }
@@ -1015,6 +1030,7 @@ function getBuySkipReason({
   currentTime,
   inventoryScalperDailyEntryCount,
   cooldownAt,
+  lossExitAt,
   state
 }) {
   if (emergencyStatus !== "NORMAL") {
@@ -1100,6 +1116,9 @@ function getBuySkipReason({
     currentTime,
     isMeanRev ? PAPER_TRADING_RULES.meanRevCooldownMs : PAPER_TRADING_RULES.cooldownMs
   )) {
+    return "COOLDOWN_ACTIVE";
+  }
+  if (isInCooldown(lossExitAt, currentTime, PAPER_TRADING_RULES.lossCooldownMs)) {
     return "COOLDOWN_ACTIVE";
   }
   if (isAtOrBelowFraction(

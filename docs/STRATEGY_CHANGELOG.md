@@ -4,6 +4,32 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Mean Reversion uit, XSMOM-regimepoort, verlies-cooldown (2026-12-13)
+
+Paper trading; geen versiebump (de versies `3.1.0-meanrev-15m` en
+`3.1.1-xsmom-daily` blijven). Terugdraaien kan per onderdeel (zie het
+[rapport](reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md)).
+
+- **Mean Reversion 15m:** nieuwe entries uitgeschakeld via
+  `MEANREV_ENTRIES_ENABLED = false`; de strategie geeft HOLD met reden
+  `MEANREV_ENTRIES_DISABLED` zodat ze in de decision-log zichtbaar blijft.
+  Bestaande posities behouden hun stop-loss en trailing exit. De reserve
+  `meanRevPortfolioReserve` staat op 0.
+- **XSMOM daily:** een BUY vereist nu dezelfde regime-eis als Donchian (BTC én
+  ETH boven de dagelijkse EMA50). Regime uit: HOLD `BTC_ETH_REGIME_OFF`;
+  ontbrekende data: HOLD `BTC_ETH_REGIME_DATA_UNAVAILABLE`. Exits en reeds
+  open posities zijn ongewijzigd.
+- **Alle strategieën:** 24 uur cooldown per markt na een verliesgevende
+  SELL-leg (`lossCooldownMs`), met de bestaande reden `COOLDOWN_ACTIVE`; de
+  gewone cooldown blijft bestaan. Geen migratie of nieuwe databasecode.
+- Onderbouwing: realized paper-resultaten van 2-13 december 2026 (45 verkopen,
+  netto -130,51) en replays over één regimecyclus. Dit toont geen
+  winstgevendheid aan. De wijziging is lokaal getest en niet uitgerold.
+- `AI_Crypto_Bot_Strategy_Changes` is niet beschreven: de runtime schrijft die
+  tabel niet, en productieschrijfacties zijn niet geautoriseerd.
+
+---
+
 ### Mean-Reversion entry- en uitvoeringsbeveiliging (2026-12-11)
 
 De bestaande `3.1.0-meanrev-15m` blijft dezelfde strategy en versie; dit is

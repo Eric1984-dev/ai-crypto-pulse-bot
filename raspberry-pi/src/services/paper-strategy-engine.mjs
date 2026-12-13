@@ -45,6 +45,7 @@ export const PAPER_STRATEGY_INTERVALS = Object.freeze(["5m", "15m", "1h", "1d"])
 export const MIN_DAILY_TURNOVER_EUR = 100_000;
 export const XSMOM_REBALANCE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const XSMOM_MAX_ENTRY_RETURN_3D_PCT = 40;
+export const MEANREV_ENTRIES_ENABLED = false;
 export const MEANREV_MIN_DAILY_TURNOVER_EUR = 500_000;
 export const MEANREV_MAX_SPREAD_PERCENT = 0.15;
 export const MEANREV_MARKET_DATA_MAX_AGE_MS = 15 * 1000;
@@ -554,6 +555,15 @@ function analyzeMeanRevStrategy(context, heldPosition) {
     );
   }
   if (rsi !== null && rsi < 30 && volumeConfirmed && reversalConfirmed) {
+    if (!MEANREV_ENTRIES_ENABLED) {
+      return createDecision(
+        MEANREV_STRATEGY,
+        context,
+        "HOLD",
+        "MEANREV_ENTRIES_DISABLED",
+        indicators
+      );
+    }
     return createDecision(
       MEANREV_STRATEGY,
       context,
@@ -685,28 +695,43 @@ function analyzeEmaStrategy(context, heldPosition) {
   return createDecision(EMA_STRATEGY, context, "HOLD", "EMA_ENTRY_NOT_CONFIRMED", indicators);
 }
 
+function assessBtcEthRegime(marketContexts) {
+  const btc = contextLookup(marketContexts, "BTC-EUR");
+  const eth = contextLookup(marketContexts, "ETH-EUR");
+  const regimeAvailable = Boolean(btc?.eligible && eth?.eligible);
+  const btcAboveDailyEma50 = btc
+    ? btc.candles.get("1d").candles.at(-1).close > btc.dailyEma50
+    : null;
+  const ethAboveDailyEma50 = eth
+    ? eth.candles.get("1d").candles.at(-1).close > eth.dailyEma50
+    : null;
+  return {
+    btcAboveDailyEma50,
+    ethAboveDailyEma50,
+    regimeAvailable,
+    regimeBullish: regimeAvailable && btcAboveDailyEma50 === true
+      && ethAboveDailyEma50 === true
+  };
+}
+
 function analyzeDonchianStrategy(context, heldPosition, marketContexts) {
   const candles = context.candles.get("1h").candles;
   const previous = candles.slice(0, -1);
   const current = candles.at(-1);
   const high55 = Math.max(...previous.slice(-55).map(({ high }) => high));
   const low20 = Math.min(...previous.slice(-20).map(({ low }) => low));
-  const btc = contextLookup(marketContexts, "BTC-EUR");
-  const eth = contextLookup(marketContexts, "ETH-EUR");
-  const regimeAvailable = Boolean(btc?.eligible && eth?.eligible);
-  const regimeBullish = regimeAvailable
-    && btc.candles.get("1d").candles.at(-1).close > btc.dailyEma50
-    && eth.candles.get("1d").candles.at(-1).close > eth.dailyEma50;
+  const {
+    btcAboveDailyEma50,
+    ethAboveDailyEma50,
+    regimeAvailable,
+    regimeBullish
+  } = assessBtcEthRegime(marketContexts);
   const indicators = {
     close1h: round(current.close),
     prior55High: round(high55),
     prior20Low: round(low20),
-    btcAboveDailyEma50: btc
-      ? btc.candles.get("1d").candles.at(-1).close > btc.dailyEma50
-      : null,
-    ethAboveDailyEma50: eth
-      ? eth.candles.get("1d").candles.at(-1).close > eth.dailyEma50
-      : null,
+    btcAboveDailyEma50,
+    ethAboveDailyEma50,
     regimeAvailable,
     regimeBullish
   };
@@ -795,6 +820,22 @@ function analyzeXsmomStrategy(context, heldPosition, state) {
     return createDecision(XSMOM_STRATEGY, context, "HOLD", "XSMOM_HYSTERESIS_HOLD", indicators);
   }
   if (rank !== null && rank <= 5) {
+    const regime = assessBtcEthRegime(state.marketContexts);
+    if (!regime.regimeBullish) {
+      return createDecision(
+        XSMOM_STRATEGY,
+        context,
+        "HOLD",
+        regime.regimeAvailable ? "BTC_ETH_REGIME_OFF" : "BTC_ETH_REGIME_DATA_UNAVAILABLE",
+        {
+          ...indicators,
+          btcAboveDailyEma50: regime.btcAboveDailyEma50,
+          ethAboveDailyEma50: regime.ethAboveDailyEma50,
+          regimeAvailable: regime.regimeAvailable,
+          regimeBullish: regime.regimeBullish
+        }
+      );
+    }
     if (return3d > XSMOM_MAX_ENTRY_RETURN_3D_PCT) {
       return createDecision(
         XSMOM_STRATEGY,

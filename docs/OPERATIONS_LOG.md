@@ -10,6 +10,48 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Code Change / Strategy Gates and Plain-Language Dashboard (local, not deployed)
+
+### Description
+
+Following the operator-approved improvement plan, local code now (1) disables new Mean Reversion entries and sets its reserve to 0, (2) applies the Donchian BTC/ETH daily-EMA50 regime to new XSMOM entries, and (3) blocks a new BUY in a market for 24 hours after a losing exit, reusing `COOLDOWN_ACTIVE`. The dashboard shows an "At a glance" summary, lists Mean Reversion as switched off, and uses plain English for reason and exit codes; `/api/v1/dashboard-data` gained additive `weeklyPnl`, `latestRejectedTrade` and `tradingRegime`. No migration, schema, index, route, environment or production write; no deployment was performed or verified. Rollback: revert the commit, or set `MEANREV_ENTRIES_ENABLED`/`meanRevPortfolioReserve`/`lossCooldownMs` back and remove the XSMOM regime branch. Open positions at deployment time keep their existing exit policy. See docs/reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md.
+
+---
+
+### Date
+
+2026-12-13
+
+### Event Type
+
+Configuration Change / PostgreSQL I/O and WAL timing observation (Raspberry Pi)
+
+### Description
+
+On the Pi (PostgreSQL 17, cluster `main`), `track_io_timing` and `track_wal_io_timing` were switched from `off` (default) to `on` with `ALTER SYSTEM` (written to `/var/lib/postgresql/17/main/postgresql.auto.conf`) followed by `pg_reload_conf()` at about 20:48 CET. Both parameters have context `superuser`; a reload sufficed and PostgreSQL was **not** restarted (postmaster start time unchanged, 2026-12-05 21:06 CET). Purpose: make the WAL/storage latency behind the recent `POSTGRES_QUERY_TIMEOUT` events measurable. Pre-check: `pg_test_timing` 77.7 ns per clock read, 99.98% under 2 microseconds. Baseline before the change: `pg_stat_database.blk_read_time/blk_write_time` 0, `pg_stat_wal.wal_write` 4,165,377, `wal_sync` 4,119,197, both timing columns 0. Rollback without a restart: `ALTER SYSTEM RESET track_io_timing; ALTER SYSTEM RESET track_wal_io_timing; SELECT pg_reload_conf();`. No schema, index, data, query or application change. Persistent journald and the fsync probe were deliberately not applied. Scaling topics (`AI_Decisions`, `Analysis_Run_Decisions`, `COUNT(*)`/`ai-history`, gap-table size, retention) are recorded as "re-evaluate before or shortly after the planned SSD migration". See docs/reports/PI_DATABASE_TIMEOUT_VALIDATION_2026-12-13.md.
+
+---
+
+### Date
+
+2026-12-13
+
+### Event Type
+
+Investigation / Database Timeout Validation (read-only)
+
+### Description
+
+Read-only measurements on the Pi (journald, `/proc`, `dmesg`, PostgreSQL statistics, a 10-minute synchronous-write probe and a 5-minute `pg_stat_activity` sample) tested whether database findings cause `POSTGRES_READ_FAILED`, `AI_DECISION_WRITE_FAILED`, `POSTGRES_QUERY_TIMEOUT` and `RUNTIME_CYCLE_FAILED`. Proven: SD-card write and WAL latency spikes (probe 8.5% >= 100 ms, max 3.6 s; WAL waits in 9 of 23 active samples) that coincide with slow database operations, and a gap-retry backfill that slowed upserts in the morning. Not evidenced: lock contention, slow checkpoints, autovacuum lag, memory or power problems, and the `COUNT(*)` being executed. Journald is volatile (about 14 hours retained). No configuration, schema or data was changed; the temporary probe files in `/var/tmp` were removed. Proposed (not applied): persistent journald, `track_io_timing`/`track_wal_io_timing` by reload, and a priority list until the SSD migration. See docs/reports/PI_DATABASE_TIMEOUT_VALIDATION_2026-12-13.md.
+
+---
+
+### Date
+
+2026-12-13
+
+### Event Type
+
 Code Change / Error Visibility and Gap-Resolution Bound
 
 ### Description

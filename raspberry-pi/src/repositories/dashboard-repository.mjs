@@ -122,7 +122,10 @@ const PORTFOLIO_METRICS_SQL = `
       ) AS daily_realized_pnl,
       BOOL_OR(trade.created_at >=
         date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-      ) AS has_daily_sell
+      ) AS has_daily_sell,
+      SUM(trade.realized_pnl) FILTER (
+        WHERE trade.created_at >= NOW() - INTERVAL '7 days'
+      ) AS weekly_realized_pnl
     FROM public."AI_Crypto_Bot_Trades" AS trade
     WHERE trade.portfolio_id = $1::uuid AND trade.side = 'SELL'
     GROUP BY 1
@@ -142,8 +145,28 @@ const PORTFOLIO_METRICS_SQL = `
       + COUNT(*)
     )::integer AS trade_count,
     COALESCE(SUM(outcome.daily_realized_pnl), 0) AS daily_pnl,
-    COUNT(*) FILTER (WHERE outcome.has_daily_sell)::integer AS daily_pnl_trade_count
+    COUNT(*) FILTER (WHERE outcome.has_daily_sell)::integer AS daily_pnl_trade_count,
+    COALESCE(SUM(outcome.weekly_realized_pnl), 0) AS weekly_pnl
   FROM sell_outcomes AS outcome
+`;
+
+const LATEST_REJECTED_TRADE_SQL = `
+  SELECT audit.symbol, audit.action, audit.reason_code, audit.strategy_version,
+         audit.evaluated_at
+  FROM public."AI_Crypto_Bot_Paper_Execution_Audit" AS audit
+  WHERE audit.portfolio_id = $1::uuid
+    AND audit.outcome = 'SKIPPED'
+  ORDER BY audit.evaluated_at DESC, audit.id DESC
+  LIMIT 1
+`;
+
+const TRADING_REGIME_SQL = `
+  SELECT decision.indicators, decision.created_at
+  FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
+  WHERE decision.symbol = 'BTC-EUR'
+    AND decision.strategy_version = '3.1.0-donchian-1h'
+  ORDER BY decision.created_at DESC, decision.id DESC
+  LIMIT 1
 `;
 
 const LATEST_EMERGENCY_SQL = `
@@ -1140,7 +1163,30 @@ export class DashboardRepository {
     }
 
     const portfolioId = portfolioRow.id;
-    const [positionsResult, tradesResult, snapshotsResult, metricsResult, emergencyResult, marketResult] =
+    const optionalRead = (sql, params, operationName) => queryReadOnly(
+      this.pool,
+      sql,
+      params,
+      { logger: this.logger, operationName }
+    ).catch((error) => {
+      this.logger?.warn?.(JSON.stringify({
+        event: "dashboard_optional_read_failed",
+        component: "dashboard-repository",
+        operationName,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      return null;
+    });
+    const [
+      positionsResult,
+      tradesResult,
+      snapshotsResult,
+      metricsResult,
+      emergencyResult,
+      marketResult,
+      rejectedResult,
+      regimeResult
+    ] =
       await Promise.all([
         queryReadOnly(this.pool, OPEN_POSITIONS_SQL, [portfolioId], { logger: this.logger }),
         queryReadOnly(
@@ -1163,7 +1209,9 @@ export class DashboardRepository {
            FROM public."AI_Crypto_Bot_Market_Data"`,
           [],
           { logger: this.logger }
-        )
+        ),
+        optionalRead(LATEST_REJECTED_TRADE_SQL, [portfolioId], "dashboard_latest_rejected_trade"),
+        optionalRead(TRADING_REGIME_SQL, [], "dashboard_trading_regime")
       ]);
 
     const positions = positionsResult.rows.map(normalizePosition);
@@ -1194,6 +1242,7 @@ export class DashboardRepository {
         unrealizedPnl: positions.reduce((sum, item) => sum + item.unrealized_pnl, 0),
         dailyPnl: readFiniteNumber(metrics.daily_pnl ?? 0, "daily P&L"),
         dailyPnlTradeCount: readCount(metrics.daily_pnl_trade_count, "daily trade count"),
+        weeklyPnl: readFiniteNumber(metrics.weekly_pnl ?? 0, "weekly P&L"),
         availableBalance,
         winRate: closedTrades ? (wins / closedTrades) * 100 : null,
         winRateTradeCount: closedTrades
@@ -1226,6 +1275,8 @@ export class DashboardRepository {
       },
       recentTrades: { count: executionCount, tradeCount, items: trades },
       portfolioSnapshots: snapshots,
+      latestRejectedTrade: normalizeLatestRejectedTrade(rejectedResult?.rows?.[0]),
+      tradingRegime: normalizeTradingRegime(regimeResult?.rows?.[0]),
       emergencyState: latestEmergency
         ? {
           status: latestEmergency.status,
@@ -2342,6 +2393,35 @@ function readExportCount(value, field) {
     throw new RepositoryDataError(`invalid ${field}`);
   }
   return count;
+}
+
+function normalizeLatestRejectedTrade(row) {
+  if (!row || typeof row.symbol !== "string" || typeof row.reason_code !== "string"
+    || !/^[A-Z0-9_]{1,64}$/.test(row.reason_code)
+    || !["BUY", "SELL"].includes(row.action)) {
+    return null;
+  }
+  return {
+    symbol: row.symbol,
+    action: row.action,
+    reason_code: row.reason_code,
+    strategy_version: typeof row.strategy_version === "string" ? row.strategy_version : null,
+    evaluated_at: readExportTimestamp(row.evaluated_at, "rejected trade timestamp")
+  };
+}
+
+function normalizeTradingRegime(row) {
+  const indicators = row?.indicators;
+  if (!indicators || typeof indicators !== "object"
+    || typeof indicators.regimeAvailable !== "boolean"
+    || typeof indicators.regimeBullish !== "boolean") {
+    return null;
+  }
+  return {
+    regimeAvailable: indicators.regimeAvailable,
+    regimeBullish: indicators.regimeBullish,
+    evaluatedAt: readExportTimestamp(row.created_at, "trading regime timestamp")
+  };
 }
 
 function normalizeTrade(row) {

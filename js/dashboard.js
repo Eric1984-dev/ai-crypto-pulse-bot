@@ -2,14 +2,17 @@
   const formatters = typeof module !== "undefined" && module.exports
     ? require("./formatters.js")
     : root.CryptoPulseFormatters;
-  const api = createApi(formatters);
+  const plainLanguage = typeof module !== "undefined" && module.exports
+    ? require("./plain-language.js")
+    : root.CryptoPulsePlainLanguage;
+  const api = createApi(formatters, plainLanguage);
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
   if (typeof window !== "undefined" && typeof document !== "undefined") {
     api.startDashboard({ windowRef: window, documentRef: document });
   }
-})(globalThis, function createDashboardApi(formatters) {
+})(globalThis, function createDashboardApi(formatters, plainLanguage) {
   const numberFormat = new Intl.NumberFormat("en-GB");
   const currencyFormat = new Intl.NumberFormat("en-GB", {
     style: "currency",
@@ -436,6 +439,7 @@
     setStatus(documentRef, "agent", view.agentStatus && view.agentStatus.status);
     setStatus(documentRef, "emergency", view.emergencyState && view.emergencyState.status);
     renderActivityTimestamps(documentRef, view, recentTrades);
+    renderGlance(documentRef, view, portfolio, openPositions, recentTrades);
     setText(documentRef, "portfolioCount", formatCount(portfolio.count || 0));
 
     renderCollection(documentRef, "positions", openPositions.items, (item) => {
@@ -1166,6 +1170,8 @@
     if (strategyVersion === "3.1.0-xsmom-daily"
       || strategyVersion === "3.1.1-xsmom-daily") {
       const rationales = {
+        BTC_ETH_REGIME_OFF: plainLanguage.describeReason("BTC_ETH_REGIME_OFF"),
+        BTC_ETH_REGIME_DATA_UNAVAILABLE: plainLanguage.describeReason("BTC_ETH_REGIME_DATA_UNAVAILABLE"),
         XSMOM_REBALANCE_NOT_DUE: "Cross-sectional momentum entries and exits are evaluated once per day.",
         XSMOM_OUTSIDE_TOP_5: "This market is not in the top-five entry ranks for positive 3-day and 7-day momentum.",
         XSMOM_TOP_5: "This market ranks in the top five for positive 3-day and 7-day momentum.",
@@ -1181,7 +1187,65 @@
       return rationales[reasonCode] || null;
     }
 
+    if (strategyVersion === "3.1.0-meanrev-15m") {
+      const rationales = {
+        MEANREV_ENTRIES_DISABLED: plainLanguage.describeReason("MEANREV_ENTRIES_DISABLED"),
+        MEANREV_POSITION_HELD: "The existing position is managed by its protective stop and trailing stop.",
+        MEANREV_ENTRY_NOT_CONFIRMED: "No oversold rebound is confirmed, and new purchases are switched off anyway."
+      };
+      return rationales[reasonCode] || null;
+    }
+
     return null;
+  }
+
+  function describeLastTrade(trade) {
+    if (!trade) {
+      return "No trades recorded yet.";
+    }
+    const side = typeof trade.side === "string" ? trade.side.toUpperCase() : "Trade";
+    const parts = [
+      `${side === "BUY" ? "Bought" : side === "SELL" ? "Sold" : side} ${trade.symbol || "—"}`,
+      plainLanguage.describeStrategy(trade.strategy_version),
+      formatters.formatTimestamp(trade.created_at)
+    ];
+    if (side === "SELL" && numericValue(trade.realized_pnl) !== null) {
+      parts.push(`result ${formatters.formatSignedCurrency(trade.realized_pnl)}`);
+    }
+    const reason = side === "SELL" ? plainLanguage.describeReason(trade.execution_reason) : null;
+    return reason ? `${parts.join(" · ")} — ${reason}` : parts.join(" · ");
+  }
+
+  function describeLastRefusedTrade(rejected) {
+    if (!rejected) {
+      return "No refused trades recorded.";
+    }
+    const reason = plainLanguage.describeReason(rejected.reason_code)
+      || "The risk checks did not allow this trade.";
+    return [
+      `${rejected.action === "SELL" ? "Sale" : "Purchase"} of ${rejected.symbol || "—"} not carried out`,
+      plainLanguage.describeStrategy(rejected.strategy_version),
+      formatters.formatTimestamp(rejected.evaluated_at)
+    ].join(" · ") + ` — ${reason}`;
+  }
+
+  function renderGlance(documentRef, view, portfolio, openPositions, recentTrades) {
+    const regime = view.tradingRegime || null;
+    setText(documentRef, "glanceTradingStatus", plainLanguage.describeTradingStatus({
+      agentStatus: view.agentStatus && view.agentStatus.status,
+      emergencyStatus: view.emergencyState && view.emergencyState.status,
+      regime
+    }));
+    setText(documentRef, "glanceMarketTrend", plainLanguage.describeMarketTrend(regime));
+    setText(documentRef, "glanceActiveStrategies", plainLanguage.ACTIVE_STRATEGIES.join(", "));
+    setText(documentRef, "glancePausedStrategies", plainLanguage.DISABLED_STRATEGIES.join(", "));
+    setText(documentRef, "glanceOpenPositions", formatCount(openPositions.count));
+    setText(documentRef, "glanceDailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
+    setText(documentRef, "glanceWeeklyPnl", formatCurrency(portfolio.weeklyPnl), portfolio.weeklyPnl);
+    setText(documentRef, "glanceLastTrade", describeLastTrade(
+      Array.isArray(recentTrades.items) ? recentTrades.items[0] : null
+    ));
+    setText(documentRef, "glanceLastRefusedTrade", describeLastRefusedTrade(view.latestRejectedTrade));
   }
 
   function renderActivityTimestamps(documentRef, view, recentTrades) {
@@ -1436,18 +1500,11 @@
       );
     } else if (side === "SELL") {
       const metrics = formatters.getClosedTradeMetrics(trade);
-      const meanRevExitRule = trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
-        ? "Exit Rule: mean-reversion hard stop at -0.6% from simulated fill"
-        : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
-          ? "Exit Rule: mean-reversion trail armed at +0.7%, 0.25% under peak"
-          : null;
+      const exitReason = plainLanguage.describeReason(trade.execution_reason);
       details.push(
         `Entry: ${formatters.formatPrice(metrics ? metrics.entryPrice : null)}`,
         `Exit: ${formatters.formatPrice(trade.price)}`,
-        ...(trade.execution_reason === "PARTIAL_PROFIT_TAKE"
-          ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
-          : []),
-        ...(meanRevExitRule ? [meanRevExitRule] : []),
+        ...(exitReason ? [`Reason: ${exitReason}`] : []),
         `P&L: ${formatPnlSummary(
           trade.realized_pnl,
           metrics ? metrics.realizedPnlPercent : null
