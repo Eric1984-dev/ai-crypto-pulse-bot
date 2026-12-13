@@ -8,7 +8,9 @@ import {
   PAPER_STRATEGIES
 } from "../services/paper-strategy-engine.mjs";
 import { canonicalJson } from "../services/ai-decision-identity.mjs";
+import { performance } from "node:perf_hooks";
 import { withWriteTransaction } from "../database/write-transaction.mjs";
+import { describeFailure } from "../services/failure-code.mjs";
 import {
   queryReadOnly,
   readPositiveLimit,
@@ -438,12 +440,21 @@ export class AiAnalysisRepository {
       return Object.freeze({ stored: 0, duplicates: 0 });
     }
 
+    let writeStep = "start";
+    let writeStepStartedAt = performance.now();
+    let writeBatchOffset = 0;
+    const beginStep = (step) => {
+      writeStep = step;
+      writeStepStartedAt = performance.now();
+    };
     try {
       return await withWriteTransaction(this.pool, async (client) => {
         let stored = 0;
         let duplicates = 0;
         for (let offset = 0; offset < decisions.length; offset += AI_DECISION_WRITE_BATCH_SIZE) {
           const batch = decisions.slice(offset, offset + AI_DECISION_WRITE_BATCH_SIZE);
+          writeBatchOffset = offset;
+          beginStep("insert_decisions");
           const values = [];
           const placeholders = batch.map((decision, index) => {
             const firstParameter = index * 14;
@@ -484,6 +495,7 @@ export class AiAnalysisRepository {
 
           const duplicateDecisions = batch.filter(({ id }) => !insertedIds.has(id));
           if (duplicateDecisions.length) {
+            beginStep("verify_duplicates");
             const existingResult = await queryDecisionWrite(
               client,
               EXISTING_DECISIONS_SQL,
@@ -501,6 +513,7 @@ export class AiAnalysisRepository {
               duplicates += 1;
             }
           }
+          beginStep("link_decisions");
           const linkValues = [];
           const linkRows = batch.map((decision, index) => {
             const parameterOffset = index * 2;
@@ -523,11 +536,24 @@ export class AiAnalysisRepository {
       if (error instanceof AiAnalysisRepositoryError) {
         throw error;
       }
-      throw new AiAnalysisRepositoryError(
+      this.logger?.error?.(JSON.stringify({
+        event: "ai_decision_write_step_failed",
+        component: "ai-analysis-repository",
+        operationName: "ai_decision_batch",
+        step: writeStep,
+        batchOffset: writeBatchOffset,
+        batchRows: Math.min(AI_DECISION_WRITE_BATCH_SIZE, decisions.length - writeBatchOffset),
+        totalRows: decisions.length,
+        stepDurationMs: Math.max(0, Math.round(performance.now() - writeStepStartedAt)),
+        ...describeFailure(error)
+      }));
+      const failure = new AiAnalysisRepositoryError(
         "AI_DECISION_WRITE_FAILED",
         "PostgreSQL could not persist the AI decision batch.",
         error
       );
+      failure.operationName = "ai_decision_batch";
+      throw failure;
     }
   }
 }

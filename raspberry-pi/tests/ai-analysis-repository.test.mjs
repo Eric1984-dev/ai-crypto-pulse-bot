@@ -269,6 +269,34 @@ test("failed AI decision writes identify their PostgreSQL operation", async () =
   );
 });
 
+test("failed AI decision writes log the failing step, rows and timing", async () => {
+  const logs = [];
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"')) {
+        throw new Error("Query read timeout");
+      }
+      return sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"')
+        ? { rows: [{ id: decision().id }], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
+    }
+  });
+  const repository = new AiAnalysisRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.insertDecisions([decision()], {
+    analysisRunId: ANALYSIS_RUN_ID
+  }), { code: "AI_DECISION_WRITE_FAILED", operationName: "ai_decision_batch" });
+
+  const log = logs.find(({ event }) => event === "ai_decision_write_step_failed");
+  assert.equal(log.step, "link_decisions");
+  assert.equal(log.operationName, "ai_decision_batch");
+  assert.equal(log.batchRows, 1);
+  assert.equal(log.failureCode, "POSTGRES_QUERY_TIMEOUT");
+  assert.ok(Number.isInteger(log.stepDurationMs) && log.stepDurationMs >= 0);
+});
+
 test("decision primary-key conflicts are accepted only for identical payloads", async () => {
   const original = decision(7);
   const pool = createPool({

@@ -684,6 +684,10 @@ test("candle persistence batches five markets and resolves contiguous candle ran
   assert.doesNotMatch(gapResolutions[0].sql, /generate_series/i);
   assert.match(gapResolutions[0].sql, /gap\.gap_start_at <= requested\.max_timestamp/);
   assert.match(gapResolutions[0].sql, /gap\.gap_end_at > requested\.min_timestamp/);
+  assert.match(
+    gapResolutions[0].sql,
+    /gap\.gap_start_at >= requested\.min_timestamp\s+- \(\$7::bigint \* INTERVAL '1 second'\)/
+  );
   assert.deepEqual(gapResolutions[0].values, [
     "1m",
     symbols.flatMap((symbol) => [symbol, symbol]),
@@ -696,7 +700,8 @@ test("candle persistence batches five markets and resolves contiguous candle ran
       new Date(startTimestamp + (index + 2) * 60000).toISOString()
     ]),
     60,
-    symbols
+    symbols,
+    30000
   ]);
 });
 
@@ -801,6 +806,87 @@ test("candle gap resolution checks only ranges overlapped by newly received cand
       WHERE gap_start_at = '2026-11-10T12:05:00Z'
     `);
     assert.equal(untouchedGap.rows[0].resolved, false);
+  } finally {
+    await database.close();
+  }
+});
+
+test("candle gap resolution failures log operation, cause and timing", async () => {
+  const logs = [];
+  const pool = createPool({
+    query: async (sql) => {
+      if (sql.includes('UPDATE public."AI_Crypto_Bot_Candle_Gaps"')) {
+        throw new Error("Query read timeout");
+      }
+      return { rows: [], rowCount: 1 };
+    }
+  });
+  const repository = new MarketIngestionRepository(pool, {
+    logger: { error: (message) => logs.push(JSON.parse(message)) }
+  });
+
+  await assert.rejects(repository.upsertCandles([candle()]), { code: "POSTGRES_WRITE_FAILED" });
+
+  const log = logs.find(({ event, target }) =>
+    event === "market_data_storage_failed" && target === "candle_gap_resolution");
+  assert.equal(log.operationName, "resolve_candle_gaps");
+  assert.equal(log.interval, "1m");
+  assert.equal(log.markets, 1);
+  assert.equal(log.code, "POSTGRES_QUERY_TIMEOUT");
+  assert.equal(log.failureCode, "POSTGRES_QUERY_TIMEOUT");
+  assert.ok(Number.isInteger(log.durationMs) && log.durationMs >= 0);
+});
+
+test("candle gap resolution ignores open gaps older than the 500-candle retry horizon", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Candles" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        open numeric NOT NULL,
+        high numeric NOT NULL,
+        low numeric NOT NULL,
+        close numeric NOT NULL,
+        volume numeric NOT NULL,
+        "timestamp" timestamptz NOT NULL,
+        UNIQUE (symbol, interval, "timestamp")
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Candle_Gaps" (
+        symbol text NOT NULL,
+        interval text NOT NULL,
+        gap_start_at timestamptz NOT NULL,
+        gap_end_at timestamptz NOT NULL,
+        resolved_at timestamptz
+      );
+      INSERT INTO public."AI_Crypto_Bot_Candles"
+        (symbol, interval, open, high, low, close, volume, "timestamp")
+      SELECT 'BTC-EUR', '1m', 100, 110, 90, 105, 3,
+             '2026-11-10T02:00:00Z'::timestamptz + (n * INTERVAL '1 minute')
+      FROM generate_series(0, 604) AS n;
+      INSERT INTO public."AI_Crypto_Bot_Candle_Gaps"
+        (symbol, interval, gap_start_at, gap_end_at)
+      VALUES
+        ('BTC-EUR', '1m', '2026-11-10T02:00:00Z', '2026-11-10T12:05:00Z'),
+        ('BTC-EUR', '1m', '2026-11-10T10:00:00Z', '2026-11-10T12:05:00Z');
+    `);
+    const repository = new MarketIngestionRepository({
+      async connect() {
+        return {
+          query: (sql, values) => database.query(sql, values),
+          release() {}
+        };
+      }
+    }, { logger });
+
+    await repository.upsertCandles([candle("BTC-EUR", "2026-11-10T12:04:00.000Z")]);
+
+    const gaps = await database.query(`
+      SELECT gap_start_at, resolved_at IS NOT NULL AS resolved
+      FROM public."AI_Crypto_Bot_Candle_Gaps"
+      ORDER BY gap_start_at
+    `);
+    assert.deepEqual(gaps.rows.map((gap) => gap.resolved), [false, true]);
   } finally {
     await database.close();
   }

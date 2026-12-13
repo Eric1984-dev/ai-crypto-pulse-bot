@@ -104,7 +104,11 @@ export function createRuntimeCycle({
               includeSnapshots: true
             });
             if (!["completed", "partial"].includes(snapshotRefresh?.status)) {
-              throw new RuntimeCycleError(stage);
+              throw new RuntimeCycleError(stage, typeof snapshotRefresh?.failureCode === "string"
+                ? Object.assign(new Error("Market snapshot refresh failed."), {
+                  code: snapshotRefresh.failureCode
+                })
+                : undefined);
             }
             return snapshotRefresh;
           } catch (error) {

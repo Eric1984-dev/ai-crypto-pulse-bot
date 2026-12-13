@@ -7,7 +7,9 @@ import {
   readTimestamp,
   RepositoryDataError
 } from "./postgres-read.mjs";
+import { performance } from "node:perf_hooks";
 import { createIngestionFailureDiagnostic } from "../services/ingestion-diagnostics.mjs";
+import { describeFailure } from "../services/failure-code.mjs";
 import { CANDLE_INTERVAL_MS } from "../services/candle-intervals.mjs";
 
 export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
@@ -310,6 +312,7 @@ export class MarketIngestionRepository {
     for (let offset = 0; offset < rows.length; offset += CANDLE_WRITE_BATCH_SIZE) {
       const batch = rows.slice(offset, offset + CANDLE_WRITE_BATCH_SIZE);
       const values = buildCandleGapValues(batch);
+      const recordStartedAt = performance.now();
       try {
         const result = await withWriteTransaction(this.pool, (client) =>
           queryWithMinimumTimeout(client, `
@@ -343,7 +346,11 @@ export class MarketIngestionRepository {
         });
         persisted += result.rowCount;
       } catch (error) {
-        this.logWriteFailure(error, "candle_gaps");
+        this.logWriteFailure(error, "candle_gaps", {
+          operationName: "record_candle_gaps",
+          rows: batch.length,
+          durationMs: Math.max(0, Math.round(performance.now() - recordStartedAt))
+        });
         throw new MarketIngestionStorageError(error, "record_candle_gaps");
       }
     }
@@ -380,6 +387,7 @@ export class MarketIngestionRepository {
         }
         appendRange();
       }
+      const resolveStartedAt = performance.now();
       try {
         await withWriteTransaction(this.pool, (client) =>
           queryWithMinimumTimeout(client, `
@@ -406,6 +414,8 @@ export class MarketIngestionRepository {
                 AND gap.symbol = requested.symbol
                 AND gap.resolved_at IS NULL
                 AND gap.gap_start_at <= requested.max_timestamp
+                AND gap.gap_start_at >= requested.min_timestamp
+                  - ($7::bigint * INTERVAL '1 second')
                 AND gap.gap_end_at > requested.min_timestamp
             ) AS candidate
           ),
@@ -436,14 +446,21 @@ export class MarketIngestionRepository {
           requestedRanges.map(({ minTimestamp }) => minTimestamp),
           requestedRanges.map(({ maxTimestamp }) => maxTimestamp),
           intervalDurationSeconds(interval),
-          [...markets.keys()]
+          [...markets.keys()],
+          MAX_CANDLES_PER_MARKET_REQUEST * intervalDurationSeconds(interval)
         ], CANDLE_WRITE_QUERY_TIMEOUT_MS), {
           logger: this.logger,
           operationName: "resolve_candle_gaps",
           queryTimeoutMillis: CANDLE_WRITE_QUERY_TIMEOUT_MS
         });
       } catch (error) {
-        this.logWriteFailure(error, "candle_gap_resolution");
+        this.logWriteFailure(error, "candle_gap_resolution", {
+          operationName: "resolve_candle_gaps",
+          interval,
+          markets: markets.size,
+          ranges: requestedRanges.length,
+          durationMs: Math.max(0, Math.round(performance.now() - resolveStartedAt))
+        });
         throw new MarketIngestionStorageError(error, "resolve_candle_gaps");
       }
     }
@@ -540,10 +557,12 @@ export class MarketIngestionRepository {
     }
   }
 
-  logWriteFailure(error, target) {
+  logWriteFailure(error, target, context = {}) {
     this.logger.error(JSON.stringify({
       event: "market_data_storage_failed",
       target,
+      ...context,
+      ...describeFailure(error),
       ...createIngestionFailureDiagnostic(error, {
         component: "postgres-write-transaction"
       })

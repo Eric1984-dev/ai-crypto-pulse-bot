@@ -206,6 +206,28 @@ test("runtime skips analysis when the final snapshot refresh fails", async () =>
   assert.equal(statusUpdates.at(-1).status, "ERROR");
 });
 
+test("final snapshot refresh failure preserves the ingestion failure code in agent status", async () => {
+  const { cycle, statusUpdates } = makeCycle({
+    ingestMarketData: async ({ includeSnapshots }) => includeSnapshots === false
+      ? { status: "completed", durationMs: 1 }
+      : { status: "failed", failureCode: "POSTGRES_QUERY_TIMEOUT", durationMs: 1 },
+    analyzeMarkets: async ({ refreshMarketSnapshots }) => {
+      await refreshMarketSnapshots();
+      return { status: "completed", analysisRunId: ANALYSIS_RUN_ID };
+    }
+  });
+
+  const result = await cycle.run({
+    slot: new Date("2026-01-01T12:00:00.000Z"),
+    intervals: ["1m"]
+  });
+
+  assert.equal(result.status, "FAILED");
+  assert.equal(result.stage, "market-snapshot-refresh");
+  assert.equal(result.code, "POSTGRES_QUERY_TIMEOUT");
+  assert.match(statusUpdates.at(-1).errorMessage, /POSTGRES_QUERY_TIMEOUT/);
+});
+
 test("runtime skips paper trading when its final execution quote refresh fails", async () => {
   let snapshotRefreshCount = 0;
   const { cycle, calls, statusUpdates } = makeCycle({

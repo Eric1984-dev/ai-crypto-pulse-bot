@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-13
+
+### Event Type
+
+Code Change / Error Visibility and Gap-Resolution Bound
+
+### Description
+
+Read-only evidence showed the XSMOM rebalance clock advancing on an all-stale run, a 1h ingestion silence of about 17 hours on 12-12/12-13 that ended after the candle-recovery fixes reached the Pi, and `resolve_candle_gaps` discarding 99.9% of scanned index entries. Local changes: XSMOM clock advances only with eligible markets; gap resolution is bounded to 500 intervals; analysis `failure_code` is composite (`<OUTER>__<CAUSE>`); failure logs carry operation, cause and timing. No stored-code equality filters exist in the repository. No migration, index, deployment or production write; Pi rollout and effect are unverified. The consumed XSMOM window (last rebalance 2026-12-12 21:23 UTC) is not restored. See docs/reports/AGENT_ERROR_VISIBILITY_AND_GAP_RESOLUTION_BOUND_2026-12-13.md.
+
+---
+
+### Date
+
 2026-12-13 15:44 CET
 
 ### Event Type

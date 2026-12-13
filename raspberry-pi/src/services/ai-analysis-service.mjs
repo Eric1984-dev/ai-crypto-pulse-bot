@@ -14,6 +14,7 @@ import {
   MAX_AI_ANALYSIS_MARKETS
 } from "../repositories/ai-analysis-repository.mjs";
 import { validateEnabledWatchedMarkets } from "./watched-markets.mjs";
+import { composeFailureCode, describeFailure } from "./failure-code.mjs";
 
 export const AI_MARKET_BATCH_SIZE = 4;
 
@@ -192,6 +193,7 @@ export function createAiAnalysisService({
           && !xsmomStrategyFailed
           && markets.length > 0
           && xsmomDecisionCount === markets.length
+          && strategyResult.eligibleMarketCount > 0
           ? Object.freeze({
             clockMode: "persistent",
             strategyVersion: PAPER_STRATEGIES[2].version,
@@ -217,6 +219,7 @@ export function createAiAnalysisService({
           rebalanceDue: strategyResult.xsmomRebalanceDue,
           xsmomDecisionCount,
           completeDecisionSet: xsmomDecisionCount === markets.length,
+          eligibleMarketCount: strategyResult.eligibleMarketCount,
           stateUpdateRequested: Boolean(xsmomRebalance)
         }));
         if (xsmomRebalanceClockMode === "persistent"
@@ -283,11 +286,20 @@ export function createAiAnalysisService({
         });
         return Object.freeze({ ...result, analysisRunId, strategyHash });
       } catch (error) {
+        const failureCode = safeAnalysisErrorCode(error);
+        logger?.error?.(JSON.stringify({
+          event: "ai_analysis_run_failed",
+          component: "ai-analysis-service",
+          analysisRunId,
+          ...describeFailure(error),
+          failureCode,
+          durationMs: Math.max(0, readAnalysisTime(now()).getTime() - runStartedAt.getTime())
+        }));
         try {
           await aiAnalysisRepository.failAnalysisRun({
             analysisRunId,
             completedAt: readAnalysisTime(now()),
-            failureCode: safeAnalysisErrorCode(error),
+            failureCode,
             marketUniverse
           });
         } catch (finalizationError) {
@@ -359,9 +371,7 @@ function optionalNumber(value) {
 }
 
 function safeAnalysisErrorCode(error) {
-  return typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/.test(error.code)
-    ? error.code
-    : "AI_ANALYSIS_FAILED";
+  return composeFailureCode(error, "AI_ANALYSIS_FAILED");
 }
 
 function readAnalysisTime(value) {

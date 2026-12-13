@@ -32,6 +32,7 @@ function createCandles(symbol, interval, count = 60) {
 function createFixture({
   marketSymbols = ["SOL-EUR"],
   failInterval = null,
+  failError = null,
   failContext = false,
   latestXsmomTradeAt = null,
   lastXsmomRebalanceAt = null,
@@ -39,7 +40,8 @@ function createFixture({
   persistResult = null,
   snapshotAgeMs = 5_000,
   nowValues = null,
-  refreshMarketSnapshots = null
+  refreshMarketSnapshots = null,
+  staleCandles = false
 } = {}) {
   const markets = marketSymbols.map((symbol, index) => ({
     id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
@@ -50,6 +52,9 @@ function createFixture({
   const candlesBySymbol = new Map(marketSymbols.map((symbol) => [
     symbol,
     PAPER_STRATEGY_INTERVALS.flatMap((interval) => createCandles(symbol, interval))
+      .map((candle) => staleCandles
+        ? { ...candle, timestamp: new Date(candle.timestamp.getTime() - 30 * 24 * 60 * 60 * 1000) }
+        : candle)
   ]));
   const snapshots = marketSymbols.map((symbol) => ({
     symbol,
@@ -106,7 +111,7 @@ function createFixture({
       calls.push({ symbols: [...requestedSymbols], interval, limit, batchIndex });
       events.push(`read-candles:${batchIndex}:${interval}`);
       if (interval === failInterval) {
-        throw new Error("database failure");
+        throw failError || new Error("database failure");
       }
       return requestedSymbols.flatMap((symbol) =>
         candlesBySymbol.get(symbol).filter((candle) => candle.interval === interval)
@@ -320,6 +325,25 @@ test("persistent XSMOM clock advances only after a complete rebalance decision s
   assert.equal(clockLog.stateUpdateRequested, true);
 });
 
+test("persistent XSMOM clock does not advance when no market was evaluated", async () => {
+  const fixture = createFixture({
+    marketSymbols: MARKET_SYMBOLS,
+    xsmomRebalanceClockMode: "persistent",
+    lastXsmomRebalanceAt: null,
+    staleCandles: true
+  });
+
+  const result = await fixture.service.run();
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.xsmomRebalanceDue, true);
+  assert.equal(fixture.completedRuns.length, 1);
+  assert.equal(fixture.completedRuns[0].xsmomRebalance, undefined);
+  const clockLog = fixture.logs.find(({ event }) => event === "ai_xsmom_rebalance_clock");
+  assert.equal(clockLog.eligibleMarketCount, 0);
+  assert.equal(clockLog.stateUpdateRequested, false);
+});
+
 test("failed analysis does not complete or advance the persistent XSMOM clock", async () => {
   const fixture = createFixture({
     failInterval: "1h",
@@ -353,6 +377,27 @@ test("a candle read failure fails before decisions are persisted", async () => {
   assert.equal(fixture.persistCalls, 0);
   assert.equal(fixture.failedRuns.length, 1);
   assert.equal(fixture.failedRuns[0].failureCode, "AI_ANALYSIS_FAILED");
+});
+
+test("a PostgreSQL read failure persists a composite failure code and logs its cause", async () => {
+  const failError = Object.assign(
+    new Error("A PostgreSQL read operation failed.", {
+      cause: new Error("Query read timeout")
+    }),
+    { code: "POSTGRES_READ_FAILED", operationName: "ai_analysis_candles_1h_batch_0_size_4" }
+  );
+  const fixture = createFixture({ failInterval: "1h", failError });
+
+  await assert.rejects(fixture.service.run(), { code: "POSTGRES_READ_FAILED" });
+
+  assert.equal(
+    fixture.failedRuns[0].failureCode,
+    "POSTGRES_READ_FAILED__POSTGRES_QUERY_TIMEOUT"
+  );
+  const log = fixture.logs.find(({ event }) => event === "ai_analysis_run_failed");
+  assert.equal(log.operationName, "ai_analysis_candles_1h_batch_0_size_4");
+  assert.equal(log.failureCode, "POSTGRES_READ_FAILED__POSTGRES_QUERY_TIMEOUT");
+  assert.ok(Number.isInteger(log.durationMs) && log.durationMs >= 0);
 });
 
 test("strategy context errors fail closed before signal generation", async () => {
