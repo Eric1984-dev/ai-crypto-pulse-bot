@@ -1052,6 +1052,86 @@ test("a delayed partial-profit trigger is not filled below its target", async ()
     new Date(NOW.getTime() - 21 * 60 * 1000).toISOString());
 });
 
+test("a delayed Inventory Scalper target waits when the fresh mark is below target", async () => {
+  const position = makeInventoryScalperPosition(SYMBOL, 0, {
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
+  });
+  let sellInput;
+  const logs = [];
+  const repository = makeRepository({
+    listLatestDecisions: async () => [],
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "101",
+      captured_at: NOW
+    }],
+    listPositionExitCandles: async () => [{
+      symbol: SYMBOL,
+      interval: "1m",
+      open: "100.9",
+      high: "101.3",
+      low: "100.8",
+      close: "101.1",
+      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+    }],
+    insertSell: async (_client, input) => {
+      sellInput = input;
+      return {};
+    }
+  });
+
+  const result = await makeService(repository, logs).run();
+
+  assert.equal(result.automaticExits, 0);
+  assert.equal(sellInput, undefined);
+  assert.equal(repository.exitEvaluations[0].outcome, "SKIPPED");
+  assert.equal(repository.exitEvaluations[0].reasonCode, "FRESH_MARK_BELOW_TARGET");
+  assert.equal(repository.exitEvaluations[0].exitPrice, "101");
+  assert.equal(logs.some((entry) => entry.event === "paper_position_exit_skipped"
+    && entry.reason === "FRESH_MARK_BELOW_TARGET"), true);
+});
+
+test("a delayed Inventory Scalper stop still exits at the fresh mark", async () => {
+  const position = makeInventoryScalperPosition(SYMBOL, 0, {
+    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
+  });
+  let sellInput;
+  const repository = makeRepository({
+    listLatestDecisions: async () => [],
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{
+      symbol: SYMBOL,
+      price: "99.3",
+      captured_at: NOW
+    }],
+    listPositionExitCandles: async () => [{
+      symbol: SYMBOL,
+      interval: "1m",
+      open: "99.8",
+      high: "100.2",
+      low: "99.4",
+      close: "99.6",
+      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
+    }],
+    insertSell: async (_client, input) => {
+      sellInput = input;
+      return {
+        availableBalance: "10000",
+        portfolioValue: "10000",
+        openPositions: 0,
+        tradeId: "00000000-0000-4000-8000-000000000015"
+      };
+    }
+  });
+
+  const result = await makeService(repository).run();
+
+  assert.equal(result.automaticExits, 1);
+  assert.equal(sellInput.executionReason, "INVENTORY_SCALPER_HARD_STOP_EXIT");
+  assert.equal(sellInput.marketPrice, "99.3");
+});
+
 test("a delayed one-minute stop uses the current fresh mark instead of its historical candle open", async () => {
   const position = {
     id: "00000000-0000-4000-8000-000000000003",

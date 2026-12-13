@@ -271,10 +271,10 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   entry cost basis. Local mean-reversion positions instead use their dedicated
   0.6% price stop described above. All stops are simulated triggers, not
   guaranteed realized-loss ceilings.
-- Every v3 position has one paper-only scale-out: when estimated net proceeds,
-  after modeled exit fee and slippage, reach 1.0% above the current remaining
-  entry cost basis, the executor sells 50% of the remaining amount. This applies
-  to EMA, Donchian, and XSMOM. It is recorded as `PARTIAL_PROFIT_TAKE`; the
+- EMA, Donchian, and XSMOM v3 positions have one paper-only scale-out: when
+  estimated net proceeds, after modeled exit fee and slippage, reach 1.0% above
+  the current remaining entry cost basis, the executor sells 50% of the
+  remaining amount. It is recorded as `PARTIAL_PROFIT_TAKE`; the
   remaining amount stays open and keeps its existing hard stop, trailing stop,
   and strategy-specific SELL rules. It is not a fixed full-position take-profit.
 - EMA and Donchian positions maintain a monotonic high-water mark and a
@@ -298,6 +298,10 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
   uses a fresh market mark only if that mark still meets the target; otherwise
   it records the checked candle and waits for a later trigger. When an old
   trigger has stale market data, the exit is deferred and the cursor retained.
+  A delayed Inventory Scalper full-position target follows the same fresh-mark
+  check: if the current mark is below the persisted target, the evaluation is
+  recorded as skipped rather than filling below target. Its hard stop remains
+  executable at the fresh mark.
   For a delayed stop, a fresh mark below the modeled stop can produce a larger
   loss (or give back XSMOM's modeled profit floor); the stop is not a guaranteed
   realized-price boundary. This is not a one-minute scheduler or exchange

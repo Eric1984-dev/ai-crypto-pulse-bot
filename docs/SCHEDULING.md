@@ -18,6 +18,11 @@ seconds. The AI log records snapshot age (average, p95, maximum) and
 stale-decision count; the cycle log records candle-ingestion and snapshot
 refresh durations. This restores data eligibility, not profitability.
 
+The scheduler requests 1m and 5m candles every five-minute cycle, 15m candles
+at every UTC quarter-hour, 1h candles at the top of each hour, 4h candles every
+four hours, and 1d candles at UTC midnight. Missed intervals are coalesced into
+the next cycle rather than launching overlapping ingestion.
+
 The historical 35-cycle timing sample showed a 299.2-second mean interval
 (301.7-second median), while AI analysis averaged 13.8 seconds and started
 113–183 seconds after the decision-market snapshot under the earlier ordering.

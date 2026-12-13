@@ -526,6 +526,18 @@ export function createPaperTradingService({
               const exitPrice = delayedCandleExit
                 ? market.price
                 : assessment.exitPrice || market.price;
+              if (delayedCandleExit
+                && assessment.exitReason === "INVENTORY_SCALPER_TARGET_EXIT"
+                && decimalCompare(exitPrice, assessment.exitPrice) < 0) {
+                await saveExitEvaluation({
+                  outcome: "SKIPPED",
+                  reasonCode: "FRESH_MARK_BELOW_TARGET",
+                  exitPrice,
+                  triggerSource: "DELAYED_1M_CANDLE"
+                });
+                logPositionExitTargetSkipped(logger, position);
+                continue;
+              }
               const triggerSource = delayedCandleExit
                 ? "DELAYED_1M_CANDLE"
                 : assessment.triggerSource;
@@ -1388,6 +1400,18 @@ function logPartialProfitTakeSkipped(logger, position, reason) {
     positionId: position.id,
     symbol: position.symbol,
     reason
+  }));
+}
+
+function logPositionExitTargetSkipped(logger, position) {
+  const log = typeof logger.warn === "function" ? logger.warn : logger.error;
+  log.call(logger, JSON.stringify({
+    event: "paper_position_exit_skipped",
+    component: "paper-trading-service",
+    policy: POSITION_EXIT_POLICY.version,
+    positionId: position.id,
+    symbol: position.symbol,
+    reason: "FRESH_MARK_BELOW_TARGET"
   }));
 }
 
