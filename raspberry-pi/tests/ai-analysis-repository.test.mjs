@@ -349,7 +349,7 @@ test("decision ID conflicts with a changed payload fail and roll back", async ()
 });
 
 test("AI decision persistence splits writes into bounded batches", async () => {
-  const decisions = Array.from({ length: AI_DECISION_WRITE_BATCH_SIZE + 1 }, (_, index) =>
+  const decisions = Array.from({ length: 780 }, (_, index) =>
     ({ ...decision(index + 20), symbol: `MARKET${index}-EUR` }));
   const pool = createPool({
     query: async (sql, values) => {
@@ -372,11 +372,12 @@ test("AI decision persistence splits writes into bounded batches", async () => {
   });
   const writes = pool.calls.filter(({ sql }) =>
     sql.includes('INSERT INTO public."AI_Crypto_Bot_AI_Decisions"'));
-  assert.equal(writes.length, 2);
-  assert.deepEqual(writes.map(({ values }) => values.length), [
-    AI_DECISION_WRITE_BATCH_SIZE * 14,
-    14
-  ]);
+  assert.equal(writes.length, 4);
+  assert.deepEqual(writes.map(({ values }) => values.length), [3500, 3500, 3500, 420]);
+  const links = pool.calls.filter(({ sql }) =>
+    sql.includes('INSERT INTO public."AI_Crypto_Bot_Analysis_Run_Decisions"'));
+  assert.equal(links.length, 4);
+  assert.deepEqual(links.map(({ values }) => values.length), [500, 500, 500, 60]);
 });
 
 test("invalid AI decision input is rejected before opening a database transaction", async () => {

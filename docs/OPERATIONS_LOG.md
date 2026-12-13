@@ -6,6 +6,108 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-13 15:44 CET
+
+### Event Type
+
+Runtime Follow-up / Low Trade Conversion and Error Visibility
+
+### Description
+
+Read-only Pi, PostgreSQL, and journal checks found the runtime active. Since
+the current process started at 11:42:26 CET, 40 cycles completed and 5 failed:
+three during market-snapshot refresh, one during AI PostgreSQL reads, and one
+while writing AI decisions. A fresh 36-hour database sample contained 155,220
+HOLD/WAIT decisions and no BUY/SELL signals. Principal reasons included
+Inventory Scalper `SPREAD_TOO_WIDE` (26,402), Mean Reversion
+`STALE_MARKET_DATA` (19,656), and stale 1h candles (15,373 each for EMA,
+Donchian, and XSMOM). Current snapshots were fresh for all 156 enabled
+markets, but 112 1m, 43 5m, and 21 15m candle series were stale. Only 21/156
+markets met the scalper's 0.05% spread limit; the median spread was 0.1715%.
+
+The paper trade ledger showed 0 BUY and 3 SELL trades (+€8.09 realized) in
+36 hours, and 4 BUY and 6 SELL trades (+€6.15 realized) in 48 hours. The Pi
+sample was 58°C with `get_throttled=0x80000`, which indicates a historical
+throttle flag, not active soft-temperature throttling. Its PostgreSQL data
+directory remains on `/dev/mmcblk0p2`; past client query timeouts occurred
+after pool acquisition, but server-side I/O versus CPU/lock attribution is
+unavailable.
+
+Local changes reduce market-snapshot database batches from 5 to 50 rows and
+AI-decision batches from 50 to 250 rows. Runtime monitoring now retains the
+latest sanitized failure after recovery, and the dashboard displays it.
+Focused tests pass (81/81 Pi tests and 29/29 dashboard tests).
+
+### Result
+
+The no-entry interval is explained by the absence of directional AI signals,
+with strategy eligibility filters and intermittently stale short-interval
+candles contributing; no executor-rejected BUY was found. Local database
+batching and dashboard error-retention fixes are validated but await
+operator-managed rollout.
+
+### Notes
+
+No production data/schema writes, migration, Pi restart, or deployment were
+performed. The 58°C sample had no active soft-temperature throttle, and the
+database-side cause of earlier timeouts remains unproven. No strategy or risk
+threshold was changed. See the [runtime health-check report](reports/PI_RUNTIME_HEALTH_CHECK_2026-12-13.md).
+
+---
+
+### Date
+
+2026-12-13 15:21 CET
+
+### Event Type
+
+Production Runtime Health Check / AI Decision Write Timeout
+
+### Description
+
+Read-only PostgreSQL, SSH journal, systemd, checkout, and Pi telemetry checks
+confirmed the runtime is active on clean Pi commit `2fb089b`, started at
+11:42:26 CET. At the 15:21 CET sample, status was `ACTIVE`, and the latest
+analysis had completed for 156 markets with 780 decisions stored. During the
+preceding six hours, 54 analysis runs completed and 9 failed.
+
+The latest OneSignal backend-error notification was sent at 14:52:57 CET for
+`AI_DECISION_WRITE_FAILED` during `ai-analysis`. The journal identifies an
+`ai_decision_batch` PostgreSQL query timeout after 24,380 ms with 0 ms pool
+acquisition. The next scheduled cycle completed at 14:55 CET. Other sampled
+journal events show candle-upsert, gap-resolution, snapshot-upsert, and AI
+candle-read timeouts.
+
+The latest candle freshness sample found 111/156 stale 1m markets, 47/156
+stale 5m markets, and 21/156 stale 15m markets; 1h, 4h, and 1d coverage was
+mostly or fully fresh. The sampled Pi temperature was 60.1°C with
+`get_throttled=0x80008`; root filesystem use was 43%.
+
+Across 42,120 decisions in the preceding six hours, there were no BUY or SELL
+signals. The latest trade was a LISTA-EUR SELL at 12:29 CET with €3.71
+realized P&L, and no positions were open at the sample. Current strategy
+filters, rather than a recorded executor rejection, explain the lack of new
+entries.
+
+### Result
+
+Partial recovery; runtime and latest analysis are active/successful, but
+recurring database timeouts, thermal throttling, and stale short-interval
+candles remain open.
+
+### Notes
+
+The dashboard's agent-status endpoint exposes only current status, not
+`error_message` or incident history; the next successful cycle clears the
+transient error. PostgreSQL slow-statement logging and I/O timing are disabled
+and `pg_stat_statements` is absent, so the exact server-side wait cause is
+unproven. No production writes, migrations, runtime changes, or deployments
+were performed. See the [health-check report](reports/PI_RUNTIME_HEALTH_CHECK_2026-12-13.md).
+
+---
+
+### Date
+
 2026-12-12 12:35 CET
 
 ### Event Type

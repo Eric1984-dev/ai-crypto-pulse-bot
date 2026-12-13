@@ -34,6 +34,11 @@ test("operational health exposes bounded outcomes for each completed runtime sta
         positionsChecked: 2,
         automaticExits: 1,
         reason: null
+      },
+      lastFailure: {
+        stage: "ai-analysis",
+        code: "AI_DECISION_WRITE_FAILED",
+        occurredAt: "2026-11-11T08:55:00.000Z"
       }
     },
     processRef: {
@@ -69,6 +74,32 @@ test("operational health exposes bounded outcomes for each completed runtime sta
     automaticExits: 1,
     reason: null
   });
+  assert.deepEqual(health.lastFailure, {
+    stage: "ai-analysis",
+    code: "AI_DECISION_WRITE_FAILED",
+    occurredAt: "2026-11-11T08:55:00.000Z"
+  });
+});
+
+test("operational health omits malformed runtime failure details", () => {
+  const health = createOperationalHealthSnapshot({
+    pool: { totalCount: 0, idleCount: 0, waitingCount: 0 },
+    requestMetrics: { getSnapshot: () => ({}) },
+    runtimeStatus: {
+      lastFailure: {
+        stage: "ai-analysis",
+        code: "bad\nsecret",
+        occurredAt: "not-a-time"
+      }
+    },
+    processRef: {
+      memoryUsage: () => ({ rss: 1, heapUsed: 1 }),
+      uptime: () => 1
+    },
+    osRef: { freemem: () => 1, totalmem: () => 1 }
+  });
+
+  assert.equal(health.lastFailure, null);
 });
 
 test("operational health exposes a bounded deferred position-exit check", () => {

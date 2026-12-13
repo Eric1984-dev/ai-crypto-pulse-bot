@@ -36,6 +36,39 @@ import {
   runPositionExitIngestionStage
 } from "./worker-stages.mjs";
 
+const RUNTIME_FAILURE_CODE_PATTERN = /^[A-Z0-9_]{1,48}$/;
+const RUNTIME_FAILURE_STAGE_PATTERN = /^[a-z][a-z0-9-]{0,47}$/;
+
+export function createRuntimeFailureRecord(error, {
+  stage = error?.stage,
+  occurredAt = new Date()
+} = {}) {
+  if (!(occurredAt instanceof Date) || !Number.isFinite(occurredAt.getTime())) {
+    throw new TypeError("A valid runtime failure timestamp is required.");
+  }
+  const safeStage = typeof stage === "string" && RUNTIME_FAILURE_STAGE_PATTERN.test(stage)
+    ? stage
+    : "runtime-cycle";
+  const seen = new Set();
+  let current = error;
+  let code = null;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    if (typeof current.code === "string"
+      && RUNTIME_FAILURE_CODE_PATTERN.test(current.code)
+      && current.code !== "RUNTIME_CYCLE_FAILED") {
+      code = current.code;
+      break;
+    }
+    current = current.cause;
+  }
+  return Object.freeze({
+    stage: safeStage,
+    code: code || "RUNTIME_CYCLE_FAILED",
+    occurredAt: occurredAt.toISOString()
+  });
+}
+
 function waitForListening(server, host, port) {
   return new Promise((resolve, reject) => {
     const onError = (error) => {
@@ -202,6 +235,9 @@ export async function startRuntime(config, {
       scheduler: "starting",
       lastCycle: null,
       currentStage: null,
+      lastFailure: startupError
+        ? createRuntimeFailureRecord(startupError)
+        : null,
       positionExitMonitor: null
     };
     const recordPositionExitMonitor = (result) => {
@@ -321,6 +357,10 @@ export async function startRuntime(config, {
           automaticExits: trading.automaticExits
         });
       } catch (error) {
+        runtimeHealth.lastFailure = createRuntimeFailureRecord(error, {
+          stage: "position-exit-monitor",
+          occurredAt: new Date()
+        });
         recordPositionExitMonitor({
           status: "FAILED",
           positionsChecked,
@@ -371,16 +411,26 @@ export async function startRuntime(config, {
       runCycle: async (cycle) => {
         await ownershipLock.assertHeld();
         runtimeHealth.currentStage = "pipeline";
-        const result = await runtimeCycle.run(cycle);
-        runtimeHealth.currentStage = null;
-        runtimeHealth.lastCycle = result;
-        return result;
+        try {
+          const result = await runtimeCycle.run(cycle);
+          runtimeHealth.lastCycle = result;
+          return result;
+        } catch (error) {
+          runtimeHealth.lastFailure = createRuntimeFailureRecord(error);
+          throw error;
+        } finally {
+          runtimeHealth.currentStage = null;
+        }
       },
       runPositionExitCheck,
       onPositionExitCheckDeferred: recordDeferredPositionExitCheck,
       onFatal: (error) => {
         runtimeHealth.scheduler = "error";
         runtimeHealth.currentStage = null;
+        runtimeHealth.lastFailure = createRuntimeFailureRecord(error, {
+          stage: "scheduler",
+          occurredAt: new Date()
+        });
         onFatal?.(error);
       },
       logger

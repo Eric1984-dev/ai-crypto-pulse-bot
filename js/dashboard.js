@@ -1204,9 +1204,31 @@
     }
   }
 
+  function renderRuntimeFailure(failure, documentRef) {
+    const element = documentRef.querySelector("[data-dashboard-runtime-error]");
+    if (!element) {
+      return;
+    }
+    const validFailure = failure && typeof failure === "object"
+      && typeof failure.stage === "string"
+      && /^[a-z][a-z0-9-]{0,47}$/.test(failure.stage)
+      && typeof failure.code === "string"
+      && /^[A-Z0-9_]{1,48}$/.test(failure.code)
+      && typeof failure.occurredAt === "string"
+      && Number.isFinite(Date.parse(failure.occurredAt));
+    if (!validFailure) {
+      element.textContent = "";
+      element.hidden = true;
+      return;
+    }
+    element.textContent = `Last runtime error: ${failure.code} during ${failure.stage} · ${formatters.formatTimestamp(failure.occurredAt)}`;
+    element.hidden = false;
+  }
+
   function renderRuntimeActivity(health, documentRef) {
     const cycle = health && health.runtime && health.runtime.lastCycle;
     const runtime = health && health.runtime;
+    renderRuntimeFailure(runtime && runtime.lastFailure, documentRef);
     const cycleAt = cycle && typeof cycle.cycleAt === "string"
       && Number.isFinite(Date.parse(cycle.cycleAt))
       ? cycle.cycleAt

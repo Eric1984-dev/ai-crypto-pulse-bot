@@ -24,6 +24,7 @@ export function createOperationalHealthSnapshot({
     }),
     lastCycle: safeCycle(runtimeStatus?.lastCycle),
     currentStage: runtimeStatus?.currentStage || null,
+    lastFailure: safeRuntimeFailure(runtimeStatus?.lastFailure),
     positionExitMonitor: safePositionExitMonitor(runtimeStatus?.positionExitMonitor),
     resources: Object.freeze({
       uptimeSeconds: safeBytes(processRef.uptime()),
@@ -106,6 +107,20 @@ function safePositionExitMonitor(monitor) {
       "FULL_CYCLE_RUNNING"
     ])
   });
+}
+
+function safeRuntimeFailure(failure) {
+  if (!failure || typeof failure !== "object"
+    || typeof failure.stage !== "string"
+    || !/^[a-z][a-z0-9-]{0,47}$/.test(failure.stage)
+    || typeof failure.code !== "string"
+    || !/^[A-Z0-9_]{1,48}$/.test(failure.code)) {
+    return null;
+  }
+  const occurredAt = safeTimestamp(failure.occurredAt);
+  return occurredAt
+    ? Object.freeze({ stage: failure.stage, code: failure.code, occurredAt })
+    : null;
 }
 
 function safeTimestamp(value) {

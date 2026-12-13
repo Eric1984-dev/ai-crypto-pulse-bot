@@ -2,7 +2,8 @@ import { performance } from "node:perf_hooks";
 import { validateEnabledWatchedMarkets } from "./watched-markets.mjs";
 import {
   MAX_CANDLES_PER_MARKET_REQUEST,
-  MAX_INGESTION_MARKETS_PER_BATCH
+  MAX_INGESTION_MARKETS_PER_BATCH,
+  MAX_SNAPSHOT_MARKETS_PER_BATCH
 } from "../repositories/market-ingestion-repository.mjs";
 import {
   CANDLE_INTERVAL_MS,
@@ -413,7 +414,7 @@ export function createMarketDataIngestionService({
       rowsBySymbol.set(market.symbol, parsed);
     }
 
-    const batches = chunks(markets, batchSize);
+    const batches = chunks(markets, MAX_SNAPSHOT_MARKETS_PER_BATCH);
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
       const prepared = batches[batchIndex]
         .map(({ symbol }) => rowsBySymbol.get(symbol))

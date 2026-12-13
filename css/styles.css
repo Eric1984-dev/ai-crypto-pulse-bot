@@ -1173,6 +1173,17 @@ a:focus-visible {
   line-height: 1.45;
 }
 
+.dashboard-runtime-error {
+  margin: 10px 18px 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(251 191 36 / 40%);
+  border-radius: 8px;
+  background: rgb(251 191 36 / 8%);
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .agent-status-wave {
   display: flex;
   min-width: 120px;

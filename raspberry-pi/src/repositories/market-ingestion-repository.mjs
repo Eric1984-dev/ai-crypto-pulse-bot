@@ -11,6 +11,7 @@ import { createIngestionFailureDiagnostic } from "../services/ingestion-diagnost
 import { CANDLE_INTERVAL_MS } from "../services/candle-intervals.mjs";
 
 export const MAX_INGESTION_MARKETS_PER_BATCH = 5;
+export const MAX_SNAPSHOT_MARKETS_PER_BATCH = 50;
 export const MAX_CANDLES_PER_MARKET_REQUEST = 500;
 export const CANDLE_WRITE_BATCH_SIZE = 100;
 export const CANDLE_WRITE_QUERY_TIMEOUT_MS = 15_000;
@@ -689,7 +690,7 @@ function validateInterval(interval) {
 }
 
 function validateSnapshotRows(rows) {
-  if (!Array.isArray(rows) || rows.length > MAX_INGESTION_MARKETS_PER_BATCH) {
+  if (!Array.isArray(rows) || rows.length > MAX_SNAPSHOT_MARKETS_PER_BATCH) {
     throw new RangeError("Snapshots must be persisted in bounded market batches.");
   }
   const symbols = new Set();

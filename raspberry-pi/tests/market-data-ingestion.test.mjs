@@ -357,8 +357,8 @@ test("full 102-market ingestion completes every snapshot and interval batch with
   assert.equal(result.snapshots.persisted, 102);
   assert.equal(harness.calls.marketReads, 1);
   assert.equal(harness.calls.snapshots.length, 102);
-  assert.equal(harness.calls.snapshotBatches.length, 21);
-  assert.ok(harness.calls.snapshotBatches.every((size) => size <= 5));
+  assert.equal(harness.calls.snapshotBatches.length, 3);
+  assert.deepEqual(harness.calls.snapshotBatches, [50, 50, 2]);
   assert.equal(harness.calls.candleRequests.length, 102 * 6);
   assert.equal(harness.calls.candles.length, 102 * 6);
   assert.equal(maximumConcurrentRequests, 10);

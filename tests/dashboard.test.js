@@ -90,6 +90,7 @@ function createDashboardDocument() {
     "[data-dashboard-activity-strip]",
     "[data-dashboard-activity=\"market-data\"]",
     "[data-dashboard-activity=\"paper-trade\"]",
+    "[data-dashboard-runtime-error]",
     "[data-dashboard-activity-status=\"position-exit-monitor\"]",
     "[data-dashboard-activity=\"position-exit-monitor\"]",
     "[data-dashboard-status=\"agent\"]",
@@ -195,6 +196,11 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
         checkedAt: "2026-11-06T11:56:00.000Z",
         positionsChecked: 2,
         automaticExits: 1
+      },
+      lastFailure: {
+        stage: "ai-analysis",
+        code: "AI_DECISION_WRITE_FAILED",
+        occurredAt: "2026-11-06T11:58:00.000Z"
       }
     }
   };
@@ -209,6 +215,13 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Checked 2 positions · 1 automatic sale");
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].dataset.state, "completed");
   assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "2026-11-06T11:56:00.000Z");
+  assert.match(elements.get("[data-dashboard-runtime-error]")[0].textContent, /AI_DECISION_WRITE_FAILED/);
+  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, false);
+  dashboard.renderArchiveHealth({
+    ...health,
+    runtime: { ...health.runtime, lastFailure: null }
+  }, dashboardDocument);
+  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, true);
   dashboard.renderArchiveHealth({
     ...health,
     runtime: {
@@ -237,6 +250,11 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
         positionsChecked: 0,
         automaticExits: 0,
         reason: "NO_OPEN_POSITIONS"
+      },
+      lastFailure: {
+        stage: "ai-analysis",
+        code: "AI_DECISION_WRITE_FAILED",
+        occurredAt: "2026-11-06T11:58:00.000Z"
       }
     }
   }, dashboardDocument);

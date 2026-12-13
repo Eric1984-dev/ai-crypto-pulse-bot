@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import {
   CANDLE_WRITE_QUERY_TIMEOUT_MS,
+  MAX_SNAPSHOT_MARKETS_PER_BATCH,
   MarketIngestionRepository
 } from "../src/repositories/market-ingestion-repository.mjs";
 import { withWriteTransaction } from "../src/database/write-transaction.mjs";
@@ -352,6 +353,26 @@ test("snapshot persistence uses explicit columns and the existing symbol key", a
   assert.match(query.sql, /\(symbol, price, volume, daily_change, high_24h, low_24h, captured_at, bid, ask\)/);
   assert.equal(query.values[0], "BTC-EUR");
   assert.doesNotMatch(query.sql, /BTC-EUR/);
+});
+
+test("snapshot persistence accepts a bounded multi-market write and rejects oversized batches", async () => {
+  const pool = createPool({
+    query: async (sql, values) => ({
+      rows: [],
+      rowCount: sql.includes("ON CONFLICT (symbol) DO UPDATE") ? values.length / 9 : 1
+    })
+  });
+  const repository = new MarketIngestionRepository(pool, { logger });
+  const snapshots = Array.from({ length: MAX_SNAPSHOT_MARKETS_PER_BATCH }, (_, index) =>
+    snapshot(`MARKET${index}-EUR`));
+
+  assert.equal(await repository.upsertSnapshots(snapshots), MAX_SNAPSHOT_MARKETS_PER_BATCH);
+  const query = pool.calls.find(({ sql }) => sql.includes("ON CONFLICT (symbol) DO UPDATE"));
+  assert.equal(query.values.length, MAX_SNAPSHOT_MARKETS_PER_BATCH * 9);
+  await assert.rejects(
+    repository.upsertSnapshots([...snapshots, snapshot("EXTRA-EUR")]),
+    RangeError
+  );
 });
 
 test("candle gaps are validated, upserted, and scheduled for a bounded retry", async () => {

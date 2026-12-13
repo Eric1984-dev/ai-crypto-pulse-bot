@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { startRuntime as startRuntimeImpl, validateRuntime } from "../src/runtime/bootstrap.mjs";
+import {
+  createRuntimeFailureRecord,
+  startRuntime as startRuntimeImpl,
+  validateRuntime
+} from "../src/runtime/bootstrap.mjs";
 import { readRuntimeConfig } from "../src/config/runtime-config.mjs";
 import { createSessionStore } from "../src/auth/session-store.mjs";
 
@@ -41,6 +45,24 @@ function runtimeConfig({ cloudflareAccessEnabled = true } = {}) {
     api: Object.freeze({ ...config.api, host: "127.0.0.1", port: 0 })
   });
 }
+
+test("runtime failure records retain the underlying code and safe stage without raw messages", () => {
+  const error = Object.assign(new Error("sensitive database detail"), {
+    code: "RUNTIME_CYCLE_FAILED",
+    stage: "ai-analysis",
+    cause: Object.assign(new Error("query details"), {
+      code: "AI_DECISION_WRITE_FAILED"
+    })
+  });
+
+  assert.deepEqual(createRuntimeFailureRecord(error, {
+    occurredAt: new Date("2026-12-13T14:52:57.000Z")
+  }), {
+    stage: "ai-analysis",
+    code: "AI_DECISION_WRITE_FAILED",
+    occurredAt: "2026-12-13T14:52:57.000Z"
+  });
+});
 
 class MockPool extends EventEmitter {
   constructor(options) {
