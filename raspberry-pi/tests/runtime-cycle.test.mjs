@@ -25,7 +25,8 @@ function makeCycle(overrides = {}) {
       }
       return { status: "partial", durationMs: 1 };
     },
-    analyzeMarkets: async () => {
+    analyzeMarkets: async ({ refreshMarketSnapshots }) => {
+      await refreshMarketSnapshots();
       calls.push("analysis");
       return { status: "completed", analysisRunId: ANALYSIS_RUN_ID };
     },
@@ -92,7 +93,7 @@ test("runtime cycle allows per-market partial ingestion and preserves stage orde
   ]);
 });
 
-test("runtime refreshes snapshots after candle ingestion immediately before analysis", async () => {
+test("runtime refreshes snapshots after analysis inputs and before signal evaluation", async () => {
   const calls = [];
   const logs = [];
   let refreshedAt = null;
@@ -117,7 +118,9 @@ test("runtime refreshes snapshots after candle ingestion immediately before anal
       }
       return { status: "completed", durationMs: 100 };
     },
-    analyzeMarkets: async () => {
+    analyzeMarkets: async ({ refreshMarketSnapshots }) => {
+      calls.push("analysis-inputs-loaded");
+      await refreshMarketSnapshots();
       calls.push("analysis");
       if (refreshedAt) {
         snapshotAgeAtAnalysisMs = analysisTime.getTime() - refreshedAt.getTime();
@@ -152,6 +155,7 @@ test("runtime refreshes snapshots after candle ingestion immediately before anal
   assert.equal(result.status, "COMPLETED");
   assert.deepEqual(calls, [
     "candle-ingestion",
+    "analysis-inputs-loaded",
     "snapshot-refresh",
     "analysis",
     "execution-snapshot-refresh",
@@ -184,7 +188,8 @@ test("runtime skips analysis when the final snapshot refresh fails", async () =>
         durationMs: 1
       };
     },
-    analyzeMarkets: async () => {
+    analyzeMarkets: async ({ refreshMarketSnapshots }) => {
+      await refreshMarketSnapshots();
       calls.push("analysis");
       return { status: "completed", analysisRunId: ANALYSIS_RUN_ID };
     }

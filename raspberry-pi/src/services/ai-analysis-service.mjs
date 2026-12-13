@@ -29,6 +29,7 @@ export class AIAnalysisServiceError extends Error {
 export function createAiAnalysisService({
   watchedMarketsRepository,
   aiAnalysisRepository,
+  refreshMarketSnapshots = null,
   xsmomRebalanceClockMode = "legacy",
   logger = console,
   now = () => new Date(),
@@ -42,6 +43,7 @@ export function createAiAnalysisService({
     || typeof aiAnalysisRepository.startAnalysisRun !== "function"
     || typeof aiAnalysisRepository.completeAnalysisRun !== "function"
     || typeof aiAnalysisRepository.failAnalysisRun !== "function"
+    || (refreshMarketSnapshots !== null && typeof refreshMarketSnapshots !== "function")
     || !["legacy", "persistent"].includes(xsmomRebalanceClockMode)
     || typeof now !== "function"
     || typeof strategyFingerprint !== "function") {
@@ -87,8 +89,6 @@ export function createAiAnalysisService({
           );
         }
 
-        const snapshots = await aiAnalysisRepository.listSnapshots(symbols);
-        const snapshotsBySymbol = indexSnapshots(snapshots, symbols);
         const strategyContext = await aiAnalysisRepository.listPaperStrategyContext({
           xsmomRebalanceClockMode
         });
@@ -108,6 +108,17 @@ export function createAiAnalysisService({
           }
         }
 
+        if (refreshMarketSnapshots) {
+          const refreshResult = await refreshMarketSnapshots();
+          if (!["completed", "partial"].includes(refreshResult?.status)) {
+            throw new AIAnalysisServiceError(
+              "AI_ANALYSIS_SNAPSHOT_REFRESH_FAILED",
+              "The market snapshots could not be refreshed before signal evaluation."
+            );
+          }
+        }
+        const snapshots = await aiAnalysisRepository.listSnapshots(symbols);
+        const snapshotsBySymbol = indexSnapshots(snapshots, symbols);
         const analysisTime = readAnalysisTime(now());
         const snapshotAgeMs = summarizeSnapshotAge(snapshotsBySymbol, analysisTime);
         const strategyResult = analyzePaperStrategies({

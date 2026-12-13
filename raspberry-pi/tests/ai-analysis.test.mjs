@@ -37,8 +37,9 @@ function createFixture({
   lastXsmomRebalanceAt = null,
   xsmomRebalanceClockMode = "legacy",
   persistResult = null,
-  snapshotAgeMs = 30_000,
-  nowValues = null
+  snapshotAgeMs = 5_000,
+  nowValues = null,
+  refreshMarketSnapshots = null
 } = {}) {
   const markets = marketSymbols.map((symbol, index) => ({
     id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
@@ -67,6 +68,7 @@ function createFixture({
   const completedRuns = [];
   const failedRuns = [];
   const logs = [];
+  const events = [];
   let persistCalls = 0;
   let nowIndex = 0;
   const watchedMarketsRepository = {
@@ -85,9 +87,11 @@ function createFixture({
       failedRuns.push(run);
     },
     async listSnapshots() {
+      events.push("read-snapshots");
       return snapshots;
     },
     async listPaperStrategyContext({ xsmomRebalanceClockMode: requestedClockMode } = {}) {
+      events.push("read-strategy-context");
       if (failContext) {
         throw new Error("strategy context failure");
       }
@@ -100,6 +104,7 @@ function createFixture({
     },
     async listLatestCandles(requestedSymbols, interval, { limit, batchIndex }) {
       calls.push({ symbols: [...requestedSymbols], interval, limit, batchIndex });
+      events.push(`read-candles:${batchIndex}:${interval}`);
       if (interval === failInterval) {
         throw new Error("database failure");
       }
@@ -117,6 +122,7 @@ function createFixture({
     service: createAiAnalysisService({
       watchedMarketsRepository,
       aiAnalysisRepository,
+      refreshMarketSnapshots,
       xsmomRebalanceClockMode,
       logger: {
         info(message) {
@@ -136,12 +142,14 @@ function createFixture({
       },
       strategyFingerprint: async () => "a".repeat(64)
     }),
+    snapshots,
     calls,
     persisted,
     analysisRuns,
     completedRuns,
     failedRuns,
     logs,
+    events,
     get persistCalls() {
       return persistCalls;
     }
@@ -179,22 +187,21 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
     && decision.timestamp === NOW.toISOString()
     && decision.analysis_run_id === result.analysisRunId
     && decision.market_price === 120
-    && decision.market_snapshot_at.getTime() === NOW.getTime() - 30_000
+    && decision.market_snapshot_at.getTime() === NOW.getTime() - 5_000
     && decision.market_bid === 119.95
     && decision.market_ask === 120.05));
   assert.equal(fixture.analysisRuns.length, 1);
   assert.equal(fixture.analysisRuns[0].strategyHash, result.strategyHash);
   assert.deepEqual(fixture.completedRuns[0].marketUniverse, MARKET_SYMBOLS);
   assert.equal(fixture.failedRuns.length, 0);
-  assert.equal(result.waitCount, 0);
   assert.equal(result.staleMarketDataDecisions, 0);
   assert.deepEqual(result.snapshotAgeMs, {
     snapshotCount: MARKET_SYMBOLS.length,
-    average: 30_000,
-    p95: 30_000,
-    max: 30_000
+    average: 5_000,
+    p95: 5_000,
+    max: 5_000
   });
-  assert.ok(result.snapshotAgeMs.max < 60_000);
+  assert.ok(result.snapshotAgeMs.max < 15_000);
   assert.deepEqual(fixture.logs.find(({ event }) =>
     event === "ai_market_snapshot_freshness"), {
     event: "ai_market_snapshot_freshness",
@@ -202,7 +209,7 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
     analysisRunId: result.analysisRunId,
     evaluatedAt: NOW.toISOString(),
     snapshotCount: MARKET_SYMBOLS.length,
-    snapshotAgeMs: { average: 30_000, p95: 30_000, max: 30_000 },
+    snapshotAgeMs: { average: 5_000, p95: 5_000, max: 5_000 },
     staleMarketDataDecisions: 0
   });
 });
@@ -220,13 +227,39 @@ test("snapshot data that ages past one minute during analysis is still blocked",
   const result = await fixture.service.run();
 
   assert.equal(result.snapshotAgeMs.max, 61_000);
-  assert.equal(result.staleMarketDataDecisions, 1);
+  assert.equal(result.staleMarketDataDecisions, 2);
   assert.ok(fixture.persisted[0].decisions.some(({ decision, reason }) =>
     decision === "WAIT" && reason.startsWith("STALE_MARKET_DATA:")));
   const freshnessLog = fixture.logs.find(({ event }) =>
     event === "ai_market_snapshot_freshness");
-  assert.equal(freshnessLog.staleMarketDataDecisions, 1);
+  assert.equal(freshnessLog.staleMarketDataDecisions, 2);
   assert.equal(freshnessLog.snapshotAgeMs.max, 61_000);
+});
+
+test("runtime refreshes quotes after candle reads and before strategy evaluation", async () => {
+  const fixture = createFixture({
+    refreshMarketSnapshots: async () => {
+      fixture.events.push("refresh-market-snapshots");
+      for (const snapshot of fixtureSnapshots) {
+        snapshot.captured_at = new Date(NOW.getTime() - 5_000);
+      }
+      return { status: "completed" };
+    }
+  });
+  const fixtureSnapshots = fixture.snapshots;
+
+  const result = await fixture.service.run();
+
+  const lastCandleReadIndex = fixture.events.map((event) => event.startsWith("read-candles:"))
+    .lastIndexOf(true);
+  const refreshIndex = fixture.events.indexOf("refresh-market-snapshots");
+  const snapshotReadIndex = fixture.events.indexOf("read-snapshots");
+  assert.ok(lastCandleReadIndex < refreshIndex);
+  assert.ok(refreshIndex < snapshotReadIndex);
+  assert.equal(result.snapshotAgeMs.max, 5_000);
+  assert.equal(result.staleMarketDataDecisions, 0);
+  assert.equal(fixture.persisted[0].decisions[0].market_snapshot_at.getTime(),
+    NOW.getTime() - 5_000);
 });
 
 test("identical inputs produce deterministic IDs across all three strategy versions", async () => {
@@ -328,5 +361,5 @@ test("strategy context errors fail closed before signal generation", async () =>
   await assert.rejects(fixture.service.run(), /strategy context failure/);
   assert.equal(fixture.persistCalls, 0);
   assert.equal(fixture.failedRuns.length, 1);
-  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["15m", "1h", "1d"]);
+  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["5m", "15m", "1h", "1d"]);
 });

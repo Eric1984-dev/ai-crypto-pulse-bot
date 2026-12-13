@@ -56,6 +56,7 @@ export function createRuntimeCycle({
         aiAnalysis: { startedAt: null, completedAt: null },
         paperTrading: { startedAt: null, completedAt: null }
       };
+      let snapshotRefresh = null;
       try {
         await assertOwnership();
         await updateAgentStatus({
@@ -89,18 +90,37 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await assertOwnership();
-        stage = "market-snapshot-refresh";
-        const snapshotRefresh = await ingestMarketData({
-          intervals: [],
-          includeSnapshots: true
-        });
-        if (!["completed", "partial"].includes(snapshotRefresh?.status)) {
-          throw new RuntimeCycleError(stage);
-        }
 
         stage = "ai-analysis";
+        const refreshMarketSnapshots = async () => {
+          if (snapshotRefresh !== null) {
+            throw new RuntimeCycleError("market-snapshot-refresh");
+          }
+          stage = "market-snapshot-refresh";
+          try {
+            await assertOwnership();
+            snapshotRefresh = await ingestMarketData({
+              intervals: [],
+              includeSnapshots: true
+            });
+            if (!["completed", "partial"].includes(snapshotRefresh?.status)) {
+              throw new RuntimeCycleError(stage);
+            }
+            return snapshotRefresh;
+          } catch (error) {
+            if (error instanceof RuntimeCycleError) {
+              throw error;
+            }
+            throw new RuntimeCycleError(stage, error);
+          } finally {
+            stage = "ai-analysis";
+          }
+        };
         stageTimes.aiAnalysis.startedAt = readTime(now()).toISOString();
-        const analysis = await analyzeMarkets();
+        const analysis = await analyzeMarkets({ refreshMarketSnapshots });
+        if (snapshotRefresh === null) {
+          throw new RuntimeCycleError("market-snapshot-refresh");
+        }
         stageTimes.aiAnalysis.completedAt = readTime(now()).toISOString();
         if (analysis?.status !== "completed"
           || typeof analysis.analysisRunId !== "string"

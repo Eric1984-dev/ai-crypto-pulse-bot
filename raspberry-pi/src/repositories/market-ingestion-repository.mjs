@@ -330,10 +330,7 @@ export class MarketIngestionRepository {
             AND (
               stored.gap_end_at < EXCLUDED.gap_end_at
               OR stored.observed_condition IS DISTINCT FROM EXCLUDED.observed_condition
-              OR (
-                EXCLUDED.cause_code IS NOT NULL
-                AND stored.cause_code IS DISTINCT FROM EXCLUDED.cause_code
-              )
+              OR stored.cause_code IS DISTINCT FROM EXCLUDED.cause_code
               OR stored.last_detected_at
                 <= EXCLUDED.last_detected_at - INTERVAL '1 hour'
             )

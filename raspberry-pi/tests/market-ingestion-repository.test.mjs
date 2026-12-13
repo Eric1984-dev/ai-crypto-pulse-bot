@@ -513,8 +513,8 @@ test("successful candle omission clears stale failure causes and disables retry"
       ...failedGap,
       observed_condition: "CANDLE_OMITTED",
       cause_code: null,
-      detected_at: "2026-11-10T13:00:00.000Z",
-      last_detected_at: "2026-11-10T13:00:00.000Z"
+      detected_at: "2026-11-10T12:05:00.000Z",
+      last_detected_at: "2026-11-10T12:05:00.000Z"
     }]);
 
     const stored = await database.query(`

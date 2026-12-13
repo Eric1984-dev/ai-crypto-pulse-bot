@@ -10,16 +10,25 @@ The full runtime remains on its five-minute cadence. Each cycle includes market
 ingestion, AI analysis, and paper trading; shortening it to one minute would run
 all three stages about five times as often. Within a cycle, due candle ingestion
 does not write market snapshots; after candle ingestion and any pending position
-exit check, a snapshot-only refresh runs immediately before AI analysis. The
-Mean Reversion 60-second freshness limit is unchanged. The AI log records
-snapshot age (average, p95, maximum) and stale-decision count; the cycle log
-records separate candle-ingestion and final snapshot-refresh durations. This
-restores data eligibility, not profitability. Recent production observations over
-35 cycles showed a 299.2-second mean interval (301.7-second median), while AI
-analysis itself averaged 13.8 seconds and started 113–183 seconds after the
-decision-market snapshot under the previous ordering. That historical
-snapshot-to-analysis delay is a proxy for upstream ingestion and is not an
-isolated ingestion-stage duration. See the [snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md).
+exit check, a snapshot-only refresh runs before AI analysis. AI analysis then
+loads its candle inputs and refreshes the snapshots again immediately before
+strategy evaluation. If this final refresh fails, analysis fails closed and
+paper execution is skipped. The Mean Reversion snapshot freshness limit is 15
+seconds. The AI log records snapshot age (average, p95, maximum) and
+stale-decision count; the cycle log records candle-ingestion and snapshot
+refresh durations. This restores data eligibility, not profitability.
+
+The historical 35-cycle timing sample showed a 299.2-second mean interval
+(301.7-second median), while AI analysis averaged 13.8 seconds and started
+113–183 seconds after the decision-market snapshot under the earlier ordering.
+That snapshot-to-analysis delay is a proxy for upstream ingestion, not an
+isolated ingestion-stage duration. A read-only Pi sample at 08:41 UTC on
+2026-12-13 still found all 156 enabled markets stale on 1h, 4h, and 1d candles,
+133/156 stale on 15m, and 90/156 stale on 1m; it also found 8 failed PostgreSQL
+reads and 2 decision-write failures in the prior 24 hours. These results do not
+verify that the local recovery changes are deployed. See the
+[snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md)
+and [candle recovery investigation](./reports/CANDLE_GAP_RETRY_AND_SCHEDULER_RECOVERY_2026-12-13.md).
 
 The local Inventory Scalper uses 5m candles refreshed by this existing
 five-minute ingestion cycle and the existing 1m exit-only monitor; it adds no

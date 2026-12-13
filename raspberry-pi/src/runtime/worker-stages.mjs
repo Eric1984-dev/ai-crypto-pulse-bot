@@ -64,7 +64,8 @@ export async function runAiAnalysisStage({
   config,
   env = process.env,
   Pool,
-  logger = console
+  logger = console,
+  refreshMarketSnapshots
 }) {
   const stageConfig = createAiAnalysisDatabaseConfig(config, env);
   const pool = createWorkerPool(stageConfig, Pool, logger);
@@ -73,6 +74,7 @@ export async function runAiAnalysisStage({
     const analysis = createAiAnalysisService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
       aiAnalysisRepository: new AiAnalysisRepository(pool, { logger }),
+      refreshMarketSnapshots,
       xsmomRebalanceClockMode: stageConfig.xsmomRebalanceClockMode
     });
     return analysis.run();

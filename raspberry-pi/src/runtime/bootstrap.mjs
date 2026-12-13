@@ -183,11 +183,12 @@ export async function startRuntime(config, {
         intervals,
         includeSnapshots
       }),
-      analyzeMarkets: () => runAiAnalysisStage({
+      analyzeMarkets: ({ refreshMarketSnapshots }) => runAiAnalysisStage({
         config,
         env,
         Pool,
-        logger
+        logger,
+        refreshMarketSnapshots
       }),
       runPaperTrading: ({ analysisRunId }) => paperTrading.run({ analysisRunId }),
       updateAgentStatus: (status) => paperTrading.updateAgentStatus(status),

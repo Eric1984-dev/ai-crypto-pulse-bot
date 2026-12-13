@@ -6,15 +6,34 @@ Date: 2026-12-09
 
 The scheduled runtime previously saved market snapshots before fetching due
 candles. The later analysis therefore evaluated snapshots that had aged during
-candle ingestion and the intervening runtime work. The snapshot-only 60-second
-Mean Reversion guard was correct and remains unchanged.
+candle ingestion and the intervening runtime work. The original snapshot-only
+freshness guard was correct; the later Mean Reversion strategy tightened its
+limit to 15 seconds without changing that guard's fail-closed behavior.
 
-The scheduled cycle now ingests due candles without snapshot writes, services
-any pending position-exit check, refreshes snapshots immediately before AI
-analysis, and then evaluates the decisions. Analysis measures snapshot age at
-the evaluation point, after loading its inputs, so analysis-read time also
-counts toward freshness. This restores data eligibility only; it is not
+The scheduled cycle ingests due candles without snapshot writes, services any
+pending position-exit check, and refreshes snapshots before AI analysis. A
+2026-12-13 production sample then showed that loading candle inputs could itself
+age those snapshots beyond Mean Reversion's 15-second limit. The current local
+follow-up refreshes snapshots again after candle inputs load and immediately
+before signal evaluation. This restores data eligibility only; it is not
 evidence or a claim of profitability.
+
+## 2026-12-13 follow-up
+
+The latest completed sampled analysis run (08:18 UTC) stored 780 decisions
+across 156 markets and no BUYs. The production sample showed Mean Reversion
+snapshots at 19 seconds old, beyond the 15-second limit, and 133/156 markets
+with stale 15m candles. All 156 markets also had stale 1h/4h/1d candles;
+these candle freshness failures remain independent blockers even after the
+snapshot timing fix. The local change leaves every freshness threshold intact.
+
+The AI service now loads its strategy candle inputs first, invokes the
+snapshot-refresh callback, validates that the refresh succeeded, and only then
+evaluates strategies. A refresh failure fails analysis closed, so paper
+execution cannot proceed with stale quotes. Focused tests for the AI service,
+runtime ordering, bootstrap wiring, ingestion repository/service, and scheduler
+pass **92/92**. The production database did not expose a running commit
+fingerprint; rollout and post-rollout behavior remain unverified.
 
 ## Execution order
 
@@ -39,7 +58,8 @@ evidence or a claim of profitability.
    read those snapshots and passed them to `analyzePaperStrategies()`. The
    Mean Reversion freshness check in
    [`paper-strategy-engine.mjs`](../../raspberry-pi/src/services/paper-strategy-engine.mjs)
-   rejects snapshots older than 60 seconds.
+   rejects snapshots older than its configured freshness limit (15 seconds in
+   the current strategy configuration).
 
 ### Current scheduled order
 
@@ -49,9 +69,10 @@ evidence or a claim of profitability.
    `ANALYZING`.
 3. It runs `market-data-ingestion.run({ intervals: [], includeSnapshots: true })`
    to fetch and persist fresh snapshots only.
-4. It immediately calls AI analysis. The AI service computes snapshot age at
-   signal-evaluation time and logs average, p95, and maximum age together with
-   the count of `STALE_MARKET_DATA` decisions.
+4. It calls AI analysis. The AI service loads candle inputs, then refreshes
+   snapshots immediately before signal evaluation and logs average, p95, and
+   maximum snapshot age together with the count of `STALE_MARKET_DATA`
+   decisions.
 5. The cycle summary logs candle-ingestion duration, final snapshot-refresh
    duration, and stale-decision count.
 
@@ -66,12 +87,11 @@ analysis was a combined delay, not an isolated candle-ingestion measurement.
 It is therefore not possible to attribute all of that duration specifically
 to candle ingestion.
 
-The new runtime-cycle log separates candle-ingestion duration from final
-snapshot-refresh duration. The AI freshness log reports the snapshot ages
-actually used for signal evaluation. These values will show whether candle
-ingestion takes more than 60 seconds or whether the final refresh/write pass or
-AI input loading consumes the remaining freshness budget. No production
-post-rollout values are available in this local change.
+The runtime-cycle log separates candle-ingestion duration from snapshot-refresh
+duration. The AI freshness log reports the snapshot ages actually used for
+signal evaluation. These values show whether refresh work or the provider call
+consumes the 15-second freshness budget. No post-rollout values are available
+for this local follow-up.
 
 `captured_at` is assigned locally after the provider ticker response; the
 provider does not supply a source timestamp through this ingestion path. The
