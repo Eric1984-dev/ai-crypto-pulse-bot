@@ -1650,6 +1650,34 @@
   }
 
   // Shown only while the agent status is ERROR; it disappears as soon as a run succeeds.
+  // Live data for the Agent Brain: each strategy's buy-watch progress and pill (as just
+  // rendered in the buy watch), open positions, tracked markets and the emergency state.
+  function buildBrainTelemetry(data, documentRef) {
+    const view = data && typeof data === "object" ? data : {};
+    const strategies = {};
+    for (const key of ["crash", "dip", "pullback"]) {
+      const row = documentRef.querySelector?.(`[data-buy-watch-row="${key}"]`);
+      const pill = documentRef.querySelector?.(key === "crash"
+        ? "[data-crash-watch-status]"
+        : `[data-buy-watch-status="${key}"]`);
+      strategies[key] = {
+        progress: Number(row?.dataset?.progress ?? 0),
+        pill: typeof pill?.textContent === "string" ? pill.textContent : "NO DATA"
+      };
+    }
+    const items = Array.isArray(view.openPositions?.items) ? view.openPositions.items : [];
+    return {
+      strategies,
+      positions: items.map((item) => ({
+        symbol: item.symbol,
+        strategyVersion: item.opened_by_strategy_version || item.strategy_version || null,
+        pnlPercent: formatters.getOpenPositionMetrics(item)?.unrealizedPnlPercent ?? null
+      })),
+      trackedMarkets: view.watchedMarkets?.count ?? 0,
+      emergencyState: view.emergencyState?.status ?? null
+    };
+  }
+
   function renderAgentError(documentRef, { status, errorMessage = null, updatedAt = null } = {}) {
     const banner = documentRef.querySelector("[data-dashboard-agent-error]");
     if (!banner) {
@@ -2019,6 +2047,7 @@
     let statusPollingTimer = null;
     let archivePollingTimer = null;
     let brain = null;
+    let brainTelemetry = null;
     let currentAgentStatus = null;
     let disposed = false;
     let realtimeCleanup = null;
@@ -2066,6 +2095,7 @@
           return;
         }
         chart = renderDashboard(data, documentRef, ChartConstructor, chart);
+        brainTelemetry = buildBrainTelemetry(data, documentRef);
         applyAgentStatus(data.agentStatus && data.agentStatus.status, {
           errorMessage: data.agentStatus && data.agentStatus.errorMessage,
           updatedAt: data.agentStatus && data.agentStatus.updated_at
@@ -2133,6 +2163,9 @@
         } else {
           try {
             brain.setStatus(currentAgentStatus);
+            if (brainTelemetry && typeof brain.setTelemetry === "function") {
+              brain.setTelemetry(brainTelemetry);
+            }
             setBrainFallback(false);
           } catch (error) {
             logBrainError(error);
@@ -2160,7 +2193,8 @@
         const initializedBrain = windowRef.CryptoPulseAgentBrain.createAgentBrain({
           container: brainStage,
           stateElement: brainElement,
-          initialStatus: currentAgentStatus
+          initialStatus: currentAgentStatus,
+          initialTelemetry: brainTelemetry
         });
         if (!initializedBrain || initializedBrain.available !== true) {
           if (initializedBrain && typeof initializedBrain.dispose === "function") {
@@ -2466,6 +2500,7 @@
   }
 
   return {
+    buildBrainTelemetry,
     createPortfolioChartConfig,
     emptyDashboardData,
     initializeKpiInfo,

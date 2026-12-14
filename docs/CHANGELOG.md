@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Agent Brain redesign: the PNG circuit board is replaced by a vector "neural cortex" that shows live data. The core shows the Agent Status and the Emergency State; three lobes show how close Crash Rebound, Deep Dip and Trend Pullback are to a buy (the buy-watch progress); the outer ring has a tick per tracked market, and open positions light up with symbol and P&L, wired to their strategy. PAUSED draws an amber ring, EMERGENCY_STOP a red hazard octagon. Movement is still driven only by the stored Agent Status (ANALYZING adds a radar sweep); STOPPED and UNKNOWN stay static, and reduced motion removes all movement. `assets/agent-circuit-board.png` is removed. No API or database change.
 - Remove the code of the retired paper strategies. Only Crash Rebound 1h (`3.3.0-crash-rebound`), Deep Dip 15m (`3.4.0-deep-dip`) and Trend Pullback 1h (`3.5.1-trend-pullback`) remain.
   - Removed: the analyzers of EMA, Donchian, XSMOM, Mean Reversion and Inventory Scalper, the XSMOM rebalance clock, the Mean Reversion and scalper rules in the Risk Manager, partial profit taking, and the ATR, XSMOM, Mean Reversion and scalper exits. About 2,250 lines of runtime code, plus the matching tests.
   - Their version strings stay in `LEGACY_PAPER_STRATEGIES`, so stored decisions, positions and trades remain readable. A position of a retired version gets no strategy decision and only the 5% fallback hard stop.

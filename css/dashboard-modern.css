@@ -294,7 +294,7 @@ body.dashboard-modern .status-pill {
   background: var(--dm-card-strong);
 }
 
-/* Agent brain: unchanged artwork and animation, blended into the card */
+/* Agent brain: blended into the card */
 body.dashboard-modern .status-panel {
   overflow: hidden;
 }
@@ -309,8 +309,8 @@ body.dashboard-modern .agent-brain-stage {
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;
-  -webkit-mask-image: radial-gradient(circle at center, #000 58%, rgb(0 0 0 / 0%) 98%);
-  mask-image: radial-gradient(circle at center, #000 58%, rgb(0 0 0 / 0%) 98%);
+  -webkit-mask-image: radial-gradient(circle at center, #000 66%, rgb(0 0 0 / 0%) 100%);
+  mask-image: radial-gradient(circle at center, #000 66%, rgb(0 0 0 / 0%) 100%);
 }
 
 body.dashboard-modern .agent-status-monitor {

@@ -581,9 +581,17 @@ The circuit visualization must reflect actual backend state.
 
 Opening a dashboard page must never activate circuit signals independently of the stored status.
 
-The blue circuit-board artwork is rendered as a static image inside an inline SVG, bounded by 90vh. No added rectangular chip frame is drawn in any status. During `ANALYZING`, a clipped duplicate of the central brain-shaped artwork is brightened and saturated, aligned to the visual center of the brain; the surrounding board does not receive this highlight. Status-driven signals start at chip pins, move along trace-aligned routes in four directions, and fade near their route ends. Neuron halos are strongest during `ANALYZING` and use a separate red glow for `ERROR`. A luminance mask derived from the artwork keeps signals visible only on circuit traces. Activity is mapped from database status: moderate blue flow (ACTIVE), brighter, faster, and denser blue flow (ANALYZING), a few dim blue signals (IDLE), red warning signals (ERROR), and a static board for STOPPED or missing/invalid `UNKNOWN` status. `prefers-reduced-motion` also hides moving signals while preserving the static board and accessible status label. The dashboard cannot activate or control the agent; it only visualizes the current status.
+The Agent Brain (`js/agent-brain.js`) is a self-contained vector "neural cortex" in one inline SVG, bounded by 90vh; it uses no image asset, canvas or WebGL.
 
-The SVG is rendered once and switches activity groups when the existing 15-second status polling or realtime refresh updates its state. This avoids an animation-frame loop, GPU resource allocation, and WebGL or device-pixel-ratio requirements. The markup is cleared when the dashboard controller is disposed.
+- **Core:** the Agent Status word and an Emergency State pill (NORMAL, PAUSED, EMERGENCY STOP).
+- **Three strategy lobes** (Crash Rebound, Deep Dip, Trend Pullback): each arc shows the strategy's buy-watch progress (0 = far, 100 = buying now) with the same short status word as the buy watch. Dots under the value count that strategy's open positions. A lobe flares while it is buying and is dimmed while blocked.
+- **Market ring:** one tick per tracked market. Open positions light up as nodes with their symbol and unrealized P&L, wired to the lobe of the strategy that opened them. Positions of retired versions show without a wire.
+- **Circuit traces** run from the ring into the core; signals on them read as market data flowing into the agent.
+- **Emergency State:** PAUSED draws a dashed amber ring around the core and stops the strategy pulses. EMERGENCY_STOP draws a red hazard octagon and sets every lobe to 0; existing positions stay visible.
+
+Movement follows the stored Agent Status only, through CSS rules gated on `data-state`: moderate signal flow (ACTIVE); faster flow, a radar sweep and a quicker core (ANALYZING); a few slow signals and a breathing core (IDLE); red signals, cracks and a glitching core (ERROR). STOPPED and missing/invalid `UNKNOWN` status render no moving elements at all and are shown desaturated. `prefers-reduced-motion` removes all movement while keeping the picture and the accessible status label. The dashboard cannot activate or control the agent; it only visualizes stored state.
+
+The dashboard builds the brain's live data from the same response it renders (`buildBrainTelemetry` in `js/dashboard.js`). The SVG is re-rendered only when the status or that data changes, so there is no animation-frame loop. The markup is cleared when the dashboard controller is disposed.
 
 ---
 

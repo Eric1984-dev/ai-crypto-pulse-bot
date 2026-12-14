@@ -960,7 +960,7 @@ test("Agent Status spans the dashboard while Risk Control sits beside Position M
   assert.match(styles, /\.dashboard-grid-lists\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
   assert.match(styles, /\.agent-brain-stage\s*\{[^}]*width:\s*min\(100%,\s*90vh\);[^}]*aspect-ratio:\s*1;/s);
   assert.match(styles, /\.agent-status-monitor\s*\{[^}]*margin-top:\s*8px;/s);
-  assert.match(styles, /\.circuit-board-image\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;/s);
+  assert.match(styles, /\.agent-circuit-art\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;/s);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(styles, /\.agent-brain\[data-visualization="ready"\].*\.agent-brain-fallback\s*\{\s*display:\s*none\s*!important;/s);
 });
@@ -1797,7 +1797,8 @@ test("dashboard keeps the circuit static and accessible when status is UNKNOWN",
   assert.equal(elements.get("[data-agent-brain]")[0].dataset.state, "unknown");
   assert.equal(elements.get("[data-agent-brain]")[0].dataset.visualization, "ready");
   assert.equal(elements.get("[data-agent-brain-fallback]")[0].hidden, true);
-  assert.match(elements.get("[data-agent-brain-stage]")[0].innerHTML, /circuit-flow--stopped/);
+  assert.match(elements.get("[data-agent-brain-stage]")[0].innerHTML, /brain-cortex--unknown/);
+  assert.doesNotMatch(elements.get("[data-agent-brain-stage]")[0].innerHTML, /brain-signal"|brain-synapse-pulse/);
   assert.equal(
     elements.get("[data-agent-brain-stage]")[0].attributes["aria-label"],
     "Agent circuit visualization; status UNKNOWN"
