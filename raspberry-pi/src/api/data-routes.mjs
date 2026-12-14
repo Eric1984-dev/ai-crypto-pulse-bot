@@ -616,6 +616,10 @@ export function registerDataRoutes(router, repositories, {
       data.errorMessage = status.errorMessage;
       data.updatedAt = status.updated_at ?? null;
     }
+    const cycleStartedAt = readRunningCycleStart(data.status, status);
+    if (cycleStartedAt) {
+      data.cycleStartedAt = cycleStartedAt;
+    }
     sendJson(context, 200, { data });
   });
 
@@ -655,6 +659,21 @@ export function registerDataRoutes(router, repositories, {
   });
 
   return router;
+}
+
+// The runtime stamps updated_at with the cycle slot while a cycle runs and sets last_run
+// to that slot only when the cycle completes. A running cycle therefore shows as an
+// ACTIVE/ANALYZING row whose updated_at is newer than last_run.
+function readRunningCycleStart(statusValue, row) {
+  if (!["ACTIVE", "ANALYZING"].includes(statusValue) || typeof row?.updated_at !== "string") {
+    return null;
+  }
+  const updatedMs = Date.parse(row.updated_at);
+  const lastRunMs = typeof row.last_run === "string" ? Date.parse(row.last_run) : null;
+  if (!Number.isFinite(updatedMs) || (lastRunMs !== null && !(updatedMs > lastRunMs))) {
+    return null;
+  }
+  return new Date(updatedMs).toISOString();
 }
 
 function parseMarketQuery(request) {

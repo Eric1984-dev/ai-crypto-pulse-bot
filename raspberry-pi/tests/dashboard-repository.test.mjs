@@ -1558,7 +1558,7 @@ test("dashboard repository adds weekly P&L, the latest rejected trade, and the B
       VALUES
         ('00000000-0000-4000-8000-000000000710', 'BTC-EUR', 'HOLD', 0,
          'TREND_PULLBACK_NO_SIGNAL: Trend Pullback.',
-         '{"regimeAvailable": true, "regimeOn": false}',
+         '{"regimeAvailable": true, "regimeOn": false, "btcClose": 80000, "btcSma144h": 82000.5}',
          'CryptoPulse Trend Pullback 1h', '3.5.1-trend-pullback', NOW() - INTERVAL '2 minutes'),
         ('00000000-0000-4000-8000-000000000711', 'BTC-EUR', 'HOLD', 0,
          'TREND_PULLBACK_NO_SIGNAL: Trend Pullback.',
@@ -1597,7 +1597,13 @@ test("dashboard repository adds weekly P&L, the latest rejected trade, and the B
     assert.equal(result.latestRejectedTrade.strategy_version, "3.1.0-ema-1h");
     assert.deepEqual(
       { ...result.tradingRegime, evaluatedAt: undefined },
-      { regimeAvailable: true, regimeBullish: false, evaluatedAt: undefined }
+      {
+        regimeAvailable: true,
+        regimeBullish: false,
+        btcClose: 80000,
+        btcAverage: 82000.5,
+        evaluatedAt: undefined
+      }
     );
   } finally {
     await database.close();

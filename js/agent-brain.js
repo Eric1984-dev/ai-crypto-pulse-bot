@@ -4,6 +4,8 @@
 // - Three lobes are the active strategies; each arc shows how close that strategy is to a buy.
 // - The outer ring has one tick per tracked market; open positions light up as nodes that
 //   are wired to the strategy that opened them.
+// - While a cycle is still loading candles (ACTIVE, before its analysis), the ring reads
+//   LOADING CANDLES and a loading wave runs around the market ticks.
 // - Movement exists only while the agent is ACTIVE, ANALYZING, IDLE or ERROR, and only
 //   through CSS classes gated on the brain's data-state. STOPPED and UNKNOWN render no
 //   moving parts at all.
@@ -27,6 +29,9 @@
   // A new analysis plays a one-shot scan burst, but only when it is this recent.
   const BURST_MAX_AGE_MS = 3 * 60 * 1000;
   const BURST_DURATION_MS = 9000;
+  // A cycle that started longer ago than this is not shown as loading candles: the
+  // runtime has most likely stopped without updating its status row.
+  const INGESTION_MAX_AGE_MS = 20 * 60 * 1000;
 
   const statusMap = Object.freeze({
     ACTIVE: Object.freeze({ status: "ACTIVE", color: "#5b9cff", signalCount: 12, signalDuration: 3.2, animated: true }),
@@ -188,13 +193,27 @@
       });
     const marketCount = Number(source.trackedMarkets);
     const lastAnalysisMs = typeof source.lastAnalysisAt === "string" ? Date.parse(source.lastAnalysisAt) : NaN;
+    const cycleStartedMs = typeof source.cycleStartedAt === "string" ? Date.parse(source.cycleStartedAt) : NaN;
     return {
       lastAnalysisAt: Number.isFinite(lastAnalysisMs) ? lastAnalysisMs : null,
+      cycleStartedAt: Number.isFinite(cycleStartedMs) ? cycleStartedMs : null,
       strategies,
       positions: normalizedPositions,
       trackedMarkets: Number.isSafeInteger(marketCount) && marketCount > 0 ? Math.min(marketCount, MAX_MARKET_TICKS) : 0,
       emergency: mapEmergencyState(source.emergencyState)
     };
+  }
+
+  // The runtime runs each cycle as: candle ingestion (status ACTIVE), analysis (ANALYZING),
+  // then paper trading (ACTIVE). An ACTIVE cycle whose analysis has not yet produced
+  // decisions newer than the cycle start is therefore still loading candles.
+  function isIngesting(config, telemetry, nowMs) {
+    const started = telemetry.cycleStartedAt;
+    return config.status === "ACTIVE"
+      && started !== null
+      && nowMs - started >= -60 * 1000 // tolerate a browser clock running slightly behind
+      && nowMs - started <= INGESTION_MAX_AGE_MS
+      && (telemetry.lastAnalysisAt === null || telemetry.lastAnalysisAt < started);
   }
 
   // Spreads position nodes over the ring: start at a stable angle per symbol, then push
@@ -301,7 +320,7 @@
     return `<g class="brain-signals brain-signals--${config.status.toLowerCase()}" aria-hidden="true">${signals.join("")}</g>`;
   }
 
-  function createMarketRing(telemetry, placedPositions) {
+  function createMarketRing(telemetry, placedPositions, ingesting) {
     const count = telemetry.trackedMarkets;
     const ticks = [];
     if (count > 0) {
@@ -315,10 +334,13 @@
     const scan = telemetry.lastAnalysisAt === null
       ? ""
       : ` · SCAN ${new Date(telemetry.lastAnalysisAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-    const label = `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
+    const label = ingesting
+      ? `LOADING CANDLES${scan}`
+      : `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
     const labelPath = `M${point(MARKET_RING_RADIUS + 26, -128)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, -52)}`;
     return `<g class="brain-market-ring" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
+        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
         <path id="brain-market-label-path" d="${labelPath}" fill="none"/>
         <text class="brain-ring-label"><textPath href="#brain-market-label-path" startOffset="50%" text-anchor="middle">${label}</textPath></text>
@@ -424,7 +446,7 @@
     }).join("");
   }
 
-  function createCore(config, telemetry) {
+  function createCore(config, telemetry, ingesting) {
     const neurons = [];
     const random = seededRandom(42);
     const nodes = [];
@@ -454,7 +476,9 @@
         <g class="brain-core-arcs">${arcs}</g>
         <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#brain-core-fill)" class="brain-core-body"/>
         <g class="brain-core-network">${neurons.join("")}</g>
-        <text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption">AGENT</text>
+        ${ingesting
+          ? `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--ingest">CANDLES IN</text>`
+          : `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption">AGENT</text>`}
         <text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
         <text x="${CENTER}" y="${CENTER + 14}" class="brain-core-status">${config.status}</text>
         <g class="brain-core-emergency" style="--emergency-color: ${emergency.color}">
@@ -494,9 +518,10 @@
       </g>`;
   }
 
-  function createBrainMarkup(status, telemetryInput) {
+  function createBrainMarkup(status, telemetryInput, { nowMs = Date.now() } = {}) {
     const config = mapAgentStatus(status);
     const telemetry = normalizeTelemetry(telemetryInput);
+    const ingesting = isIngesting(config, telemetry, nowMs);
     const placedPositions = placePositions(telemetry.positions);
     const lobes = strategyLobes.map((lobe) => createLobe(
       lobe,
@@ -505,17 +530,17 @@
       telemetry,
       telemetry.positions.filter((position) => position.strategy === lobe.key).length
     )).join("");
-    return `<svg class="agent-circuit-art brain-cortex brain-cortex--${config.status.toLowerCase()} brain-emergency--${telemetry.emergency.state.toLowerCase()}" viewBox="0 0 ${SIZE} ${SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--status-color: ${config.color}">
+    return `<svg class="agent-circuit-art brain-cortex brain-cortex--${config.status.toLowerCase()} brain-emergency--${telemetry.emergency.state.toLowerCase()}${ingesting ? " brain-cortex--ingesting" : ""}" viewBox="0 0 ${SIZE} ${SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--status-color: ${config.color}">
       ${createDefs(config)}
       ${createBackdrop()}
       ${createSweep(config)}
       ${createTraces()}
       ${createDataSignals(config)}
-      ${createMarketRing(telemetry, placedPositions)}
+      ${createMarketRing(telemetry, placedPositions, ingesting)}
       ${createPositions(placedPositions)}
       ${lobes}
       ${createEmergencyShield(telemetry)}
-      ${createCore(config, telemetry)}
+      ${createCore(config, telemetry, ingesting)}
       ${createErrorCracks(config)}
     </svg>`;
   }
@@ -591,11 +616,21 @@
     }
 
     function render() {
-      const signature = JSON.stringify([currentStatus.status, normalizeTelemetry(currentTelemetry)]);
+      const nowMs = now();
+      const normalized = normalizeTelemetry(currentTelemetry);
+      const ingesting = isIngesting(currentStatus, normalized, nowMs);
+      if (stateElement && stateElement.dataset) {
+        if (ingesting) {
+          stateElement.dataset.phase = "ingesting";
+        } else {
+          delete stateElement.dataset.phase;
+        }
+      }
+      const signature = JSON.stringify([currentStatus.status, ingesting, normalized]);
       if (signature === renderedSignature) {
         return;
       }
-      container.innerHTML = createBrainMarkup(currentStatus.status, currentTelemetry);
+      container.innerHTML = createBrainMarkup(currentStatus.status, currentTelemetry, { nowMs });
       renderedSignature = signature;
     }
 
@@ -645,6 +680,9 @@
           return;
         }
         stopBurst();
+        if (stateElement && stateElement.dataset) {
+          delete stateElement.dataset.phase;
+        }
         container.innerHTML = "";
         disposed = true;
       }
@@ -657,6 +695,7 @@
     mapAgentStatus,
     mapEmergencyState,
     normalizeTelemetry,
+    isIngesting,
     statusMap,
     emergencyMap,
     strategyLobes,

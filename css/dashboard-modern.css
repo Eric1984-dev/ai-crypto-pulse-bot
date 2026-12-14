@@ -100,11 +100,11 @@ body.dashboard-modern .dashboard-shell > [hidden] {
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / span 5;
+    grid-column: 1 / span 6;
   }
 
   body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 6 / -1;
+    grid-column: 7 / -1;
     align-self: stretch;
   }
 }
@@ -305,7 +305,7 @@ body.dashboard-modern .agent-brain {
 }
 
 body.dashboard-modern .agent-brain-stage {
-  width: min(100%, 460px);
+  width: min(100%, 640px);
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;

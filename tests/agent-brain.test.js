@@ -265,3 +265,35 @@ test("animations are gated on running states and removed for reduced motion", ()
   assert.match(reducedMotion[1], /\.brain-signal,[\s\S]*display:\s*none\s*!important;/);
   assert.match(reducedMotion[1], /\.brain-cortex \*\s*\{\s*animation:\s*none\s*!important;/);
 });
+
+test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never when stopped or stale", () => {
+  const cycleStartedAt = "2026-12-14T15:00:00.000Z";
+  const startMs = Date.parse(cycleStartedAt);
+  const loading = { ...telemetry, cycleStartedAt, lastAnalysisAt: "2026-12-14T14:57:10.000Z" };
+  const container = createContainer();
+  const brain = agentBrain.createAgentBrain({
+    container,
+    initialStatus: "ACTIVE",
+    now: () => startMs + 4 * 60 * 1000,
+    setTimeoutImpl: () => 1,
+    clearTimeoutImpl: () => {}
+  });
+  brain.setTelemetry(loading);
+  assert.equal(container.dataset.phase, "ingesting");
+  assert.match(container.innerHTML, /LOADING CANDLES · SCAN/);
+  assert.match(container.innerHTML, /brain-ingest-ring/);
+  assert.match(container.innerHTML, /CANDLES IN/);
+
+  // Decisions newer than the cycle start: the analysis is done, so loading has ended.
+  brain.setTelemetry({ ...loading, lastAnalysisAt: "2026-12-14T15:06:30.000Z" });
+  assert.equal(container.dataset.phase, undefined);
+  assert.doesNotMatch(container.innerHTML, /LOADING CANDLES|brain-ingest-ring/);
+  assert.match(container.innerHTML, />AGENT</);
+
+  const at = (minutes) => ({ nowMs: startMs + minutes * 60 * 1000 });
+  assert.doesNotMatch(agentBrain.createBrainMarkup("ANALYZING", loading, at(4)), /LOADING CANDLES/);
+  assert.doesNotMatch(agentBrain.createBrainMarkup("STOPPED", loading, at(4)), /LOADING CANDLES/);
+  assert.doesNotMatch(agentBrain.createBrainMarkup("ACTIVE", loading, at(25)), /LOADING CANDLES/);
+  assert.doesNotMatch(agentBrain.createBrainMarkup("ACTIVE", { ...loading, cycleStartedAt: null }, at(4)), /LOADING CANDLES/);
+  assert.match(styles, /\[data-state="active"\]\[data-phase="ingesting"\] \.brain-market-tick/);
+});

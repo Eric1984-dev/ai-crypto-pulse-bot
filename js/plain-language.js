@@ -143,7 +143,9 @@
       {
         name: "Trend Pullback",
         text: "buys a short dip in a coin that rose at least 8% this week, only while Bitcoin trends up.",
-        note: bitcoinDown ? "On hold now: Bitcoin is below its 6-day average." : null
+        note: bitcoinDown
+          ? `On hold now: Bitcoin is below its 6-day average${describeRegimeValues(regime)}.`
+          : null
       },
       {
         name: "Deep Dip",
@@ -166,8 +168,30 @@
       return "Unknown (Bitcoin data missing)";
     }
     return regime.regimeBullish
-      ? "Positive (Bitcoin is above its 6-day average)"
-      : "Negative (Bitcoin is below its 6-day average)";
+      ? `Positive (Bitcoin is above its 6-day average${describeRegimeValues(regime)})`
+      : `Negative (Bitcoin is below its 6-day average${describeRegimeValues(regime)})`;
+  }
+
+  const EURO_FORMAT = new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 0
+  });
+
+  function positivePrice(value) {
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  // ": €80,000 vs. average €82,000", or "" when the values were not recorded.
+  function describeRegimeValues(regime) {
+    const close = positivePrice(regime && regime.btcClose);
+    const average = positivePrice(regime && regime.btcAverage);
+    if (average === null) {
+      return "";
+    }
+    return close === null
+      ? ` of ${EURO_FORMAT.format(average)}`
+      : `: ${EURO_FORMAT.format(close)} vs. average ${EURO_FORMAT.format(average)}`;
   }
 
   const AGENT_ERROR_STAGES = Object.freeze({

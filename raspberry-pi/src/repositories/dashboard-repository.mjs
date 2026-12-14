@@ -2412,6 +2412,11 @@ function normalizeLatestRejectedTrade(row) {
   };
 }
 
+function positiveOrNull(value) {
+  const number = typeof value === "string" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) && number > 0 ? number : null;
+}
+
 function normalizeTradingRegime(row) {
   const indicators = row?.indicators;
   if (!indicators || typeof indicators !== "object"
@@ -2422,6 +2427,8 @@ function normalizeTradingRegime(row) {
   return {
     regimeAvailable: indicators.regimeAvailable,
     regimeBullish: indicators.regimeOn,
+    btcClose: positiveOrNull(indicators.btcClose),
+    btcAverage: positiveOrNull(indicators.btcSma144h),
     evaluatedAt: readExportTimestamp(row.created_at, "trading regime timestamp")
   };
 }

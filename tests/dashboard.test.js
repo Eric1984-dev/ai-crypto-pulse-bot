@@ -2228,7 +2228,7 @@ test("buy watch shows how close every active strategy is to a buy in plain words
   assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "BLOCKED");
   assert.equal(q('[data-buy-watch-fill="pullback"]').style.width, "0%");
   assert.match(q('[data-buy-watch-summary="pullback"]').textContent,
-    /Not buying: Bitcoin is below its 6-day average.*4 coins rose 10% or more this week/);
+    /Not buying: Bitcoin is below its 6-day average \(€80,000\.00 vs\. average €82,000\.00\).*4 coins rose 10% or more this week/);
   assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✗ Bitcoin trend up/);
 
   dashboard.renderTrendPullbackWatch(documentRef, {

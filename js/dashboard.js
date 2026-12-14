@@ -147,8 +147,23 @@
     return {
       status: result.data.status,
       errorMessage: typeof result.data.errorMessage === "string" ? result.data.errorMessage : null,
-      updatedAt: typeof result.data.updatedAt === "string" ? result.data.updatedAt : null
+      updatedAt: typeof result.data.updatedAt === "string" ? result.data.updatedAt : null,
+      cycleStartedAt: typeof result.data.cycleStartedAt === "string" ? result.data.cycleStartedAt : null
     };
+  }
+
+  // The dashboard-data status row carries last_run and updated_at: a cycle is running
+  // while an ACTIVE/ANALYZING row has an updated_at newer than its last_run.
+  function readRunningCycleStart(statusRow) {
+    if (!statusRow || !["ACTIVE", "ANALYZING"].includes(String(statusRow.status || "").toUpperCase())) {
+      return null;
+    }
+    const updatedMs = Date.parse(statusRow.updated_at);
+    const lastRunMs = typeof statusRow.last_run === "string" ? Date.parse(statusRow.last_run) : null;
+    if (!Number.isFinite(updatedMs) || (lastRunMs !== null && !(updatedMs > lastRunMs))) {
+      return null;
+    }
+    return new Date(updatedMs).toISOString();
   }
 
   async function requestArchiveHealth(fetchImpl) {
@@ -1681,7 +1696,10 @@
       summary = `Buying now: ${buying?.symbol || "a coin"} dipped (RSI ${formatWatchNumber(buying?.rsi, 0)}) after rising ${formatWatchNumber(buying?.risePct)}% this week.${held}`;
     } else if (data.status === "BLOCKED") {
       pill = "BLOCKED";
-      summary = `Not buying: Bitcoin is below its 6-day average, so the market trend is down. ${risingText}.${held}`;
+      const regimeValues = regime && Number.isFinite(regime.btcAverage)
+        ? ` (${formatWatchPrice(regime.btcClose)} vs. average ${formatWatchPrice(regime.btcAverage)})`
+        : "";
+      summary = `Not buying: Bitcoin is below its 6-day average${regimeValues}, so the market trend is down. ${risingText}.${held}`;
     } else if (best) {
       progress = Math.min(95, best.progressPct);
       pill = progress >= 70 ? "CLOSE" : "CLOSER";
@@ -2178,7 +2196,8 @@
         brainTelemetry = buildBrainTelemetry(data, documentRef);
         applyAgentStatus(data.agentStatus && data.agentStatus.status, {
           errorMessage: data.agentStatus && data.agentStatus.errorMessage,
-          updatedAt: data.agentStatus && data.agentStatus.updated_at
+          updatedAt: data.agentStatus && data.agentStatus.updated_at,
+          cycleStartedAt: readRunningCycleStart(data.agentStatus)
         });
         dashboardDataLoaded = true;
       } catch (error) {
@@ -2221,6 +2240,12 @@
       currentAgentStatus = supportedAgentStatuses.includes(normalizedStatus)
         ? normalizedStatus
         : null;
+      if (brainTelemetry) {
+        brainTelemetry = {
+          ...brainTelemetry,
+          cycleStartedAt: typeof details.cycleStartedAt === "string" ? details.cycleStartedAt : null
+        };
+      }
       setStatus(documentRef, "agent", currentAgentStatus);
       renderAgentError(documentRef, { status: currentAgentStatus, ...details });
       if (brainElement) {

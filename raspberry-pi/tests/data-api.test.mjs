@@ -1106,6 +1106,25 @@ test("data endpoints reject unknown query parameters and map database failures t
   });
 });
 
+test("agent status reports the start of a running cycle only while one is in progress", async () => {
+  const slot = "2026-12-14T15:00:00.000Z";
+  for (const [statusRowValue, expected] of [
+    [{ ...statusRow, status: "ACTIVE", is_analyzing: false, last_run: "2026-12-14T14:55:00.000Z", updated_at: slot },
+      { status: "ACTIVE", cycleStartedAt: slot }],
+    [{ ...statusRow, status: "ANALYZING", last_run: null, updated_at: slot },
+      { status: "ANALYZING", cycleStartedAt: slot }],
+    [{ ...statusRow, status: "ACTIVE", last_run: slot, updated_at: slot }, { status: "ACTIVE" }],
+    [{ ...statusRow, status: "STOPPED", last_run: "2026-12-14T14:55:00.000Z", updated_at: slot }, { status: "STOPPED" }]
+  ]) {
+    const pool = createPool({ status: statusRowValue });
+    await withServer({ dataRepositories: createRepositories(pool) }, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/v1/agent-status`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: expected });
+    });
+  }
+});
+
 test("agent status adds the sanitized error message only while the status is ERROR", async () => {
   for (const [statusRowValue, expected] of [
     [
