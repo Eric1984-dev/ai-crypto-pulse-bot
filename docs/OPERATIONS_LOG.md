@@ -10,6 +10,27 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Configuration Change / 15% positions and a €1,500 shared entry budget
+
+### Description
+
+At the operator's request, the Risk Manager's maximum position size was raised from 10% to 15% of portfolio value (`maxPositionSizeFraction`), and the shared entry budget from €1,100 to €1,500 (`regularPortfolioReserve`).
+
+- Commit 1d5a347 was pushed and pulled on the Pi.
+- `cryptopulse-runtime.service` was restarted at 23:12:03 CET, after the 22:10Z cycle had completed.
+- There was no database change.
+- Rollback: revert the two constants and restart the runtime.
+
+Evidence: `docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md`, section "Position size and budget".
+
+---
+
+### Date
+
+2026-12-14
+
+### Event Type
+
 Production Write / Delisted markets disabled; ingestion retry fix
 
 ### Description
