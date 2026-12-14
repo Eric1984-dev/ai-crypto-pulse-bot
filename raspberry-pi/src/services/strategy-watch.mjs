@@ -34,11 +34,18 @@ export function buildDeepDipWatch(decisions, nowMs) {
     strategyVersion: DEEP_DIP_STRATEGY_VERSION,
     triggerPct: rules.dropTriggerPct,
     watchPct: rules.watchDropPct,
-    lookbackHours: rules.dropLookbackCandles / 4
+    lookbackHours: rules.dropLookbackCandles / 4,
+    maxSimultaneousTriggers: rules.maxSimultaneousTriggers,
+    maxOpenPositions: rules.maxOpenPositions,
+    minTurnover24hEur: rules.minTurnover24hEur,
+    maxSpreadPercent: rules.maxSpreadPercent,
+    targetPct: rules.targetPct,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
   };
   const cycle = latestCycle(decisions, DEEP_DIP_STRATEGY_VERSION, nowMs);
   if (cycle.status) {
-    return Object.freeze({ ...base, ...cycle, closest: null, candidates: [], heldCount: 0 });
+    return Object.freeze({ ...base, ...cycle, closest: null, candidates: [], heldCount: 0, triggeredCount: null });
   }
   const rows = cycle.rows;
   // Rows of held positions (held, selling, or held with missing data) are not candidates.
@@ -55,6 +62,12 @@ export function buildDeepDipWatch(decisions, nowMs) {
     }))
     .sort((left, right) => right.dropPct - left.dropPct || left.symbol.localeCompare(right.symbol));
   const closest = measured[0] || null;
+  // Liquid coins at the 18% trigger in this cycle, as the engine counted them for its
+  // market-wide guard; the recorded rows are the fallback.
+  const counted = rows.find(({ indicators }) => Number.isSafeInteger(indicators.simultaneousTriggers));
+  const triggeredCount = counted
+    ? counted.indicators.simultaneousTriggers
+    : measured.filter(({ dropPct }) => dropPct >= rules.dropTriggerPct).length;
   let status = "WAITING";
   if (measured.some(({ decision }) => decision === "BUY")) {
     status = "BUYING";
@@ -70,7 +83,8 @@ export function buildDeepDipWatch(decisions, nowMs) {
     candidates: Object.freeze(measured
       .filter(({ dropPct }) => dropPct >= rules.watchDropPct)
       .slice(0, MAX_CANDIDATES)),
-    heldCount: held.length
+    heldCount: held.length,
+    triggeredCount
   });
 }
 
@@ -86,7 +100,13 @@ export function buildTrendPullbackWatch(decisions, nowMs) {
     minRisePct: rules.minRisePct,
     maxRsi: rules.maxRsi,
     watchRsi: rules.watchRsi,
-    regimeHours: rules.regimeSmaHours
+    regimeHours: rules.regimeSmaHours,
+    maxOpenPositions: rules.maxOpenPositions,
+    minTurnover24hEur: rules.minTurnover24hEur,
+    maxSpreadPercent: rules.maxSpreadPercent,
+    trailingStopPct: rules.trailingStopPct,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
   };
   const cycle = latestCycle(decisions, TREND_PULLBACK_STRATEGY_VERSION, nowMs);
   if (cycle.status) {

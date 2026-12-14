@@ -36,6 +36,23 @@ test("Deep Dip watch reports the deepest drop against the 18% trigger", () => {
   assert.equal(watch.closest.symbol, "SOL-EUR", "rows from an older cycle are ignored");
   assert.equal(watch.closest.progressPct, 40);
   assert.deepEqual(watch.candidates, []);
+  assert.equal(watch.triggeredCount, 0);
+  assert.equal(watch.maxSimultaneousTriggers, 4);
+  assert.equal(watch.maxOpenPositions, 4);
+  assert.equal(watch.minTurnover24hEur, 200_000);
+  assert.equal(watch.maxSpreadPercent, 0.25);
+  assert.equal(watch.targetPct, 6);
+  assert.equal(watch.hardStopPct, 15);
+  assert.equal(watch.maxHoldHours, 48);
+});
+
+test("Deep Dip watch takes the simultaneous trigger count from the engine", () => {
+  const watch = buildDeepDipWatch([
+    row(DD, "SOL-EUR", "HOLD", "DEEP_DIP_MARKET_WIDE_CRASH", { dropPct: 21, simultaneousTriggers: 6 }),
+    row(DD, "ADA-EUR", "HOLD", "DEEP_DIP_MARKET_WIDE_CRASH", { dropPct: 19, simultaneousTriggers: 6 })
+  ], NOW);
+  assert.equal(watch.triggeredCount, 6, "the engine counts coins that were not recorded");
+  assert.equal(buildDeepDipWatch([], NOW).triggeredCount, null);
 });
 
 test("Deep Dip watch lists close coins, a buy, and held positions", () => {
@@ -76,6 +93,11 @@ test("Trend Pullback watch shows the Bitcoin trend, rising coins and the RSI dis
   assert.equal(watch.candidates[0].progressPct, 86, "RSI 39 is 6 of the 7 points from 45 to 38");
   assert.equal(watch.candidates[0].rsiFalling, false);
   assert.equal(watch.candidates[1].progressPct, 50);
+  assert.equal(watch.trailingStopPct, 4);
+  assert.equal(watch.hardStopPct, 6);
+  assert.equal(watch.maxHoldHours, 144);
+  assert.equal(watch.maxOpenPositions, 5);
+  assert.equal(watch.minTurnover24hEur, 200_000);
 });
 
 test("Trend Pullback watch is blocked while Bitcoin trades below its average", () => {

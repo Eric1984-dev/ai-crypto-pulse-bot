@@ -614,6 +614,11 @@ body.dashboard-modern .buy-watch-steps {
   line-height: 1.5;
 }
 
+body.dashboard-modern .buy-watch-rules {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 body.dashboard-modern .buy-watch-steps > li[data-done="true"] {
   color: #34d399;
 }

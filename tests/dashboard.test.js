@@ -2175,6 +2175,15 @@ test("buy watch shows how close every active strategy is to a buy in plain words
   assert.equal(q('[data-buy-watch-fill="dip"]').style.width, "40%");
   assert.match(q('[data-buy-watch-summary="dip"]').textContent,
     /Deepest drop now: SOL-EUR fell 7\.2% in 12 hours\. Deep Dip buys at 18% \(10\.8% to go\)\./);
+  assert.match(q('[data-buy-watch-detail="dip"]').textContent, /more than 4 coins reach that drop at the same time.*Crash Rebound/);
+  assert.match(q('[data-buy-watch-steps="dip"]').textContent,
+    /✗ A liquid coin fell 18% in 12 hours: the deepest drop now is SOL-EUR at −7\.2%\..*\? Not a market-wide crash.*unknown.*✓ A free Deep Dip slot: 0 of 4 positions in use\./);
+  assert.match(q('[data-buy-watch-rules="dip"]').textContent,
+    /at least €200k traded in the previous 24 hours and a spread of at most 0\.25%\. Exits: .*6% above the entry price, after 48 hours, or at the 15% hard stop\./);
+  assert.match(q('[data-buy-watch-candidates="dip"]').textContent, /SOL-EUR −7\.2% of −18% needed/,
+    "below the watch level the deepest drop is still listed");
+  assert.equal(q('[data-buy-watch-empty="dip"]').hidden, false);
+  assert.match(q('[data-buy-watch-empty="dip"]').textContent, /No coin fell 12% or more; this is the deepest drop/);
 
   dashboard.renderDeepDipWatch(documentRef, {
     status: "CLOSE",
@@ -2185,6 +2194,20 @@ test("buy watch shows how close every active strategy is to a buy in plain words
   assert.equal(q('[data-buy-watch-status="dip"]').textContent, "CLOSE");
   assert.equal(q('[data-buy-watch-candidates="dip"]').children.length, 1);
   assert.match(q('[data-buy-watch-candidates="dip"]').textContent, /ADA-EUR −16\.2% of −18% needed/);
+  assert.equal(q('[data-buy-watch-empty="dip"]').hidden, true);
+
+  dashboard.renderDeepDipWatch(documentRef, {
+    status: "CLOSE",
+    triggerPct: 18,
+    maxSimultaneousTriggers: 4,
+    maxOpenPositions: 4,
+    triggeredCount: 6,
+    heldCount: 4,
+    closest: { symbol: "ADA-EUR", dropPct: 21, progressPct: 100 },
+    candidates: [{ symbol: "ADA-EUR", dropPct: 21, progressPct: 100 }]
+  });
+  assert.match(q('[data-buy-watch-steps="dip"]').textContent,
+    /✓ A liquid coin fell 18%.*✗ Not a market-wide crash: 6 coins are at −18% now; Deep Dip stands aside above 4\..*✗ A free Deep Dip slot: 4 of 4/);
 
   dashboard.renderDeepDipWatch(documentRef, {
     status: "BUYING",
@@ -2221,10 +2244,22 @@ test("buy watch shows how close every active strategy is to a buy in plain words
     /Closest: ADA-EUR rose 22% this week and its hourly RSI is 39\. It buys at RSI 38 or lower\./);
   assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ Bitcoin trend up.*✓ 6 coins rose/);
   assert.match(q('[data-buy-watch-candidates="pullback"]').textContent, /ADA-EUR up 22% · RSI 39 → 38/);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ A free Trend Pullback slot: 0 of 5 positions in use\./);
+  assert.match(q('[data-buy-watch-rules="pullback"]').textContent,
+    /Exits: a 4% trailing stop on hourly closes, a time stop after 144 hours, or the 6% hard stop\./);
 
   dashboard.renderTrendPullbackWatch(documentRef, { status: "UNAVAILABLE", reason: "NO_DECISIONS" });
   assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "NO DATA");
   assert.match(q('[data-buy-watch-summary="pullback"]').textContent, /distance to a buy is unknown/);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /\? A free Trend Pullback slot \(at most 5 positions\): unknown\./);
+  assert.equal(q('[data-buy-watch-empty="pullback"]').textContent, "No recent analysis.");
+
+  const html2 = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
+  for (const key of ["dip", "pullback"]) {
+    assert.match(html2, new RegExp(`data-buy-watch-steps="${key}"`));
+    assert.match(html2, new RegExp(`data-buy-watch-rules="${key}"`));
+    assert.match(html2, new RegExp(`data-buy-watch-empty="${key}" hidden`));
+  }
 });
 
 test("brain telemetry uses buy-watch rows, open positions and the newest analysis time", () => {

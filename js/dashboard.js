@@ -1526,6 +1526,47 @@
     list.hidden = list.children.length === 0;
   }
 
+  // A checklist of buy conditions: done is true (✓), false (✗) or null (unknown, ?).
+  function renderBuyWatchSteps(documentRef, key, steps) {
+    const list = documentRef.querySelector(`[data-buy-watch-steps="${key}"]`);
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    for (const [done, text] of steps) {
+      const item = documentRef.createElement("li");
+      item.dataset.done = done === null ? "unknown" : String(done);
+      item.textContent = `${done === null ? "?" : done ? "✓" : "✗"} ${text}`;
+      list.append(item);
+    }
+  }
+
+  function setBuyWatchText(documentRef, attribute, key, text) {
+    const element = documentRef.querySelector(`[${attribute}="${key}"]`);
+    if (element) {
+      element.textContent = text;
+      if (attribute === "data-buy-watch-empty") {
+        element.hidden = !text;
+      }
+    }
+  }
+
+  // €200,000 -> "€200k", €5,000,000 -> "€5M".
+  function formatWatchEuro(value) {
+    if (!Number.isFinite(value)) {
+      return "—";
+    }
+    return value >= 1_000_000
+      ? `€${formatWatchNumber(value / 1_000_000)}M`
+      : value >= 1_000 ? `€${formatWatchNumber(value / 1_000)}k` : `€${formatWatchNumber(value)}`;
+  }
+
+  function liquidityText(data) {
+    const turnover = Number.isFinite(data.minTurnover24hEur) ? data.minTurnover24hEur : 200_000;
+    const spread = Number.isFinite(data.maxSpreadPercent) ? data.maxSpreadPercent : 0.25;
+    return `Liquid means at least ${formatWatchEuro(turnover)} traded in the previous 24 hours and a spread of at most ${formatWatchNumber(spread, 2)}%.`;
+  }
+
   function setWatchUpdated(documentRef, key, evaluatedAt) {
     const element = documentRef.querySelector(`[data-buy-watch-updated="${key}"]`);
     if (element) {
@@ -1570,12 +1611,42 @@
       summary = `No liquid coin is falling right now. Deep Dip buys a coin that falls ${triggerPct}% within ${hours} hours.${held}`;
     }
     setBuyWatchRow(documentRef, "dip", { progress, summary, pill });
-    const detail = documentRef.querySelector('[data-buy-watch-detail="dip"]');
-    if (detail) {
-      detail.textContent = `Deep Dip buys a liquid coin whose price is at least ${triggerPct}% below its price ${hours} hours earlier, at most four at a time. When more than four coins crash together it stands aside. Coins that fell ${watchPct}% or more are listed below; ${candidates.length ? "the bar shows how far each is toward the " + triggerPct + "% drop." : "right now there are none."}`;
-    }
-    renderBuyWatchCandidates(documentRef, "dip", candidates, (item) =>
+    const maxTriggers = Number.isSafeInteger(data.maxSimultaneousTriggers) ? data.maxSimultaneousTriggers : 4;
+    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 4;
+    const target = Number.isFinite(data.targetPct) ? data.targetPct : 6;
+    const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 15;
+    const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 48;
+    const known = pill !== "UNAVAILABLE";
+    const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
+    const triggered = Number.isSafeInteger(data.triggeredCount) ? data.triggeredCount : null;
+    setBuyWatchText(documentRef, "data-buy-watch-detail", "dip",
+      `Deep Dip buys a liquid coin whose price is at least ${triggerPct}% below its price ${hours} hours earlier. When more than ${maxTriggers} coins reach that drop at the same time, it is a market-wide crash: Deep Dip stands aside and leaves it to Crash Rebound.`);
+    renderBuyWatchSteps(documentRef, "dip", [
+      [known ? (closest ? closest.dropPct >= triggerPct : false) : null, !known
+        ? `A liquid coin fell ${triggerPct}% in ${hours} hours: unknown.`
+        : closest && closest.dropPct > 0
+          ? `A liquid coin fell ${triggerPct}% in ${hours} hours: the deepest drop now is ${closest.symbol} at −${formatWatchNumber(closest.dropPct)}%.`
+          : `A liquid coin fell ${triggerPct}% in ${hours} hours: no liquid coin is lower than ${hours} hours ago.`],
+      [known && triggered !== null ? triggered <= maxTriggers : null, triggered === null || !known
+        ? `Not a market-wide crash (at most ${maxTriggers} coins at −${triggerPct}% together): unknown.`
+        : `Not a market-wide crash: ${triggered === 1 ? "1 coin is" : triggered + " coins are"} at −${triggerPct}% now; Deep Dip stands aside above ${maxTriggers}.`],
+      [known ? heldCount < maxPositions : null, known
+        ? `A free Deep Dip slot: ${heldCount} of ${maxPositions} positions in use.`
+        : `A free Deep Dip slot (at most ${maxPositions} positions): unknown.`]
+    ]);
+    setBuyWatchText(documentRef, "data-buy-watch-rules", "dip",
+      `${liquidityText(data)} Exits: it sells when a closed 15-minute candle is ${formatWatchNumber(target)}% above the entry price, after ${maxHold} hours, or at the ${formatWatchNumber(hardStop)}% hard stop.`);
+    // Below the watch level the engine records only the deepest drop, so that coin is shown.
+    const listed = candidates.length > 0 ? candidates : closest && closest.dropPct > 0 ? [closest] : [];
+    renderBuyWatchCandidates(documentRef, "dip", listed, (item) =>
       `−${formatWatchNumber(item.dropPct)}% of −${triggerPct}% needed`);
+    setBuyWatchText(documentRef, "data-buy-watch-empty", "dip", !known
+      ? "No recent analysis."
+      : candidates.length > 0
+        ? ""
+        : listed.length > 0
+          ? `No coin fell ${watchPct}% or more; this is the deepest drop of a liquid coin right now.`
+          : `No liquid coin is lower than ${hours} hours ago.`);
     setWatchUpdated(documentRef, "dip", data.evaluatedAt);
   }
 
@@ -1583,7 +1654,7 @@
   // enough this week, and how close the best of them is to the RSI dip that buys.
   function renderTrendPullbackWatch(documentRef, watch) {
     const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE" };
-    const minRise = Number.isFinite(data.minRisePct) ? data.minRisePct : 10;
+    const minRise = Number.isFinite(data.minRisePct) ? data.minRisePct : 8;
     const maxRsi = Number.isFinite(data.maxRsi) ? data.maxRsi : 38;
     const regime = data.regime && typeof data.regime === "object" ? data.regime : null;
     const rising = Number.isSafeInteger(data.risingCount) ? data.risingCount : null;
@@ -1625,27 +1696,32 @@
         : `Bitcoin trend is up. ${risingText}, so there is nothing to buy on a dip yet.${held}`;
     }
     setBuyWatchRow(documentRef, "pullback", { progress, summary, pill });
-    const steps = documentRef.querySelector('[data-buy-watch-steps="pullback"]');
-    if (steps) {
-      steps.replaceChildren();
-      const regimeKnown = regime && regime.available !== false;
-      for (const [done, text] of [
+    const regimeKnown = regime && regime.available !== false;
+    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 5;
+    const trail = Number.isFinite(data.trailingStopPct) ? data.trailingStopPct : 4;
+    const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 6;
+    const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 144;
+    const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
+    const known = pill !== "UNAVAILABLE";
+    renderBuyWatchSteps(documentRef, "pullback", [
         [regimeKnown ? regime.on : null, regimeKnown
           ? `Bitcoin trend up: ${formatWatchPrice(regime.btcClose)} against a 6-day average of ${formatWatchPrice(regime.btcAverage)}${regime.on ? "." : " (below, so no buys)."}`
           : "Bitcoin trend up: unknown."],
         [rising === null ? null : rising > 0, `${risingText}, above their 20-day average and liquid enough.`],
         [best ? best.rsi <= maxRsi : false, best
           ? `Short dip: best candidate ${best.symbol} has hourly RSI ${formatWatchNumber(best.rsi, 0)}; a buy needs ${maxRsi} or lower and falling.`
-          : `Short dip: no rising coin has an hourly RSI near ${maxRsi} yet.`]
-      ]) {
-        const item = documentRef.createElement("li");
-        item.dataset.done = done === null ? "unknown" : String(done);
-        item.textContent = `${done === null ? "?" : done ? "✓" : "✗"} ${text}`;
-        steps.append(item);
-      }
-    }
+          : `Short dip: no rising coin has an hourly RSI near ${maxRsi} yet.`],
+      [known ? heldCount < maxPositions : null, known
+        ? `A free Trend Pullback slot: ${heldCount} of ${maxPositions} positions in use.`
+        : `A free Trend Pullback slot (at most ${maxPositions} positions): unknown.`]
+    ]);
+    setBuyWatchText(documentRef, "data-buy-watch-rules", "pullback",
+      `${liquidityText(data)} Exits: a ${formatWatchNumber(trail)}% trailing stop on hourly closes, a time stop after ${maxHold} hours, or the ${formatWatchNumber(hardStop)}% hard stop.`);
     renderBuyWatchCandidates(documentRef, "pullback", candidates, (item) =>
       `up ${formatWatchNumber(item.risePct)}% · RSI ${formatWatchNumber(item.rsi, 0)} → ${maxRsi}`);
+    setBuyWatchText(documentRef, "data-buy-watch-empty", "pullback", !known
+      ? "No recent analysis."
+      : candidates.length > 0 ? "" : `No rising coin has an hourly RSI of ${data.watchRsi ?? 45} or lower yet.`);
     setWatchUpdated(documentRef, "pullback", data.evaluatedAt);
   }
 
