@@ -397,7 +397,11 @@
     const below = lobe.angle > 0;
     const labelRadius = below ? LOBE_RADIUS + 32 : LOBE_RADIUS + 14;
     const rimX = labelRadius * Math.cos(Math.PI / 9);
-    const rimY = labelRadius * Math.sin(Math.PI / 9) * (below ? 1 : -1);
+    // Both arcs start and end 20 degrees below the lobe's horizontal, so they stay
+    // concentric with the lobe: the lower one runs 140 degrees under it, the upper one
+    // 220 degrees over the top (a large arc with its endpoints above the center would
+    // be drawn on a circle shifted upward, leaving the name skewed off-center).
+    const rimY = labelRadius * Math.sin(Math.PI / 9);
     const labelPath = `M${fixed(center.x - rimX)} ${fixed(center.y + rimY)}A${labelRadius} ${labelRadius} 0 ${below ? "0 0" : "1 1"} ${fixed(center.x + rimX)} ${fixed(center.y + rimY)}`;
     const flare = buying && config.animated
       ? `<circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" class="brain-lobe-flare"/>`
