@@ -24,6 +24,9 @@
   const MARKET_RING_RADIUS = 392;
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
+  // A new analysis plays a one-shot scan burst, but only when it is this recent.
+  const BURST_MAX_AGE_MS = 3 * 60 * 1000;
+  const BURST_DURATION_MS = 9000;
 
   const statusMap = Object.freeze({
     ACTIVE: Object.freeze({ status: "ACTIVE", color: "#5b9cff", signalCount: 12, signalDuration: 3.2, animated: true }),
@@ -184,7 +187,9 @@
         };
       });
     const marketCount = Number(source.trackedMarkets);
+    const lastAnalysisMs = typeof source.lastAnalysisAt === "string" ? Date.parse(source.lastAnalysisAt) : NaN;
     return {
+      lastAnalysisAt: Number.isFinite(lastAnalysisMs) ? lastAnalysisMs : null,
       strategies,
       positions: normalizedPositions,
       trackedMarkets: Number.isSafeInteger(marketCount) && marketCount > 0 ? Math.min(marketCount, MAX_MARKET_TICKS) : 0,
@@ -304,11 +309,14 @@
       for (let index = 0; index < count; index += 1) {
         const angle = index * step;
         const held = placedPositions.some((position) => angularDistance(position.angle, angle) <= step / 2);
-        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 8, angle)}L${point(MARKET_RING_RADIUS + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}"/>`);
+        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 8, angle)}L${point(MARKET_RING_RADIUS + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
       }
     }
-    const label = count > 0 ? `${count} MARKETS` : "MARKETS";
-    const labelPath = `M${point(MARKET_RING_RADIUS + 26, -112)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, -68)}`;
+    const scan = telemetry.lastAnalysisAt === null
+      ? ""
+      : ` · SCAN ${new Date(telemetry.lastAnalysisAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    const label = `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
+    const labelPath = `M${point(MARKET_RING_RADIUS + 26, -128)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, -52)}`;
     return `<g class="brain-market-ring" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
         ${ticks.join("")}
@@ -317,12 +325,15 @@
       </g>`;
   }
 
+  // The radar sweep runs continuously while ANALYZING, and during a scan burst for any
+  // other running status. STOPPED and UNKNOWN never get it.
   function createSweep(config) {
-    if (config.status !== "ANALYZING") {
+    if (!config.animated) {
       return "";
     }
     const radius = MARKET_RING_RADIUS;
-    return `<g class="brain-sweep" aria-hidden="true">
+    return `<circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 20}" class="brain-shockwave" aria-hidden="true"/>
+      <g class="brain-sweep" aria-hidden="true">
         <path d="M${CENTER} ${CENTER}L${point(radius, -38)}A${radius} ${radius} 0 0 1 ${point(radius, 0)}Z" fill="url(#brain-sweep)"/>
         <path d="M${CENTER} ${CENTER}L${point(radius, 0)}" class="brain-sweep-edge"/>
       </g>`;
@@ -444,6 +455,7 @@
         <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#brain-core-fill)" class="brain-core-body"/>
         <g class="brain-core-network">${neurons.join("")}</g>
         <text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption">AGENT</text>
+        <text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
         <text x="${CENTER}" y="${CENTER + 14}" class="brain-core-status">${config.status}</text>
         <g class="brain-core-emergency" style="--emergency-color: ${emergency.color}">
           <rect x="${CENTER - pillWidth / 2}" y="${CENTER + 38}" width="${pillWidth}" height="36" rx="18" class="brain-core-emergency-pill"/>
@@ -520,7 +532,15 @@
     };
   }
 
-  function createAgentBrain({ container, stateElement = container, initialStatus = null, initialTelemetry = null } = {}) {
+  function createAgentBrain({
+    container,
+    stateElement = container,
+    initialStatus = null,
+    initialTelemetry = null,
+    now = Date.now,
+    setTimeoutImpl = globalThis.setTimeout,
+    clearTimeoutImpl = globalThis.clearTimeout
+  } = {}) {
     if (!container || typeof container !== "object") {
       return createUnavailableCircuit();
     }
@@ -529,6 +549,46 @@
     let currentStatus = mapAgentStatus(initialStatus);
     let currentTelemetry = initialTelemetry;
     let renderedSignature = null;
+    let seenAnalysisAt = normalizeTelemetry(initialTelemetry).lastAnalysisAt;
+    let burstTimer = null;
+
+    function setBurst(active) {
+      if (stateElement && stateElement.dataset) {
+        if (active) {
+          stateElement.dataset.burst = "analysis";
+        } else {
+          delete stateElement.dataset.burst;
+        }
+      }
+    }
+
+    function stopBurst() {
+      if (burstTimer !== null && typeof clearTimeoutImpl === "function") {
+        clearTimeoutImpl(burstTimer);
+      }
+      burstTimer = null;
+      setBurst(false);
+    }
+
+    // A burst plays only when a newer analysis arrives while the page is open: the first
+    // value seen is a baseline, so opening the dashboard never triggers it.
+    function maybeStartBurst(analysisAt) {
+      if (analysisAt === null) {
+        return;
+      }
+      const previous = seenAnalysisAt;
+      seenAnalysisAt = analysisAt;
+      if (previous === null || analysisAt <= previous || !currentStatus.animated
+        || now() - analysisAt > BURST_MAX_AGE_MS || typeof setTimeoutImpl !== "function") {
+        return;
+      }
+      stopBurst();
+      setBurst(true);
+      burstTimer = setTimeoutImpl(() => {
+        burstTimer = null;
+        setBurst(false);
+      }, BURST_DURATION_MS);
+    }
 
     function render() {
       const signature = JSON.stringify([currentStatus.status, normalizeTelemetry(currentTelemetry)]);
@@ -548,6 +608,9 @@
     function setStatus(status) {
       assertUsable();
       currentStatus = mapAgentStatus(status);
+      if (!currentStatus.animated) {
+        stopBurst();
+      }
       if (stateElement && stateElement.dataset) {
         stateElement.dataset.state = currentStatus.status.toLowerCase();
       }
@@ -561,10 +624,12 @@
     function setTelemetry(telemetry) {
       assertUsable();
       currentTelemetry = telemetry;
+      const normalized = normalizeTelemetry(telemetry);
       if (stateElement && stateElement.dataset) {
-        stateElement.dataset.emergency = normalizeTelemetry(telemetry).emergency.state.toLowerCase();
+        stateElement.dataset.emergency = normalized.emergency.state.toLowerCase();
       }
       render();
+      maybeStartBurst(normalized.lastAnalysisAt);
     }
 
     setStatus(initialStatus);
@@ -579,6 +644,7 @@
         if (disposed) {
           return;
         }
+        stopBurst();
         container.innerHTML = "";
         disposed = true;
       }

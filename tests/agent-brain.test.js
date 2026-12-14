@@ -103,14 +103,68 @@ test("open positions light up on the ring, wired to their strategy, with P&L", (
 test("STOPPED and UNKNOWN render no moving parts", () => {
   for (const status of ["STOPPED", "UNKNOWN"]) {
     const { html } = render(status, { ...telemetry, strategies: { ...telemetry.strategies, pullback: { progress: 100, pill: "BUYING" } } });
-    assert.doesNotMatch(html, /class="brain-signal"|brain-synapse-pulse|brain-lobe-flare|class="brain-sweep"/, status);
+    assert.doesNotMatch(html, /class="brain-signal"|brain-synapse-pulse|brain-lobe-flare|class="brain-sweep"|class="brain-shockwave"/, status);
   }
   const { html: analyzing } = render("ANALYZING");
   assert.match(analyzing, /class="brain-signal"/);
   assert.match(analyzing, /class="brain-synapse-pulse"/);
   assert.match(analyzing, /class="brain-sweep"/);
-  const { html: active } = render("ACTIVE");
-  assert.doesNotMatch(active, /class="brain-sweep"/);
+  // The sweep exists for other running states too, but CSS shows it only while
+  // ANALYZING or during a scan burst.
+  assert.match(styles, /\.brain-sweep\s*\{\s*opacity:\s*0;/);
+});
+
+function createBurstBrain({ status = "ACTIVE", nowMs = Date.parse("2026-12-14T12:33:00Z") } = {}) {
+  const container = createContainer();
+  const stateElement = { dataset: {} };
+  const timers = [];
+  const brain = agentBrain.createAgentBrain({
+    container,
+    stateElement,
+    initialStatus: status,
+    now: () => nowMs,
+    setTimeoutImpl(callback, delay) {
+      timers.push({ callback, delay });
+      return timers.length;
+    },
+    clearTimeoutImpl() {}
+  });
+  return { brain, stateElement, timers, container };
+}
+
+test("a newer analysis plays a one-shot scan burst, never on first load", () => {
+  const { brain, stateElement, timers, container } = createBurstBrain();
+  brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:27:00Z" });
+  assert.equal(stateElement.dataset.burst, undefined, "the first value is only a baseline");
+  assert.match(container.innerHTML, /156 MARKETS · SCAN \d\d:\d\d/);
+
+  brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:27:00Z" });
+  assert.equal(stateElement.dataset.burst, undefined);
+
+  brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:32:50Z" });
+  assert.equal(stateElement.dataset.burst, "analysis");
+  assert.equal(timers.at(-1).delay, 9000);
+  timers.at(-1).callback();
+  assert.equal(stateElement.dataset.burst, undefined);
+});
+
+test("no scan burst for old analyses or while STOPPED", () => {
+  const old = createBurstBrain();
+  old.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:00:00Z" });
+  old.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:05:00Z" });
+  assert.equal(old.stateElement.dataset.burst, undefined);
+
+  const stopped = createBurstBrain({ status: "STOPPED" });
+  stopped.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:27:00Z" });
+  stopped.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:32:50Z" });
+  assert.equal(stopped.stateElement.dataset.burst, undefined);
+
+  const running = createBurstBrain();
+  running.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:27:00Z" });
+  running.brain.setTelemetry({ ...telemetry, lastAnalysisAt: "2026-12-14T12:32:50Z" });
+  assert.equal(running.stateElement.dataset.burst, "analysis");
+  running.brain.setStatus("STOPPED");
+  assert.equal(running.stateElement.dataset.burst, undefined);
 });
 
 test("emergency states draw a shield and stop the strategy pulses", () => {

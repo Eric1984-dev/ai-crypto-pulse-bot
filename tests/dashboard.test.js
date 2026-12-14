@@ -2226,3 +2226,31 @@ test("buy watch shows how close every active strategy is to a buy in plain words
   assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "NO DATA");
   assert.match(q('[data-buy-watch-summary="pullback"]').textContent, /distance to a buy is unknown/);
 });
+
+test("brain telemetry uses buy-watch rows, open positions and the newest analysis time", () => {
+  const nodes = {
+    '[data-buy-watch-row="crash"]': { dataset: { progress: "12" } },
+    "[data-crash-watch-status]": { textContent: "WAITING" },
+    '[data-buy-watch-row="dip"]': { dataset: { progress: "80" } },
+    '[data-buy-watch-status="dip"]': { textContent: "CLOSE" }
+  };
+  const documentRef = { querySelector: (selector) => nodes[selector] || null };
+  const telemetry = dashboard.buildBrainTelemetry({
+    openPositions: { items: [{ symbol: "SOL-EUR", opened_by_strategy_version: "3.5.1-trend-pullback", amount: "2", entry_price: "100", current_market_price: "110" }] },
+    watchedMarkets: { count: 156 },
+    emergencyState: { status: "NORMAL" },
+    crashReboundWatch: { evaluatedAt: "2026-12-14T12:27:00Z" },
+    deepDipWatch: { evaluatedAt: "2026-12-14T12:32:50Z" },
+    trendPullbackWatch: { evaluatedAt: "not a date" }
+  }, documentRef);
+  assert.deepEqual(telemetry.strategies, {
+    crash: { progress: 12, pill: "WAITING" },
+    dip: { progress: 80, pill: "CLOSE" },
+    pullback: { progress: 0, pill: "NO DATA" }
+  });
+  assert.equal(telemetry.positions[0].strategyVersion, "3.5.1-trend-pullback");
+  assert.ok(Math.abs(telemetry.positions[0].pnlPercent - 10) < 1e-9);
+  assert.equal(telemetry.trackedMarkets, 156);
+  assert.equal(telemetry.emergencyState, "NORMAL");
+  assert.equal(telemetry.lastAnalysisAt, "2026-12-14T12:32:50Z");
+});

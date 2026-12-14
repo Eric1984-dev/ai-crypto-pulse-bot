@@ -1674,7 +1674,11 @@
         pnlPercent: formatters.getOpenPositionMetrics(item)?.unrealizedPnlPercent ?? null
       })),
       trackedMarkets: view.watchedMarkets?.count ?? 0,
-      emergencyState: view.emergencyState?.status ?? null
+      emergencyState: view.emergencyState?.status ?? null,
+      lastAnalysisAt: [view.crashReboundWatch, view.deepDipWatch, view.trendPullbackWatch]
+        .map((watch) => watch?.evaluatedAt)
+        .filter((value) => typeof value === "string" && Number.isFinite(Date.parse(value)))
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
     };
   }
 
