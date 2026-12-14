@@ -485,6 +485,8 @@
     ]);
     renderPositionAiStatus(documentRef, openPositionAiStatus.items);
     renderCrashReboundWatch(documentRef, view.crashReboundWatch);
+    renderDeepDipWatch(documentRef, view.deepDipWatch);
+    renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
     const chart = renderPortfolioChart(
       documentRef,
       view.portfolioSnapshots || [],
@@ -1406,6 +1408,222 @@
         ? `Last analysis: ${formatters.formatTimestamp(data.evaluatedAt)}`
         : "";
     }
+    // Overview row: the Bitcoin drop fills the bar up to 80%; a detected crash waiting
+    // for its bounce is 85%; only buying fills it.
+    let overviewProgress = 0;
+    let overviewSummary;
+    if (status === "UNAVAILABLE") {
+      overviewSummary = "No recent Crash Rebound analysis, so the distance to a buy is unknown.";
+    } else if (status === "ARMED") {
+      overviewProgress = 85;
+      overviewSummary = `Crash detected (Bitcoin −${formatWatchPercent(drawdown)}). It buys as soon as Bitcoin bounces ${bouncePct}% from the low.`;
+    } else if (status === "TRIGGERED") {
+      overviewProgress = 100;
+      overviewSummary = "Buying now: a crash was followed by a bounce.";
+    } else if (status === "IN_POSITION") {
+      overviewSummary = "Holding positions from the current crash; no new Crash Rebound buys until they close.";
+    } else {
+      overviewProgress = drawdown === null ? 0 : Math.min(80, Math.max(0, -drawdown / triggerPct * 80));
+      overviewSummary = `Bitcoin is ${formatWatchPercent(drawdown)} below its 72-hour high. It buys only after a ${triggerPct}% crash and then a ${bouncePct}% bounce.`;
+    }
+    setBuyWatchRow(documentRef, "crash", { progress: overviewProgress, summary: overviewSummary });
+  }
+
+  const BUY_WATCH_PILLS = Object.freeze({
+    FAR: ["FAR", "idle"],
+    WAITING: ["WAITING", "idle"],
+    CLOSER: ["GETTING CLOSER", "paused"],
+    CLOSE: ["CLOSE", "paused"],
+    BLOCKED: ["BLOCKED", "idle"],
+    BUYING: ["BUYING", "active"],
+    UNAVAILABLE: ["NO DATA", "unknown"]
+  });
+
+  function formatWatchNumber(value, digits = 1) {
+    return typeof value === "number" && Number.isFinite(value)
+      ? value.toLocaleString("en-GB", { maximumFractionDigits: digits })
+      : "—";
+  }
+
+  function pluralCoins(count) {
+    return `${count} ${count === 1 ? "coin" : "coins"}`;
+  }
+
+  // One overview row: a bar from 0 (far) to 100 (buying now) and one plain sentence.
+  function setBuyWatchRow(documentRef, key, { progress = 0, summary = "", pill = null } = {}) {
+    const value = Math.round(Math.min(100, Math.max(0, Number.isFinite(progress) ? progress : 0)));
+    const fill = documentRef.querySelector(`[data-buy-watch-fill="${key}"]`);
+    if (fill) {
+      fill.style.width = `${value}%`;
+    }
+    const bar = documentRef.querySelector(`[data-buy-watch-bar="${key}"]`);
+    if (bar) {
+      bar.setAttribute?.("aria-valuenow", String(value));
+    }
+    const text = documentRef.querySelector(`[data-buy-watch-summary="${key}"]`);
+    if (text) {
+      text.textContent = summary;
+    }
+    if (pill) {
+      const element = documentRef.querySelector(`[data-buy-watch-status="${key}"]`);
+      if (element) {
+        element.textContent = BUY_WATCH_PILLS[pill][0];
+        element.dataset.state = BUY_WATCH_PILLS[pill][1];
+      }
+    }
+    const row = documentRef.querySelector(`[data-buy-watch-row="${key}"]`);
+    if (row) {
+      row.dataset.progress = String(value);
+    }
+  }
+
+  function renderBuyWatchCandidates(documentRef, key, items, describe) {
+    const list = documentRef.querySelector(`[data-buy-watch-candidates="${key}"]`);
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    for (const item of items) {
+      const entry = documentRef.createElement("li");
+      const symbol = documentRef.createElement("span");
+      symbol.className = "crash-watch-symbol";
+      symbol.textContent = item.symbol;
+      const detail = documentRef.createElement("span");
+      detail.className = "crash-watch-rebound";
+      detail.textContent = describe(item);
+      const bar = documentRef.createElement("span");
+      bar.className = "buy-watch-mini-bar";
+      const fill = documentRef.createElement("span");
+      fill.className = "buy-watch-bar-fill";
+      fill.style.width = `${Math.min(100, Math.max(0, Number(item.progressPct) || 0))}%`;
+      bar.append(fill);
+      entry.append(symbol, detail, bar);
+      list.append(entry);
+    }
+    list.hidden = list.children.length === 0;
+  }
+
+  function setWatchUpdated(documentRef, key, evaluatedAt) {
+    const element = documentRef.querySelector(`[data-buy-watch-updated="${key}"]`);
+    if (element) {
+      element.textContent = typeof evaluatedAt === "string" && Number.isFinite(Date.parse(evaluatedAt))
+        ? `Last analysis: ${formatters.formatTimestamp(evaluatedAt)}`
+        : "";
+    }
+  }
+
+  // "How close is a buy?" for Deep Dip: the deepest drop of a liquid coin against the
+  // 18%-in-12-hours rule, and the coins that fell 12% or more.
+  function renderDeepDipWatch(documentRef, watch) {
+    const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE" };
+    const triggerPct = Number.isFinite(data.triggerPct) ? data.triggerPct : 18;
+    const watchPct = Number.isFinite(data.watchPct) ? data.watchPct : 12;
+    const hours = Number.isFinite(data.lookbackHours) ? data.lookbackHours : 12;
+    const closest = data.closest && typeof data.closest === "object" ? data.closest : null;
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const held = Number.isSafeInteger(data.heldCount) && data.heldCount > 0
+      ? ` Holding ${data.heldCount} Deep Dip ${data.heldCount === 1 ? "position" : "positions"}.`
+      : "";
+    let pill;
+    let progress = 0;
+    let summary;
+    if (data.status === "UNAVAILABLE" || !["WAITING", "CLOSE", "BUYING"].includes(data.status)) {
+      pill = "UNAVAILABLE";
+      summary = "No recent Deep Dip analysis, so the distance to a buy is unknown.";
+    } else if (data.status === "BUYING") {
+      pill = "BUYING";
+      progress = 100;
+      const buying = candidates.find(({ decision }) => decision === "BUY") || closest;
+      summary = `Buying now: ${buying?.symbol || "a coin"} fell ${formatWatchNumber(buying?.dropPct)}% within ${hours} hours.${held}`;
+    } else if (closest) {
+      progress = Math.min(95, closest.progressPct);
+      const toGo = Math.max(0, triggerPct - closest.dropPct);
+      pill = data.status === "CLOSE" ? "CLOSE" : progress >= 50 ? "CLOSER" : "FAR";
+      summary = closest.dropPct > 0
+        ? `Deepest drop now: ${closest.symbol} fell ${formatWatchNumber(closest.dropPct)}% in ${hours} hours. Deep Dip buys at ${triggerPct}% (${formatWatchNumber(toGo)}% to go).${held}`
+        : `No liquid coin is lower than ${hours} hours ago. Deep Dip buys a coin that falls ${triggerPct}% within ${hours} hours.${held}`;
+    } else {
+      pill = "FAR";
+      summary = `No liquid coin is falling right now. Deep Dip buys a coin that falls ${triggerPct}% within ${hours} hours.${held}`;
+    }
+    setBuyWatchRow(documentRef, "dip", { progress, summary, pill });
+    const detail = documentRef.querySelector('[data-buy-watch-detail="dip"]');
+    if (detail) {
+      detail.textContent = `Deep Dip buys a liquid coin whose price is at least ${triggerPct}% below its price ${hours} hours earlier, at most four at a time. When more than four coins crash together it stands aside. Coins that fell ${watchPct}% or more are listed below; ${candidates.length ? "the bar shows how far each is toward the " + triggerPct + "% drop." : "right now there are none."}`;
+    }
+    renderBuyWatchCandidates(documentRef, "dip", candidates, (item) =>
+      `−${formatWatchNumber(item.dropPct)}% of −${triggerPct}% needed`);
+    setWatchUpdated(documentRef, "dip", data.evaluatedAt);
+  }
+
+  // "How close is a buy?" for Trend Pullback: the Bitcoin trend, how many coins rose
+  // enough this week, and how close the best of them is to the RSI dip that buys.
+  function renderTrendPullbackWatch(documentRef, watch) {
+    const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE" };
+    const minRise = Number.isFinite(data.minRisePct) ? data.minRisePct : 10;
+    const maxRsi = Number.isFinite(data.maxRsi) ? data.maxRsi : 38;
+    const regime = data.regime && typeof data.regime === "object" ? data.regime : null;
+    const rising = Number.isSafeInteger(data.risingCount) ? data.risingCount : null;
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const best = candidates[0] || null;
+    const held = Number.isSafeInteger(data.heldCount) && data.heldCount > 0
+      ? ` Holding ${data.heldCount} Trend Pullback ${data.heldCount === 1 ? "position" : "positions"}.`
+      : "";
+    const risingText = rising === null
+      ? "The number of rising coins is unknown"
+      : rising === 0
+        ? `No coin rose ${minRise}% or more this week`
+        : `${pluralCoins(rising)} rose ${minRise}% or more this week`;
+    let pill;
+    let progress = 0;
+    let summary;
+    if (!["WAITING", "CLOSE", "BUYING", "BLOCKED"].includes(data.status)) {
+      pill = "UNAVAILABLE";
+      summary = "No recent Trend Pullback analysis, so the distance to a buy is unknown.";
+    } else if (data.status === "BUYING") {
+      pill = "BUYING";
+      progress = 100;
+      const buying = candidates.find(({ decision }) => decision === "BUY") || best;
+      summary = `Buying now: ${buying?.symbol || "a coin"} dipped (RSI ${formatWatchNumber(buying?.rsi, 0)}) after rising ${formatWatchNumber(buying?.risePct)}% this week.${held}`;
+    } else if (data.status === "BLOCKED") {
+      pill = "BLOCKED";
+      summary = `Not buying: Bitcoin is below its 6-day average, so the market trend is down. ${risingText}.${held}`;
+    } else if (best) {
+      progress = Math.min(95, best.progressPct);
+      pill = progress >= 70 ? "CLOSE" : "CLOSER";
+      const waitForFall = best.rsi <= maxRsi && best.rsiFalling === false
+        ? " Its RSI must still tick down for a buy."
+        : "";
+      summary = `Closest: ${best.symbol} rose ${formatWatchNumber(best.risePct)}% this week and its hourly RSI is ${formatWatchNumber(best.rsi, 0)}. It buys at RSI ${maxRsi} or lower.${waitForFall}${held}`;
+    } else {
+      pill = rising ? "WAITING" : "FAR";
+      summary = rising
+        ? `Bitcoin trend is up. ${risingText}, but none has dipped yet (it buys at hourly RSI ${maxRsi} or lower).${held}`
+        : `Bitcoin trend is up. ${risingText}, so there is nothing to buy on a dip yet.${held}`;
+    }
+    setBuyWatchRow(documentRef, "pullback", { progress, summary, pill });
+    const steps = documentRef.querySelector('[data-buy-watch-steps="pullback"]');
+    if (steps) {
+      steps.replaceChildren();
+      const regimeKnown = regime && regime.available !== false;
+      for (const [done, text] of [
+        [regimeKnown ? regime.on : null, regimeKnown
+          ? `Bitcoin trend up: ${formatWatchPrice(regime.btcClose)} against a 6-day average of ${formatWatchPrice(regime.btcAverage)}${regime.on ? "." : " (below, so no buys)."}`
+          : "Bitcoin trend up: unknown."],
+        [rising === null ? null : rising > 0, `${risingText}, above their 20-day average and liquid enough.`],
+        [best ? best.rsi <= maxRsi : false, best
+          ? `Short dip: best candidate ${best.symbol} has hourly RSI ${formatWatchNumber(best.rsi, 0)}; a buy needs ${maxRsi} or lower and falling.`
+          : `Short dip: no rising coin has an hourly RSI near ${maxRsi} yet.`]
+      ]) {
+        const item = documentRef.createElement("li");
+        item.dataset.done = done === null ? "unknown" : String(done);
+        item.textContent = `${done === null ? "?" : done ? "✓" : "✗"} ${text}`;
+        steps.append(item);
+      }
+    }
+    renderBuyWatchCandidates(documentRef, "pullback", candidates, (item) =>
+      `up ${formatWatchNumber(item.risePct)}% · RSI ${formatWatchNumber(item.rsi, 0)} → ${maxRsi}`);
+    setWatchUpdated(documentRef, "pullback", data.evaluatedAt);
   }
 
   // Shown only while the agent status is ERROR; it disappears as soon as a run succeeds.
@@ -2230,6 +2448,8 @@
     initializeKpiInfo,
     renderAgentError,
     renderCrashReboundWatch,
+    renderDeepDipWatch,
+    renderTrendPullbackWatch,
     requestAgentStatus,
     requestArchiveHealth,
     renderArchiveHealth,

@@ -34,8 +34,15 @@ import {
 } from "../services/crash-rebound-watch.mjs";
 import {
   CRASH_REBOUND_RULES,
-  CRASH_REBOUND_STRATEGY_VERSION
+  CRASH_REBOUND_STRATEGY_VERSION,
+  DEEP_DIP_STRATEGY_VERSION,
+  TREND_PULLBACK_STRATEGY_VERSION
 } from "../services/paper-strategy-engine.mjs";
+import {
+  buildDeepDipWatch,
+  buildTrendPullbackWatch,
+  STRATEGY_WATCH_MAX_AGE_MS
+} from "../services/strategy-watch.mjs";
 
 export const DATA_PATHS = Object.freeze({
   markets: "/api/v1/markets",
@@ -492,6 +499,12 @@ export function registerDataRoutes(router, repositories, {
       logger,
       context.requestId
     );
+    const [deepDipWatch, trendPullbackWatch] = await Promise.all([
+      readStrategyWatch(repositories.aiDecisions, DEEP_DIP_STRATEGY_VERSION,
+        buildDeepDipWatch, Date.parse(generatedAt), logger, context.requestId),
+      readStrategyWatch(repositories.aiDecisions, TREND_PULLBACK_STRATEGY_VERSION,
+        buildTrendPullbackWatch, Date.parse(generatedAt), logger, context.requestId)
+    ]);
     let shadowExitScenarios = { status: "UNAVAILABLE", positions: [] };
     try {
       shadowExitScenarios = await readRepository(
@@ -517,6 +530,8 @@ export function registerDataRoutes(router, repositories, {
         openPositionAiStatus: accountData.openPositionAiStatus,
         nearBuyMarkets: { count: nearBuyMarkets.length, items: nearBuyMarkets },
         crashReboundWatch,
+        deepDipWatch,
+        trendPullbackWatch,
         recentTrades: accountData.recentTrades,
         latestRejectedTrade: accountData.latestRejectedTrade ?? null,
         tradingRegime: accountData.tradingRegime ?? null,
@@ -792,6 +807,28 @@ async function readCrashReboundWatch(aiDecisions, nowMs, logger, requestId) {
       code: typeof error?.code === "string" ? error.code : "UNKNOWN"
     }));
     return buildCrashReboundWatch([], nowMs);
+  }
+}
+
+// Like the Crash Rebound watch: informative only, so a failure never takes the dashboard down.
+async function readStrategyWatch(aiDecisions, strategyVersion, build, nowMs, logger, requestId) {
+  if (typeof aiDecisions?.listRecentForStrategy !== "function") {
+    return build([], nowMs);
+  }
+  try {
+    const decisions = await aiDecisions.listRecentForStrategy({
+      strategyVersion,
+      since: new Date(nowMs - 2 * STRATEGY_WATCH_MAX_AGE_MS)
+    });
+    return build(decisions, nowMs);
+  } catch (error) {
+    logger?.warn?.(JSON.stringify({
+      event: "strategy_watch_unavailable",
+      requestId,
+      strategyVersion,
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+    }));
+    return build([], nowMs);
   }
 }
 

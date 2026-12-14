@@ -884,17 +884,21 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 2);
+  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 3);
   assert.match(strategyOverview[1], /strategy-item-crash/);
   assert.match(strategyOverview[1], /strategy-item-dip/);
   assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
+  assert.match(strategyOverview[1], /strategy-item-pullback/);
+  assert.match(strategyOverview[1], /Trend Pullback 1h · 3\.5\.0-trend-pullback/);
+  assert.match(strategyOverview[1], /rose at least 10% over seven days/);
   assert.match(strategyOverview[1], /at least 18% below its price of 12 hours earlier/);
   assert.match(strategyOverview[1], /Bitcoin at least 20% below its 72-hour high/);
   assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /Crash Rebound and Deep Dip are the only strategies that open new paper positions/);
+  assert.match(strategyOverview[1], /Crash Rebound, Deep Dip and Trend Pullback are the only strategies that open new paper positions/);
   assert.match(styles, /\.strategy-item-dip\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
+  assert.match(styles, /\.strategy-item-pullback\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-crash\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
@@ -1939,10 +1943,10 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
 
   dashboard.renderDashboard(data, dashboardDocument, null);
 
-  assert.match(text("glanceTradingStatus"), /waiting for sharp drops: Deep Dip .* Crash Rebound/);
+  assert.match(text("glanceTradingStatus"), /Trend Pullback .* Deep Dip .* Crash Rebound/);
   assert.doesNotMatch(text("glanceTradingStatus"), /Donchian|Momentum|EMA|Scalper/);
   assert.match(text("glanceMarketTrend"), /^Negative/);
-  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h, Deep Dip 15m");
+  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h, Deep Dip 15m, Trend Pullback 1h");
   assert.equal(text("glanceOpenPositions"), "2");
   assert.equal(text("glanceDailyPnl"), "-€3.50");
   assert.equal(text("glanceWeeklyPnl"), "€12.25");
@@ -1959,7 +1963,7 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
   const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /^Active and waiting for sharp drops/);
+  assert.match(text("glanceTradingStatus"), /^Active: Trend Pullback buys short dips/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
   assert.equal(text("glanceLastRefusedTrade"), "No refused trades recorded.");
@@ -2120,4 +2124,93 @@ test("dashboard collapses the portfolio chart and replaces runtime-error and Nea
   assert.doesNotMatch(html, /data-dashboard-runtime-error/);
   assert.match(html, /data-crash-watch /);
   assert.ok(html.indexOf("data-crash-watch ") > html.indexOf("data-agent-brain-stage"));
+});
+
+test("buy watch shows how close every active strategy is to a buy in plain words", () => {
+  const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
+  assert.match(html, /How close is each strategy to a buy\?/);
+  for (const key of ["crash", "dip", "pullback"]) {
+    assert.match(html, new RegExp(`data-buy-watch-row="${key}"`));
+    assert.match(html, new RegExp(`data-buy-watch-fill="${key}"`));
+  }
+  assert.doesNotMatch(html, /Would be bought if it triggered now/);
+  assert.match(html, /Shopping list if a crash and bounce happened now/);
+  assert.match(html, /Nothing is bought yet/);
+
+  const documentRef = createGenericDocument();
+  const q = (selector) => documentRef.querySelector(selector);
+  dashboard.renderCrashReboundWatch(documentRef, {
+    status: "WAITING",
+    triggerPct: 20,
+    bouncePct: 3,
+    btc: { drawdownPct: -5, distanceToTriggerPct: 15.8 },
+    candidates: []
+  });
+  assert.equal(q('[data-buy-watch-fill="crash"]').style.width, "20%");
+  assert.match(q('[data-buy-watch-summary="crash"]').textContent,
+    /Bitcoin is 5% below its 72-hour high\. It buys only after a 20% crash and then a 3% bounce\./);
+
+  dashboard.renderDeepDipWatch(documentRef, {
+    status: "WAITING",
+    triggerPct: 18,
+    watchPct: 12,
+    lookbackHours: 12,
+    closest: { symbol: "SOL-EUR", dropPct: 7.2, progressPct: 40 },
+    candidates: [],
+    heldCount: 0
+  });
+  assert.equal(q('[data-buy-watch-status="dip"]').textContent, "FAR");
+  assert.equal(q('[data-buy-watch-fill="dip"]').style.width, "40%");
+  assert.match(q('[data-buy-watch-summary="dip"]').textContent,
+    /Deepest drop now: SOL-EUR fell 7\.2% in 12 hours\. Deep Dip buys at 18% \(10\.8% to go\)\./);
+
+  dashboard.renderDeepDipWatch(documentRef, {
+    status: "CLOSE",
+    triggerPct: 18,
+    closest: { symbol: "ADA-EUR", dropPct: 16.2, progressPct: 90 },
+    candidates: [{ symbol: "ADA-EUR", dropPct: 16.2, progressPct: 90 }]
+  });
+  assert.equal(q('[data-buy-watch-status="dip"]').textContent, "CLOSE");
+  assert.equal(q('[data-buy-watch-candidates="dip"]').children.length, 1);
+  assert.match(q('[data-buy-watch-candidates="dip"]').textContent, /ADA-EUR −16\.2% of −18% needed/);
+
+  dashboard.renderDeepDipWatch(documentRef, {
+    status: "BUYING",
+    closest: { symbol: "XRP-EUR", dropPct: 19, progressPct: 100, decision: "BUY" },
+    candidates: [{ symbol: "XRP-EUR", dropPct: 19, progressPct: 100, decision: "BUY" }]
+  });
+  assert.equal(q('[data-buy-watch-fill="dip"]').style.width, "100%");
+  assert.match(q('[data-buy-watch-summary="dip"]').textContent, /^Buying now: XRP-EUR fell 19%/);
+
+  dashboard.renderTrendPullbackWatch(documentRef, {
+    status: "BLOCKED",
+    minRisePct: 10,
+    maxRsi: 38,
+    regime: { on: false, available: true, btcClose: 80000, btcAverage: 82000 },
+    risingCount: 4,
+    candidates: []
+  });
+  assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "BLOCKED");
+  assert.equal(q('[data-buy-watch-fill="pullback"]').style.width, "0%");
+  assert.match(q('[data-buy-watch-summary="pullback"]').textContent,
+    /Not buying: Bitcoin is below its 6-day average.*4 coins rose 10% or more this week/);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✗ Bitcoin trend up/);
+
+  dashboard.renderTrendPullbackWatch(documentRef, {
+    status: "CLOSE",
+    maxRsi: 38,
+    regime: { on: true, available: true, btcClose: 90000, btcAverage: 88000 },
+    risingCount: 6,
+    candidates: [{ symbol: "ADA-EUR", risePct: 22, rsi: 39, rsiFalling: true, progressPct: 86 }]
+  });
+  assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "CLOSE");
+  assert.equal(q('[data-buy-watch-fill="pullback"]').style.width, "86%");
+  assert.match(q('[data-buy-watch-summary="pullback"]').textContent,
+    /Closest: ADA-EUR rose 22% this week and its hourly RSI is 39\. It buys at RSI 38 or lower\./);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ Bitcoin trend up.*✓ 6 coins rose/);
+  assert.match(q('[data-buy-watch-candidates="pullback"]').textContent, /ADA-EUR up 22% · RSI 39 → 38/);
+
+  dashboard.renderTrendPullbackWatch(documentRef, { status: "UNAVAILABLE", reason: "NO_DECISIONS" });
+  assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "NO DATA");
+  assert.match(q('[data-buy-watch-summary="pullback"]').textContent, /distance to a buy is unknown/);
 });

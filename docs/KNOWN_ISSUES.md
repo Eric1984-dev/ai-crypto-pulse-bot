@@ -2,6 +2,11 @@
 
 ## Current post-migration verification boundaries
 
+- **Trend Pullback 1h (2026-12-14):**
+  - It is a trend strategy: the median trade loses about €2, and the profit depends on a few large winners. Without its three best trades the last year was −€49. The last 30 days were −€27 (3 trades).
+  - It trades about once a week in rising markets and buys nothing while BTC is below its 144-hour average.
+  - It also trades smaller coins that the shared 20-day median turnover filter excludes. Its own gate is 24-hour turnover of at least €200k and a spread of at most 0.25%. The replay used spreads from one order book.
+  - The three active strategies share the €1,100 regular budget, so at most about four positions are open in total.
 - **Deep Dip 15m (2026-12-15):**
   - It trades about 1 to 2 times a month, and the profit is concentrated in turbulent months. The evidence is two replayed years and 40 trades.
   - The spreads in the replay came from a single order book, and the live 0.25% spread gate can refuse entries that the replay accepted.

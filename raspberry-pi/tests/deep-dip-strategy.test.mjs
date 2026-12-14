@@ -238,3 +238,20 @@ test("Deep Dip positions use a 15% hard stop in the exit policy", () => {
   assert.equal(stopped.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.ok(Number(stopped.exitPrice) > 85 && Number(stopped.exitPrice) < 85.4);
 });
+
+test("Deep Dip records the deepest liquid drop even when no coin is close", () => {
+  const result = analyze([
+    marketRow("LTC-EUR", dipPath(95)),
+    marketRow("XLM-EUR", dipPath(97)),
+    marketRow("THIN-EUR", dipPath(90), { volume: 10 })
+  ]);
+  const ltc = ddDecision(result, "LTC-EUR");
+  assert.equal(ltc.decision, "HOLD");
+  assert.match(ltc.reason, /^DEEP_DIP_NOT_CLOSE:/);
+  assert.ok(Math.abs(ltc.indicators.dropPct - 5) < 1e-9);
+  assert.equal(ltc.indicators.dropTriggerPct, 18);
+  assert.equal(ltc.indicators.watchDropPct, 12);
+  assert.equal(ltc.indicators.watchingCount, 0);
+  assert.equal(ddDecision(result, "XLM-EUR"), undefined, "only the deepest drop is recorded");
+  assert.equal(ddDecision(result, "THIN-EUR"), undefined, "thin markets are never the reference");
+});

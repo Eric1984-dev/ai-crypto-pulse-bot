@@ -1439,6 +1439,10 @@ a:focus-visible {
   --strategy-color: #7fb8f0;
 }
 
+.strategy-item-pullback {
+  --strategy-color: #c3a6f2;
+}
+
 .strategy-list > .strategy-item > strong {
   color: var(--strategy-color);
 }

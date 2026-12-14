@@ -4,6 +4,36 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Trend Pullback 1h toegevoegd, actief naast Crash Rebound en Deep Dip (2026-12-14)
+
+Paper trading; nieuwe versie `3.5.0-trend-pullback`. Geen migratie. Zie het
+[rapport](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md).
+
+- **Signaal:** een munt staat minstens 10% boven de dagclose van 7 dagen terug,
+  sluit boven de EMA20 van de dagcandles, en de uur-RSI14 daalt naar 38 of lager.
+  De sterkste stijger wordt eerst gekocht.
+- **Regime:** alleen kopen als BTC-EUR boven zijn 144-uursgemiddelde staat.
+- **Liquiditeit:** minstens €200.000 omzet in de vorige 24 uurcandles en een
+  live spread van hoogstens 0,25%. Deze strategie vervangt het gedeelde filter
+  op de mediane dagomzet over 20 dagen, zodat ook kleinere munten die wakker
+  worden meedoen. Stablecoins, nieuwe listings en verouderde data blijven
+  uitgesloten.
+- **Exits:** 4% trailing stop op uurcloses (vanaf de instapprijs), 144 uur
+  tijdslimiet, of 6% harde stop (op 1m-candles).
+- **Limieten:** maximaal 4 posities. De 24-uurs verlies-cooldown blijft gelden.
+  Een BUY geldt alleen tot de volgende uurcandle sluit; daarna wordt hij
+  overgeslagen als `STALE_DECISION`.
+- **Logging:** beslissingen alleen voor munten die vastgehouden worden, of die
+  stijgen, in trend zijn en een RSI van hoogstens 45 hebben.
+- **Replay met de echte engine:**
+  - 2026: 44 trades, +€136,10, PF 1,83;
+  - laatste 30 dagen: 3 trades, −€27,04;
+  - 2025: 52 trades, +€182,18, PF 1,86.
+- **Kenmerk:** trendstrategie. De meeste trades verliezen een beetje; de winst
+  komt van munten die blijven doorlopen.
+- **Terugdraaien:** zet `active: false` voor `3.5.0-trend-pullback` in
+  `PAPER_STRATEGIES`.
+
 ### Deep Dip 15m toegevoegd, actief naast Crash Rebound (2026-12-15)
 
 Paper trading; nieuwe versie `3.4.0-deep-dip`. Geen migratie. Zie het

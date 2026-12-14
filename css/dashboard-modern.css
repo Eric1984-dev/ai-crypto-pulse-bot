@@ -485,6 +485,152 @@ body.dashboard-modern .crash-watch-updated {
   font-size: 12px;
 }
 
+/* Buy watch: one overview row per strategy, details below */
+body.dashboard-modern .buy-watch-intro {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body.dashboard-modern .buy-watch-overview {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+body.dashboard-modern .buy-watch-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--dm-line);
+  border-left: 3px solid var(--strategy-color, var(--dm-line-strong));
+  border-radius: 12px;
+  background: var(--dm-card);
+}
+
+body.dashboard-modern .buy-watch-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.dashboard-modern .buy-watch-row-head > strong {
+  color: var(--strategy-color, var(--dm-text));
+  font-size: 14px;
+}
+
+body.dashboard-modern .buy-watch-bar,
+body.dashboard-modern .buy-watch-mini-bar {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--dm-line-strong);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 5%);
+}
+
+body.dashboard-modern .buy-watch-bar {
+  height: 10px;
+}
+
+body.dashboard-modern .buy-watch-mini-bar {
+  flex: 0 0 72px;
+  align-self: center;
+  height: 6px;
+}
+
+body.dashboard-modern .buy-watch-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6aa6ff, #fbbf24 70%, #34d399);
+  transition: width 400ms ease;
+}
+
+body.dashboard-modern .buy-watch-summary {
+  margin: 0;
+  color: var(--dm-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.dashboard-modern .buy-watch-detail {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: 12px;
+}
+
+body.dashboard-modern .buy-watch-detail > summary {
+  cursor: pointer;
+  color: var(--dm-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+body.dashboard-modern .buy-watch-detail[open] > summary {
+  margin-bottom: 8px;
+}
+
+body.dashboard-modern .buy-watch-detail > * + * {
+  margin-top: 8px;
+}
+
+body.dashboard-modern .buy-watch-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.dashboard-modern .buy-watch-steps > li[data-done="true"] {
+  color: #34d399;
+}
+
+body.dashboard-modern .buy-watch-steps > li[data-done="false"] {
+  color: var(--dm-muted);
+}
+
+body.dashboard-modern .buy-watch-candidates {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: crash-watch;
+}
+
+body.dashboard-modern .buy-watch-candidates[hidden] {
+  display: none;
+}
+
+body.dashboard-modern .buy-watch-candidates > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: 10px;
+  background: var(--dm-card);
+  counter-increment: crash-watch;
+}
+
+body.dashboard-modern .buy-watch-candidates .crash-watch-rebound {
+  margin-left: auto;
+}
+
+body.dashboard-modern .crash-watch-explain {
+  margin: 0;
+  font-size: 12px;
+}
+
 /* Analytics page: same theme, single column of sections */
 body.dashboard-modern .analytics-shell > .dashboard-section {
   display: grid;

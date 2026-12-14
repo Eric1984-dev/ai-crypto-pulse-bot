@@ -54,6 +54,19 @@ const LATEST_STRATEGY_DECISIONS_SQL = `
   ) AS latest_decision
   ORDER BY latest_decision.symbol ASC
 `;
+// Latest decision per market of one strategy within a recent window, for strategies that
+// record only some markets (Deep Dip, Trend Pullback). Uses the created_at index.
+const RECENT_STRATEGY_DECISIONS_SQL = `
+  SELECT DISTINCT ON (decision.symbol)
+         decision.id, decision.symbol, decision.decision, decision.confidence,
+         decision.reason, decision.indicators, decision.strategy_name,
+         decision.strategy_version, decision.created_at
+  FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
+  WHERE decision.created_at >= $2::timestamptz
+    AND decision.strategy_version = $1
+  ORDER BY decision.symbol ASC, decision.created_at DESC, decision.id DESC
+  LIMIT $3
+`;
 const AI_DECISION_COUNT_SQL = `
   SELECT COUNT(*)::integer AS total_count
   FROM public."AI_Crypto_Bot_AI_Decisions"
@@ -107,6 +120,21 @@ export class AiDecisionsRepository {
       LATEST_STRATEGY_DECISIONS_SQL,
       [strategyVersion, symbols, since.toISOString()],
       { logger: this.logger, operationName: "latest_strategy_decisions" }
+    );
+    return result.rows.map(normalizeDecision);
+  }
+
+  // Latest decision per market of one strategy since a time, across all markets.
+  async listRecentForStrategy({ strategyVersion, since, limit = 200 }) {
+    if (typeof strategyVersion !== "string" || !/^[0-9a-z.-]{1,64}$/.test(strategyVersion)
+      || !(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Recent strategy decision filters are invalid.");
+    }
+    const result = await queryReadOnly(
+      this.pool,
+      RECENT_STRATEGY_DECISIONS_SQL,
+      [strategyVersion, since.toISOString(), readPositiveLimit(limit, 500, 200)],
+      { logger: this.logger, operationName: "recent_strategy_decisions" }
     );
     return result.rows.map(normalizeDecision);
   }

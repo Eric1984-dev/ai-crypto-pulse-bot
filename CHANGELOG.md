@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Dashboard: the Crash Rebound watch became a buy watch for all three active strategies. One row per strategy shows a bar (empty = far, full = buying now), a status (far, getting closer, close, blocked, buying) and one plain sentence, such as the deepest drop against Deep Dip's 18% or the best Trend Pullback candidate's RSI against 38. Details per strategy fold open. The Crash Rebound list is renamed "Shopping list if a crash and bounce happened now" with a note that nothing is bought yet.
+  - To feed it, Deep Dip now also records its deepest liquid drop each cycle (`DEEP_DIP_NOT_CLOSE`) and Trend Pullback a BTC-EUR row with the Bitcoin trend and the number of rising coins. These rows are HOLDs and never trade.
+  - `/api/v1/dashboard-data` returns `deepDipWatch` and `trendPullbackWatch` (new read `listRecentForStrategy`, no migration).
+- Add the Trend Pullback 1h paper strategy (`3.5.0-trend-pullback`), active next to Crash Rebound and Deep Dip.
+  - Entry: a coin at least 10% above its daily close of seven days ago, above its daily EMA20, with a falling hourly RSI14 of 38 or lower, while BTC-EUR is above its 144-hour average. At least €200k turnover in the previous 24 hours and a spread of at most 0.25%; this replaces the shared 20-day median turnover filter for this strategy.
+  - Exits: a 4% trailing stop on hourly closes, a 144-hour time stop, or a 6% hard stop. At most 4 positions.
+  - The paper trading service skips a Trend Pullback BUY once the next hourly candle has closed (`STALE_DECISION`).
+  - Real-engine replay: 44 trades and +€136.10 in the last year (last 30 days −€27.04), 52 trades and +€182.18 in the year before. Most trades lose a little; the profit comes from a few large winners.
+  - The dashboard lists three active strategies. No migration. See the [report](docs/reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md).
 - Fix the paper reset script. It now empties the trade and decision tables with one `TRUNCATE` instead of row-by-row `DELETE`. With 1.26 million decisions on the Pi's SD card, the old version ran for many hours, and it would then have failed at the end on the XSMOM rebalance clock (`AI_Crypto_Bot_Strategy_Rebalance_State`), which still referenced an analysis run. The reset now also clears that clock and the derived decision hourly summary. Without `CASCADE`, an unknown referencing table makes it fail without changes. Two new reset tests.
 - Add the Deep Dip 15m paper strategy (`3.4.0-deep-dip`), active next to Crash Rebound.
   - Entry: it buys a liquid coin whose 15-minute close is at least 18% below its close 12 hours earlier, with at least €200k turnover in the previous 24 hours and a live spread of at most 0.25%. The deepest drop is bought first.

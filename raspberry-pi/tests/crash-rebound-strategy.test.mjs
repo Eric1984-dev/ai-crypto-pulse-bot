@@ -215,8 +215,8 @@ test("Crash Rebound positions use a 10% hard stop without ATR or partial profit 
   assert.ok(Number(stopped.exitPrice) > 90 && Number(stopped.exitPrice) < 90.4);
 });
 
-test("Crash Rebound and Deep Dip are the only active strategies; inactive strategies only manage held positions", () => {
-  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip"]);
+test("Crash Rebound, Deep Dip and Trend Pullback are the only active strategies; inactive strategies only manage held positions", () => {
+  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip", "3.5.0-trend-pullback"]);
   const flat = Array(150).fill(100);
   const rows = [marketRow("BTC-EUR", flat), marketRow("ETH-EUR", flat), marketRow("PEPE-EUR", flat)];
   const result = analyze(rows, [{
@@ -226,7 +226,9 @@ test("Crash Rebound and Deep Dip are the only active strategies; inactive strate
     entry_price: 100
   }]);
   assert.deepEqual(result.strategyErrors, []);
-  const nonCrashRebound = result.decisions.filter(({ strategy_version: version }) => version !== CR);
+  // Trend Pullback always records its BTC-EUR regime reference row; it never trades from it.
+  const nonCrashRebound = result.decisions.filter(({ strategy_version: version, symbol }) => version !== CR
+    && !(version === "3.5.0-trend-pullback" && symbol === "BTC-EUR"));
   assert.deepEqual(
     nonCrashRebound.map(({ strategy_version: version, symbol }) => `${version}:${symbol}`),
     ["3.1.0-ema-1h:ETH-EUR"],

@@ -162,9 +162,13 @@ function createFixture({
   };
 }
 
-// Deep Dip records decisions only for markets near its trigger; the flat fixture markets
+// Deep Dip and Trend Pullback record decisions only for markets near their trigger; the flat fixture markets
 // are quiet, so every other strategy decides once per market.
-const DECIDING_STRATEGIES = PAPER_STRATEGIES.filter(({ version }) => version !== "3.4.0-deep-dip");
+const DECIDING_STRATEGIES = PAPER_STRATEGIES.filter(({ version }) =>
+  !["3.4.0-deep-dip", "3.5.0-trend-pullback"].includes(version));
+// Trend Pullback always records one BTC-EUR row with its Bitcoin regime for the dashboard.
+// (Deep Dip's deepest-drop row needs 97 contiguous 15m candles, which the fixture lacks.)
+const REFERENCE_ROWS = 1;
 
 test("AI service analyzes enabled markets in bounded strategy-interval batches", async () => {
   const fixture = createFixture({ marketSymbols: MARKET_SYMBOLS });
@@ -175,8 +179,10 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   assert.match(result.analysisRunId, /^[0-9a-f-]{36}$/i);
   assert.equal(result.strategyHash, "a".repeat(64));
   assert.equal(result.analyzedMarkets, MARKET_SYMBOLS.length);
-  assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
-  assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
+  assert.equal(result.decisionsGenerated,
+    MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length + REFERENCE_ROWS);
+  assert.equal(result.decisionsStored,
+    MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length + REFERENCE_ROWS);
   assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)),
     new Set(PAPER_STRATEGY_INTERVALS));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
@@ -186,11 +192,16 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   );
   assert.equal(fixture.persistCalls, 1);
   const { decisions, context } = fixture.persisted[0];
-  assert.equal(decisions.length, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
+  assert.equal(decisions.length, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length + REFERENCE_ROWS);
   assert.equal(context.analysisRunId, result.analysisRunId);
   assert.deepEqual(
     [...new Set(decisions.map(({ strategy_version }) => strategy_version))].sort(),
-    DECIDING_STRATEGIES.map(({ version }) => version).sort()
+    [...DECIDING_STRATEGIES.map(({ version }) => version), "3.5.0-trend-pullback"].sort()
+  );
+  assert.deepEqual(
+    decisions.filter(({ strategy_version }) => strategy_version === "3.5.0-trend-pullback")
+      .map(({ symbol }) => symbol),
+    ["BTC-EUR"]
   );
   assert.ok(decisions.every((decision) => decision.interval === AI_DECISION_INTERVAL
     && decision.indicators.interval === AI_DECISION_INTERVAL

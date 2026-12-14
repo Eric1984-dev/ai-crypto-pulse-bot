@@ -18,7 +18,9 @@ import {
   INVENTORY_SCALPER_MAX_STOP_DISTANCE_PCT,
   MEANREV_MARKET_DATA_MAX_AGE_MS,
   MEANREV_MAX_SPREAD_PERCENT,
-  MEANREV_MIN_DAILY_TURNOVER_EUR
+  MEANREV_MIN_DAILY_TURNOVER_EUR,
+  TREND_PULLBACK_RULES,
+  TREND_PULLBACK_STRATEGY_VERSION
 } from "./paper-strategy-engine.mjs";
 
 const MEANREV_STRATEGY_VERSION = "3.1.0-meanrev-15m";
@@ -41,6 +43,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   inventoryScalperTimeStopMs: 30 * 60 * 1000,
   crashReboundMaxOpenPositions: CRASH_REBOUND_RULES.basketSize,
   deepDipMaxOpenPositions: DEEP_DIP_RULES.maxOpenPositions,
+  trendPullbackMaxOpenPositions: TREND_PULLBACK_RULES.maxOpenPositions,
   meanRevFeeRate: 0.0025,
   regularPortfolioReserve: 1100,
   regularMaxOpenPositions: 7,
@@ -635,7 +638,8 @@ export function createPaperTradingService({
                 result.skipped += 1;
                 continue;
               }
-              if (isStale(decision.created_at, currentTime)) {
+              if (isStale(decision.created_at, currentTime)
+                || isTrendPullbackBuyFromSupersededCandle(decision, currentTime)) {
                 result.skipped += 1;
                 await recordAttempt({
                   evaluationRunId,
@@ -1075,6 +1079,7 @@ function getBuySkipReason({
     decision.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION;
   const isCrashRebound = decision.strategy_version === CRASH_REBOUND_STRATEGY_VERSION;
   const isDeepDip = decision.strategy_version === DEEP_DIP_STRATEGY_VERSION;
+  const isTrendPullback = decision.strategy_version === TREND_PULLBACK_STRATEGY_VERSION;
   if (isMeanRev && !isMeanRevMarketEligible(marketData.get(decision.symbol))) {
     return "MEANREV_MARKET_FILTER";
   }
@@ -1108,7 +1113,9 @@ function getBuySkipReason({
         ? PAPER_TRADING_RULES.crashReboundMaxOpenPositions
         : isDeepDip
           ? PAPER_TRADING_RULES.deepDipMaxOpenPositions
-          : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+          : isTrendPullback
+            ? PAPER_TRADING_RULES.trendPullbackMaxOpenPositions
+            : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
   const budget = getStrategyBudget(openPositions, state);
@@ -1498,6 +1505,20 @@ function indexMarketData(rows) {
     indexed.set(row.symbol, row);
   }
   return indexed;
+}
+
+// Trend Pullback records decisions only for markets near its trigger. When the next hourly
+// candle closes and a market no longer qualifies, no new decision replaces its last BUY, so
+// that BUY is valid only until the hourly candle after its signal candle has closed.
+const TREND_PULLBACK_SIGNAL_CANDLE_MS = 60 * 60 * 1000;
+
+function isTrendPullbackBuyFromSupersededCandle(decision, now) {
+  if (decision.strategy_version !== TREND_PULLBACK_STRATEGY_VERSION || decision.decision !== "BUY") {
+    return false;
+  }
+  const candleAt = Date.parse(decision.indicators?.candleAt);
+  return !Number.isFinite(candleAt)
+    || now.getTime() >= candleAt + 2 * TREND_PULLBACK_SIGNAL_CANDLE_MS;
 }
 
 function isStale(value, now, maxAgeMs = PAPER_TRADING_RULES.marketDataFreshnessMs) {

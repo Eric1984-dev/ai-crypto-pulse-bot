@@ -1949,3 +1949,72 @@ test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", asy
     assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
   });
 });
+
+test("Trend Pullback may hold four positions next to other strategies", async (t) => {
+  // The signal candle is the hourly candle that closed at NOW (11:00-12:00 UTC).
+  const pullbackDecision = (symbol, candleAt = "2026-01-01T11:00:00.000Z") => makeDecision({
+    symbol,
+    strategy_name: "CryptoPulse Trend Pullback 1h",
+    strategy_version: "3.5.0-trend-pullback",
+    indicators: { rank: 1, candleAt }
+  });
+  const pullbackPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"]
+    .slice(0, count)
+    .map((symbol, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 90).padStart(12, "0")}`,
+      symbol,
+      amount: "1",
+      entry_price: "10",
+      entry_cost_basis: "10",
+      current_price: "10",
+      unrealized_pnl: "0",
+      high_water_price: "10",
+      trailing_stop_price: null,
+      strategy_version: "3.5.0-trend-pullback"
+    }));
+  const allMarkets = async (_client, symbols) =>
+    symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+
+  await t.test("a fourth Trend Pullback position is allowed", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
+      listOpenPositions: async () => pullbackPositions(3),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("a fifth Trend Pullback position is refused", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
+      listOpenPositions: async () => pullbackPositions(4),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+  });
+
+  await t.test("a BUY from an hourly candle that a newer candle superseded is stale", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR", "2026-01-01T10:00:00.000Z")],
+      listOpenPositions: async () => pullbackPositions(0),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STALE_DECISION");
+  });
+
+  await t.test("a BUY without its signal candle time is stale", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR", null)],
+      listOpenPositions: async () => pullbackPositions(0),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STALE_DECISION");
+  });
+});

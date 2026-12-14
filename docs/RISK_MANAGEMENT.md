@@ -181,6 +181,32 @@ Prior V2.0/V2.1 research below and in the linked reports is historical evidence
 only; its confidence, alignment, and BUY-filter rules are not current v3 entry
 gates.
 
+### `3.5.0-trend-pullback` (active next to Crash Rebound and Deep Dip since 2026-12-14)
+
+Trend Pullback passes through the same Risk Manager. The global limits apply unchanged:
+- 9 open positions;
+- 10% position notional;
+- the €1,100 shared regular budget;
+- confidence 70;
+- the 60-minute cooldown and the 24-hour loss cooldown;
+- the daily and portfolio drawdown limits;
+- emergency state.
+
+Three documented exceptions apply to this strategy only:
+
+- up to 4 Trend Pullback positions (`trendPullbackMaxOpenPositions`);
+- a 6% cost-basis hard stop instead of 5%, with no ATR or partial-profit exits;
+- it replaces the shared 20-day median daily turnover filter (€100,000) with its own
+  liquidity gate: at least €200,000 of turnover in the previous 24 hourly candles and
+  a live spread of at most 0.25%. Stablecoins, new listings (fewer than 50 daily
+  candles) and missing, stale or invalid data stay excluded.
+
+Entries need BTC-EUR above its 144-hour average. Strategy exits are a 4% trailing
+stop on closed hourly closes (from the entry price) and a 144-hour time stop. A BUY is
+only executed before the next hourly candle closes; an older BUY is skipped as
+`STALE_DECISION`. See the
+[report](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md).
+
 ### `3.4.0-deep-dip` (active next to Crash Rebound since 2026-12-15)
 
 Deep Dip passes through the same Risk Manager. The global limits apply unchanged:

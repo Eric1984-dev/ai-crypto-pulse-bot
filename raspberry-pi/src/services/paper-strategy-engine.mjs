@@ -47,6 +47,13 @@ export const PAPER_STRATEGIES = Object.freeze([
     family: "deep-dip",
     priority: 6,
     active: true
+  }),
+  Object.freeze({
+    name: "CryptoPulse Trend Pullback 1h",
+    version: "3.5.0-trend-pullback",
+    family: "trend-pullback",
+    priority: 7,
+    active: true
   })
 ]);
 
@@ -115,6 +122,31 @@ export const DEEP_DIP_RULES = Object.freeze({
   maxHoldHours: 48,
   maxOpenPositions: 4
 });
+export const TREND_PULLBACK_STRATEGY_VERSION = "3.5.0-trend-pullback";
+// Research basis: docs/reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md
+export const TREND_PULLBACK_RULES = Object.freeze({
+  // Momentum: the latest hourly close against the daily close seven closed days back.
+  riseLookbackDays: 7,
+  minRisePct: 10,
+  // Trend: the latest hourly close above the EMA20 of closed daily closes.
+  dailyTrendEmaPeriod: 20,
+  // Pullback: a falling hourly Wilder RSI14 at or below this level.
+  rsiPeriod: 14,
+  maxRsi: 38,
+  // Decisions are recorded for markets that are rising and trending with RSI at or below
+  // this level, so the dashboard can show what is close to triggering.
+  watchRsi: 45,
+  // Regime: BTC-EUR's latest hourly close above its 144-hour simple average.
+  regimeSymbol: "BTC-EUR",
+  regimeSmaHours: 144,
+  turnoverCandles: 24,
+  minTurnover24hEur: 200_000,
+  maxSpreadPercent: 0.25,
+  trailingStopPct: 4,
+  hardStopPct: 6,
+  maxHoldHours: 144,
+  maxOpenPositions: 4
+});
 
 const STABLECOIN_BASES = new Set([
   "AEUR",
@@ -154,6 +186,7 @@ const MEANREV_STRATEGY = PAPER_STRATEGIES[3];
 const INVENTORY_SCALPER_STRATEGY = PAPER_STRATEGIES[4];
 const CRASH_REBOUND_STRATEGY = PAPER_STRATEGIES[5];
 const DEEP_DIP_STRATEGY = PAPER_STRATEGIES[6];
+const TREND_PULLBACK_STRATEGY = PAPER_STRATEGIES[7];
 const CRASH_REBOUND_MARKETS = new Set(CRASH_REBOUND_RULES.markets);
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
@@ -229,15 +262,26 @@ export function analyzePaperStrategies({
           deepDip: assessDeepDip(contexts, analysisTime)
         });
       }
+      if (strategy.version === TREND_PULLBACK_STRATEGY.version) {
+        strategyState = Object.freeze({
+          marketContexts,
+          trendPullback: assessTrendPullback(contexts, marketContexts, analysisTime)
+        });
+      }
       for (const context of contexts) {
         const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
         if (!heldPosition && (!activeVersions.has(strategy.version)
           || (strategy.version === CRASH_REBOUND_STRATEGY.version
             && !CRASH_REBOUND_MARKETS.has(context.symbol))
-          // Deep Dip records decisions only near or at its trigger; quiet markets would
-          // otherwise add one row per market every five minutes.
+          // Deep Dip and Trend Pullback record decisions only near or at their trigger, plus
+          // one reference row each (the deepest drop; the BTC regime) for the dashboard's
+          // "how close is a buy" view. Quiet markets would otherwise add a row every cycle.
           || (strategy.version === DEEP_DIP_STRATEGY.version
-            && !strategyState.deepDip.signals.has(context.symbol)))) {
+            && !strategyState.deepDip.signals.has(context.symbol)
+            && strategyState.deepDip.closest?.symbol !== context.symbol)
+          || (strategy.version === TREND_PULLBACK_STRATEGY.version
+            && !strategyState.trendPullback.signals.has(context.symbol)
+            && context.symbol !== TREND_PULLBACK_RULES.regimeSymbol))) {
           continue;
         }
         strategyDecisions.push(createStrategyDecision(
@@ -325,6 +369,9 @@ function createStrategyDecision(strategy, context, heldPosition, strategyState) 
   }
   if (strategy.version === DEEP_DIP_STRATEGY.version) {
     return analyzeDeepDipStrategy(context, heldPosition, strategyState.deepDip);
+  }
+  if (strategy.version === TREND_PULLBACK_STRATEGY.version) {
+    return analyzeTrendPullbackStrategy(context, heldPosition, strategyState.trendPullback);
   }
   if (strategy.version === MEANREV_STRATEGY.version) {
     return analyzeMeanRevStrategy(context, heldPosition);
@@ -1180,14 +1227,21 @@ export function measureDeepDip(fifteenMinuteCandles, now) {
 function assessDeepDip(contexts, now) {
   const rules = DEEP_DIP_RULES;
   const signals = new Map();
+  let closest = null;
   for (const context of contexts) {
     if (!context.eligible) {
       continue;
     }
     const measure = measureDeepDip(context.candles.get("15m").candles, now);
-    if (measure && measure.dropPct >= rules.watchDropPct
-      && measure.turnover24hEur >= rules.minTurnover24hEur) {
+    if (!measure || measure.turnover24hEur < rules.minTurnover24hEur) {
+      continue;
+    }
+    if (measure.dropPct >= rules.watchDropPct) {
       signals.set(context.symbol, measure);
+    }
+    if (!closest || measure.dropPct > closest.measure.dropPct
+      || (measure.dropPct === closest.measure.dropPct && context.symbol < closest.symbol)) {
+      closest = { symbol: context.symbol, measure };
     }
   }
   const triggered = [...signals]
@@ -1196,6 +1250,9 @@ function assessDeepDip(contexts, now) {
       || leftSymbol.localeCompare(rightSymbol));
   return Object.freeze({
     signals,
+    // The liquid market with the deepest drop right now, even below the watch level.
+    closest: closest ? Object.freeze(closest) : null,
+    watchingCount: signals.size,
     triggeredCount: triggered.length,
     ranks: new Map(triggered.map(([symbol], index) => [symbol, index + 1]))
   });
@@ -1203,7 +1260,8 @@ function assessDeepDip(contexts, now) {
 
 function analyzeDeepDipStrategy(context, heldPosition, state) {
   const rules = DEEP_DIP_RULES;
-  const measure = state.signals.get(context.symbol) || null;
+  const measure = state.signals.get(context.symbol)
+    || (state.closest?.symbol === context.symbol ? state.closest.measure : null);
   const spreadPercent = deepDipSpreadPercent(context.marketData);
   const indicators = {
     dropPct: measure ? round(measure.dropPct) : null,
@@ -1216,6 +1274,8 @@ function analyzeDeepDipStrategy(context, heldPosition, state) {
     spreadPercent: spreadPercent === null ? null : round(spreadPercent),
     rank: state.ranks.get(context.symbol) ?? null,
     simultaneousTriggers: state.triggeredCount,
+    watchDropPct: rules.watchDropPct,
+    watchingCount: state.watchingCount,
     maxSimultaneousTriggers: rules.maxSimultaneousTriggers,
     targetPct: rules.targetPct,
     hardStopPct: rules.hardStopPct,
@@ -1229,6 +1289,9 @@ function analyzeDeepDipStrategy(context, heldPosition, state) {
   }
   if (!measure) {
     return createDecision(DEEP_DIP_STRATEGY, context, "HOLD", "DEEP_DIP_NO_SIGNAL", indicators);
+  }
+  if (measure.dropPct < rules.watchDropPct) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD", "DEEP_DIP_NOT_CLOSE", indicators);
   }
   if (spreadPercent === null || spreadPercent > rules.maxSpreadPercent) {
     return createDecision(DEEP_DIP_STRATEGY, context, "WAIT", "DEEP_DIP_WIDE_SPREAD", indicators);
@@ -1283,6 +1346,205 @@ function assessDeepDipExit(context, heldPosition, indicators) {
   }
   return createDecision(DEEP_DIP_STRATEGY, context, "HOLD",
     "DEEP_DIP_POSITION_HELD", exitIndicators);
+}
+
+// Trend Pullback: buy a liquid coin that rose at least 10% over seven days and still trades
+// above its daily EMA20 when its hourly RSI14 falls to 38 or lower, but only while BTC-EUR
+// trades above its 144-hour average (momentum only pays when the market cooperates).
+// Exits: a 4% trailing stop on closed hourly closes and a 144-hour time stop (strategy
+// SELLs) and a 6% hard stop (exit policy).
+export function measureTrendPullback(context, now) {
+  const rules = TREND_PULLBACK_RULES;
+  const hourly = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
+  const daily = contiguousTail(context.candles.get("1d").candles, DAILY_MS);
+  if (hourly.length < Math.max(rules.rsiPeriod + 2, rules.turnoverCandles + 1)
+    || daily.length < Math.max(rules.riseLookbackDays, rules.dailyTrendEmaPeriod)
+    || !isFresh(hourly.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, now)
+    // The rise is measured against closed days, so yesterday's daily candle must be in.
+    || !isFresh(daily.at(-1), DAILY_MS, DAILY_MS, now)) {
+    return null;
+  }
+  const closes = hourly.map(({ close }) => close);
+  const latestClose = closes.at(-1);
+  const referenceClose = daily.at(-rules.riseLookbackDays).close;
+  const dailyEma = calculateEma(daily.map(({ close }) => close), rules.dailyTrendEmaPeriod);
+  const rsi = calculateWilderRsi(closes, rules.rsiPeriod);
+  const previousRsi = calculateWilderRsi(closes.slice(0, -1), rules.rsiPeriod);
+  const turnover24hEur = hourly.slice(-1 - rules.turnoverCandles, -1)
+    .reduce((sum, { close, volume }) => sum + close * volume, 0);
+  if (!(referenceClose > 0) || dailyEma === null || rsi === null || previousRsi === null) {
+    return null;
+  }
+  return Object.freeze({
+    risePct: (latestClose / referenceClose - 1) * 100,
+    referenceClose,
+    latestClose,
+    dailyEma,
+    rsi,
+    previousRsi,
+    rsiFalling: rsi < previousRsi,
+    candleAt: hourly.at(-1).timestamp,
+    turnover24hEur: Number.isFinite(turnover24hEur) ? turnover24hEur : 0
+  });
+}
+
+export function measureTrendPullbackRegime(regimeContext, now) {
+  const rules = TREND_PULLBACK_RULES;
+  const hourly = regimeContext
+    ? contiguousTail(regimeContext.candles.get("1h").candles, ONE_HOUR_MS)
+    : [];
+  if (hourly.length < rules.regimeSmaHours
+    || !isFresh(hourly.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, now)) {
+    return Object.freeze({ on: false, available: false, close: null, sma: null });
+  }
+  const window = hourly.slice(-rules.regimeSmaHours);
+  const sma = window.reduce((sum, { close }) => sum + close, 0) / window.length;
+  const close = hourly.at(-1).close;
+  return Object.freeze({ on: close > sma, available: true, close, sma });
+}
+
+// Momentum pays most in smaller coins that wake up, which the shared 20-day median daily
+// turnover filter excludes. Trend Pullback replaces only that filter with its own liquidity
+// gate (24-hour turnover and spread); stablecoins and missing, stale or invalid data stay out.
+function isTrendPullbackUniverse(context) {
+  return context.eligible || context.exclusionReason === "LOW_DAILY_TURNOVER";
+}
+
+function assessTrendPullback(contexts, marketContexts, now) {
+  const rules = TREND_PULLBACK_RULES;
+  const regime = measureTrendPullbackRegime(marketContexts.get(rules.regimeSymbol), now);
+  const signals = new Map();
+  // Liquid coins that rose enough and trade above their daily EMA20, at any RSI.
+  let risingCount = 0;
+  for (const context of contexts) {
+    if (!isTrendPullbackUniverse(context)) {
+      continue;
+    }
+    const measure = measureTrendPullback(context, now);
+    if (measure && measure.risePct >= rules.minRisePct
+      && measure.latestClose > measure.dailyEma
+      && measure.turnover24hEur >= rules.minTurnover24hEur) {
+      risingCount += 1;
+      if (measure.rsi <= rules.watchRsi) {
+        signals.set(context.symbol, measure);
+      }
+    }
+  }
+  const triggered = [...signals]
+    .filter(([, measure]) => measure.rsi <= rules.maxRsi && measure.rsiFalling)
+    .sort(([leftSymbol, left], [rightSymbol, right]) => right.risePct - left.risePct
+      || leftSymbol.localeCompare(rightSymbol));
+  return Object.freeze({
+    signals,
+    regime,
+    risingCount,
+    triggeredCount: triggered.length,
+    ranks: new Map(triggered.map(([symbol], index) => [symbol, index + 1]))
+  });
+}
+
+function analyzeTrendPullbackStrategy(context, heldPosition, state) {
+  const rules = TREND_PULLBACK_RULES;
+  const measure = state.signals.get(context.symbol) || null;
+  const spreadPercent = deepDipSpreadPercent(context.marketData);
+  const indicators = {
+    risePct: measure ? round(measure.risePct) : null,
+    minRisePct: rules.minRisePct,
+    referenceClose: measure ? round(measure.referenceClose) : null,
+    latestClose: measure ? round(measure.latestClose) : null,
+    dailyEma20: measure ? round(measure.dailyEma) : null,
+    rsi: measure ? round(measure.rsi) : null,
+    previousRsi: measure ? round(measure.previousRsi) : null,
+    maxRsi: rules.maxRsi,
+    candleAt: measure ? measure.candleAt : null,
+    turnover24hEur: measure ? Math.round(measure.turnover24hEur) : null,
+    spreadPercent: spreadPercent === null ? null : round(spreadPercent),
+    regimeOn: state.regime.on,
+    regimeAvailable: state.regime.available,
+    btcClose: round(state.regime.close),
+    btcSma144h: round(state.regime.sma),
+    risingCount: state.risingCount,
+    watchRsi: rules.watchRsi,
+    rank: state.ranks.get(context.symbol) ?? null,
+    trailingStopPct: rules.trailingStopPct,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
+  };
+  if (heldPosition) {
+    return assessTrendPullbackExit(context, heldPosition, indicators);
+  }
+  if (!isTrendPullbackUniverse(context)) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "WAIT", context.exclusionReason,
+      indicators);
+  }
+  if (!measure) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+      "TREND_PULLBACK_NO_SIGNAL", indicators);
+  }
+  if (!state.regime.on) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+      "TREND_PULLBACK_REGIME_OFF", indicators);
+  }
+  if (measure.rsi > rules.maxRsi || !measure.rsiFalling) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+      "TREND_PULLBACK_WATCHING", indicators);
+  }
+  if (spreadPercent === null || spreadPercent > rules.maxSpreadPercent) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "WAIT",
+      "TREND_PULLBACK_WIDE_SPREAD", indicators);
+  }
+  return createDecision(TREND_PULLBACK_STRATEGY, context, "BUY",
+    "TREND_PULLBACK_TRIGGERED", indicators);
+}
+
+function assessTrendPullbackExit(context, heldPosition, indicators) {
+  const rules = TREND_PULLBACK_RULES;
+  const openedAt = heldPosition.created_at instanceof Date
+    ? heldPosition.created_at.getTime()
+    : Date.parse(heldPosition.created_at);
+  const entryPrice = finiteNumber(heldPosition.entry_price);
+  if (!Number.isFinite(openedAt) || entryPrice === null || entryPrice <= 0) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+      "TREND_PULLBACK_POSITION_DATA_UNAVAILABLE", indicators);
+  }
+  const tail = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
+  if (tail.length === 0
+    || !isFresh(tail.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, context.now)) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+      "TREND_PULLBACK_STALE_1H_CANDLES", indicators);
+  }
+  // The trailing stop walks the hourly closes since entry, starting from the entry price,
+  // so a missed cycle cannot skip a close that already broke the trail.
+  const closedSinceEntry = tail.filter(({ timestamp }) =>
+    Date.parse(timestamp) + ONE_HOUR_MS > openedAt);
+  let highWater = entryPrice;
+  let trailBroken = false;
+  for (const { close } of closedSinceEntry) {
+    highWater = Math.max(highWater, close);
+    if (close <= highWater * (1 - rules.trailingStopPct / 100)) {
+      trailBroken = true;
+      break;
+    }
+  }
+  const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const exitIndicators = {
+    ...indicators,
+    entryPrice: round(entryPrice),
+    highWaterClose: round(highWater),
+    trailingStopPrice: round(highWater * (1 - rules.trailingStopPct / 100)),
+    latestClose: round(tail.at(-1).close),
+    heldHours: round(heldHours)
+  };
+  if (trailBroken) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "SELL",
+      "TREND_PULLBACK_TRAILING_STOP", exitIndicators);
+  }
+  if (heldHours >= rules.maxHoldHours) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "SELL",
+      "TREND_PULLBACK_TIME_STOP", exitIndicators);
+  }
+  return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
+    "TREND_PULLBACK_POSITION_HELD", exitIndicators);
 }
 
 function deepDipSpreadPercent(marketData) {

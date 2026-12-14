@@ -70,7 +70,17 @@
     DEEP_DIP_TIME_STOP: "Deep Dip position closed after its 48-hour holding time.",
     DEEP_DIP_WATCHING: "Falling fast, but not yet 18% below its price of 12 hours ago.",
     DEEP_DIP_MARKET_WIDE_CRASH: "Too many coins are crashing at once; Deep Dip leaves market-wide crashes to Crash Rebound.",
-    DEEP_DIP_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely."
+    DEEP_DIP_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely.",
+    TREND_PULLBACK_TRIGGERED: "Bought a short dip in a coin that rose at least 10% this week while Bitcoin is in an uptrend.",
+    TREND_PULLBACK_TRAILING_STOP: "Trend Pullback position closed by its 4% trailing stop.",
+    TREND_PULLBACK_TIME_STOP: "Trend Pullback position closed after its 6-day holding time.",
+    TREND_PULLBACK_WATCHING: "Rising strongly this week; waiting for a short dip before buying.",
+    TREND_PULLBACK_REGIME_OFF: "Rising strongly, but Bitcoin is below its 6-day average, so Trend Pullback does not buy.",
+    TREND_PULLBACK_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely.",
+    TREND_PULLBACK_NO_SIGNAL: "Reference check of the Bitcoin trend for Trend Pullback; nothing to buy here.",
+    TREND_PULLBACK_POSITION_HELD: "Trend Pullback position held; its 4% trailing stop is being followed.",
+    DEEP_DIP_NOT_CLOSE: "The coin falling most right now, but still far from the 18% drop Deep Dip needs.",
+    DEEP_DIP_POSITION_HELD: "Deep Dip position held until its 6% target or 48-hour limit."
   });
 
   const STRATEGY_NAMES = Object.freeze({
@@ -81,12 +91,14 @@
     "3.1.0-meanrev-15m": "Mean Reversion 15m",
     "3.2.0-inventory-scalper": "Inventory Scalper 5m",
     "3.3.0-crash-rebound": "Crash Rebound 1h",
-    "3.4.0-deep-dip": "Deep Dip 15m"
+    "3.4.0-deep-dip": "Deep Dip 15m",
+    "3.5.0-trend-pullback": "Trend Pullback 1h"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
     "Crash Rebound 1h",
-    "Deep Dip 15m"
+    "Deep Dip 15m",
+    "Trend Pullback 1h"
   ]);
 
   function describeReason(code) {
@@ -116,7 +128,7 @@
     if (agentStatus === "ERROR") {
       return "The agent reported an error: no new purchases until it recovers.";
     }
-    return "Active and waiting for sharp drops: Deep Dip buys a coin that falls at least 18% within 12 hours; Crash Rebound buys after Bitcoin falls at least 20% within 72 hours and bounces.";
+    return "Active: Trend Pullback buys short dips in coins that rose at least 10% this week while Bitcoin trends up; Deep Dip buys a coin that falls at least 18% within 12 hours; Crash Rebound buys after Bitcoin falls at least 20% within 72 hours and bounces.";
   }
 
   function describeMarketTrend(regime) {
