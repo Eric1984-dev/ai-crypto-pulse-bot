@@ -1315,7 +1315,7 @@ a:focus-visible {
 }
 
 .brain-lobe-sub {
-  fill: #dfe8f6;
+  fill: var(--lobe-color);
   font-weight: 700;
   letter-spacing: 1px;
 }
