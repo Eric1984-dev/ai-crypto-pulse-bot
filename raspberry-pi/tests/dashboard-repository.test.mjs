@@ -1557,13 +1557,17 @@ test("dashboard repository adds weekly P&L, the latest rejected trade, and the B
         (id, symbol, decision, confidence, reason, indicators, strategy_name, strategy_version, created_at)
       VALUES
         ('00000000-0000-4000-8000-000000000710', 'BTC-EUR', 'HOLD', 0,
-         'BTC_ETH_REGIME_OFF: Donchian.',
-         '{"regimeAvailable": true, "regimeBullish": false}',
-         'CryptoPulse Donchian 1h Regime', '3.1.0-donchian-1h', NOW() - INTERVAL '2 minutes'),
+         'TREND_PULLBACK_NO_SIGNAL: Trend Pullback.',
+         '{"regimeAvailable": true, "regimeOn": false}',
+         'CryptoPulse Trend Pullback 1h', '3.5.1-trend-pullback', NOW() - INTERVAL '2 minutes'),
         ('00000000-0000-4000-8000-000000000711', 'BTC-EUR', 'HOLD', 0,
+         'TREND_PULLBACK_NO_SIGNAL: Trend Pullback.',
+         '{"regimeAvailable": true, "regimeOn": true}',
+         'CryptoPulse Trend Pullback 1h', '3.5.1-trend-pullback', NOW() - INTERVAL '30 minutes'),
+        ('00000000-0000-4000-8000-000000000712', 'BTC-EUR', 'HOLD', 0,
          'BTC_ETH_REGIME_OFF: Donchian.',
          '{"regimeAvailable": true, "regimeBullish": true}',
-         'CryptoPulse Donchian 1h Regime', '3.1.0-donchian-1h', NOW() - INTERVAL '30 minutes');
+         'CryptoPulse Donchian 1h Regime', '3.1.0-donchian-1h', NOW() - INTERVAL '1 minute');
       INSERT INTO public."AI_Crypto_Bot_Paper_Execution_Audit" (
         id, evaluation_run_id, portfolio_id, decision_id, symbol, action,
         confidence, decision_at, evaluated_at, outcome, reason_code, trade_id,

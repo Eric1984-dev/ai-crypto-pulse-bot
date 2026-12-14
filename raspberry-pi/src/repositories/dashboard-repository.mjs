@@ -160,11 +160,13 @@ const LATEST_REJECTED_TRADE_SQL = `
   LIMIT 1
 `;
 
+// Market trend: the Bitcoin regime row Trend Pullback records every cycle
+// (BTC-EUR 1h close against its 144-hour average).
 const TRADING_REGIME_SQL = `
   SELECT decision.indicators, decision.created_at
   FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
   WHERE decision.symbol = 'BTC-EUR'
-    AND decision.strategy_version = '3.1.0-donchian-1h'
+    AND decision.strategy_version IN ('3.5.1-trend-pullback', '3.5.0-trend-pullback')
   ORDER BY decision.created_at DESC, decision.id DESC
   LIMIT 1
 `;
@@ -2414,12 +2416,12 @@ function normalizeTradingRegime(row) {
   const indicators = row?.indicators;
   if (!indicators || typeof indicators !== "object"
     || typeof indicators.regimeAvailable !== "boolean"
-    || typeof indicators.regimeBullish !== "boolean") {
+    || typeof indicators.regimeOn !== "boolean") {
     return null;
   }
   return {
     regimeAvailable: indicators.regimeAvailable,
-    regimeBullish: indicators.regimeBullish,
+    regimeBullish: indicators.regimeOn,
     evaluatedAt: readExportTimestamp(row.created_at, "trading regime timestamp")
   };
 }

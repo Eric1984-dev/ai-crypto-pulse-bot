@@ -28,7 +28,9 @@ const DIR = (process.env.DATA_DIR || "data") + "/";
 const FROM = Date.parse(process.env.FROM || "2025-12-14T00:00:00Z");
 const TO = Date.parse(process.env.TO || "2026-12-14T00:00:00Z");
 const Q = 900e3, H = 3600e3, D = 86400e3;
-const FEE = 0.0025, SLIP = 0.001, START = 2000, RESERVE = 1100;
+const FEE = 0.0025, SLIP = 0.001, START = 2000;
+// PAPER_TRADING_RULES.regularPortfolioReserve: the most all regular strategies may have invested together.
+const REGULAR_BUDGET = +(process.env.REGULAR_BUDGET || 1100);
 const STABLE = new Set(["EURC-EUR", "USDC-EUR", "USDT-EUR", "EURS-EUR", "DAI-EUR"]);
 
 const book = JSON.parse(fs.readFileSync(process.env.BOOK || DIR + "_book.json"));
@@ -148,7 +150,7 @@ for (let hourStart = Math.floor(FROM / H) * H; hourStart < TO; hourStart += H) {
     const lt = lastTrade.get(d.symbol), ll = lastLoss.get(d.symbol);
     if ((lt !== undefined && now - lt < H) || (ll !== undefined && now - ll < D)) { skipped.cooldown++; continue; }
     const invested = [...open.values()].reduce((s, p) => s + p.notional, 0);
-    const notional = Math.min(pv * 0.10, (START - RESERVE - invested) / (1 + FEE));
+    const notional = Math.min(pv * 0.10, REGULAR_BUDGET - invested);
     if (notional <= 1 || cash < notional * (1 + FEE)) { skipped.budget++; continue; }
     const px = priceAt(d.symbol, closeT); if (!px) continue;
     const fill = px * (1 + SLIP);

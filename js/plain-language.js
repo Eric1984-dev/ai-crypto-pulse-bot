@@ -71,7 +71,7 @@
     DEEP_DIP_WATCHING: "Falling fast, but not yet 18% below its price of 12 hours ago.",
     DEEP_DIP_MARKET_WIDE_CRASH: "Too many coins are crashing at once; Deep Dip leaves market-wide crashes to Crash Rebound.",
     DEEP_DIP_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely.",
-    TREND_PULLBACK_TRIGGERED: "Bought a short dip in a coin that rose at least 10% this week while Bitcoin is in an uptrend.",
+    TREND_PULLBACK_TRIGGERED: "Bought a short dip in a coin that rose at least 8% this week while Bitcoin is in an uptrend.",
     TREND_PULLBACK_TRAILING_STOP: "Trend Pullback position closed by its 4% trailing stop.",
     TREND_PULLBACK_TIME_STOP: "Trend Pullback position closed after its 6-day holding time.",
     TREND_PULLBACK_WATCHING: "Rising strongly this week; waiting for a short dip before buying.",
@@ -92,7 +92,8 @@
     "3.2.0-inventory-scalper": "Inventory Scalper 5m",
     "3.3.0-crash-rebound": "Crash Rebound 1h",
     "3.4.0-deep-dip": "Deep Dip 15m",
-    "3.5.0-trend-pullback": "Trend Pullback 1h"
+    "3.5.0-trend-pullback": "Trend Pullback 1h",
+    "3.5.1-trend-pullback": "Trend Pullback 1h"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
@@ -128,7 +129,33 @@
     if (agentStatus === "ERROR") {
       return "The agent reported an error: no new purchases until it recovers.";
     }
-    return "Active: Trend Pullback buys short dips in coins that rose at least 10% this week while Bitcoin trends up; Deep Dip buys a coin that falls at least 18% within 12 hours; Crash Rebound buys after Bitcoin falls at least 20% within 72 hours and bounces.";
+    return "Yes, active. It buys as soon as one of these signals appears:";
+  }
+
+  // One bullet per active strategy for "Is the bot trading?". Returns [] when the bot cannot buy.
+  function describeTradingStrategies({ agentStatus, emergencyStatus, regime } = {}) {
+    if (emergencyStatus === "EMERGENCY_STOP" || emergencyStatus === "PAUSED"
+      || agentStatus === "STOPPED" || agentStatus === "ERROR") {
+      return [];
+    }
+    const bitcoinDown = Boolean(regime && regime.regimeAvailable === true && regime.regimeBullish === false);
+    return [
+      {
+        name: "Trend Pullback",
+        text: "buys a short dip in a coin that rose at least 8% this week, only while Bitcoin trends up.",
+        note: bitcoinDown ? "On hold now: Bitcoin is below its 6-day average." : null
+      },
+      {
+        name: "Deep Dip",
+        text: "buys a coin that falls at least 18% within 12 hours.",
+        note: null
+      },
+      {
+        name: "Crash Rebound",
+        text: "buys after Bitcoin falls at least 20% within 72 hours and then bounces.",
+        note: null
+      }
+    ];
   }
 
   function describeMarketTrend(regime) {
@@ -136,11 +163,11 @@
       return "Not available yet";
     }
     if (regime.regimeAvailable === false) {
-      return "Unknown (Bitcoin or Ethereum data missing)";
+      return "Unknown (Bitcoin data missing)";
     }
     return regime.regimeBullish
-      ? "Positive (Bitcoin and Ethereum are above their 50-day average)"
-      : "Negative (Bitcoin and/or Ethereum are below their 50-day average)";
+      ? "Positive (Bitcoin is above its 6-day average)"
+      : "Negative (Bitcoin is below its 6-day average)";
   }
 
   const AGENT_ERROR_STAGES = Object.freeze({
@@ -200,6 +227,7 @@
     describeReason,
     describeStrategy,
     describeTradingStatus,
+    describeTradingStrategies,
     describeMarketTrend
   });
 });

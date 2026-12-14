@@ -11,7 +11,7 @@ const NOW = Date.parse("2026-12-14T10:00:00.000Z");
 const CYCLE = new Date(NOW - 60_000).toISOString();
 const OLDER = new Date(NOW - 6 * 60_000).toISOString();
 const DD = "3.4.0-deep-dip";
-const TP = "3.5.0-trend-pullback";
+const TP = "3.5.1-trend-pullback";
 
 function row(strategyVersion, symbol, decision, reason, indicators, createdAt = CYCLE) {
   return {

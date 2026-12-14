@@ -1950,15 +1950,15 @@ test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", asy
   });
 });
 
-test("Trend Pullback may hold four positions next to other strategies", async (t) => {
+test("Trend Pullback may hold five positions next to other strategies", async (t) => {
   // The signal candle is the hourly candle that closed at NOW (11:00-12:00 UTC).
   const pullbackDecision = (symbol, candleAt = "2026-01-01T11:00:00.000Z") => makeDecision({
     symbol,
     strategy_name: "CryptoPulse Trend Pullback 1h",
-    strategy_version: "3.5.0-trend-pullback",
+    strategy_version: "3.5.1-trend-pullback",
     indicators: { rank: 1, candleAt }
   });
-  const pullbackPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"]
+  const pullbackPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR"]
     .slice(0, count)
     .map((symbol, index) => ({
       id: `00000000-0000-4000-8000-${String(index + 90).padStart(12, "0")}`,
@@ -1970,25 +1970,25 @@ test("Trend Pullback may hold four positions next to other strategies", async (t
       unrealized_pnl: "0",
       high_water_price: "10",
       trailing_stop_price: null,
-      strategy_version: "3.5.0-trend-pullback"
+      strategy_version: "3.5.1-trend-pullback"
     }));
   const allMarkets = async (_client, symbols) =>
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
 
-  await t.test("a fourth Trend Pullback position is allowed", async () => {
+  await t.test("a fifth Trend Pullback position is allowed", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
-      listOpenPositions: async () => pullbackPositions(3),
+      listOpenPositions: async () => pullbackPositions(4),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
   });
 
-  await t.test("a fifth Trend Pullback position is refused", async () => {
+  await t.test("a sixth Trend Pullback position is refused", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
-      listOpenPositions: async () => pullbackPositions(4),
+      listOpenPositions: async () => pullbackPositions(5),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();

@@ -181,7 +181,11 @@ Prior V2.0/V2.1 research below and in the linked reports is historical evidence
 only; its confidence, alignment, and BUY-filter rules are not current v3 entry
 gates.
 
-### `3.5.0-trend-pullback` (active next to Crash Rebound and Deep Dip since 2026-12-14)
+### `3.5.1-trend-pullback` (active next to Crash Rebound and Deep Dip since 2026-12-14)
+
+`3.5.1` replaced `3.5.0` on 2026-12-14: a coin must have risen at least 8% (was 10%)
+and up to 5 positions are allowed (was 4). See the
+[market uptrend report](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md).
 
 Trend Pullback passes through the same Risk Manager. The global limits apply unchanged:
 - 9 open positions;
@@ -194,7 +198,7 @@ Trend Pullback passes through the same Risk Manager. The global limits apply unc
 
 Three documented exceptions apply to this strategy only:
 
-- up to 4 Trend Pullback positions (`trendPullbackMaxOpenPositions`);
+- up to 5 Trend Pullback positions (`trendPullbackMaxOpenPositions`);
 - a 6% cost-basis hard stop instead of 5%, with no ATR or partial-profit exits;
 - it replaces the shared 20-day median daily turnover filter (€100,000) with its own
   liquidity gate: at least €200,000 of turnover in the previous 24 hourly candles and

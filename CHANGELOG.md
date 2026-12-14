@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Trend Pullback `3.5.1-trend-pullback` replaces `3.5.0`: a coin needs a 7-day rise of at least 8% (was 10%) and up to 5 positions are allowed (was 4). Engine replay: 129 trades and +€310 over two years, against 96 trades and +€318. Strategies that buy because the market rises were researched and rejected; see `docs/reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md`. The engine replay now uses the real €1,100 regular budget.
+- Dashboard: "Market trend" reads the Bitcoin trend row Trend Pullback records every cycle (BTC-EUR against its 144-hour average). It showed "Not available yet" because it still read the old Donchian strategy, which no longer runs. "Is the bot trading?" now shows one bullet per strategy and says when Trend Pullback is on hold. The "Active strategy" row is removed, and the notes under the sections are indented so they stay inside the frame above.
 - Dashboard: the Crash Rebound watch became a buy watch for all three active strategies. One row per strategy shows a bar (empty = far, full = buying now), a status (far, getting closer, close, blocked, buying) and one plain sentence, such as the deepest drop against Deep Dip's 18% or the best Trend Pullback candidate's RSI against 38. Details per strategy fold open. The Crash Rebound list is renamed "Shopping list if a crash and bounce happened now" with a note that nothing is bought yet.
   - To feed it, Deep Dip now also records its deepest liquid drop each cycle (`DEEP_DIP_NOT_CLOSE`) and Trend Pullback a BTC-EUR row with the Bitcoin trend and the number of rising coins. These rows are HOLDs and never trade.
   - `/api/v1/dashboard-data` returns `deepDipWatch` and `trendPullbackWatch` (new read `listRecentForStrategy`, no migration).

@@ -122,7 +122,7 @@ const LATEST_DECISIONS_SQL = `
     VALUES
       ('3.3.0-crash-rebound'::text, 0),
       ('3.4.0-deep-dip'::text, 1),
-      ('3.5.0-trend-pullback'::text, 2),
+      ('3.5.1-trend-pullback'::text, 2),
       ('3.1.0-meanrev-15m'::text, 0),
       ('3.1.0-ema-1h'::text, 1),
       ('3.1.0-donchian-1h'::text, 2),
@@ -154,7 +154,7 @@ const LATEST_DECISIONS_SQL = `
            CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
            CASE
              WHEN latest_decision.strategy_version IN ('3.1.1-xsmom-daily', '3.3.0-crash-rebound', '3.4.0-deep-dip',
-                                                  '3.5.0-trend-pullback')
+                                                  '3.5.1-trend-pullback')
                AND latest_decision.decision = 'BUY'
              THEN (latest_decision.indicators->>'rank')::integer
            END ASC NULLS LAST,

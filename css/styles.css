@@ -929,7 +929,11 @@ a:focus-visible {
 }
 
 .activity-note {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
+  padding: 0 16px;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.5;
   color: var(--muted);
   font-size: 11px;
 }

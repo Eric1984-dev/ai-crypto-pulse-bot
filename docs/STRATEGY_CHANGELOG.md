@@ -4,6 +4,28 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Trend Pullback 3.5.1: 8% stijging en 5 posities (2026-12-14)
+
+Paper trading; nieuwe versie `3.5.1-trend-pullback` vervangt `3.5.0-trend-pullback`.
+Geen migratie. Zie het [rapport](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md).
+
+- **Wijziging:** `minRisePct` 10 → 8 en `maxOpenPositions` 4 → 5. RSI 38, de
+  4% trailing stop, de 6% harde stop, 144 uur en het BTC-regime blijven gelijk.
+- **Waarom:** meer trades zonder winst in te leveren. Replay met de echte engine:
+  - 2025: 66 trades, +€133, PF 1,48 (was 52 trades, +€182);
+  - 2026: 63 trades, +€176, PF 1,73 (was 44 trades, +€136);
+  - samen 129 trades en +€310, tegen 96 trades en +€318.
+- **Robuust:** 7%, 9% en 6 posities zijn in beide jaren ook positief. RSI 40 of
+  een 5% trailing stop maken de winst grotendeels ongedaan; die blijven ongewijzigd.
+- **Onderzocht maar niet toegevoegd:** strategieën die kopen omdat de markt stijgt
+  (relatieve sterkte, majors-trend, regime-flip, breakouts, dagtrend). Ze
+  verliezen in minstens één jaar.
+- **Overgang:** `3.5.0` draaide ongeveer twee uur zonder positie te openen en blijft
+  als legacy-versie geregistreerd, zodat zijn beslissingen leesbaar blijven.
+- **Terugdraaien:** beide regels en de versie terugzetten.
+
+---
+
 ### Trend Pullback 1h toegevoegd, actief naast Crash Rebound en Deep Dip (2026-12-14)
 
 Paper trading; nieuwe versie `3.5.0-trend-pullback`. Geen migratie. Zie het

@@ -1240,15 +1240,38 @@
     ].join(" · ") + ` — ${reason}`;
   }
 
+  function renderTradingStrategyBullets(documentRef, items) {
+    const list = documentRef.querySelector("[data-glance-trading-items]");
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    for (const item of items) {
+      const row = documentRef.createElement("li");
+      const name = documentRef.createElement("strong");
+      name.textContent = item.name;
+      row.append(name, ` ${item.text}`);
+      if (item.note) {
+        const note = documentRef.createElement("span");
+        note.className = "glance-bullet-note";
+        note.textContent = ` ${item.note}`;
+        row.append(note);
+      }
+      list.append(row);
+    }
+    list.hidden = items.length === 0;
+  }
+
   function renderGlance(documentRef, view, portfolio, openPositions, recentTrades) {
     const regime = view.tradingRegime || null;
-    setText(documentRef, "glanceTradingStatus", plainLanguage.describeTradingStatus({
+    const tradingState = {
       agentStatus: view.agentStatus && view.agentStatus.status,
       emergencyStatus: view.emergencyState && view.emergencyState.status,
       regime
-    }));
+    };
+    setText(documentRef, "glanceTradingStatus", plainLanguage.describeTradingStatus(tradingState));
+    renderTradingStrategyBullets(documentRef, plainLanguage.describeTradingStrategies(tradingState));
     setText(documentRef, "glanceMarketTrend", plainLanguage.describeMarketTrend(regime));
-    setText(documentRef, "glanceActiveStrategies", plainLanguage.ACTIVE_STRATEGIES.join(", "));
     setText(documentRef, "glanceOpenPositions", formatCount(openPositions.count));
     setText(documentRef, "glanceDailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
     setText(documentRef, "glanceWeeklyPnl", formatCurrency(portfolio.weeklyPnl), portfolio.weeklyPnl);

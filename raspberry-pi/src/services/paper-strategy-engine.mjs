@@ -50,7 +50,7 @@ export const PAPER_STRATEGIES = Object.freeze([
   }),
   Object.freeze({
     name: "CryptoPulse Trend Pullback 1h",
-    version: "3.5.0-trend-pullback",
+    version: "3.5.1-trend-pullback",
     family: "trend-pullback",
     priority: 7,
     active: true
@@ -68,7 +68,9 @@ export const LEGACY_PAPER_STRATEGIES = Object.freeze([
   Object.freeze({ version: "3.0.0-ema-4h", family: "ema" }),
   Object.freeze({ version: "3.0.0-donchian-regime", family: "donchian" }),
   Object.freeze({ version: "3.0.0-xsmom-slow", family: "xsmom" }),
-  Object.freeze({ version: "3.1.0-xsmom-daily", family: "xsmom" })
+  Object.freeze({ version: "3.1.0-xsmom-daily", family: "xsmom" }),
+  // 3.5.0 ran on 2026-12-14 without opening a position; replaced by 3.5.1.
+  Object.freeze({ version: "3.5.0-trend-pullback", family: "trend-pullback" })
 ]);
 export const ALL_PAPER_STRATEGIES = Object.freeze([
   ...PAPER_STRATEGIES,
@@ -122,12 +124,13 @@ export const DEEP_DIP_RULES = Object.freeze({
   maxHoldHours: 48,
   maxOpenPositions: 4
 });
-export const TREND_PULLBACK_STRATEGY_VERSION = "3.5.0-trend-pullback";
-// Research basis: docs/reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md
+export const TREND_PULLBACK_STRATEGY_VERSION = "3.5.1-trend-pullback";
+// Research basis: docs/reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md and
+// docs/reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md (3.5.1: 8% rise, five positions).
 export const TREND_PULLBACK_RULES = Object.freeze({
   // Momentum: the latest hourly close against the daily close seven closed days back.
   riseLookbackDays: 7,
-  minRisePct: 10,
+  minRisePct: 8,
   // Trend: the latest hourly close above the EMA20 of closed daily closes.
   dailyTrendEmaPeriod: 20,
   // Pullback: a falling hourly Wilder RSI14 at or below this level.
@@ -145,7 +148,7 @@ export const TREND_PULLBACK_RULES = Object.freeze({
   trailingStopPct: 4,
   hardStopPct: 6,
   maxHoldHours: 144,
-  maxOpenPositions: 4
+  maxOpenPositions: 5
 });
 
 const STABLECOIN_BASES = new Set([

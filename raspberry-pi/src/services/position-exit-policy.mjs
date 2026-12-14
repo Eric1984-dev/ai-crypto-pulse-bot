@@ -33,7 +33,7 @@ const DEEP_DIP_STRATEGY_VERSION = "3.4.0-deep-dip";
 // Deep Dip likewise keeps only a wide hard stop here; its 7% target and 48-hour time stop
 // are strategy SELL decisions on closed 15-minute candles (paper-strategy-engine).
 export const DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS = 1500;
-const TREND_PULLBACK_STRATEGY_VERSION = "3.5.0-trend-pullback";
+const TREND_PULLBACK_STRATEGY_VERSION = "3.5.1-trend-pullback";
 // Trend Pullback keeps a 6% hard stop here; its 4% trailing stop on closed hourly closes
 // and 144-hour time stop are strategy SELL decisions (paper-strategy-engine).
 export const TREND_PULLBACK_MAXIMUM_LOSS_BASIS_POINTS = 600;

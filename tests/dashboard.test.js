@@ -85,7 +85,7 @@ function createDashboardDocument() {
     "[data-dashboard-value=\"portfolioCount\"]",
     "[data-dashboard-value=\"glanceTradingStatus\"]",
     "[data-dashboard-value=\"glanceMarketTrend\"]",
-    "[data-dashboard-value=\"glanceActiveStrategies\"]",
+    "[data-glance-trading-items]",
     "[data-dashboard-value=\"glanceOpenPositions\"]",
     "[data-dashboard-value=\"glanceDailyPnl\"]",
     "[data-dashboard-value=\"glanceWeeklyPnl\"]",
@@ -889,8 +889,8 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /strategy-item-dip/);
   assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
   assert.match(strategyOverview[1], /strategy-item-pullback/);
-  assert.match(strategyOverview[1], /Trend Pullback 1h · 3\.5\.0-trend-pullback/);
-  assert.match(strategyOverview[1], /rose at least 10% over seven days/);
+  assert.match(strategyOverview[1], /Trend Pullback 1h · 3\.5\.1-trend-pullback/);
+  assert.match(strategyOverview[1], /rose at least 8% over seven days/);
   assert.match(strategyOverview[1], /at least 18% below its price of 12 hours earlier/);
   assert.match(strategyOverview[1], /Bitcoin at least 20% below its 72-hour high/);
   assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
@@ -1943,10 +1943,17 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
 
   dashboard.renderDashboard(data, dashboardDocument, null);
 
-  assert.match(text("glanceTradingStatus"), /Trend Pullback .* Deep Dip .* Crash Rebound/);
-  assert.doesNotMatch(text("glanceTradingStatus"), /Donchian|Momentum|EMA|Scalper/);
-  assert.match(text("glanceMarketTrend"), /^Negative/);
-  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h, Deep Dip 15m, Trend Pullback 1h");
+  assert.equal(text("glanceTradingStatus"), "Yes, active. It buys as soon as one of these signals appears:");
+  const bullets = elements.get("[data-glance-trading-items]")[0];
+  assert.equal(bullets.hidden, false);
+  assert.deepEqual(bullets.children.map((item) => item.children[0].textContent),
+    ["Trend Pullback", "Deep Dip", "Crash Rebound"]);
+  assert.match(bullets.children[0].textContent,
+    /^Trend Pullback buys a short dip .* only while Bitcoin trends up\. On hold now: Bitcoin is below its 6-day average\.$/);
+  assert.match(bullets.children[1].textContent, /^Deep Dip buys a coin that falls at least 18% within 12 hours\.$/);
+  assert.match(bullets.children[2].textContent, /^Crash Rebound buys after Bitcoin falls at least 20% within 72 hours/);
+  assert.doesNotMatch(bullets.textContent, /Donchian|Momentum|EMA|Scalper/);
+  assert.equal(text("glanceMarketTrend"), "Negative (Bitcoin is below its 6-day average)");
   assert.equal(text("glanceOpenPositions"), "2");
   assert.equal(text("glanceDailyPnl"), "-€3.50");
   assert.equal(text("glanceWeeklyPnl"), "€12.25");
@@ -1963,7 +1970,9 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
   const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /^Active: Trend Pullback buys short dips/);
+  assert.match(text("glanceTradingStatus"), /^Yes, active\./);
+  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 3);
+  assert.doesNotMatch(elements.get("[data-glance-trading-items]")[0].textContent, /On hold now/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
   assert.equal(text("glanceLastRefusedTrade"), "No refused trades recorded.");
@@ -1975,6 +1984,8 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
     tradingRegime: { regimeAvailable: false, regimeBullish: false }
   }, dashboardDocument, null);
   assert.match(text("glanceTradingStatus"), /Emergency stop/);
+  assert.equal(elements.get("[data-glance-trading-items]")[0].hidden, true);
+  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 0);
   assert.match(text("glanceMarketTrend"), /Unknown/);
 
   dashboard.renderDashboard({

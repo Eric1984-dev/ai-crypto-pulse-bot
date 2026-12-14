@@ -225,6 +225,29 @@ body.dashboard-modern .glance-list > .glance-wide:first-child dd {
   line-height: 1.4;
 }
 
+body.dashboard-modern .glance-bullets {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0 0 0 18px;
+  color: var(--dm-text);
+  font-size: 13.5px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+body.dashboard-modern .glance-bullets li::marker {
+  color: var(--dm-muted);
+}
+
+body.dashboard-modern .glance-bullets strong {
+  font-weight: 650;
+}
+
+body.dashboard-modern .glance-bullets .glance-bullet-note {
+  color: var(--dm-muted);
+}
+
 body.dashboard-modern .glance-list [data-value-tone] {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -248,6 +271,7 @@ body.dashboard-modern .activity-strip[data-agent-state="error"] {
 }
 
 body.dashboard-modern .activity-note {
+  padding: 0 20px;
   color: var(--dm-muted);
 }
 
