@@ -808,6 +808,7 @@ test("a market-specific provider failure does not block other markets or persist
   assert.equal(result.status, "partial");
   assert.equal(result.candles[0].refreshed, 2);
   assert.equal(result.candles[0].failed, 1);
+  assert.equal(result.candles[0].marketNotFound, 1);
   assert.equal(harness.calls.candles.length, 2);
   assert.ok(harness.calls.events.some(({ symbol, event_type }) =>
     symbol === failingSymbol && event_type === "MARKET_NOT_FOUND"));

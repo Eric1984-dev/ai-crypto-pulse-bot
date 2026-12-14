@@ -48,14 +48,12 @@ const symbols = Object.freeze([
   "CNPY-EUR",
   "STRAX-EUR",
   "IQ-EUR",
-  "MOVR-EUR",
   "CAP-EUR",
   "SKY-EUR",
   "XPL-EUR",
   "DRIFT-EUR",
   "LRC-EUR",
   "ENSO-EUR",
-  "GLMR-EUR",
   "XYO-EUR",
   "ACU-EUR",
   "CHR-EUR",
@@ -100,7 +98,6 @@ const symbols = Object.freeze([
   "JASMY-EUR",
   "MAGIC-EUR",
   "WIN-EUR",
-  "HEI-EUR",
   "USDC-EUR",
   "EURC-EUR"
 ]);

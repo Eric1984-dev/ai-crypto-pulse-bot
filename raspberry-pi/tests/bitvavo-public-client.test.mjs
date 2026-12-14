@@ -120,6 +120,26 @@ test("provider HTTP errors, timeouts, malformed JSON, and oversized payloads are
     { name: "provider outage", response: response({}, { status: 503 }), code: "PROVIDER_UNAVAILABLE" },
     { name: "missing market", response: response({}, { status: 404 }), code: "MARKET_NOT_FOUND" },
     {
+      name: "delisted market (HTTP 400, errorCode 205)",
+      response: {
+        ...response({}, { status: 400 }),
+        async text() {
+          return JSON.stringify({ errorCode: 205, error: "market parameter is invalid." });
+        }
+      },
+      code: "MARKET_NOT_FOUND"
+    },
+    {
+      name: "other bad request",
+      response: {
+        ...response({}, { status: 400 }),
+        async text() {
+          return JSON.stringify({ errorCode: 203, error: "limit is invalid." });
+        }
+      },
+      code: "PROVIDER_REQUEST_FAILED"
+    },
+    {
       name: "oversized declared body",
       response: response([], { contentLength: "2048" }),
       code: "PROVIDER_RESPONSE_TOO_LARGE",

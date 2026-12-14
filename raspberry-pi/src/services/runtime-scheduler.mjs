@@ -284,7 +284,11 @@ export function createRuntimeScheduler({
             return;
           }
           for (const intervalResult of result?.ingestion?.candles || []) {
-            if (intervalResult.failed > 0
+            // A market Bitvavo no longer lists fails on every attempt; retrying its
+            // interval in the next cycle would only make every cycle ingest all intervals.
+            const retryableFailures = (intervalResult.failed || 0)
+              - (Number.isSafeInteger(intervalResult.marketNotFound) ? intervalResult.marketNotFound : 0);
+            if (retryableFailures > 0
               || intervalResult.skipped > 0
               || intervalResult.databaseUnavailable
               || intervalResult.providerUnavailable) {

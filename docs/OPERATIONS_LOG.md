@@ -10,6 +10,22 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Production Write / Delisted markets disabled; ingestion retry fix
+
+### Description
+
+From 14:06 CET Bitvavo answered every candle request for HEI-EUR, MOVR-EUR and GLMR-EUR with HTTP 400, errorCode 205 ("market parameter is invalid"): the markets are delisted. Each failure queued its interval for a retry, so every cycle from then on ingested all six intervals (about 320 s of candle ingestion instead of 110–170 s). Each cycle overran the next five-minute slot, which was skipped, so analysis ran only every 10 minutes (journal `runtime_cycle_completed.candleIngestionDurationMs`, `AI_Crypto_Bot_Analysis_Runs`). None of the three markets had a position.
+
+With operator authorization, at 18:32 CET the three rows in `AI_Crypto_Bot_Watched_Markets` were set to `enabled = false` (one transaction, `sudo -u postgres psql` on the Pi); 153 of 160 markets remain enabled. Rollback: set `enabled = true` for those symbols. The symbols are also removed from `config/markets.js` (seed list only). Code change: the Bitvavo client maps HTTP 400 with errorCode 205 to `MARKET_NOT_FOUND`, ingestion counts such failures as `marketNotFound`, and the scheduler no longer retries an interval whose only failures are unlisted markets.
+
+---
+
+### Date
+
+2026-12-14
+
+### Event Type
+
 Code Change / Retired strategy code removed (local, not committed or deployed)
 
 ### Description

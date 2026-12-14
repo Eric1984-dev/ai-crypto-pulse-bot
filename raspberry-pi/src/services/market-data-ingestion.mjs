@@ -485,6 +485,8 @@ export function createMarketDataIngestionService({
       unchanged: 0,
       missing: 0,
       failed: 0,
+      // Failed markets that Bitvavo no longer lists; retrying the interval cannot fix them.
+      marketNotFound: 0,
       skipped: 0,
       gapsRecorded: 0,
       gapRetries: 0,
@@ -865,6 +867,9 @@ export function createMarketDataIngestionService({
           recordFailure(outcome.error, { stage: "candle-validation", interval, symbol: market.symbol });
         } else if (outcome.status === "failed") {
           intervalResult.failed += 1;
+          if (outcome.error instanceof BitvavoProviderError && outcome.error.code === "MARKET_NOT_FOUND") {
+            intervalResult.marketNotFound += 1;
+          }
           failureEvents.push(scannerEvent(
             market.symbol,
             outcome.error instanceof BitvavoProviderError

@@ -10,6 +10,23 @@ const PUBLIC_RATE_LIMIT_POINT_INTERVAL_MS = Math.ceil(
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const CANDLE_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
 const MAX_CANDLES_PER_REQUEST = 500;
+// Bitvavo answers HTTP 400 with errorCode 205 ("market parameter is invalid") for a
+// market it no longer lists, for example after a delisting.
+const INVALID_MARKET_ERROR_CODE = 205;
+const MAX_ERROR_BODY_BYTES = 4096;
+
+async function readBitvavoErrorCode(response) {
+  try {
+    const text = typeof response.text === "function" ? await response.text() : "";
+    if (typeof text !== "string" || text.length > MAX_ERROR_BODY_BYTES) {
+      return null;
+    }
+    const body = JSON.parse(text);
+    return Number.isInteger(body?.errorCode) ? body.errorCode : null;
+  } catch {
+    return null;
+  }
+}
 
 export class BitvavoProviderError extends Error {
   constructor(code, message, { cause, httpStatus } = {}) {
@@ -127,7 +144,8 @@ export function createBitvavoPublicClient({
         httpStatus: response.status
       });
     }
-    if (response.status === 404) {
+    if (response.status === 404
+      || (response.status === 400 && await readBitvavoErrorCode(response) === INVALID_MARKET_ERROR_CODE)) {
       throw new BitvavoProviderError("MARKET_NOT_FOUND", "Bitvavo does not recognize this market.", {
         httpStatus: response.status
       });

@@ -172,6 +172,57 @@ test("scheduler retries candle intervals after a failed cycle", async () => {
   assert.equal(await scheduler.stop(), true);
 });
 
+test("scheduler does not retry an interval whose only failures are markets Bitvavo no longer lists", async () => {
+  let currentTime = Date.parse("2026-01-01T12:01:00.000Z");
+  const timers = new Map();
+  let nextTimerId = 0;
+  const calls = [];
+  const scheduler = createRuntimeScheduler({
+    now: () => currentTime,
+    setTimer(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, dueAt: currentTime + delay });
+      return id;
+    },
+    clearTimer(id) {
+      timers.delete(id);
+    },
+    runCycle: async (cycle) => {
+      calls.push(cycle);
+      return {
+        status: "COMPLETED",
+        ingestion: {
+          candles: [
+            { interval: "1m", failed: 3, marketNotFound: 3, skipped: 0 },
+            { interval: "1h", failed: 2, marketNotFound: 2, skipped: 0 },
+            { interval: "4h", failed: 3, marketNotFound: 2, skipped: 0 },
+            { interval: "1d", failed: 0, skipped: 0 }
+          ]
+        }
+      };
+    },
+    logger: { error() {} }
+  });
+  const fireAt = (timestamp) => {
+    const entry = [...timers.entries()].find(([, timer]) => timer.dueAt === timestamp);
+    assert.ok(entry, `expected a timer at ${new Date(timestamp).toISOString()}`);
+    timers.delete(entry[0]);
+    currentTime = timestamp;
+    entry[1].callback();
+  };
+
+  scheduler.start();
+  fireAt(Date.parse("2026-01-01T12:05:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  fireAt(Date.parse("2026-01-01T12:10:00.000Z"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+  // 1h failed only on unlisted markets and is not retried; 4h had one other failure.
+  assert.deepEqual(calls[1].intervals, ["1m", "5m", "4h"]);
+  assert.equal(await scheduler.stop(), true);
+});
+
 test("minute position-exit checks are serialized with the full five-minute cycle", async () => {
   let currentTime = Date.parse("2026-01-01T12:01:00.000Z");
   const timers = new Map();

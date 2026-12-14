@@ -829,8 +829,15 @@ body.dashboard-modern .site-footer {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Mobile: let the brain use the card's full width and fade only its outer rim. */
+  body.dashboard-modern .agent-brain {
+    margin-inline: -14px;
+  }
+
   body.dashboard-modern .agent-brain-stage {
     width: 100%;
+    -webkit-mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
+    mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
   }
 }
 
