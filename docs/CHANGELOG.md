@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Fix the paper reset script. It now empties the trade and decision tables with one `TRUNCATE` instead of row-by-row `DELETE`. With 1.26 million decisions on the Pi's SD card, the old version ran for many hours, and it would then have failed at the end on the XSMOM rebalance clock (`AI_Crypto_Bot_Strategy_Rebalance_State`), which still referenced an analysis run. The reset now also clears that clock and the derived decision hourly summary. Without `CASCADE`, an unknown referencing table makes it fail without changes. Two new reset tests.
 - Add the Deep Dip 15m paper strategy (`3.4.0-deep-dip`), active next to Crash Rebound.
   - Entry: it buys a liquid coin whose 15-minute close is at least 18% below its close 12 hours earlier, with at least €200k turnover in the previous 24 hours and a live spread of at most 0.25%. The deepest drop is bought first.
   - It stands aside when more than four coins trigger together, because Crash Rebound handles market-wide crashes.

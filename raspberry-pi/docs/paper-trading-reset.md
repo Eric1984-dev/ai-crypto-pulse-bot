@@ -25,7 +25,16 @@ heeft geen Pi-reset uitgevoerd.
 - shadow-exit events/scenario's en analytics-runs, indien geïnstalleerd;
 - marktprijs-snapshots, alle candlehistorie en geregistreerde candlegaps;
 - scanner-events;
-- strategie-wijzigingen, strategieprestaties en backtests.
+- strategie-wijzigingen, strategieprestaties en backtests;
+- het afgeleide uurlijkse beslissingen-overzicht en de XSMOM-rebalanceklok.
+
+Sinds 2026-12-15 leegt het script de trade- en beslissingengroep met één
+`TRUNCATE` in plaats van rij-voor-rij `DELETE`. Met 1,26 miljoen beslissingen
+duurde de oude versie op de SD-kaart van de Pi vele uren. Bovendien faalde ze aan
+het einde op de XSMOM-rebalanceklok, die nog naar een analysis-run verwees. Nu
+duurt de reset seconden. De telling in de NOTICE wordt vóór de `TRUNCATE`
+gemaakt. Verwijst een andere, onbekende tabel nog naar deze groep, dan faalt de
+reset zonder iets te wijzigen (geen `CASCADE`).
 
 De Phase 8.21 analysis-run-, run/decision-, gap- en exit-evaluatiehistorie
 wordt door deze expliciete reset eveneens verwijderd. De bestaande

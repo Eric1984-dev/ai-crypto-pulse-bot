@@ -47,6 +47,7 @@ DECLARE
   v_strategy_performance_deleted integer := 0;
   v_backtests_deleted integer := 0;
   v_analytics_deleted integer := 0;
+  v_truncate_list text;
   v_keep_market_data boolean := COALESCE(
     NULLIF(pg_catalog.current_setting('cryptopulse.reset_keep_market_data', true), ''),
     'off'
@@ -159,58 +160,71 @@ BEGIN
     END IF;
   END IF;
 
+  -- Count first, then empty the whole trade/decision group with one TRUNCATE.
+  -- Row-by-row DELETE of millions of decisions (with the hourly-summary trigger and
+  -- full WAL) took many hours on the Pi's SD card; TRUNCATE takes seconds. TRUNCATE
+  -- does not fire DELETE triggers, so the derived hourly summary is emptied as well.
+  -- Without CASCADE, any other table that still references the group makes the
+  -- TRUNCATE fail and nothing is reset.
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Paper_Execution_Audit"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Paper_Execution_Audit";
-    GET DIAGNOSTICS v_audit_deleted = ROW_COUNT;
+    SELECT count(*)::integer INTO v_audit_deleted
+    FROM public."AI_Crypto_Bot_Paper_Execution_Audit";
   END IF;
-
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Paper_Exit_Evaluations"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Paper_Exit_Evaluations";
-    GET DIAGNOSTICS v_exit_evaluations_deleted = ROW_COUNT;
+    SELECT count(*)::integer INTO v_exit_evaluations_deleted
+    FROM public."AI_Crypto_Bot_Paper_Exit_Evaluations";
   END IF;
-
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Shadow_Exit_Events"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Shadow_Exit_Events";
-    GET DIAGNOSTICS v_events_deleted = ROW_COUNT;
-
-    DELETE FROM public."AI_Crypto_Bot_Shadow_Exit_Scenarios";
-    GET DIAGNOSTICS v_scenarios_deleted = ROW_COUNT;
+    SELECT count(*)::integer INTO v_events_deleted
+    FROM public."AI_Crypto_Bot_Shadow_Exit_Events";
+    SELECT count(*)::integer INTO v_scenarios_deleted
+    FROM public."AI_Crypto_Bot_Shadow_Exit_Scenarios";
   END IF;
-
-  DELETE FROM public."AI_Crypto_Bot_Trades";
-  GET DIAGNOSTICS v_trades_deleted = ROW_COUNT;
-
-  DELETE FROM public."AI_Crypto_Bot_Positions";
-  GET DIAGNOSTICS v_positions_deleted = ROW_COUNT;
-
-  DELETE FROM public."AI_Crypto_Bot_Portfolio_Snapshots";
-  GET DIAGNOSTICS v_snapshots_deleted = ROW_COUNT;
-
+  SELECT count(*)::integer INTO v_trades_deleted FROM public."AI_Crypto_Bot_Trades";
+  SELECT count(*)::integer INTO v_positions_deleted FROM public."AI_Crypto_Bot_Positions";
+  SELECT count(*)::integer INTO v_snapshots_deleted
+  FROM public."AI_Crypto_Bot_Portfolio_Snapshots";
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Analysis_Run_Decisions"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Analysis_Run_Decisions";
-    GET DIAGNOSTICS v_analysis_run_decisions_deleted = ROW_COUNT;
+    SELECT count(*)::integer INTO v_analysis_run_decisions_deleted
+    FROM public."AI_Crypto_Bot_Analysis_Run_Decisions";
   END IF;
-
-  DELETE FROM public."AI_Crypto_Bot_AI_Decisions";
-  GET DIAGNOSTICS v_decisions_deleted = ROW_COUNT;
-
+  SELECT count(*)::integer INTO v_decisions_deleted FROM public."AI_Crypto_Bot_AI_Decisions";
   IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Analysis_Runs"') IS NOT NULL THEN
-    DELETE FROM public."AI_Crypto_Bot_Analysis_Runs";
-    GET DIAGNOSTICS v_analysis_runs_deleted = ROW_COUNT;
+    SELECT count(*)::integer INTO v_analysis_runs_deleted
+    FROM public."AI_Crypto_Bot_Analysis_Runs";
   END IF;
-
   IF NOT v_keep_market_data THEN
-    DELETE FROM public."AI_Crypto_Bot_Market_Data";
-    GET DIAGNOSTICS v_market_data_deleted = ROW_COUNT;
-
-    DELETE FROM public."AI_Crypto_Bot_Candles";
-    GET DIAGNOSTICS v_candles_deleted = ROW_COUNT;
-
+    SELECT count(*)::integer INTO v_market_data_deleted FROM public."AI_Crypto_Bot_Market_Data";
+    SELECT count(*)::integer INTO v_candles_deleted FROM public."AI_Crypto_Bot_Candles";
     IF pg_catalog.to_regclass('public."AI_Crypto_Bot_Candle_Gaps"') IS NOT NULL THEN
-      DELETE FROM public."AI_Crypto_Bot_Candle_Gaps";
-      GET DIAGNOSTICS v_candle_gaps_deleted = ROW_COUNT;
+      SELECT count(*)::integer INTO v_candle_gaps_deleted
+      FROM public."AI_Crypto_Bot_Candle_Gaps";
     END IF;
   END IF;
+
+  SELECT pg_catalog.string_agg(pg_catalog.format('public.%I', table_name), ', ')
+  INTO v_truncate_list
+  FROM pg_catalog.unnest(ARRAY[
+    'AI_Crypto_Bot_Paper_Execution_Audit',
+    'AI_Crypto_Bot_Paper_Exit_Evaluations',
+    'AI_Crypto_Bot_Shadow_Exit_Events',
+    'AI_Crypto_Bot_Shadow_Exit_Scenarios',
+    'AI_Crypto_Bot_Trades',
+    'AI_Crypto_Bot_Positions',
+    'AI_Crypto_Bot_Portfolio_Snapshots',
+    'AI_Crypto_Bot_Analysis_Run_Decisions',
+    'AI_Crypto_Bot_AI_Decisions',
+    'AI_Crypto_Bot_Decision_Summary_Hours',
+    'AI_Crypto_Bot_Strategy_Rebalance_State',
+    'AI_Crypto_Bot_Analysis_Runs'
+  ] || CASE WHEN v_keep_market_data THEN ARRAY[]::text[] ELSE ARRAY[
+    'AI_Crypto_Bot_Market_Data',
+    'AI_Crypto_Bot_Candles',
+    'AI_Crypto_Bot_Candle_Gaps'
+  ] END) AS candidate(table_name)
+  WHERE pg_catalog.to_regclass(pg_catalog.format('public.%I', table_name)) IS NOT NULL;
+
+  EXECUTE 'TRUNCATE TABLE ' || v_truncate_list || ' RESTRICT';
 
   DELETE FROM public."AI_Crypto_Bot_Scanner_Events";
   GET DIAGNOSTICS v_scanner_events_deleted = ROW_COUNT;
@@ -250,7 +264,7 @@ BEGIN
   );
 
   RAISE NOTICE
-    'Paper reset complete at EUR 2000. Deleted: execution audits %, exit evaluations %, analysis-run links %, analysis runs %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, candle gaps %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Market data kept: %. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
+    'Paper reset complete at EUR 2000. Deleted: execution audits %, exit evaluations %, analysis-run links %, analysis runs %, trades %, positions %, snapshots %, shadow scenarios %, shadow events %, AI decisions %, market snapshots %, candles %, candle gaps %, scanner events %, strategy changes %, strategy performance rows %, backtests %, analytics runs %. Market data kept: %. Also emptied the decision hourly summary and the XSMOM rebalance clock. Preserved profiles, watched markets, strategy definitions, agent status, and emergency state.',
     v_audit_deleted,
     v_exit_evaluations_deleted,
     v_analysis_run_decisions_deleted,

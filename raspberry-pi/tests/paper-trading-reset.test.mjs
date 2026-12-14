@@ -433,3 +433,76 @@ test("paper reset can keep market data and candle history for a clean strategy r
     await database.close();
   }
 });
+
+test("paper reset clears the XSMOM rebalance clock and the decision hourly summary", async () => {
+  const database = await createDatabase({ historicalContext: true });
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Strategy_Rebalance_State" (
+        portfolio_id uuid NOT NULL,
+        strategy_version text NOT NULL,
+        last_analysis_run_id uuid
+          REFERENCES public."AI_Crypto_Bot_Analysis_Runs"(analysis_run_id)
+          ON DELETE RESTRICT
+      );
+      INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"
+        (portfolio_id, strategy_version, last_analysis_run_id)
+      VALUES ('00000000-0000-4000-8000-000000000300', '3.1.1-xsmom-daily',
+              '00000000-0000-4000-8000-000000002100');
+      CREATE TABLE public."AI_Crypto_Bot_Decision_Summary_Hours" (
+        hour timestamptz NOT NULL,
+        decision_count integer NOT NULL
+      );
+      INSERT INTO public."AI_Crypto_Bot_Decision_Summary_Hours" (hour, decision_count)
+      VALUES (now(), 12);
+    `);
+    await database.exec(resetKeepingMarketDataSql);
+    const result = await database.query(`
+      SELECT
+        (SELECT count(*)::integer
+         FROM public."AI_Crypto_Bot_Strategy_Rebalance_State") AS rebalance_count,
+        (SELECT count(*)::integer
+         FROM public."AI_Crypto_Bot_Decision_Summary_Hours") AS summary_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_AI_Decisions") AS decision_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Analysis_Runs") AS run_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Candles") AS candle_count,
+        (SELECT count(*)::integer
+         FROM public."AI_Crypto_Bot_Portfolio_Snapshots") AS snapshot_count
+    `);
+    assert.deepEqual(result.rows, [{
+      rebalance_count: 0,
+      summary_count: 0,
+      decision_count: 0,
+      run_count: 0,
+      candle_count: 1,
+      snapshot_count: 1
+    }]);
+  } finally {
+    await database.close();
+  }
+});
+
+test("paper reset fails closed when an unknown table still references the decisions", async () => {
+  const database = await createDatabase({ historicalContext: true });
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Unknown_Decision_Links" (
+        decision_id uuid REFERENCES public."AI_Crypto_Bot_AI_Decisions"(id)
+      );
+      INSERT INTO public."AI_Crypto_Bot_Unknown_Decision_Links" (decision_id)
+      VALUES ('00000000-0000-4000-8000-000000000500');
+    `);
+    await assert.rejects(database.exec(resetSql), /truncate a table referenced in a foreign key/i);
+    await database.exec("ROLLBACK");
+    const remaining = await database.query(`
+      SELECT
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_AI_Decisions") AS decision_count,
+        (SELECT count(*)::integer FROM public."AI_Crypto_Bot_Trades") AS trade_count,
+        (SELECT portfolio_value::text FROM public."AI_Crypto_Bot_Portfolios"
+         WHERE user_id = '00000000-0000-4000-8000-000000000100'::uuid) AS portfolio_value
+    `);
+    assert.deepEqual(remaining.rows, [{ decision_count: 1, trade_count: 1, portfolio_value: "9000" }]);
+  } finally {
+    await database.close();
+  }
+});
