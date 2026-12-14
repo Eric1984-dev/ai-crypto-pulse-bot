@@ -594,9 +594,7 @@ export function evaluateDatabaseContract(snapshot, expectedDatabaseName, {
   });
 }
 
-export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseName, {
-  xsmomRebalanceClockMode = "legacy"
-} = {}) {
+export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseName) {
   const base = evaluateDatabaseContract(snapshot, expectedDatabaseName);
   const errors = base.errors.filter((error) =>
     !error.startsWith("DATABASE_ROLE_CAN_WRITE_TABLE:")
@@ -604,6 +602,8 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
   const decisionTable = "AI_Crypto_Bot_AI_Decisions";
   const runTable = "AI_Crypto_Bot_Analysis_Runs";
   const runDecisionTable = "AI_Crypto_Bot_Analysis_Run_Decisions";
+  // The retired XSMOM rebalance clock table may keep its grants until a migration drops it;
+  // the analysis no longer reads or writes it.
   const allowedInsertTables = [
     decisionTable,
     runTable,
@@ -647,44 +647,6 @@ export function evaluateAIAnalysisDatabaseContract(snapshot, expectedDatabaseNam
     if ((table.can_update && !allowedUpdateTables.includes(table.relation_name))
       || table.can_delete || table.can_truncate) {
       errors.push(`AI_DATABASE_ROLE_UNSAFE_TABLE_PRIVILEGE:${table.relation_name}`);
-    }
-  }
-
-  if (xsmomRebalanceClockMode === "persistent") {
-    const tableExists = snapshot.tables.some(({ relation_name }) =>
-      relation_name === XSMOM_REBALANCE_STATE_TABLE);
-    if (!tableExists) {
-      errors.push("MISSING_AI_REBALANCE_CLOCK_TABLE");
-    }
-
-    const expectedColumns = {
-      portfolio_id: "uuid",
-      strategy_version: "text",
-      last_rebalance_at: "timestamp with time zone",
-      last_analysis_run_id: "uuid"
-    };
-    const stateColumns = new Map(snapshot.columns
-      .filter(({ table_name }) => table_name === XSMOM_REBALANCE_STATE_TABLE)
-      .map(({ column_name, data_type }) => [column_name, data_type]));
-    for (const [columnName, dataType] of Object.entries(expectedColumns)) {
-      if (stateColumns.get(columnName) !== dataType) {
-        errors.push(`INVALID_AI_REBALANCE_CLOCK_COLUMN:${columnName}`);
-      }
-    }
-    if (!hasConstraint(snapshot.constraints, XSMOM_REBALANCE_STATE_TABLE, {
-      type: "p",
-      columns: ["portfolio_id", "strategy_version"]
-    })) {
-      errors.push("MISSING_AI_REBALANCE_CLOCK_PRIMARY_KEY");
-    }
-
-    const statePrivileges = snapshot.tablePrivileges.find(({ relation_name }) =>
-      relation_name === XSMOM_REBALANCE_STATE_TABLE);
-    if (!statePrivileges?.can_select) {
-      errors.push("MISSING_AI_REBALANCE_CLOCK_SELECT_PRIVILEGE");
-    }
-    if (!statePrivileges?.can_insert || !statePrivileges?.can_update) {
-      errors.push("MISSING_AI_REBALANCE_CLOCK_WRITE_PRIVILEGE");
     }
   }
 

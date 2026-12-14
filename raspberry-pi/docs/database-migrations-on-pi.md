@@ -902,6 +902,11 @@ and inspect the view; do not retry blindly. No portfolio reset is required.
 
 ## Phase 8.26 persistent XSMOM rebalance clock
 
+> **Retired on 2026-12-14.** The XSMOM strategy and its rebalance clock were removed
+> from the runtime. `XSMOM_REBALANCE_CLOCK_MODE` is ignored and can be removed from
+> the Pi `.env`. The table stays in place but is no longer read or written. The steps
+> below are history; do not activate persistent mode.
+
 Phase 8.26 adds a persistent clock for `3.1.1-xsmom-daily`. It follows the
 Phase 8.21 analysis-run/decision-link tables and does not change strategy
 thresholds, stops, or cooldowns. The backfill accepts only the newest completed

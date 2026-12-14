@@ -57,7 +57,9 @@ node --test tests/dashboard-repository.test.mjs tests/analytics-decision-summary
 These are local PGlite tests only. They do not measure production query
 latency, apply either migration to the Pi, or deploy the runtime.
 
-The Inventory Scalper regression set covers deterministic/stale-data signal
+Since the 2026-12-14 cleanup, the Inventory Scalper, Mean Reversion, partial
+profit and ATR tests below were removed or rewritten together with that code;
+the commands still run. The historical Inventory Scalper regression set covered deterministic/stale-data signal
 handling, risk caps and stop-based sizing, persisted target/stop/expiry values,
 dedicated full-position exits, Phase 8.27 schema constraints, originating
 strategy attribution through Analytics/recommendations/UI, scheduler cadence,
@@ -73,7 +75,7 @@ These are local tests and embedded PostgreSQL fixtures only. They do not apply
 Phase 8.27 to the Pi, deploy the runtime/static dashboard, or activate the
 paper pilot.
 
-Position-exit regressions cover 4h ATR ratchets, XSMOM's +0.5% activation and +0.25% modeled net-profit floor, one-time half-position scale-out at +1.0% estimated net across all v3 strategies, stop precedence, delayed-trigger fills using a fresh mark only when the target still holds, deferral with a stale mark, persisted-stop behavior without ATR, idempotent trade attribution, multiple SELL legs, closed-position metric aggregation, and decision-analytics isolation:
+Position-exit regressions now cover the per-strategy hard stops of exit policy `POSITION_EXIT_POLICY_V4_0_0` (Crash Rebound 10%, Deep Dip 15%, Trend Pullback 6%, 5% fallback for other versions). Before 2026-12-14 they also covered 4h ATR ratchets, XSMOM's +0.5% activation and +0.25% modeled net-profit floor, and one-time half-position scale-out at +1.0% estimated net. They still cover stop precedence, delayed-trigger fills using a fresh mark only when the target still holds, deferral with a stale mark, persisted-stop behavior without ATR, idempotent trade attribution, multiple SELL legs, closed-position metric aggregation, and decision-analytics isolation:
 
 ```powershell
 node --test raspberry-pi/tests/position-exit-policy.test.mjs raspberry-pi/tests/paper-trading-service.test.mjs raspberry-pi/tests/paper-trading-repository.test.mjs raspberry-pi/tests/dashboard-analytics.test.mjs raspberry-pi/tests/dashboard-repository.test.mjs raspberry-pi/tests/runtime-cycle.test.mjs raspberry-pi/tests/operational-health.test.mjs tests/trade-history.test.js

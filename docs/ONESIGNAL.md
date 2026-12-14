@@ -4,7 +4,8 @@ CryptoPulse uses OneSignal Web Push for the installed dashboard web app. The
 Pi runtime sends a notification after a paper trade has committed and when the
 persisted agent status enters `ERROR`. Provider failures are logged and do not
 change trading or runtime results. Both AI BUY/SELL trades and automatic
-ATR-trailing / maximum-position-loss SELL exits are included. Skipped decisions
+hard-stop (`MAX_POSITION_LOSS_EXIT`) SELL exits are included. The notifier still
+accepts the historical ATR, partial-profit and Mean Reversion exit reasons. Skipped decisions
 do not produce notifications.
 
 ## OneSignal setup

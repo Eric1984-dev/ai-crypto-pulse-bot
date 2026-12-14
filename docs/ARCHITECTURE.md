@@ -19,58 +19,34 @@ The former standalone archive server is retired and is no longer used. The dashb
 
 The operator's live-state report is not an independent production check. See [deployment](./DEPLOYMENT.md), [API contracts](./API.md), the [Phase 9 authentication report](../raspberry-pi/docs/phase-9-dashboard-authentication.md), and the [Phase 10 cleanup report](./post-migration-cleanup-report.md).
 
-### V3.1 shared-portfolio paper strategies
+### Paper strategies
 
-The code-defined v3.1 streams are `3.1.0-ema-1h` (1h EMA(12/26), volume, and
-daily EMA50), `3.1.0-donchian-1h` (1h Donchian-55 with BTC/ETH daily EMA50),
-`3.1.1-xsmom-daily` (positive 3d/7d momentum, top-five entries, top-eight
-holds, and a 40% maximum 3-day return for new entries), and the
-`3.1.0-meanrev-15m` extension (Wilder RSI(14) below 30
-and 15m volume above its previous 20-candle average). The first three retain
-their shared stablecoin, median-20-day-turnover, and fresh 1h/1d-history
-filters. Mean reversion instead uses every enabled watched market that has
-fresh 24h turnover above €500,000, a midpoint-relative bid/ask spread below
-0.15%, and sufficient fresh contiguous 15m candles; it has no stablecoin or
-50-day trend filter.
+Three code-defined strategies are active in
+`raspberry-pi/src/services/paper-strategy-engine.mjs` (`PAPER_STRATEGIES`):
 
-The prior `3.1.0-xsmom-daily` version remains recognized for existing
-positions. The operator reports the `3.1.1` entry-filter code is on the Pi;
-shared PostgreSQL output verified the Phase 8.24 exit-reason constraint and
-Phase 8.25 metrics row. The service's active state and forward results have
-not been independently verified. Its small retrospective sample is described
-in the [loss-review report](reports/STRATEGY_LOSS_REVIEW_2026-12-09.md).
+| Priority | Strategy | Version | Candles used |
+|---|---|---|---|
+| 5 | Crash Rebound 1h | `3.3.0-crash-rebound` | 1h (BTC-EUR and a fixed 12-coin basket) |
+| 6 | Deep Dip 15m | `3.4.0-deep-dip` | 15m |
+| 7 | Trend Pullback 1h | `3.5.1-trend-pullback` | 1h and 1d (plus BTC-EUR 1h for its regime) |
 
-The local executor priority is mean reversion, EMA, Donchian, then XSMOM. All
-strategies share one portfolio and the existing global risk/emergency controls.
-Since 2026-12-13 mean reversion makes no new entries and its reserve is `0`; the following describes the retired design. Mean reversion has two reserved slots and a €900 notional allocation, capped at
-€450 per position; the other strategies together have seven slots and €1,100
-of notional headroom. There are still at most nine positions and one open
-position per market. Mean-reversion entries use their own 30-minute
-per-market cooldown; the other strategies retain their existing one-hour
-cooldown. A regular-strategy position already open in a market still prevents
-a mean-reversion entry.
+The engine reads 15m, 1h and 1d candles (`PAPER_STRATEGY_INTERVALS`) and fresh market
+snapshots for every enabled market in `AI_Crypto_Bot_Watched_Markets`. Ingestion still
+stores every supported interval (1m to 1d) for analysis, the exit monitor and research.
+Rules, exits and evidence per strategy are in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md) and
+the [Strategy Research Register](STRATEGY_RESEARCH_REGISTER.md).
 
-The operator reports the mean-reversion code is also present on the Pi.
-Mean-reversion positions use the existing 1m exit monitor with a 0.6% hard
-price stop and a trailing stop that arms at +0.7% from the simulated entry fill
-and ratchets 0.25% below the high-water price. They do not use the generic
-50% partial take-profit or 4h ATR exit. The entry fee assumption is 0.15%
-maker; automatic exits retain the existing 0.25% taker fee and 0.10% adverse
-slippage per side. Paper fills are immediate simulations, not resting limit
-orders. The operator-shared Phase 8.24 verification output contains both new
-exit reasons. The one-time historical signal/exit screen was negative and is
-explicitly not a robust backtest; see the
-[mean-reversion report](reports/REPORT_3.1.0_MEANREV.md). The runtime's active
-state and prospective results remain unverified.
+All strategies share one portfolio, the €1,100 entry budget, at most seven strategy
+positions, one position per market, and the global risk and emergency controls. Strategy
+definitions are code-based, not loaded from `AI_Crypto_Bot_Strategies`. Positions and
+portfolio state come from `AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions`;
+trades and decisions keep their strategy version.
 
-Strategy definitions are code-based, not loaded from
-`AI_Crypto_Bot_Strategies`. All strategies use
-`AI_Crypto_Bot_Watched_Markets` as their market universe. EMA/Donchian/XSMOM
-read fresh snapshots and 1h/1d candles, while mean reversion reads 15m candles
-plus the snapshot's volume/bid/ask. Positions and portfolio state come from
-`AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions`; trades and decisions
-retain their strategy version. The 1m monitor reads shared stored candles;
-only EMA/Donchian/XSMOM use 4h ATR exit data.
+Retired versions (EMA, Donchian, XSMOM, Mean Reversion, Inventory Scalper,
+`3.5.0-trend-pullback`) are listed in `LEGACY_PAPER_STRATEGIES` only, so stored history
+still validates. They have no analyzer: a position of a retired version gets no strategy
+decision and is only protected by the exit policy's 5% fallback hard stop. Their code was
+removed on 2026-12-14; see the register for why each one was retired.
 
 The local Phase 8.21 implementation captures a unique `analysis_run_id`, the
 enabled-market universe, strategy versions, and a SHA-256 fingerprint of the
@@ -97,12 +73,8 @@ event timestamps, while open positions are a current snapshot. Global skips
 before per-decision evaluation remain outside the audit data. The local update
 has not yet been rolled out.
 
-EMA and Donchian exits use a 2.5 × closed 4h ATR trail; all positions retain a
-modeled 5% net-loss stop. XSMOM adds a +0.25% minimum modeled net-profit
-floor/1.5 × 4h ATR trail after estimated net profit reaches 0.5% of entry cost.
-Persisted high-water and stop
-values allow existing XSMOM positions to use the rule after runtime rollout.
-Closed 1m candle lows are evaluated during the existing five-minute cycle,
+Automatic exits use only a per-strategy hard stop (10%, 15% or 6% of cost basis; 5% for any
+other version). Closed 1m candle lows are evaluated during the existing five-minute cycle,
 not continuously. A separate one-minute exit-only monitor also evaluates
 positions; the scheduler defers and coalesces checks that overlap a full cycle.
 The simulated stop is not a real exchange order or fill guarantee. The public-data strategy screen did not show a robust edge; v3 is a
@@ -469,9 +441,9 @@ Scheduler-authenticated `/api/paper-trading`
 ↓
 Database advisory lock and per-portfolio row lock
 ↓
-Freshness, timeframe alignment, confidence, position, cooldown, balance, drawdown, and emergency checks
+Freshness, confidence, position, cooldown, budget, balance, drawdown, and emergency checks
 ↓
-Simulated BUY, AI SELL, 5% net-loss-stop SELL, or position-aware ATR-trailing SELL
+Simulated BUY, strategy SELL, or automatic hard-stop SELL
 ↓
 Position, trade, portfolio balance/value, and snapshot writes in one transaction
 
@@ -481,18 +453,17 @@ Each V2.1 user profile without a portfolio was provisioned with a €10,000 simu
 
 ## Active Position Exit Policy
 
-The Raspberry Pi paper executor persists a high-water price and a monotonic stop price per position. Every position retains a 5% modeled net-loss threshold. EMA and Donchian trails use 2.5 × ATR from 15 consecutive, closed 4h candles. XSMOM arms after estimated net profit reaches 0.5% of entry cost, raises its stop to lock at least 0.25% modeled net profit, and then trails the high-water price by 1.5 × closed 4h ATR. In addition, each v3 position sells 50% once when estimated net profit reaches 1.0%; its remainder keeps the existing strategy exits and stops. Fees and slippage are included in the modeled target, but a gap can still cause lower proceeds. The operator reports the Phase 8.19 runtime and migration deployed; a read-only production catalog check confirms its execution-reason constraint, indexes, and closed-position metric aggregation. No partial-profit event has yet been observed in production. The runtime checks valid closed 1m candles across missing-minute gaps; a delayed partial-profit trigger uses a fresh mark only if it remains above the target, otherwise it advances the checked candle cursor and waits for a new trigger. A stale mark defers an old trigger without advancing the cursor. The separate one-minute exit-only monitor also evaluates open positions; the scheduler defers and coalesces checks that overlap a full runtime cycle. Checks are not continuous, and the full runtime cycle remains five minutes.
-
-The local `3.2.0-inventory-scalper` paper pilot uses the existing watched-market
-universe, stored snapshots, 5m/1h candles, risk manager, executor, and 1m
-exit-only monitor. It is long-only and opens one fixed-size position per
-signal. Its dedicated exit branch uses the persisted net-target, hard-stop,
-30-minute expiry, and 1h regime invalidation metadata; it bypasses generic
-partial-profit, EMA/Donchian ATR-trailing, and XSMOM exit inheritance. The
-originating strategy version remains on the position, each trade, execution
-audit, Analytics outcome, recommendation evidence, and export. These are local
-changes pending the operator-managed Phase 8.27 migration and runtime/static
-deployment; no production activation is claimed.
+The Raspberry Pi paper executor persists a high-water price, the hard-stop price and an exit
+cursor per position (`POSITION_EXIT_POLICY_V4_0_0` in
+`raspberry-pi/src/services/position-exit-policy.mjs`). The hard stop is the strategy's
+maximum modeled net loss of the fee- and slippage-inclusive cost basis: Crash Rebound 10%,
+Deep Dip 15%, Trend Pullback 6%, any other version 5%. Trailing stops, targets and time
+stops are strategy SELL decisions on closed candles, not part of this policy. The runtime
+checks valid closed 1m candles across missing-minute gaps. A trigger found more than one
+cycle late uses a fresh mark; a stale mark defers it without advancing the cursor. The
+ATR trailing stop, the XSMOM profit floor and the 50% partial profit take were removed with
+the retired strategies on 2026-12-14. Checks are not continuous, and the full runtime cycle
+remains five minutes.
 
 ## Shadow Exit Scenarios
 

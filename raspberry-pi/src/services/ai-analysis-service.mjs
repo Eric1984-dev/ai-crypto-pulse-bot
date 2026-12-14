@@ -32,7 +32,6 @@ export function createAiAnalysisService({
   watchedMarketsRepository,
   aiAnalysisRepository,
   refreshMarketSnapshots = null,
-  xsmomRebalanceClockMode = "legacy",
   activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   logger = console,
   now = () => new Date(),
@@ -47,7 +46,6 @@ export function createAiAnalysisService({
     || typeof aiAnalysisRepository.completeAnalysisRun !== "function"
     || typeof aiAnalysisRepository.failAnalysisRun !== "function"
     || (refreshMarketSnapshots !== null && typeof refreshMarketSnapshots !== "function")
-    || !["legacy", "persistent"].includes(xsmomRebalanceClockMode)
     || typeof now !== "function"
     || typeof strategyFingerprint !== "function") {
     throw new TypeError("Watched-market and AI-analysis repositories are required.");
@@ -92,9 +90,7 @@ export function createAiAnalysisService({
           );
         }
 
-        const strategyContext = await aiAnalysisRepository.listPaperStrategyContext({
-          xsmomRebalanceClockMode
-        });
+        const strategyContext = await aiAnalysisRepository.listPaperStrategyContext();
         const candlesBySymbol = new Map(symbols.map((symbol) => [symbol, []]));
 
         for (let offset = 0; offset < markets.length; offset += AI_MARKET_BATCH_SIZE) {
@@ -129,9 +125,6 @@ export function createAiAnalysisService({
           candlesBySymbol,
           snapshotsBySymbol,
           openPositions: strategyContext.openPositions,
-          latestXsmomTradeAt: strategyContext.latestXsmomTradeAt,
-          lastXsmomRebalanceAt: strategyContext.lastXsmomRebalanceAt,
-          xsmomRebalanceClockMode,
           activeStrategyVersions,
           now: analysisTime
         });
@@ -185,55 +178,6 @@ export function createAiAnalysisService({
             "The complete AI decision set could not be verified after persistence."
           );
         }
-        const xsmomDecisionCount = decisions.filter(
-          ({ strategy_version }) => strategy_version === PAPER_STRATEGIES[2].version
-        ).length;
-        const xsmomStrategyFailed = strategyResult.strategyErrors.some(
-          ({ strategyVersion }) => strategyVersion === PAPER_STRATEGIES[2].version
-        );
-        const xsmomRebalance = xsmomRebalanceClockMode === "persistent"
-          && strategyResult.xsmomRebalanceDue
-          && !xsmomStrategyFailed
-          && markets.length > 0
-          && xsmomDecisionCount === markets.length
-          && strategyResult.eligibleMarketCount > 0
-          ? Object.freeze({
-            clockMode: "persistent",
-            strategyVersion: PAPER_STRATEGIES[2].version,
-            rebalanceDue: true,
-            decisionCount: xsmomDecisionCount
-          })
-          : undefined;
-        const lastClockTimestamp = xsmomRebalanceClockMode === "persistent"
-          ? strategyContext.lastXsmomRebalanceAt
-          : strategyContext.latestXsmomTradeAt;
-        const lastClockTimestampMs = lastClockTimestamp === null
-          || lastClockTimestamp === undefined
-          ? null
-          : new Date(lastClockTimestamp).getTime();
-        logger?.info?.(JSON.stringify({
-          event: "ai_xsmom_rebalance_clock",
-          component: "ai-analysis-service",
-          analysisRunId,
-          mode: xsmomRebalanceClockMode,
-          lastClockTimestamp: Number.isFinite(lastClockTimestampMs)
-            ? new Date(lastClockTimestampMs).toISOString()
-            : null,
-          rebalanceDue: strategyResult.xsmomRebalanceDue,
-          xsmomDecisionCount,
-          completeDecisionSet: xsmomDecisionCount === markets.length,
-          eligibleMarketCount: strategyResult.eligibleMarketCount,
-          stateUpdateRequested: Boolean(xsmomRebalance)
-        }));
-        if (xsmomRebalanceClockMode === "persistent"
-          && lastClockTimestampMs !== null && lastClockTimestampMs > analysisTime.getTime()) {
-          logger?.warn?.(JSON.stringify({
-            event: "ai_xsmom_rebalance_clock_future_timestamp",
-            component: "ai-analysis-service",
-            analysisRunId,
-            strategyVersion: PAPER_STRATEGIES[2].version
-          }));
-        }
         const dataQuality = summarizeDataQuality(strategyResult);
         if (dataQuality.affectedMarkets.length) {
           logger?.warn?.(JSON.stringify({
@@ -262,7 +206,6 @@ export function createAiAnalysisService({
           snapshotAgeMs,
           staleMarketDataDecisions,
           excludedMarkets: strategyResult.excludedMarkets,
-          xsmomRebalanceDue: strategyResult.xsmomRebalanceDue,
           dataQuality
         };
         logger?.info?.(JSON.stringify({
@@ -284,8 +227,7 @@ export function createAiAnalysisService({
           marketUniverse,
           analyzedMarkets: markets.length,
           decisionsGenerated: decisions.length,
-          decisionsStored: persistence.stored,
-          ...(xsmomRebalance ? { xsmomRebalance } : {})
+          decisionsStored: persistence.stored
         });
         return Object.freeze({ ...result, analysisRunId, strategyHash });
       } catch (error) {

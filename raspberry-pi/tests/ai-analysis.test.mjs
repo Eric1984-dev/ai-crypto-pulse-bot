@@ -34,9 +34,7 @@ function createFixture({
   failInterval = null,
   failError = null,
   failContext = false,
-  latestXsmomTradeAt = null,
-  lastXsmomRebalanceAt = null,
-  xsmomRebalanceClockMode = "legacy",
+  openPositions = [],
   persistResult = null,
   snapshotAgeMs = 5_000,
   nowValues = null,
@@ -95,17 +93,12 @@ function createFixture({
       events.push("read-snapshots");
       return snapshots;
     },
-    async listPaperStrategyContext({ xsmomRebalanceClockMode: requestedClockMode } = {}) {
+    async listPaperStrategyContext() {
       events.push("read-strategy-context");
       if (failContext) {
         throw new Error("strategy context failure");
       }
-      return {
-        openPositions: [],
-        latestXsmomTradeAt,
-        lastXsmomRebalanceAt,
-        requestedClockMode
-      };
+      return { openPositions };
     },
     async listLatestCandles(requestedSymbols, interval, { limit, batchIndex }) {
       calls.push({ symbols: [...requestedSymbols], interval, limit, batchIndex });
@@ -128,7 +121,6 @@ function createFixture({
       watchedMarketsRepository,
       aiAnalysisRepository,
       refreshMarketSnapshots,
-      xsmomRebalanceClockMode,
       activeStrategyVersions: PAPER_STRATEGIES.map(({ version }) => version),
       logger: {
         info(message) {
@@ -235,9 +227,9 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   });
 });
 
-test("snapshot data that ages past one minute during analysis is still blocked", async () => {
+test("snapshot data that ages past fifteen minutes during analysis is still blocked", async () => {
   const fixture = createFixture({
-    snapshotAgeMs: 30_000,
+    snapshotAgeMs: 870_000,
     nowValues: [
       NOW,
       new Date(NOW.getTime() + 31_000),
@@ -247,14 +239,14 @@ test("snapshot data that ages past one minute during analysis is still blocked",
 
   const result = await fixture.service.run();
 
-  assert.equal(result.snapshotAgeMs.max, 61_000);
-  assert.equal(result.staleMarketDataDecisions, 2);
+  assert.equal(result.snapshotAgeMs.max, 901_000);
+  assert.equal(result.staleMarketDataDecisions, DECIDING_STRATEGIES.length);
   assert.ok(fixture.persisted[0].decisions.some(({ decision, reason }) =>
     decision === "WAIT" && reason.startsWith("STALE_MARKET_DATA:")));
   const freshnessLog = fixture.logs.find(({ event }) =>
     event === "ai_market_snapshot_freshness");
-  assert.equal(freshnessLog.staleMarketDataDecisions, 2);
-  assert.equal(freshnessLog.snapshotAgeMs.max, 61_000);
+  assert.equal(freshnessLog.staleMarketDataDecisions, DECIDING_STRATEGIES.length);
+  assert.equal(freshnessLog.snapshotAgeMs.max, 901_000);
 });
 
 test("runtime refreshes quotes after candle reads and before strategy evaluation", async () => {
@@ -297,75 +289,34 @@ test("identical inputs produce deterministic IDs across all three strategy versi
 });
 
 test("strategy errors are logged and do not prevent other strategy decisions from persisting", async () => {
-  const fixture = createFixture({ latestXsmomTradeAt: "invalid timestamp" });
-
-  const result = await fixture.service.run();
-
-  assert.equal(result.decisionsGenerated, DECIDING_STRATEGIES.length);
-  assert.equal(fixture.persistCalls, 1);
-  assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
-    strategy_version === PAPER_STRATEGIES[0].version
-  ));
-  assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
-    strategy_version === PAPER_STRATEGIES[1].version
-  ));
-  assert.ok(fixture.persisted[0].decisions.find(({ strategy_version }) =>
-    strategy_version === PAPER_STRATEGIES[2].version
-  ).reason.startsWith("STRATEGY_ERROR"));
-  assert.ok(fixture.logs.some(({ event, strategyVersion }) =>
-    event === "ai_strategy_signal_failed" && strategyVersion === PAPER_STRATEGIES[2].version
-  ));
-  assert.equal(fixture.completedRuns[0].xsmomRebalance, undefined);
-});
-
-test("persistent XSMOM clock advances only after a complete rebalance decision set", async () => {
+  // A held Crash Rebound position with an unreadable timestamp makes only that strategy fail.
   const fixture = createFixture({
-    marketSymbols: MARKET_SYMBOLS,
-    xsmomRebalanceClockMode: "persistent",
-    lastXsmomRebalanceAt: null,
-    latestXsmomTradeAt: new Date(NOW.getTime() - 60_000)
-  });
-
-  const result = await fixture.service.run();
-
-  assert.equal(result.xsmomRebalanceDue, true);
-  assert.equal(fixture.completedRuns[0].xsmomRebalance.clockMode, "persistent");
-  assert.equal(fixture.completedRuns[0].xsmomRebalance.rebalanceDue, true);
-  assert.equal(
-    fixture.completedRuns[0].xsmomRebalance.decisionCount,
-    MARKET_SYMBOLS.length
-  );
-  const clockLog = fixture.logs.find(({ event }) => event === "ai_xsmom_rebalance_clock");
-  assert.equal(clockLog.mode, "persistent");
-  assert.equal(clockLog.lastClockTimestamp, null);
-  assert.equal(clockLog.stateUpdateRequested, true);
-});
-
-test("persistent XSMOM clock does not advance when no market was evaluated", async () => {
-  const fixture = createFixture({
-    marketSymbols: MARKET_SYMBOLS,
-    xsmomRebalanceClockMode: "persistent",
-    lastXsmomRebalanceAt: null,
-    staleCandles: true
+    marketSymbols: ["BTC-EUR", "SOL-EUR"],
+    openPositions: [{
+      symbol: "SOL-EUR",
+      strategy_version: "3.3.0-crash-rebound",
+      created_at: Symbol("unreadable"),
+      entry_price: 100
+    }]
   });
 
   const result = await fixture.service.run();
 
   assert.equal(result.status, "completed");
-  assert.equal(result.xsmomRebalanceDue, true);
-  assert.equal(fixture.completedRuns.length, 1);
-  assert.equal(fixture.completedRuns[0].xsmomRebalance, undefined);
-  const clockLog = fixture.logs.find(({ event }) => event === "ai_xsmom_rebalance_clock");
-  assert.equal(clockLog.eligibleMarketCount, 0);
-  assert.equal(clockLog.stateUpdateRequested, false);
+  assert.equal(fixture.persistCalls, 1);
+  const decisions = fixture.persisted[0].decisions;
+  assert.ok(decisions.filter(({ strategy_version }) => strategy_version === "3.3.0-crash-rebound")
+    .every(({ reason }) => reason.startsWith("STRATEGY_ERROR")));
+  assert.ok(decisions.some(({ strategy_version, symbol }) =>
+    strategy_version === "3.5.1-trend-pullback" && symbol === "BTC-EUR"));
+  assert.ok(fixture.logs.some(({ event, strategyVersion }) =>
+    event === "ai_strategy_signal_failed" && strategyVersion === "3.3.0-crash-rebound"
+  ));
+  assert.equal("xsmomRebalance" in fixture.completedRuns[0], false);
 });
 
-test("failed analysis does not complete or advance the persistent XSMOM clock", async () => {
-  const fixture = createFixture({
-    failInterval: "1h",
-    xsmomRebalanceClockMode: "persistent",
-    lastXsmomRebalanceAt: null
-  });
+test("failed analysis does not complete the run", async () => {
+  const fixture = createFixture({ failInterval: "1h" });
 
   await assert.rejects(fixture.service.run(), /database failure/);
 
@@ -373,10 +324,8 @@ test("failed analysis does not complete or advance the persistent XSMOM clock", 
   assert.equal(fixture.failedRuns.length, 1);
 });
 
-test("incomplete persisted decision set fails instead of advancing the XSMOM clock", async () => {
+test("an incomplete persisted decision set fails the run", async () => {
   const fixture = createFixture({
-    xsmomRebalanceClockMode: "persistent",
-    lastXsmomRebalanceAt: null,
     persistResult: { stored: DECIDING_STRATEGIES.length - 1, duplicates: 0 }
   });
 
@@ -422,5 +371,5 @@ test("strategy context errors fail closed before signal generation", async () =>
   await assert.rejects(fixture.service.run(), /strategy context failure/);
   assert.equal(fixture.persistCalls, 0);
   assert.equal(fixture.failedRuns.length, 1);
-  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["5m", "15m", "1h", "1d"]);
+  assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["15m", "1h", "1d"]);
 });

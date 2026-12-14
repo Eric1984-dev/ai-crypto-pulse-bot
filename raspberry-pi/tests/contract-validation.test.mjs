@@ -482,60 +482,22 @@ test("AI writer preflight recognizes catalog constraints and permits only decisi
     query === "BEGIN READ ONLY" || query === "COMMIT" || /^\s*SELECT\b/i.test(query)));
 });
 
-test("AI writer requires persistent XSMOM state access only after explicit opt-in", async () => {
+test("AI writer accepts the retired rebalance-state table with or without its grants", async () => {
   const aiConfig = {
     ...config,
     database: Object.freeze({ ...config.database, user: "ai_writer" })
   };
-  const migratedLegacyResult = await validateAIAnalysisRuntimeContracts(
-    createContractPool({
-      allowAiAnalysisWrites: true,
-      includeXsmomRebalanceState: true,
-      allowXsmomRebalanceWrites: true,
-      roleName: "ai_writer"
-    }),
-    aiConfig
-  );
-  assert.equal(migratedLegacyResult.contracts, "valid");
-
-  const persistentConfig = {
-    ...aiConfig,
-    xsmomRebalanceClockMode: "persistent"
-  };
-  const persistentResult = await validateAIAnalysisRuntimeContracts(
-    createContractPool({
-      allowAiAnalysisWrites: true,
-      includeXsmomRebalanceState: true,
-      allowXsmomRebalanceWrites: true,
-      roleName: "ai_writer"
-    }),
-    persistentConfig
-  );
-  assert.equal(persistentResult.contracts, "valid");
-
-  await assert.rejects(
-    validateAIAnalysisRuntimeContracts(
-      createContractPool({
-        allowAiAnalysisWrites: true,
-        roleName: "ai_writer"
-      }),
-      persistentConfig
-    ),
-    (error) => error.code === "AI_ANALYSIS_CONTRACT_INVALID"
-      && error.errors.includes("MISSING_AI_REBALANCE_CLOCK_TABLE")
-  );
-  await assert.rejects(
-    validateAIAnalysisRuntimeContracts(
-      createContractPool({
-        allowAiAnalysisWrites: true,
-        includeXsmomRebalanceState: true,
-        roleName: "ai_writer"
-      }),
-      persistentConfig
-    ),
-    (error) => error.code === "AI_ANALYSIS_CONTRACT_INVALID"
-      && error.errors.includes("MISSING_AI_REBALANCE_CLOCK_WRITE_PRIVILEGE")
-  );
+  for (const options of [
+    {},
+    { includeXsmomRebalanceState: true },
+    { includeXsmomRebalanceState: true, allowXsmomRebalanceWrites: true }
+  ]) {
+    const result = await validateAIAnalysisRuntimeContracts(
+      createContractPool({ allowAiAnalysisWrites: true, roleName: "ai_writer", ...options }),
+      aiConfig
+    );
+    assert.equal(result.contracts, "valid", JSON.stringify(options));
+  }
 });
 
 test("AI writer preflight rejects missing decision inserts, table ownership, and unrelated writes", async () => {

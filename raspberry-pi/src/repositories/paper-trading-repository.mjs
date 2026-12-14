@@ -32,20 +32,11 @@ const PAPER_EXECUTION_REASONS = new Set([
   "AGENT_STOPPED",
   "STALE_OPEN_POSITION_DATA",
   "POSITION_ALREADY_OPEN",
-  "TIMEFRAME_MISALIGNMENT",
-  "TIMEFRAME_ALIGNMENT_UNAVAILABLE",
   "MARKET_OCCUPIED_BY_OTHER_STRATEGY",
   "STRATEGY_POSITION_LIMIT",
   "MAX_OPEN_POSITIONS",
   "REGULAR_STRATEGY_POSITION_LIMIT",
   "REGULAR_STRATEGY_BUDGET_EXHAUSTED",
-  "MEANREV_MARKET_FILTER",
-  "MEANREV_BUDGET_EXHAUSTED",
-  "INVENTORY_SCALPER_POSITION_LIMIT",
-  "INVENTORY_SCALPER_EXPOSURE_LIMIT",
-  "INVENTORY_SCALPER_DAILY_ENTRY_LIMIT",
-  "INVENTORY_SCALPER_STOP_DISTANCE_INVALID",
-  "INVENTORY_SCALPER_RISK_BUDGET_EXHAUSTED",
   "COOLDOWN_ACTIVE",
   "DAILY_DRAWDOWN_LIMIT",
   "MAX_PORTFOLIO_DRAWDOWN",
@@ -122,12 +113,7 @@ const LATEST_DECISIONS_SQL = `
     VALUES
       ('3.3.0-crash-rebound'::text, 0),
       ('3.4.0-deep-dip'::text, 1),
-      ('3.5.1-trend-pullback'::text, 2),
-      ('3.1.0-meanrev-15m'::text, 0),
-      ('3.1.0-ema-1h'::text, 1),
-      ('3.1.0-donchian-1h'::text, 2),
-      ('3.1.1-xsmom-daily'::text, 3),
-      ('3.2.0-inventory-scalper'::text, 4)
+      ('3.5.1-trend-pullback'::text, 2)
   ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
@@ -153,7 +139,7 @@ const LATEST_DECISIONS_SQL = `
   ORDER BY strategy.priority ASC,
            CASE latest_decision.decision WHEN 'SELL' THEN 0 WHEN 'BUY' THEN 1 ELSE 2 END,
            CASE
-             WHEN latest_decision.strategy_version IN ('3.1.1-xsmom-daily', '3.3.0-crash-rebound', '3.4.0-deep-dip',
+             WHEN latest_decision.strategy_version IN ('3.3.0-crash-rebound', '3.4.0-deep-dip',
                                                   '3.5.1-trend-pullback')
                AND latest_decision.decision = 'BUY'
              THEN (latest_decision.indicators->>'rank')::integer
@@ -173,30 +159,8 @@ const OPEN_POSITIONS_SQL = `
          position.high_water_price,
          position.trailing_stop_price,
          position.strategy_version,
-         position.target_price,
-         position.stop_price,
-         position.expiry_timestamp,
-         position.target_net_profit_pct,
          position.last_exit_checked_at,
-         position.created_at,
-         COALESCE((
-           SELECT pg_catalog.round(
-             trade.fees * 10000
-             / NULLIF(trade.price * trade.quantity, 0)
-           )::integer
-           FROM public."AI_Crypto_Bot_Trades" AS trade
-           WHERE trade.position_id = position.id
-             AND trade.side = 'BUY'
-           ORDER BY trade.created_at ASC, trade.id ASC
-           LIMIT 1
-         ), 15) AS entry_fee_basis_points,
-         EXISTS (
-           SELECT 1
-           FROM public."AI_Crypto_Bot_Trades" AS trade
-           WHERE trade.position_id = position.id
-             AND trade.side = 'SELL'
-             AND trade.execution_reason = 'PARTIAL_PROFIT_TAKE'
-         ) AS profit_partial_taken
+         position.created_at
   FROM public."AI_Crypto_Bot_Positions" AS position
   WHERE position.portfolio_id = $1
     AND position.status = 'OPEN'
@@ -239,87 +203,9 @@ const POSITION_EXIT_CANDLES_SQL = `
       ORDER BY stored."timestamp" ASC
       LIMIT 1500
     ) AS candle
-  ),
-  four_hour_candles AS (
-    SELECT candle.symbol,
-           candle.interval,
-           candle.open,
-           candle.high,
-           candle.low,
-           candle.close,
-           candle."timestamp"
-    FROM (
-      SELECT DISTINCT requested.symbol
-      FROM requested
-    ) AS requested_symbols
-    CROSS JOIN LATERAL (
-      SELECT stored.symbol,
-             stored.interval,
-             stored.open,
-             stored.high,
-             stored.low,
-             stored.close,
-             stored."timestamp"
-      FROM public."AI_Crypto_Bot_Candles" AS stored
-      WHERE stored.symbol = requested_symbols.symbol
-        AND stored.interval = '4h'
-        AND stored."timestamp" <= $2::timestamptz - INTERVAL '4 hours'
-      ORDER BY stored."timestamp" DESC
-      LIMIT 16
-    ) AS candle
-  ),
-  one_hour_candles AS (
-    SELECT candle.symbol,
-           candle.interval,
-           candle.open,
-           candle.high,
-           candle.low,
-           candle.close,
-           candle."timestamp"
-    FROM (
-      SELECT DISTINCT requested.symbol
-      FROM requested
-    ) AS requested_symbols
-    CROSS JOIN LATERAL (
-      SELECT stored.symbol,
-             stored.interval,
-             stored.open,
-             stored.high,
-             stored.low,
-             stored.close,
-             stored."timestamp"
-      FROM public."AI_Crypto_Bot_Candles" AS stored
-      WHERE stored.symbol = requested_symbols.symbol
-        AND stored.interval = '1h'
-        AND stored."timestamp" <= $2::timestamptz - INTERVAL '1 hour'
-      ORDER BY stored."timestamp" DESC
-      LIMIT 55
-    ) AS candle
   )
   SELECT * FROM minute_candles
-  UNION ALL
-  SELECT * FROM four_hour_candles
-  UNION ALL
-  SELECT * FROM one_hour_candles
   ORDER BY symbol ASC, interval ASC, "timestamp" ASC
-`;
-
-const INVENTORY_SCALPER_DAILY_ENTRIES_SQL = `
-  SELECT trade.symbol,
-         COUNT(*)::integer AS entry_count
-  FROM public."AI_Crypto_Bot_Trades" AS trade
-  WHERE trade.portfolio_id = $1::uuid
-    AND trade.strategy_version = '3.2.0-inventory-scalper'
-    AND trade.side = 'BUY'
-    AND trade.created_at >= (
-      pg_catalog.date_trunc('day', $2::timestamptz AT TIME ZONE 'UTC')
-      AT TIME ZONE 'UTC'
-    )
-    AND trade.created_at < (
-      pg_catalog.date_trunc('day', $2::timestamptz AT TIME ZONE 'UTC')
-      AT TIME ZONE 'UTC' + INTERVAL '1 day'
-    )
-  GROUP BY trade.symbol
 `;
 
 const UPDATE_POSITION_EXIT_STATE_SQL = `
@@ -434,19 +320,6 @@ const INSERT_EMERGENCY_SQL = `
   RETURNING id
 `;
 
-const REDUCE_POSITION_AFTER_PARTIAL_SELL_SQL = `
-  UPDATE public."AI_Crypto_Bot_Positions"
-  SET amount = $3::numeric,
-      current_price = $4::numeric,
-      unrealized_pnl = pg_catalog.round(($4::numeric - entry_price) * $3::numeric, 12)
-  WHERE portfolio_id = $1::uuid
-    AND id = $2::uuid
-    AND status = 'OPEN'
-    AND amount > $3::numeric
-    AND amount - $3::numeric = $5::numeric
-  RETURNING id
-`;
-
 const EXISTING_TRADE_KEYS_SQL = `
   SELECT trade.id, trade.idempotency_key
   FROM public."AI_Crypto_Bot_Trades" AS trade
@@ -456,9 +329,6 @@ const EXISTING_TRADE_KEYS_SQL = `
 const COOLDOWN_SQL = `
   SELECT trade.symbol,
          MAX(trade.created_at) AS latest_trade_at,
-         MAX(trade.created_at) FILTER (
-           WHERE trade.strategy_version = $3::text
-         ) AS latest_meanrev_trade_at,
          MAX(trade.created_at) FILTER (
            WHERE trade.side = 'SELL'
              AND trade.realized_pnl < 0
@@ -563,11 +433,9 @@ const INSERT_PAPER_EXIT_EVALUATION_SQL = `
 const INSERT_POSITION_SQL = `
   INSERT INTO public."AI_Crypto_Bot_Positions"
     (portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl,
-     high_water_price, strategy_version, target_price, stop_price,
-     expiry_timestamp, target_net_profit_pct)
+     high_water_price, strategy_version)
   VALUES ($1::uuid, $2::text, $3::numeric, $4::numeric, $5::numeric, $6::numeric,
-          $5::numeric, $7::text, $8::numeric, $9::numeric, $10::timestamptz,
-          $11::numeric)
+          $5::numeric, $7::text)
   RETURNING id
 `;
 
@@ -806,28 +674,6 @@ export class PaperTradingRepository {
     return result.rows;
   }
 
-  async listInventoryScalperDailyEntryCounts(client, portfolioId, now) {
-    requireUuid(portfolioId, "portfolio id");
-    requireTimestamp(now, "Inventory Scalper entry-count timestamp");
-    const result = await client.query(INVENTORY_SCALPER_DAILY_ENTRIES_SQL, [
-      portfolioId,
-      now
-    ]);
-    const counts = new Map();
-    for (const row of result.rows) {
-      const symbol = requireSymbol(row.symbol);
-      const count = Number(row.entry_count);
-      if (!Number.isSafeInteger(count) || count < 0) {
-        throw new PaperTradingRepositoryError(
-          "The Inventory Scalper daily entry count is invalid.",
-          "PAPER_TRADING_DAILY_ENTRY_COUNT_INVALID"
-        );
-      }
-      counts.set(symbol, count);
-    }
-    return counts;
-  }
-
   async recordPaperExecutionAttempt(client, {
     evaluationRunId,
     portfolioId,
@@ -966,14 +812,6 @@ export class PaperTradingRepository {
       requireNumeric(position.current_price, "position current price");
       requireNumeric(position.unrealized_pnl, "position unrealized P&L");
       requireNumeric(position.high_water_price, "position high-water price");
-      if (position.strategy_version === "3.1.0-meanrev-15m"
-        && (!Number.isSafeInteger(Number(position.entry_fee_basis_points))
-          || Number(position.entry_fee_basis_points) < 0)) {
-        throw new PaperTradingRepositoryError(
-          "A Mean Reversion position has an invalid entry fee.",
-          "PAPER_TRADING_POSITION_INVALID"
-        );
-      }
       if (!POSITION_STRATEGY_VERSIONS.has(position.strategy_version)) {
         throw new PaperTradingRepositoryError(
           "An open paper position has an unsupported strategy version.",
@@ -981,32 +819,8 @@ export class PaperTradingRepository {
         );
       }
       requireTimestamp(position.last_exit_checked_at, "position exit-check timestamp");
-      if (typeof position.profit_partial_taken !== "boolean") {
-        throw new PaperTradingRepositoryError(
-          "An open paper position has an invalid partial-profit state.",
-          "PAPER_TRADING_POSITION_INVALID"
-        );
-      }
       if (position.trailing_stop_price !== null) {
         requireNumeric(position.trailing_stop_price, "position trailing stop price");
-      }
-      if (position.strategy_version === "3.2.0-inventory-scalper") {
-        requireNumeric(position.target_price, "Inventory Scalper target price");
-        requireNumeric(position.stop_price, "Inventory Scalper stop price");
-        requireTimestamp(position.expiry_timestamp, "Inventory Scalper expiry timestamp");
-        requireNumeric(
-          position.target_net_profit_pct,
-          "Inventory Scalper target net profit"
-        );
-        if (Number(position.target_net_profit_pct) !== 0.5
-          || Number(position.target_price) <= Number(position.entry_price)
-          || Number(position.stop_price) <= 0
-          || Number(position.stop_price) >= Number(position.entry_price)) {
-          throw new PaperTradingRepositoryError(
-            "An Inventory Scalper position has invalid immutable exit metadata.",
-            "PAPER_TRADING_POSITION_INVALID"
-          );
-        }
       }
     }
     return result.rows;
@@ -1032,7 +846,7 @@ export class PaperTradingRepository {
       JSON.stringify(requested),
       now
     ]);
-    if (result.rows.length > positions.length * 1571) {
+    if (result.rows.length > positions.length * 1500) {
       throw new PaperTradingRepositoryError(
         "The position-exit candle query exceeded its bounded result.",
         "PAPER_TRADING_EXIT_CANDLES_INVALID"
@@ -1040,7 +854,7 @@ export class PaperTradingRepository {
     }
     for (const candle of result.rows) {
       requireSymbol(candle.symbol);
-      if (!["1m", "1h", "4h"].includes(candle.interval)) {
+      if (candle.interval !== "1m") {
         throw new PaperTradingRepositoryError(
           "The position-exit candle query returned an unsupported interval.",
           "PAPER_TRADING_EXIT_CANDLES_INVALID"
@@ -1221,22 +1035,14 @@ export class PaperTradingRepository {
     ]));
   }
 
-  async listCooldowns(client, portfolioId, symbols, meanRevVersion = "3.1.0-meanrev-15m") {
+  async listCooldowns(client, portfolioId, symbols) {
     requireUuid(portfolioId, "portfolio id");
     validateSymbols(symbols);
-    if (!TRADE_STRATEGY_VERSIONS.has(meanRevVersion)) {
-      throw new TypeError("A supported mean-reversion strategy version is required.");
-    }
     if (symbols.length === 0) {
-      return { all: new Map(), meanRev: new Map(), lossExit: new Map() };
+      return { all: new Map(), lossExit: new Map() };
     }
-    const result = await client.query(COOLDOWN_SQL, [
-      portfolioId,
-      symbols,
-      meanRevVersion
-    ]);
+    const result = await client.query(COOLDOWN_SQL, [portfolioId, symbols]);
     const all = new Map();
-    const meanRev = new Map();
     const lossExit = new Map();
     for (const row of result.rows) {
       const symbol = requireSymbol(row.symbol);
@@ -1247,14 +1053,8 @@ export class PaperTradingRepository {
           requireTimestamp(row.latest_loss_exit_at, "loss exit timestamp")
         );
       }
-      if (row.latest_meanrev_trade_at !== null) {
-        meanRev.set(
-          symbol,
-          requireTimestamp(row.latest_meanrev_trade_at, "mean-reversion trade timestamp")
-        );
-      }
     }
-    return { all, meanRev, lossExit };
+    return { all, lossExit };
   }
 
   async quoteBuy(client, {
@@ -1306,25 +1106,8 @@ export class PaperTradingRepository {
     symbol,
     strategyVersion,
     quote,
-    marketPrice,
-    positionMetadata = null
+    marketPrice
   }) {
-    if (strategyVersion === "3.2.0-inventory-scalper") {
-      if (!positionMetadata
-        || Number(requireNumeric(positionMetadata.targetPrice, "target price"))
-          <= Number(quote.entry_price)
-        || Number(requireNumeric(positionMetadata.stopPrice, "stop price")) <= 0
-        || Number(positionMetadata.stopPrice) >= Number(quote.entry_price)
-        || Number(requireNumeric(
-          positionMetadata.targetNetProfitPct,
-          "target net profit"
-        )) !== 0.5) {
-        throw new TypeError("Inventory Scalper position metadata is invalid.");
-      }
-      requireTimestamp(positionMetadata.expiryTimestamp, "position expiry timestamp");
-    } else if (positionMetadata !== null) {
-      throw new TypeError("Only Inventory Scalper positions may carry scalper exit metadata.");
-    }
     const position = await client.query(INSERT_POSITION_SQL, [
       portfolioId,
       symbol,
@@ -1332,11 +1115,7 @@ export class PaperTradingRepository {
       quote.entry_price,
       marketPrice,
       quote.unrealized_pnl,
-      strategyVersion,
-      positionMetadata?.targetPrice ?? null,
-      positionMetadata?.stopPrice ?? null,
-      positionMetadata?.expiryTimestamp ?? null,
-      positionMetadata?.targetNetProfitPct ?? null
+      strategyVersion
     ]);
     if (position.rowCount !== 1) {
       throw new PaperTradingRepositoryError(
@@ -1414,53 +1193,6 @@ export class PaperTradingRepository {
     return Object.freeze({ ...state, tradeId });
   }
 
-  async insertPartialSell(client, {
-    portfolioId,
-    idempotencyKey,
-    symbol,
-    marketPrice,
-    quote,
-    positionId,
-    remainingAmount,
-    strategyVersion
-  }) {
-    const updated = await client.query(REDUCE_POSITION_AFTER_PARTIAL_SELL_SQL, [
-      requireUuid(portfolioId, "portfolio id"),
-      requireUuid(positionId, "position id"),
-      requirePositiveNumeric(remainingAmount, "remaining position amount"),
-      requirePositiveNumeric(marketPrice, "market price"),
-      requirePositiveNumeric(quote.amount, "partial sell amount")
-    ]);
-    if (updated.rowCount !== 1) {
-      throw new PaperTradingRepositoryError(
-        "The open paper position changed before its partial profit take could be recorded.",
-        "PAPER_TRADING_POSITION_CHANGED"
-      );
-    }
-    const tradeId = await this.insertTrade(client, {
-      portfolioId,
-      decisionId: null,
-      idempotencyKey,
-      symbol,
-      side: "SELL",
-      price: quote.execution_price,
-      quantity: quote.amount,
-      fees: quote.fee,
-      slippage: quote.slippage,
-      realizedPnl: quote.realized_pnl,
-      positionId,
-      strategyVersion,
-      executionReason: "PARTIAL_PROFIT_TAKE"
-    });
-    const state = await this.updatePortfolioAfterTrade(
-      client,
-      portfolioId,
-      quote.net_proceeds
-    );
-    await this.insertSnapshot(client, portfolioId, state);
-    return Object.freeze({ ...state, tradeId });
-  }
-
   async insertTrade(client, {
     portfolioId,
     decisionId,
@@ -1476,21 +1208,8 @@ export class PaperTradingRepository {
     strategyVersion,
     executionReason = "AI_DECISION"
   }) {
-    if (![
-      "AI_DECISION",
-      "ATR_TRAILING_EXIT",
-      "MAX_POSITION_LOSS_EXIT",
-      "PARTIAL_PROFIT_TAKE",
-      "MEANREV_STOP_LOSS_EXIT",
-      "MEANREV_TRAILING_TP_EXIT"
-    ].includes(executionReason)
-      || ([
-        "ATR_TRAILING_EXIT",
-        "MAX_POSITION_LOSS_EXIT",
-        "PARTIAL_PROFIT_TAKE",
-        "MEANREV_STOP_LOSS_EXIT",
-        "MEANREV_TRAILING_TP_EXIT"
-      ].includes(executionReason)
+    if (!["AI_DECISION", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
+      || (executionReason === "MAX_POSITION_LOSS_EXIT"
         && (side !== "SELL" || decisionId !== null))
       || (executionReason === "AI_DECISION" && decisionId === null)
       || !TRADE_STRATEGY_VERSIONS.has(strategyVersion)) {

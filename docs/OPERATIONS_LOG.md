@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-14
+
+### Event Type
+
+Code Change / Retired strategy code removed (local, not committed or deployed)
+
+### Description
+
+The analyzer, Risk Manager and exit code of the retired paper strategies (EMA, Donchian, XSMOM, Mean Reversion, Inventory Scalper, `3.5.0-trend-pullback`) was removed. Crash Rebound 1h, Deep Dip 15m and Trend Pullback 1h are unchanged; an engine replay before and after gave byte-identical decisions. The exit policy is now `POSITION_EXIT_POLICY_V4_0_0` (hard stops only); the new version string only affects idempotency keys of new exit evaluations, and no positions of retired versions were open. No migration, schema, route or production write. `XSMOM_REBALANCE_CLOCK_MODE` is now ignored and can be removed from the Pi `.env`. To deploy: commit, pull on the Pi, and the operator restarts `cryptopulse-runtime.service`. Rollback: revert the commit and restart. See docs/reports/RETIRED_STRATEGY_CODE_CLEANUP_2026-12-14.md and docs/STRATEGY_RESEARCH_REGISTER.md.
+
+---
+
+### Date
+
 2026-12-13
 
 ### Event Type

@@ -229,11 +229,10 @@ test("Deep Dip positions use a 15% hard stop in the exit policy", () => {
   const minute = (low) => [{
     open: "100", high: "101", low, close: "100", timestamp: new Date(NOW.getTime() - 60_000)
   }];
-  const inside = assessPositionExit(position, "95", minute("88"), [], NOW);
+  const inside = assessPositionExit(position, "95", minute("88"), NOW);
   assert.equal(inside.shouldExit, false, "a 12% dip stays inside the 15% Deep Dip stop");
-  assert.equal(inside.shouldTakePartialProfit, false);
 
-  const stopped = assessPositionExit(position, "90", minute("84.5"), [], NOW);
+  const stopped = assessPositionExit(position, "90", minute("84.5"), NOW);
   assert.equal(stopped.shouldExit, true);
   assert.equal(stopped.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.ok(Number(stopped.exitPrice) > 85 && Number(stopped.exitPrice) < 85.4);

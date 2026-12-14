@@ -14,9 +14,7 @@ export async function validateAIAnalysisRuntimeContracts(pool, config, {
   logger = console
 } = {}) {
   const snapshot = await inspectDatabaseContract(pool, config.database.user, { logger });
-  const contract = evaluateAIAnalysisDatabaseContract(snapshot, config.database.name, {
-    xsmomRebalanceClockMode: config.xsmomRebalanceClockMode
-  });
+  const contract = evaluateAIAnalysisDatabaseContract(snapshot, config.database.name);
   if (!contract.valid) {
     throw new AIAnalysisContractError(contract.errors);
   }

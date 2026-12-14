@@ -102,40 +102,6 @@ const PAPER_STRATEGY_POSITIONS_SQL = `
   LIMIT 12
 `;
 
-const LATEST_XSMOM_TRADE_SQL = `
-  SELECT MAX(trade.created_at) AS latest_trade_at
-  FROM public."AI_Crypto_Bot_Trades" AS trade
-  WHERE trade.portfolio_id = $1::uuid
-    AND trade.strategy_version = ANY($2::text[])
-`;
-
-const XSMOM_REBALANCE_STATE_SQL = `
-  SELECT last_rebalance_at
-  FROM public."AI_Crypto_Bot_Strategy_Rebalance_State"
-  WHERE portfolio_id = $1::uuid
-    AND strategy_version = $2::text
-`;
-
-const UPSERT_XSMOM_REBALANCE_STATE_SQL = `
-  INSERT INTO public."AI_Crypto_Bot_Strategy_Rebalance_State"
-    (portfolio_id, strategy_version, last_rebalance_at, last_analysis_run_id)
-  SELECT portfolio.id, $2::text, $3::timestamptz, $1::uuid
-  FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
-  WHERE portfolio.user_id = $4::uuid
-    AND (
-      SELECT COUNT(*)
-      FROM public."AI_Crypto_Bot_Analysis_Run_Decisions" AS run_decision
-      JOIN public."AI_Crypto_Bot_AI_Decisions" AS decision
-        ON decision.id = run_decision.decision_id
-      WHERE run_decision.analysis_run_id = $1::uuid
-        AND decision.strategy_version = $2::text
-    ) = $5::integer
-  ON CONFLICT (portfolio_id, strategy_version) DO UPDATE
-  SET last_rebalance_at = EXCLUDED.last_rebalance_at,
-      last_analysis_run_id = EXCLUDED.last_analysis_run_id
-  RETURNING portfolio_id
-`;
-
 export class AiAnalysisRepositoryError extends Error {
   constructor(code, message, cause) {
     super(message, { cause });
@@ -186,8 +152,7 @@ export class AiAnalysisRepository {
     marketUniverse,
     analyzedMarkets,
     decisionsGenerated,
-    decisionsStored,
-    xsmomRebalance
+    decisionsStored
   }) {
     validateAnalysisRunCompletion({
       analysisRunId,
@@ -195,8 +160,7 @@ export class AiAnalysisRepository {
       marketUniverse,
       analyzedMarkets,
       decisionsGenerated,
-      decisionsStored,
-      xsmomRebalance
+      decisionsStored
     });
     try {
       await withWriteTransaction(this.pool, async (client) => {
@@ -225,31 +189,7 @@ export class AiAnalysisRepository {
             "The AI analysis run could not transition from RUNNING to COMPLETED."
           );
         }
-        if (xsmomRebalance) {
-          const stateResult = await client.query(UPSERT_XSMOM_REBALANCE_STATE_SQL, [
-            analysisRunId,
-            xsmomRebalance.strategyVersion,
-            completedAt,
-            SYSTEM_PROFILE_ID,
-            xsmomRebalance.decisionCount
-          ]);
-          if (stateResult.rows.length !== 1) {
-            throw new AiAnalysisRepositoryError(
-              "AI_ANALYSIS_REBALANCE_STATE_UPDATE_FAILED",
-              "The complete XSMOM decision set could not advance its persistent rebalance clock."
-            );
-          }
-        }
       }, { logger: this.logger });
-      if (xsmomRebalance) {
-        this.logger?.info?.(JSON.stringify({
-          event: "ai_xsmom_rebalance_clock_updated",
-          component: "ai-analysis-repository",
-          analysisRunId,
-          strategyVersion: xsmomRebalance.strategyVersion,
-          lastRebalanceAt: new Date(completedAt).toISOString()
-        }));
-      }
     } catch (error) {
       if (error instanceof AiAnalysisRepositoryError) {
         throw error;
@@ -312,10 +252,7 @@ export class AiAnalysisRepository {
     return result.rows;
   }
 
-  async listPaperStrategyContext({ xsmomRebalanceClockMode = "legacy" } = {}) {
-    if (!["legacy", "persistent"].includes(xsmomRebalanceClockMode)) {
-      throw new TypeError("The XSMOM rebalance clock mode is invalid.");
-    }
+  async listPaperStrategyContext() {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PAPER_STRATEGY_POSITIONS_SQL,
@@ -354,60 +291,7 @@ export class AiAnalysisRepository {
         "The paper strategy context exceeds the shared position limit."
       );
     }
-    const portfolioId = portfolioIds.values().next().value;
-    if (!portfolioId) {
-      return xsmomRebalanceClockMode === "persistent"
-        ? Object.freeze({
-          openPositions: Object.freeze([]),
-          lastXsmomRebalanceAt: null
-        })
-        : Object.freeze({ openPositions: Object.freeze([]), latestXsmomTradeAt: null });
-    }
-
-    if (xsmomRebalanceClockMode === "persistent") {
-      const stateResult = await queryReadOnly(
-        this.pool,
-        XSMOM_REBALANCE_STATE_SQL,
-        [portfolioId, "3.1.1-xsmom-daily"],
-        { logger: this.logger, operationName: "ai_analysis_xsmom_rebalance_state" }
-      );
-      const lastXsmomRebalanceAt = stateResult.rows[0]?.last_rebalance_at ?? null;
-      if (lastXsmomRebalanceAt !== null
-        && !Number.isFinite(new Date(lastXsmomRebalanceAt).getTime())) {
-        throw new AiAnalysisRepositoryError(
-          "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
-          "The persistent cross-sectional momentum rebalance timestamp is invalid."
-        );
-      }
-      return Object.freeze({
-        openPositions: Object.freeze(openPositions),
-        lastXsmomRebalanceAt: lastXsmomRebalanceAt === null
-          ? null
-          : new Date(lastXsmomRebalanceAt)
-      });
-    }
-
-    const tradeResult = await queryReadOnly(
-      this.pool,
-      LATEST_XSMOM_TRADE_SQL,
-      [portfolioId, [
-        "3.0.0-xsmom-slow",
-        "3.1.0-xsmom-daily",
-        "3.1.1-xsmom-daily"
-      ]],
-      { logger: this.logger, operationName: "ai_analysis_latest_xsmom_trade" }
-    );
-    const latestXsmomTradeAt = tradeResult.rows[0]?.latest_trade_at ?? null;
-    if (latestXsmomTradeAt !== null && !Number.isFinite(new Date(latestXsmomTradeAt).getTime())) {
-      throw new AiAnalysisRepositoryError(
-        "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
-        "The latest cross-sectional momentum trade timestamp is invalid."
-      );
-    }
-    return Object.freeze({
-      openPositions: Object.freeze(openPositions),
-      latestXsmomTradeAt
-    });
+    return Object.freeze({ openPositions: Object.freeze(openPositions) });
   }
 
   async listLatestCandles(
@@ -596,8 +480,7 @@ function validateAnalysisRunCompletion({
   marketUniverse,
   analyzedMarkets,
   decisionsGenerated,
-  decisionsStored,
-  xsmomRebalance
+  decisionsStored
 }) {
   if (typeof analysisRunId !== "string" || !UUID_PATTERN.test(analysisRunId)
     || !Number.isFinite(new Date(completedAt).getTime())
@@ -608,14 +491,7 @@ function validateAnalysisRunCompletion({
     || !Number.isSafeInteger(analyzedMarkets) || analyzedMarkets !== marketUniverse.length
     || !Number.isSafeInteger(decisionsGenerated) || decisionsGenerated < 0
     || !Number.isSafeInteger(decisionsStored) || decisionsStored < 0
-    || decisionsStored > decisionsGenerated
-    || (xsmomRebalance !== undefined && xsmomRebalance !== null
-      && (xsmomRebalance.clockMode !== "persistent"
-        || xsmomRebalance.strategyVersion !== "3.1.1-xsmom-daily"
-        || xsmomRebalance.rebalanceDue !== true
-        || !Number.isSafeInteger(xsmomRebalance.decisionCount)
-        || xsmomRebalance.decisionCount !== analyzedMarkets
-        || analyzedMarkets < 1))) {
+    || decisionsStored > decisionsGenerated) {
     throw new RepositoryDataError("invalid AI analysis run completion");
   }
 }

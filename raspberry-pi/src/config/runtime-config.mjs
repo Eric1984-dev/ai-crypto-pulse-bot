@@ -172,10 +172,7 @@ export function readRuntimeConfig(env = process.env, {
   const dashboardUsername = requiredString(env, "DASHBOARD_USERNAME");
   const dashboardPasswordHash = requiredString(env, "DASHBOARD_PASSWORD_HASH");
   const liveTradingEnabled = readBoolean(env, "ENABLE_LIVE_TRADING", false);
-  const xsmomRebalanceClockMode = env.XSMOM_REBALANCE_CLOCK_MODE?.trim() || "legacy";
-  if (!["legacy", "persistent"].includes(xsmomRebalanceClockMode)) {
-    throw new Error("Invalid runtime setting: XSMOM_REBALANCE_CLOCK_MODE");
-  }
+  // XSMOM_REBALANCE_CLOCK_MODE is no longer read: the XSMOM strategy and its clock were removed.
   const oneSignalAppId = env.ONESIGNAL_APP_ID?.trim() || "";
   const oneSignalRestApiKey = env.ONESIGNAL_REST_API_KEY?.trim() || "";
   if (Boolean(oneSignalAppId) !== Boolean(oneSignalRestApiKey)) {
@@ -301,7 +298,6 @@ export function readRuntimeConfig(env = process.env, {
       oneSignalAppId,
       oneSignalRestApiKey
     }),
-    xsmomRebalanceClockMode,
     paperTrading: Object.freeze({
       databaseUser: paperDatabaseUser,
       databasePassword: paperDatabasePassword

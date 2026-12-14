@@ -1,0 +1,139 @@
+# Strategy Research Register
+
+Last updated: 2026-12-14.
+
+This register lists every paper strategy that is active and every strategy idea that
+was tested and rejected. Check it before starting new strategy research. Do not re-test
+a rejected idea unless something listed under "Re-test only if" has changed.
+
+All results are paper simulations with the project cost model: 0.25% fee and 0.10%
+slippage per side, about 0.7% per round trip. Amounts are in euros, on a €2,000 paper
+portfolio with 10% positions, unless a row says otherwise. "PF" means profit factor.
+
+## How a strategy qualifies
+
+A candidate is only implemented when it meets all of these criteria:
+
+1. It is positive after costs in **two separate years**: the year that was used to choose
+   the rules, and a year that was not.
+2. The result holds in a **replay of the real engine**, not only in a simplified research
+   model. The replay calls `analyzePaperStrategies` from
+   `raspberry-pi/src/services/paper-strategy-engine.mjs` with the real Risk Manager limits.
+   Simplified models were too optimistic more than once.
+3. **Neighbouring settings** are also positive, so the result is not one lucky parameter.
+4. It does not depend on a handful of trades. The report must state the result without the
+   best trades.
+
+## Active strategies
+
+All three run in paper mode on the Raspberry Pi through the Risk Manager. They share the
+€1,100 entry budget (`PAPER_TRADING_RULES.regularPortfolioReserve`) and the global limits
+in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
+
+| Strategy | Version | Idea | Exits | Evidence (real-engine replay) | Report |
+|---|---|---|---|---|---|
+| Crash Rebound 1h | `3.3.0-crash-rebound` | BTC at least 20% below its 72-hour high, then a green hourly close at least 3% above the crash low; buys the five strongest rebounders among 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop | 5 years: 35 trades, +€253.52, PF 2.43; 144 neighbouring variants all positive. Last 10 days: +€66.69 | [Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md) |
+| Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier; stands aside when more than four coins trigger at once | 6% target on a closed 15m candle, 48-hour time stop, 15% hard stop | 2026: 13 trades, +€123.53. 2025 (not used to choose rules): 27 trades, +€146.24 | [Deep Dip](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md) |
+| Trend Pullback 1h | `3.5.1-trend-pullback` | A coin that rose at least 8% in 7 days and trades above its daily EMA20 dips to hourly RSI ≤38; only while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop | 2026: 63 trades, +€176, PF 1.73. 2025: 66 trades, +€133, PF 1.48 | [Trend Pullback](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md), [3.5.1](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md) |
+
+The Deep Dip report file name carries the date 2026-12-15, but the strategy was added on
+2026-12-14.
+
+## Retired strategies
+
+These versions ran in paper mode and were switched off. Their analyzer and exit code was
+removed on 2026-12-14. The version strings stay known to the engine
+(`LEGACY_PAPER_STRATEGIES`) so stored history still validates. A position of a retired
+version would only be protected by the 5% fallback hard stop; none was open at removal.
+
+| Version | Idea | Why it was retired | Evidence |
+|---|---|---|---|
+| `3.0.0-ema-4h`, `3.1.0-ema-1h` | EMA(12/26) cross with volume and a daily EMA50 trend filter | No edge after costs. Public-data screen: negative in training and validation; a positive test segment of three trades is not evidence. Open positions turned small gains into losses before an exit fired | [Strategy search](reports/strategy_search_2026-12-02.md), [profit giveback](reports/EMA_DONCHIAN_PROFIT_GIVEBACK_REVIEW_2026-12-09.md) |
+| `3.0.0-donchian-regime`, `3.1.0-donchian-1h` | Donchian-55 breakout while BTC and ETH are above their daily EMA50 | Negative in every segment of the screen and too few trades. Breakouts in general lose after costs (see below) | [Strategy search](reports/strategy_search_2026-12-02.md) |
+| `3.0.0-xsmom-slow`, `3.1.0-xsmom-daily`, `3.1.1-xsmom-daily` | Cross-sectional momentum: buy the top five by 3-day and 7-day return, rebalance daily | Screen: 1.61 trades a day but −€162.96, PF 0.33. Live paper 2026-12-02 → 12-13: −€58.06 on 14 positions. A later 2,560-configuration search lost on average over history | [Strategy search](reports/strategy_search_2026-12-02.md), [gates](reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md), [Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md) |
+| `3.1.0-meanrev-15m` | Buy a 15m RSI(14) below 30 with above-average volume; tight 0.6% stop and trailing take-profit | Live paper: −€47.55 on 18 positions, PF 0.24; it bought into continuing sell pressure | [Mean Reversion](reports/REPORT_3.1.0_MEANREV.md), [loss root cause](reports/STRATEGY_LOSS_ROOT_CAUSE_2026-12-11.md), [gates](reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md) |
+| `3.2.0-inventory-scalper` | 5m pullback-and-reclaim scalp with a +0.5% net target and a 30-minute time stop | Never opened a position: its spread and BTC 1h regime rules blocked every entry. A +0.5% target cannot pay a 0.7% round trip reliably | [Concept](reports/STRATEGY_CONCEPT_3.2.0_INVENTORY_SCALPER.md), [loss root cause](reports/STRATEGY_LOSS_ROOT_CAUSE_2026-12-11.md) |
+| `3.5.0-trend-pullback` | Trend Pullback with a 10% rise rule and 4 positions | Replaced by `3.5.1` for more trades with similar profit; ran about two hours and never opened a position | [Market uptrend](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md) |
+
+Removed exit rules, for the same reasons: the 2.5 × 4h ATR trailing stop, the XSMOM net-profit
+floor, the one-time 50% partial profit take at +1% (`PARTIAL_PROFIT_TAKE`) and the XSMOM
+daily rebalance clock (`XSMOM_REBALANCE_CLOCK_MODE`, table
+`AI_Crypto_Bot_Strategy_Rebalance_State`, which stays in the database but is no longer used).
+
+## Rejected ideas (never implemented)
+
+### Buying because the market or a coin is rising
+
+Every variant lost in at least one of the two years. Source:
+[market uptrend report](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md), unless noted.
+
+| Idea | 2025 | 2026 |
+|---|---|---|
+| Relative-strength leaders (3-day return ≥5%, breadth ≥50%, 5% trail) | −€447, PF 0.66 | −€462, PF 0.67 |
+| Same, breadth ≥60% | −€322, PF 0.73 | −€257, PF 0.79 |
+| Majors trend ride (1h EMA20/50 cross, turnover ≥€2M) | −€356, PF 0.62 | −€237, PF 0.65 |
+| Bitcoin regime flip, buy the strongest coins | −€827, PF 0.46 | −€637, PF 0.56 |
+| 48-hour high on 2× volume | −€233, PF 0.78 | −€380, PF 0.65 |
+| Same, 3× volume, 5% trail | −€49, PF 0.95 | −€448, PF 0.54 |
+| Daily trend following (20-day high, BTC above 50-day average, 12% trail) | −€490, PF 0.41 | +€165, PF 1.18 |
+| Daily trend following, best of 7 variants (10-day high) | −€453, PF 0.53 | +€296, PF 1.28 |
+| Breakout above the 24–168-hour high with a volume spike, 216 variants ([Trend Pullback](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md)) | PF 0.8–1.1 | none positive in both years |
+| Cross-sectional momentum rotation, 2,560 configurations ([Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md)) | −€8.4 per 10 days on average | the BTC-filtered variant traded too rarely |
+
+Re-test only if: a different data source shows trend persistence after costs, or costs drop
+well below 0.7% per round trip.
+
+### Buying a dip without all of Trend Pullback's parts
+
+| Idea | Result | Source |
+|---|---|---|
+| Any coin above its daily EMA20 with RSI ≤35, breadth ≥50% | 2025 −€181 (PF 0.54), 2026 −€37 (PF 0.87) | Market uptrend |
+| Deep oversold (RSI ≤25), exit when RSI recovers | 2025 −€16, 2026 +€14 on 12 trades | Market uptrend |
+| Trend Pullback without the Bitcoin filter | 2025 −€212 (PF 0.71), 2026 −€52 (PF 0.91) | Market uptrend |
+| Trend Pullback with an RSI-recovery exit instead of the trail | 2025 +€149, 2026 −€43 | Market uptrend |
+| Pullback without a market filter | 1 of 432 variants positive in both years | Trend Pullback |
+| Pullback with RSI up to 40–42 | mostly negative; RSI ≤40 on 3.5.1: +€11 over two years, PF 0.96–1.08 | Trend Pullback, Market uptrend |
+| Trend Pullback with a 3% or 6% trailing stop | 3%: 2025 −€15.69; 6%: 2026 −€11.85 | Trend Pullback |
+| Trend Pullback with a 5% trailing stop on 3.5.1 | +€63 over two years (3.5.1: +€310) | Market uptrend |
+| Trend Pullback with 6 positions, or a 7% rise rule | lower total than 3.5.1 (+€282, +€248) | Market uptrend |
+| 1h pullback in an uptrend (EMA50 > EMA200, 2–5% target) | test PF 1.03, flat | [Range research](reports/RANGE_STRATEGY_RESEARCH_AND_DASHBOARD_FIXES_2026-12-13.md) |
+
+Re-test only if: a new filter is added that is not just another RSI, trail or rise threshold.
+
+### Short-horizon patterns
+
+| Idea | Result | Source |
+|---|---|---|
+| Breakouts, pumps, volume spikes, RSI(2), Bollinger lows, small dips (about 60 entry patterns, 51 markets, one year of 15m data) | all negative after costs | [Deep Dip](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md) |
+| Capitulation bounce, volume breakout, RS pullback, market flush, laggard reversion | negative over history, or positive in the last 10 days only by chance | [Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md) |
+| Fast 1h-shock version of Deep Dip | only 21% of settings profitable on the unseen year | Deep Dip |
+| Deep Dip at a 13% or 15% drop | flat to negative in the real engine (13% over 12 h: 2025 −€87) | Deep Dip |
+| Deep Dip without the breadth guard (≤6 coins at once) | 2025 −€18 on 30 trades | Deep Dip |
+| Mean reversion at RSI <30 on 15m | live loss, see `3.1.0-meanrev-15m` above | Mean Reversion |
+| Volume + positive momentum BUY filter (V2 `2.1.0`) | in-sample only: 6 of 14 trades kept; no out-of-sample evidence; V2 is retired | [Filter experiment](reports/VOLUME_POSITIVE_MOMENTUM_ENTRY_FILTER_EXPERIMENT.md) |
+
+Re-test only if: per-side costs fall clearly below 0.25% + 0.10%. Patterns that hold
+positions for minutes or a few hours rarely move enough to pay a 0.7% round trip.
+
+### Range and grid trading
+
+No configuration was positive out of sample: 1,296 range-rebound combinations with 0
+positive in both halves (also at 0.15% per side), and a long-only multi-level grid lost
+1.2–1.4% of grid capital per 14 days. Source:
+[range research](reports/RANGE_STRATEGY_RESEARCH_AND_DASHBOARD_FIXES_2026-12-13.md).
+
+Re-test only if: the history contains a long sideways period, and the paper engine can
+model limit-order (maker) fills.
+
+## Lessons for the next research round
+
+- Validate with a replay of the real engine. The simplified model was too optimistic at
+  lower Deep Dip thresholds and differed on Trend Pullback.
+- Test two separate years. A strategy that only works in the year its rules came from is
+  usually a fit to noise.
+- The edge in this market lies in large, rare moves: crashes, deep dips, and dips inside a
+  strong trend. Frequent small trades lose to costs.
+- More activity is not more profit. Raising Trend Pullback's trade count through RSI ≤40
+  turned +€310 into +€11.
+- Research scripts that reproduce the active strategies live in `research-engine/scripts/`
+  (`crash-rebound/`, `deep-dip/`, `trend-pullback/`, `market-uptrend/`).

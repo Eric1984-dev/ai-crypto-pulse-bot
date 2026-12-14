@@ -5,8 +5,7 @@ import {
   createPaperTradingService,
   PAPER_TRADING_RULES,
   createTradeIdempotencyKey,
-  createPositionExitIdempotencyKey,
-  createPositionPartialProfitIdempotencyKey
+  createPositionExitIdempotencyKey
 } from "../src/services/paper-trading-service.mjs";
 import { PAPER_STRATEGIES } from "../src/services/paper-strategy-engine.mjs";
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
@@ -15,7 +14,9 @@ const NOW = new Date("2026-01-01T12:00:00.000Z");
 const PORTFOLIO_ID = "00000000-0000-4000-8000-000000000001";
 const DECISION_ID = "00000000-0000-4000-8000-000000000002";
 const SYMBOL = "BTC-EUR";
-const EMA_VERSION = PAPER_STRATEGIES[0].version;
+// Deep Dip is the default test strategy: no extra entry rules and the regular cooldowns.
+const DEFAULT_VERSION = "3.4.0-deep-dip";
+const DEFAULT_STRATEGY = PAPER_STRATEGIES.find(({ version }) => version === DEFAULT_VERSION);
 
 function makeDecision(overrides = {}) {
   return {
@@ -25,40 +26,8 @@ function makeDecision(overrides = {}) {
     confidence: "90",
     indicators: {},
     created_at: NOW,
-    strategy_name: PAPER_STRATEGIES[0].name,
-    strategy_version: EMA_VERSION,
-    ...overrides
-  };
-}
-
-function makeInventoryScalperDecision(overrides = {}) {
-  return makeDecision({
-    strategy_name: "CryptoPulse Inventory Scalper 5m",
-    strategy_version: "3.2.0-inventory-scalper",
-    indicators: { stopPrice: 99.8 },
-    ...overrides
-  });
-}
-
-function makeInventoryScalperPosition(symbol, index, overrides = {}) {
-  return {
-    id: `00000000-0000-4000-8000-${String(index + 300).padStart(12, "0")}`,
-    symbol,
-    amount: "1",
-    entry_price: "100",
-    entry_cost_basis: "100",
-    current_price: "100",
-    unrealized_pnl: "0",
-    high_water_price: "100",
-    trailing_stop_price: null,
-    target_price: "101.2",
-    stop_price: "99.5",
-    expiry_timestamp: new Date(NOW.getTime() + 30 * 60 * 1000),
-    target_net_profit_pct: "0.5",
-    strategy_version: "3.2.0-inventory-scalper",
-    profit_partial_taken: false,
-    created_at: NOW,
-    last_exit_checked_at: NOW,
+    strategy_name: DEFAULT_STRATEGY.name,
+    strategy_version: DEFAULT_VERSION,
     ...overrides
   };
 }
@@ -101,8 +70,8 @@ function makeRepository(overrides = {}) {
       confidence: "90",
       indicators: {},
       created_at: NOW,
-      strategy_name: PAPER_STRATEGIES[0].name,
-      strategy_version: EMA_VERSION
+      strategy_name: DEFAULT_STRATEGY.name,
+      strategy_version: DEFAULT_VERSION
     }],
     recordPaperExecutionAttempt: async (_client, attempt) => {
       auditAttempts.push(attempt);
@@ -131,7 +100,6 @@ function makeRepository(overrides = {}) {
     refreshPortfolioState: async () => Object.freeze({ ...state }),
     listExistingTradeKeys: async () => new Map(),
     listCooldowns: async () => new Map(),
-    listInventoryScalperDailyEntryCounts: async () => new Map(),
     quoteBuy: async () => ({
       amount: "1",
       execution_price: "100.1",
@@ -160,11 +128,6 @@ function makeRepository(overrides = {}) {
         high_water_price: buyInput.marketPrice,
         trailing_stop_price: null,
         strategy_version: buyInput.strategyVersion,
-        target_price: buyInput.positionMetadata?.targetPrice ?? null,
-        stop_price: buyInput.positionMetadata?.stopPrice ?? null,
-        expiry_timestamp: buyInput.positionMetadata?.expiryTimestamp ?? null,
-        target_net_profit_pct: buyInput.positionMetadata?.targetNetProfitPct ?? null,
-        profit_partial_taken: false,
         created_at: NOW,
         last_exit_checked_at: NOW
       });
@@ -197,16 +160,6 @@ function makeRepository(overrides = {}) {
         tradeId: "00000000-0000-4000-8000-000000000011"
       });
     },
-    insertPartialSell: async (_client, partialInput) => {
-      calls.push("partial-sell");
-      return Object.freeze({
-        availableBalance: "10050",
-        portfolioValue: "10100",
-        openPositions: positions.length,
-        tradeId: "00000000-0000-4000-8000-000000000013",
-        partialInput
-      });
-    },
     setEmergencyStop: async () => calls.push("emergency-stop"),
     updateStatusInTransaction: async (_client, { status }) => {
       calls.push(`status:${status}`);
@@ -220,8 +173,8 @@ function makeRepository(overrides = {}) {
     const listLatestDecisions = repository.listLatestDecisions;
     repository.listLatestDecisions = async (...args) => (await listLatestDecisions(...args))
       .map((decision) => ({
-        strategy_name: PAPER_STRATEGIES[0].name,
-        strategy_version: EMA_VERSION,
+        strategy_name: DEFAULT_STRATEGY.name,
+        strategy_version: DEFAULT_VERSION,
         indicators: {},
         ...decision
       }));
@@ -230,8 +183,7 @@ function makeRepository(overrides = {}) {
     const listOpenPositions = repository.listOpenPositions;
     repository.listOpenPositions = async (...args) => (await listOpenPositions(...args))
       .map((position) => ({
-        strategy_version: EMA_VERSION,
-        profit_partial_taken: false,
+        strategy_version: DEFAULT_VERSION,
         last_exit_checked_at: new Date(NOW.getTime() - 5 * 60 * 1000),
         created_at: new Date(NOW.getTime() - 60 * 60 * 1000),
         ...position
@@ -253,65 +205,9 @@ function makeService(repository, logs = [], tradeNotifier = null) {
   });
 }
 
-test("mean-reversion BUY decisions are rejected because its portfolio reserve is zero", async () => {
-  assert.equal(PAPER_TRADING_RULES.meanRevPortfolioReserve, 0);
-  const portfolioState = {
-    startingBalance: "2000",
-    availableBalance: "2000",
-    portfolioValue: "2000",
-    peakValue: "2000",
-    dailyStartValue: "2000",
-    openPositions: 0
-  };
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeDecision({
-      strategy_name: PAPER_STRATEGIES[3].name,
-      strategy_version: PAPER_STRATEGIES[3].version
-    })],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "100",
-      volume: "6000",
-      bid: "99.95",
-      ask: "100.05",
-      captured_at: new Date(NOW.getTime() - 5 * 1000)
-    }],
-    refreshPortfolioState: async () => portfolioState
-  });
 
-  const result = await makeService(repository).run();
 
-  assert.equal(result.tradesExecuted, 0);
-  assert.equal(repository.auditAttempts[0].outcome, "SKIPPED");
-  assert.equal(repository.auditAttempts[0].reasonCode, "MEANREV_BUDGET_EXHAUSTED");
-  assert.deepEqual(repository.calls, []);
-});
-
-test("mean-reversion skips execution when its market quote is older than fifteen seconds", async () => {
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeDecision({
-      strategy_name: PAPER_STRATEGIES[3].name,
-      strategy_version: PAPER_STRATEGIES[3].version
-    })],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "100",
-      volume: "6000",
-      bid: "99.95",
-      ask: "100.05",
-      captured_at: new Date(NOW.getTime() - 15_001)
-    }]
-  });
-
-  const result = await makeService(repository).run();
-
-  assert.equal(result.tradesExecuted, 0);
-  assert.equal(repository.auditAttempts[0].outcome, "SKIPPED");
-  assert.equal(repository.auditAttempts[0].reasonCode, "STALE_MARKET_DATA");
-  assert.deepEqual(repository.calls, []);
-});
-
-test("regular strategies can use the full balance now that the mean-reversion reserve is zero", async () => {
+test("strategies can use the full available balance within the shared entry budget", async () => {
   let quoteInput;
   const portfolioState = {
     startingBalance: "2000",
@@ -343,82 +239,7 @@ test("regular strategies can use the full balance now that the mean-reversion re
   assert.equal(quoteInput.feeRate, 0.0025);
 });
 
-test("mean-reversion rechecks live turnover and spread before paper execution", async () => {
-  const portfolioState = {
-    startingBalance: "2000",
-    availableBalance: "2000",
-    portfolioValue: "2000",
-    peakValue: "2000",
-    dailyStartValue: "2000",
-    openPositions: 0
-  };
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeDecision({
-      strategy_name: PAPER_STRATEGIES[3].name,
-      strategy_version: PAPER_STRATEGIES[3].version
-    })],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "100",
-      volume: "5000",
-      bid: "99.95",
-      ask: "100.05",
-      captured_at: NOW
-    }],
-    refreshPortfolioState: async () => portfolioState
-  });
 
-  const result = await makeService(repository).run();
-
-  assert.equal(result.tradesExecuted, 0);
-  assert.equal(repository.auditAttempts[0].reasonCode, "MEANREV_MARKET_FILTER");
-});
-
-test("mean-reversion cannot open a third position", async () => {
-  const portfolioState = {
-    startingBalance: "2000",
-    availableBalance: "1100",
-    portfolioValue: "2000",
-    peakValue: "2000",
-    dailyStartValue: "2000",
-    openPositions: 2
-  };
-  const openPositions = ["ETH-EUR", "XRP-EUR"].map((symbol, index) => ({
-    id: `00000000-0000-4000-8000-00000000000${index + 3}`,
-    symbol,
-    amount: "4.48",
-    entry_price: "100.25",
-    current_price: "100",
-    unrealized_pnl: "-1",
-    high_water_price: "100",
-    trailing_stop_price: null,
-    strategy_version: PAPER_STRATEGIES[3].version,
-    profit_partial_taken: false,
-    last_exit_checked_at: new Date(NOW.getTime() - 5 * 60 * 1000),
-    created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
-  }));
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeDecision({
-      strategy_name: PAPER_STRATEGIES[3].name,
-      strategy_version: PAPER_STRATEGIES[3].version
-    })],
-    listOpenPositions: async () => openPositions,
-    listMarketData: async () => ["BTC-EUR", "ETH-EUR", "XRP-EUR"].map((symbol) => ({
-      symbol,
-      price: "100",
-      volume: "6000",
-      bid: "99.95",
-      ask: "100.05",
-      captured_at: NOW
-    })),
-    refreshPortfolioState: async () => portfolioState
-  });
-
-  const result = await makeService(repository).run();
-
-  assert.equal(result.tradesExecuted, 0);
-  assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
-});
 
 test("exit-only paper pass evaluates open positions without loading decisions or opening positions", async () => {
   const position = {
@@ -431,8 +252,7 @@ test("exit-only paper pass evaluates open positions without loading decisions or
     unrealized_pnl: "0",
     high_water_price: "100",
     trailing_stop_price: null,
-    strategy_version: EMA_VERSION,
-    profit_partial_taken: false,
+    strategy_version: DEFAULT_VERSION,
     last_exit_checked_at: new Date(NOW.getTime() - 60_000),
     created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
   };
@@ -461,35 +281,6 @@ test("exit-only paper pass evaluates open positions without loading decisions or
   assert.deepEqual(repository.calls, []);
 });
 
-test("exit-only paper pass accepts 1h candles for Inventory Scalper regime checks", async () => {
-  const position = makeInventoryScalperPosition(SYMBOL, 0);
-  const repository = makeRepository({
-    listLatestDecisions: async () => {
-      throw new Error("exit-only pass must not load AI decisions");
-    },
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "100",
-      captured_at: NOW
-    }],
-    listPositionExitCandles: async () => [{
-      symbol: SYMBOL,
-      interval: "1h",
-      open: "100",
-      high: "101",
-      low: "99",
-      close: "100",
-      timestamp: new Date(NOW.getTime() - 60 * 60 * 1000)
-    }]
-  });
-
-  const result = await makeService(repository).run({ exitOnly: true });
-
-  assert.equal(result.status, "COMPLETED");
-  assert.equal(result.automaticExits, 0);
-  assert.deepEqual(result.openPositions.map(({ symbol }) => symbol), [SYMBOL]);
-});
 
 test("position-symbol lookup reports only open system-portfolio markets", async () => {
   const repository = makeRepository({
@@ -505,20 +296,6 @@ test("position-symbol lookup reports only open system-portfolio markets", async 
     symbols: ["BTC-EUR", "ETH-EUR"]
   });
 });
-
-function makeExitCandles() {
-  const intervalMs = CANDLE_INTERVAL_MS["4h"];
-  const latestStart = Math.floor(NOW.getTime() / intervalMs) * intervalMs - intervalMs;
-  return Array.from({ length: 15 }, (_, index) => ({
-    symbol: SYMBOL,
-    interval: "4h",
-    open: "100",
-    high: "101",
-    low: "99",
-    close: "100",
-    timestamp: new Date(latestStart - (14 - index) * intervalMs)
-  }));
-}
 
 test("paper trading config requires a distinct writer identity", () => {
   const config = {
@@ -551,8 +328,8 @@ test("BUY decisions at confidence 70 execute without a timeframe-alignment gate"
     confidence: "70",
     indicators: { directionalAlignment: false },
     created_at: NOW,
-    strategy_name: PAPER_STRATEGIES[0].name,
-    strategy_version: EMA_VERSION,
+    strategy_name: DEFAULT_STRATEGY.name,
+    strategy_version: DEFAULT_VERSION,
     analysis_run_id: analysisRunId,
     market_price: "100",
     market_snapshot_at: NOW,
@@ -602,7 +379,7 @@ test("executed BUY notifications are sent after the paper-trading transaction co
         tradeId: "00000000-0000-4000-8000-000000000010",
         side: "BUY",
         symbol: SYMBOL,
-        strategyVersion: EMA_VERSION,
+        strategyVersion: DEFAULT_VERSION,
         executionPrice: "100.1",
         quantity: "1",
         executionReason: "AI_DECISION"
@@ -745,16 +522,16 @@ test("paper trading does not evaluate shadow-exit variants alongside its active 
   assert.equal(shadowEvaluations, 0);
 });
 
-test("ATR ratchet closes one position after a pullback and records an automatic SELL", async () => {
+test("the hard stop closes one position and records an automatic SELL", async () => {
   const position = {
     id: "00000000-0000-4000-8000-000000000003",
     symbol: SYMBOL,
     amount: "1",
     entry_price: "100.35025",
     entry_cost_basis: "100.35025",
-    current_price: "110",
-    unrealized_pnl: "9.64975",
-    high_water_price: "110",
+    current_price: "100",
+    unrealized_pnl: "-0.35025",
+    high_water_price: "100",
     trailing_stop_price: null
   };
   let sellInput;
@@ -762,10 +539,9 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     listOpenPositions: async () => [position],
     listMarketData: async () => [{
       symbol: SYMBOL,
-      price: "104",
+      price: "84",
       captured_at: NOW
     }],
-    listPositionExitCandles: async () => makeExitCandles(),
     insertSell: async (_client, input) => {
       sellInput = input;
       repository.calls.push("sell");
@@ -786,7 +562,7 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
   assert.equal(result.automaticExits, 1);
   assert.equal(result.tradesExecuted, 1);
   assert.equal(sellInput.decisionId, null);
-  assert.equal(sellInput.executionReason, "ATR_TRAILING_EXIT");
+  assert.equal(sellInput.executionReason, "MAX_POSITION_LOSS_EXIT");
   assert.equal(repository.auditAttempts[0].action, "BUY");
   assert.equal(repository.auditAttempts[0].outcome, "SKIPPED");
   assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
@@ -801,263 +577,18 @@ test("ATR ratchet closes one position after a pullback and records an automatic 
     tradeId: "00000000-0000-4000-8000-000000000012",
     side: "SELL",
     symbol: SYMBOL,
-    strategyVersion: EMA_VERSION,
+    strategyVersion: DEFAULT_VERSION,
     executionPrice: "99.9",
     quantity: "2",
     realizedPnl: "-0.5",
-    executionReason: "ATR_TRAILING_EXIT"
+    executionReason: "MAX_POSITION_LOSS_EXIT"
   }]);
 });
 
-test("a one-time 50% partial profit take closes half and records an automatic SELL", async () => {
-  const position = {
-    id: "00000000-0000-4000-8000-000000000003",
-    symbol: SYMBOL,
-    amount: "1",
-    entry_price: "100.35025",
-    entry_cost_basis: "100.35025",
-    current_price: "100.35025",
-    unrealized_pnl: "0",
-    high_water_price: "100.35025",
-    trailing_stop_price: null,
-    strategy_version: EMA_VERSION,
-    profit_partial_taken: false
-  };
-  let sellInput;
-  let quoteInput;
-  const notifications = [];
-  const repository = makeRepository({
-    listLatestDecisions: async () => [],
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "102",
-      captured_at: NOW
-    }],
-    quoteSell: async (_client, input) => {
-      quoteInput = input;
-      return {
-        amount: input.amount,
-        execution_price: "101.898",
-        fee: "0.1273725",
-        slippage: "0.051",
-        net_proceeds: "50.82",
-        realized_pnl: "0.644875"
-      };
-    },
-    insertPartialSell: async (_client, input) => {
-      sellInput = input;
-      return {
-        availableBalance: "10050",
-        portfolioValue: "10100",
-        openPositions: 1,
-        tradeId: "00000000-0000-4000-8000-000000000014"
-      };
-    }
-  });
 
-  const result = await makeService(repository, [], async (trade) => {
-    notifications.push(trade);
-  }).run();
 
-  assert.equal(result.partialProfitTakes, 1);
-  assert.equal(result.automaticExits, 0);
-  assert.equal(result.tradesExecuted, 1);
-  assert.equal(quoteInput.amount, "0.500000000000");
-  assert.equal(quoteInput.entryCostBasis, "50.175125000000");
-  assert.equal(sellInput.remainingAmount, "0.500000000000");
-  assert.equal(sellInput.idempotencyKey,
-    createPositionPartialProfitIdempotencyKey(PORTFOLIO_ID, position.id));
-  assert.deepEqual(result.openPositions, [{
-    id: position.id,
-    symbol: SYMBOL,
-    strategyVersion: EMA_VERSION
-  }]);
-  assert.equal(notifications[0].executionReason, "PARTIAL_PROFIT_TAKE");
-  assert.equal(notifications[0].quantity, "0.500000000000");
-  assert.equal(notifications[0].realizedPnl, "0.644875");
-});
 
-test("a delayed partial-profit candle waits for fresh market data without advancing its cursor", async () => {
-  const position = {
-    id: "00000000-0000-4000-8000-000000000003",
-    symbol: SYMBOL,
-    amount: "1",
-    entry_price: "100.35025",
-    entry_cost_basis: "100.35025",
-    current_price: "100.35025",
-    unrealized_pnl: "0",
-    high_water_price: "100.35025",
-    trailing_stop_price: null,
-    strategy_version: EMA_VERSION,
-    profit_partial_taken: false,
-    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
-  };
-  let exitStateUpdates = 0;
-  let partialSells = 0;
-  const repository = makeRepository({
-    listLatestDecisions: async () => [],
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "102",
-      captured_at: new Date(NOW.getTime() - 20 * 60 * 1000)
-    }],
-    listPositionExitCandles: async () => [{
-      symbol: SYMBOL,
-      interval: "1m",
-      open: "100",
-      high: "102",
-      low: "99",
-      close: "100",
-      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
-    }],
-    updatePositionExitState: async () => {
-      exitStateUpdates += 1;
-    },
-    insertPartialSell: async () => {
-      partialSells += 1;
-    }
-  });
 
-  const result = await makeService(repository).run();
-
-  assert.equal(result.partialProfitTakes, 0);
-  assert.equal(exitStateUpdates, 0);
-  assert.equal(partialSells, 0);
-});
-
-test("a delayed partial-profit trigger is not filled below its target", async () => {
-  const position = {
-    id: "00000000-0000-4000-8000-000000000003",
-    symbol: SYMBOL,
-    amount: "1",
-    entry_price: "100.35025",
-    entry_cost_basis: "100.35025",
-    current_price: "100.35025",
-    unrealized_pnl: "0",
-    high_water_price: "100.35025",
-    trailing_stop_price: null,
-    strategy_version: EMA_VERSION,
-    profit_partial_taken: false,
-    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
-  };
-  let sellInput;
-  let savedExitState;
-  const repository = makeRepository({
-    listLatestDecisions: async () => [],
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "101",
-      captured_at: NOW
-    }],
-    listPositionExitCandles: async () => [{
-      symbol: SYMBOL,
-      interval: "1m",
-      open: "100",
-      high: "102",
-      low: "99",
-      close: "100",
-      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
-    }],
-    updatePositionExitState: async (_client, exitState) => {
-      savedExitState = exitState;
-      return exitState;
-    },
-    insertPartialSell: async (_client, input) => {
-      sellInput = input;
-      return {};
-    }
-  });
-
-  const result = await makeService(repository).run();
-
-  assert.equal(result.partialProfitTakes, 0);
-  assert.equal(sellInput, undefined);
-  assert.equal(savedExitState.lastExitCheckedAt,
-    new Date(NOW.getTime() - 21 * 60 * 1000).toISOString());
-});
-
-test("a delayed Inventory Scalper target waits when the fresh mark is below target", async () => {
-  const position = makeInventoryScalperPosition(SYMBOL, 0, {
-    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
-  });
-  let sellInput;
-  const logs = [];
-  const repository = makeRepository({
-    listLatestDecisions: async () => [],
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "101",
-      captured_at: NOW
-    }],
-    listPositionExitCandles: async () => [{
-      symbol: SYMBOL,
-      interval: "1m",
-      open: "100.9",
-      high: "101.3",
-      low: "100.8",
-      close: "101.1",
-      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
-    }],
-    insertSell: async (_client, input) => {
-      sellInput = input;
-      return {};
-    }
-  });
-
-  const result = await makeService(repository, logs).run();
-
-  assert.equal(result.automaticExits, 0);
-  assert.equal(sellInput, undefined);
-  assert.equal(repository.exitEvaluations[0].outcome, "SKIPPED");
-  assert.equal(repository.exitEvaluations[0].reasonCode, "FRESH_MARK_BELOW_TARGET");
-  assert.equal(repository.exitEvaluations[0].exitPrice, "101");
-  assert.equal(logs.some((entry) => entry.event === "paper_position_exit_skipped"
-    && entry.reason === "FRESH_MARK_BELOW_TARGET"), true);
-});
-
-test("a delayed Inventory Scalper stop still exits at the fresh mark", async () => {
-  const position = makeInventoryScalperPosition(SYMBOL, 0, {
-    last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000)
-  });
-  let sellInput;
-  const repository = makeRepository({
-    listLatestDecisions: async () => [],
-    listOpenPositions: async () => [position],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "99.3",
-      captured_at: NOW
-    }],
-    listPositionExitCandles: async () => [{
-      symbol: SYMBOL,
-      interval: "1m",
-      open: "99.8",
-      high: "100.2",
-      low: "99.4",
-      close: "99.6",
-      timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
-    }],
-    insertSell: async (_client, input) => {
-      sellInput = input;
-      return {
-        availableBalance: "10000",
-        portfolioValue: "10000",
-        openPositions: 0,
-        tradeId: "00000000-0000-4000-8000-000000000015"
-      };
-    }
-  });
-
-  const result = await makeService(repository).run();
-
-  assert.equal(result.automaticExits, 1);
-  assert.equal(sellInput.executionReason, "INVENTORY_SCALPER_HARD_STOP_EXIT");
-  assert.equal(sellInput.marketPrice, "99.3");
-});
 
 test("a delayed one-minute stop uses the current fresh mark instead of its historical candle open", async () => {
   const position = {
@@ -1069,18 +600,18 @@ test("a delayed one-minute stop uses the current fresh mark instead of its histo
     current_price: "110",
     unrealized_pnl: "19.2995",
     high_water_price: "110",
-    trailing_stop_price: "105",
-    strategy_version: EMA_VERSION,
+    trailing_stop_price: null,
+    strategy_version: DEFAULT_VERSION,
     last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000),
     created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
   };
   const staleTriggerCandle = {
     symbol: SYMBOL,
     interval: "1m",
-    open: "104",
-    high: "104",
-    low: "104",
-    close: "104",
+    open: "84",
+    high: "84",
+    low: "84",
+    close: "84",
     timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
   };
   let sellInput;
@@ -1089,13 +620,10 @@ test("a delayed one-minute stop uses the current fresh mark instead of its histo
     listOpenPositions: async () => [position],
     listMarketData: async () => [{
       symbol: SYMBOL,
-      price: "104.8",
+      price: "84.8",
       captured_at: NOW
     }],
-    listPositionExitCandles: async () => [
-      staleTriggerCandle,
-      ...makeExitCandles()
-    ],
+    listPositionExitCandles: async () => [staleTriggerCandle],
     quoteSell: async (_client, input) => {
       quotedMarketPrice = input.marketPrice;
       return {
@@ -1118,8 +646,8 @@ test("a delayed one-minute stop uses the current fresh mark instead of its histo
   const result = await makeService(repository).run();
 
   assert.equal(result.automaticExits, 1);
-  assert.equal(quotedMarketPrice, "104.8");
-  assert.equal(sellInput.marketPrice, "104.8");
+  assert.equal(quotedMarketPrice, "84.8");
+  assert.equal(sellInput.marketPrice, "84.8");
   assert.equal(
     new Date(repository.exitEvaluations[0].triggerCandleAt).toISOString(),
     staleTriggerCandle.timestamp.toISOString()
@@ -1136,18 +664,18 @@ test("a delayed one-minute stop waits without advancing its cursor when market d
     current_price: "110",
     unrealized_pnl: "19.2995",
     high_water_price: "110",
-    trailing_stop_price: "105",
-    strategy_version: EMA_VERSION,
+    trailing_stop_price: null,
+    strategy_version: DEFAULT_VERSION,
     last_exit_checked_at: new Date(NOW.getTime() - 22 * 60 * 1000),
     created_at: new Date(NOW.getTime() - 60 * 60 * 1000)
   };
   const staleTriggerCandle = {
     symbol: SYMBOL,
     interval: "1m",
-    open: "104",
-    high: "104",
-    low: "104",
-    close: "104",
+    open: "84",
+    high: "84",
+    low: "84",
+    close: "84",
     timestamp: new Date(NOW.getTime() - 21 * 60 * 1000)
   };
   let exitStateUpdates = 0;
@@ -1155,13 +683,10 @@ test("a delayed one-minute stop waits without advancing its cursor when market d
     listOpenPositions: async () => [position],
     listMarketData: async () => [{
       symbol: SYMBOL,
-      price: "104.8",
+      price: "84.8",
       captured_at: new Date(NOW.getTime() - 20 * 60 * 1000)
     }],
-    listPositionExitCandles: async () => [
-      staleTriggerCandle,
-      ...makeExitCandles()
-    ],
+    listPositionExitCandles: async () => [staleTriggerCandle],
     updatePositionExitState: async () => {
       exitStateUpdates += 1;
     }
@@ -1174,7 +699,7 @@ test("a delayed one-minute stop waits without advancing its cursor when market d
   assert.equal(repository.calls.includes("sell"), false);
 });
 
-test("the five-percent net-loss stop closes a position without valid ATR candles", async () => {
+test("a retired-version position falls back to the five-percent net-loss stop", async () => {
   const position = {
     id: "00000000-0000-4000-8000-000000000003",
     symbol: SYMBOL,
@@ -1184,7 +709,8 @@ test("the five-percent net-loss stop closes a position without valid ATR candles
     current_price: "100.35025",
     unrealized_pnl: "0",
     high_water_price: "100.35025",
-    trailing_stop_price: null
+    trailing_stop_price: null,
+    strategy_version: "3.1.0-ema-1h"
   };
   let sellInput;
   const repository = makeRepository({
@@ -1212,58 +738,6 @@ test("the five-percent net-loss stop closes a position without valid ATR candles
   assert.equal(sellInput.decisionId, null);
 });
 
-test("missing ATR history does not create a new exit, but an existing stop remains active", async (t) => {
-  const basePosition = {
-    id: "00000000-0000-4000-8000-000000000003",
-    symbol: SYMBOL,
-    amount: "1",
-    entry_price: "100",
-    entry_cost_basis: "100",
-    current_price: "110",
-    unrealized_pnl: "10",
-    high_water_price: "110",
-    trailing_stop_price: null
-  };
-
-  await t.test("missing candles preserve the open position", async () => {
-    const logs = [];
-    const repository = makeRepository({
-      listOpenPositions: async () => [basePosition],
-      listMarketData: async () => [{
-        symbol: SYMBOL,
-        price: "106",
-        captured_at: NOW
-      }]
-    });
-
-    const result = await makeService(repository, logs).run();
-
-    assert.equal(result.automaticExits, 0);
-    assert.equal(repository.calls.includes("sell"), false);
-    assert.ok(logs.some(({ event, reason }) =>
-      event === "paper_position_exit_atr_data_quality"
-        && reason === "INSUFFICIENT_4H_CANDLES"));
-  });
-
-  await t.test("a previously persisted stop triggers without fresh ATR", async () => {
-    const repository = makeRepository({
-      listOpenPositions: async () => [{
-        ...basePosition,
-        trailing_stop_price: "107"
-      }],
-      listMarketData: async () => [{
-        symbol: SYMBOL,
-        price: "106",
-        captured_at: NOW
-      }]
-    });
-
-    const result = await makeService(repository).run();
-
-    assert.equal(result.automaticExits, 1);
-    assert.deepEqual(repository.calls, ["sell"]);
-  });
-});
 
 test("multiple decisions retain drawdown baselines after partial trade-state updates", async () => {
   const secondDecisionId = "00000000-0000-4000-8000-000000000004";
@@ -1486,7 +960,6 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
     ["loss cooldown within 24 hours", "COOLDOWN_ACTIVE", {
       listCooldowns: async () => ({
         all: new Map(),
-        meanRev: new Map(),
         lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 23 * 60 * 60 * 1000)]])
       })
     }],
@@ -1520,14 +993,14 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
         unrealized_pnl: "0",
         high_water_price: "100",
         trailing_stop_price: null,
-        strategy_version: PAPER_STRATEGIES[1].version
+        strategy_version: "3.5.1-trend-pullback"
       }]
     }],
-    ["three-position strategy cap", "STRATEGY_POSITION_LIMIT", {
+    ["strategy position cap", "STRATEGY_POSITION_LIMIT", {
       listLatestDecisions: async () => [makeDecision({
         symbol: "ZZZ-EUR"
       })],
-      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR"].map((symbol, index) => ({
+      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"].map((symbol, index) => ({
         id: `00000000-0000-4000-8000-${String(index + 30).padStart(12, "0")}`,
         symbol,
         amount: "1",
@@ -1537,7 +1010,7 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
         unrealized_pnl: "0",
         high_water_price: "10",
         trailing_stop_price: null,
-        strategy_version: "3.0.0-ema-4h"
+        strategy_version: DEFAULT_VERSION
       })),
       listMarketData: async (_client, symbols) =>
         symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }))
@@ -1577,95 +1050,7 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
   }
 });
 
-test("Inventory Scalper enforces its position, exposure, and UTC-day entry caps", async (t) => {
-  const cases = [
-    ["five concurrent positions", "INVENTORY_SCALPER_POSITION_LIMIT", {
-      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR"]
-        .map((symbol, index) => makeInventoryScalperPosition(symbol, index)),
-      listMarketData: async (_client, symbols) => symbols.map((symbol) => ({
-        symbol,
-        price: "100",
-        bid: "99.99",
-        ask: "100.01",
-        captured_at: NOW
-      }))
-    }],
-    ["portfolio exposure at thirty percent", "INVENTORY_SCALPER_EXPOSURE_LIMIT", {
-      listOpenPositions: async () => [makeInventoryScalperPosition("ETH-EUR", 0, {
-        amount: "30"
-      })],
-      listMarketData: async (_client, symbols) => symbols.map((symbol) => ({
-        symbol,
-        price: "100",
-        bid: "99.99",
-        ask: "100.01",
-        captured_at: NOW
-      }))
-    }],
-    ["six executed entries for the UTC day", "INVENTORY_SCALPER_DAILY_ENTRY_LIMIT", {
-      listInventoryScalperDailyEntryCounts: async () => new Map([[SYMBOL, 6]]),
-      listMarketData: async () => [{
-        symbol: SYMBOL,
-        price: "100",
-        bid: "99.99",
-        ask: "100.01",
-        captured_at: NOW
-      }]
-    }]
-  ];
 
-  for (const [name, reasonCode, overrides] of cases) {
-    await t.test(name, async () => {
-      const repository = makeRepository({
-        ...overrides,
-        listLatestDecisions: async () => [makeInventoryScalperDecision()]
-      });
-      const result = await makeService(repository).run();
-      assert.equal(result.tradesExecuted, 0);
-      assert.deepEqual(repository.calls, []);
-      assert.equal(repository.auditAttempts[0].reasonCode, reasonCode);
-      assert.equal(repository.auditAttempts[0].strategyVersion, "3.2.0-inventory-scalper");
-    });
-  }
-});
-
-test("Inventory Scalper stores a full-cost net target, hard stop, and 30-minute expiry", async () => {
-  let quoteInput;
-  const repository = makeRepository({
-    listLatestDecisions: async () => [makeInventoryScalperDecision()],
-    listMarketData: async () => [{
-      symbol: SYMBOL,
-      price: "100",
-      bid: "99.99",
-      ask: "100.01",
-      captured_at: NOW
-    }],
-    quoteBuy: async (_client, input) => {
-      quoteInput = input;
-      return {
-        amount: "1",
-        execution_price: "100.1",
-        entry_price: "100.35025",
-        cash_required: "100.35025",
-        affordable: true
-      };
-    }
-  });
-
-  const result = await makeService(repository).run();
-  const position = result.openPositions[0];
-  const metadata = repository.buyInputs[0].positionMetadata;
-  assert.equal(result.tradesExecuted, 1);
-  assert.equal(position.strategyVersion, "3.2.0-inventory-scalper");
-  assert.ok(Number(quoteInput.maxNotional) <= 1000);
-  assert.ok(Number(metadata.targetPrice) > 100.35025);
-  assert.equal(metadata.stopPrice, "99.800000000000");
-  assert.equal(metadata.targetNetProfitPct, "0.500000");
-  assert.equal(
-    new Date(metadata.expiryTimestamp).getTime() - NOW.getTime(),
-    30 * 60 * 1000
-  );
-});
 
 test("maximum open positions prevents a tenth virtual position across all strategies", async () => {
   const symbols = [
@@ -1778,7 +1163,6 @@ test("paper trading surfaces audit-write failures instead of losing attribution"
 test("a losing exit blocks a new BUY for 24 hours and then releases the market", async (t) => {
   const lossExitAgo = (hours) => async () => ({
     all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
-    meanRev: new Map(),
     lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - hours * 60 * 60 * 1000)]])
   });
 
@@ -1798,8 +1182,7 @@ test("a losing exit blocks a new BUY for 24 hours and then releases the market",
   await t.test("a repository without loss-exit data keeps the ordinary cooldown only", async () => {
     const repository = makeRepository({
       listCooldowns: async () => ({
-        all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
-        meanRev: new Map()
+        all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]])
       })
     });
     const result = await makeService(repository).run();
@@ -1808,7 +1191,7 @@ test("a losing exit blocks a new BUY for 24 hours and then releases the market",
 
   await t.test("invalid loss-exit state fails closed", async () => {
     const repository = makeRepository({
-      listCooldowns: async () => ({ all: new Map(), meanRev: new Map(), lossExit: {} })
+      listCooldowns: async () => ({ all: new Map(), lossExit: {} })
     });
     await assert.rejects(
       () => makeService(repository).run(),
@@ -1867,7 +1250,6 @@ test("Crash Rebound may hold five positions and skips only the 24-hour loss cool
       listLatestDecisions: async () => [crashDecision(SYMBOL)],
       listCooldowns: async () => ({
         all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
-        meanRev: new Map(),
         lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 3 * 60 * 60 * 1000)]])
       })
     });
@@ -1880,7 +1262,6 @@ test("Crash Rebound may hold five positions and skips only the 24-hour loss cool
       listLatestDecisions: async () => [crashDecision(SYMBOL)],
       listCooldowns: async () => ({
         all: new Map([[SYMBOL, new Date(NOW.getTime() - 10 * 60 * 1000)]]),
-        meanRev: new Map(),
         lossExit: new Map()
       })
     });
@@ -1940,7 +1321,6 @@ test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", asy
       listLatestDecisions: async () => [dipDecision(SYMBOL)],
       listCooldowns: async () => ({
         all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
-        meanRev: new Map(),
         lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 3 * 60 * 60 * 1000)]])
       })
     });

@@ -41,7 +41,7 @@ test("runtime config defaults to loopback API and disables live trading", () => 
     rateLimitMaxRequests: 60
   });
   assert.equal(config.liveTradingEnabled, false);
-  assert.equal(config.xsmomRebalanceClockMode, "legacy");
+  assert.equal("xsmomRebalanceClockMode" in config, false);
   assert.equal(config.ingestion.allowTableOwner, false);
   assert.deepEqual(config.aiAnalysis, {
     databaseUser: "",
@@ -75,16 +75,11 @@ test("runtime config preserves an explicit PostgreSQL query timeout override", (
   assert.equal(createPoolOptions(config).query_timeout, 5000);
 });
 
-test("runtime config requires explicit persistent XSMOM clock opt-in", () => {
-  assert.equal(readRuntimeConfig(validEnvironment({
-    XSMOM_REBALANCE_CLOCK_MODE: "persistent"
-  })).xsmomRebalanceClockMode, "persistent");
-  assert.throws(() => readRuntimeConfig(validEnvironment({
-    XSMOM_REBALANCE_CLOCK_MODE: "enabled"
-  })), /XSMOM_REBALANCE_CLOCK_MODE/);
-  assert.throws(() => readRuntimeConfig(validEnvironment({
-    XSMOM_REBALANCE_CLOCK_MODE: "PERSISTENT"
-  })), /XSMOM_REBALANCE_CLOCK_MODE/);
+test("runtime config ignores the retired XSMOM_REBALANCE_CLOCK_MODE setting", () => {
+  for (const value of ["persistent", "legacy", "anything"]) {
+    const config = readRuntimeConfig(validEnvironment({ XSMOM_REBALANCE_CLOCK_MODE: value }));
+    assert.equal("xsmomRebalanceClockMode" in config, false);
+  }
 });
 
 test("runtime config requires one dashboard username and a bounded bcrypt hash", () => {

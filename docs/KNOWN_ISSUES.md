@@ -2,6 +2,13 @@
 
 ## Current post-migration verification boundaries
 
+- **Retired strategy code removed (2026-12-14, not committed or deployed yet):**
+  - Only Crash Rebound 1h, Deep Dip 15m and Trend Pullback 1h have analyzers. A position of any retired version gets no strategy decision and only the 5% fallback hard stop. The paper reset left no such positions open.
+  - The database objects of the retired strategies stay in place: `AI_Crypto_Bot_Strategy_Rebalance_State`, the scalper columns on `AI_Crypto_Bot_Positions`, the retired exit reasons in the trade CHECK constraint, and the retired rows in `AI_Crypto_Bot_Strategy_Forward_Metrics`. Removing them needs an authorized migration.
+  - The dashboard keeps its labels and descriptions for retired strategy names and reason codes, so historical trades and exports still read correctly. Some decision-description branches in `js/dashboard.js` are now unreachable for new data.
+  - `XSMOM_REBALANCE_CLOCK_MODE` is ignored. It can be removed from the Pi `.env`.
+  - `raspberry-pi/tests/data-api.test.mjs` still has one failure that is unrelated to this cleanup: `exportCounts.recommendations` expects 3 and gets 2.
+  - The list of strategies that failed the criteria is in the [strategy research register](STRATEGY_RESEARCH_REGISTER.md).
 - **Trend Pullback 1h (2026-12-14, `3.5.1` since the same day):**
   - It is a trend strategy: the median trade loses about €2, and the profit depends on a few large winners. Without its three best trades the last year was −€49. The last 30 days were −€27 (3 trades).
   - It trades about 1.2 times a week on average (two replayed years) and buys nothing while BTC is below its 144-hour average. `3.5.1` (8% rise, 5 positions) was chosen over `3.5.0` for activity at equal profit; the last 30 days of its replay were −€36. Loosening the RSI level or the trailing stop removes most of the profit.
@@ -16,7 +23,7 @@
   - The strategy is idle most of the time: about 1.5 crash episodes per year in five years of data, so weeks without trades are expected.
   - The sample is small (8 episodes; 5 of 8 profitable at basket size 5).
   - A 5% daily drawdown can block entries on the crash day itself.
-  - Inactive strategies still evaluate positions they hold, so an old open position keeps its exits.
+  - Since the 2026-12-14 cleanup, retired strategies no longer evaluate positions they hold; such a position only has the 5% fallback hard stop.
   - Analytics load time on the Pi is I/O-bound (1.26M decision rows at the time of measurement). The clean reset and the smaller decision volume are expected to help, but this is not yet measured.
 
   See the [report](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md).

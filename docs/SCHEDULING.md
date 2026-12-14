@@ -13,8 +13,9 @@ does not write market snapshots; after candle ingestion and any pending position
 exit check, a snapshot-only refresh runs before AI analysis. AI analysis then
 loads its candle inputs and refreshes the snapshots again immediately before
 strategy evaluation. If this final refresh fails, analysis fails closed and
-paper execution is skipped. The Mean Reversion snapshot freshness limit is 15
-seconds. The AI log records snapshot age (average, p95, maximum) and
+paper execution is skipped. Decisions on a snapshot older than 15 minutes are
+recorded as `STALE_MARKET_DATA`; the stricter Mean Reversion (15 seconds) and
+Inventory Scalper limits were removed with those strategies on 2026-12-14. The AI log records snapshot age (average, p95, maximum) and
 stale-decision count; the cycle log records candle-ingestion and snapshot
 refresh durations. This restores data eligibility, not profitability.
 
@@ -35,10 +36,11 @@ verify that the local recovery changes are deployed. See the
 [snapshot-order fix report](./reports/STALE_MARKET_DATA_SNAPSHOT_ORDER_FIX_2026-12-09.md)
 and [candle recovery investigation](./reports/CANDLE_GAP_RETRY_AND_SCHEDULER_RECOVERY_2026-12-13.md).
 
-The local Inventory Scalper uses 5m candles refreshed by this existing
-five-minute ingestion cycle and the existing 1m exit-only monitor; it adds no
-scheduler, runtime process, or provider request path. This pilot is not active
-on the Pi until the operator applies Phase 8.27 and deploys the matching code.
+The active strategies use closed 15m and 1h candles from this five-minute
+ingestion cycle; Trend Pullback also reads the 1d trend. The 1m exit-only
+monitor checks the per-strategy hard stops. The Inventory Scalper (5m candles)
+and the daily XSMOM rebalance clock were removed on 2026-12-14; see the
+[strategy research register](STRATEGY_RESEARCH_REGISTER.md).
 
 The 156-market universe requires a separate 1m candle request per market. The
 runtime keeps checkpoint reads and writes in batches of at most five markets,

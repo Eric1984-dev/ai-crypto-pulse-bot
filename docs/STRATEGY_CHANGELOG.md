@@ -4,6 +4,34 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Code van gestopte strategieën verwijderd; onderzoeksregister (2026-12-14)
+
+Paper trading; geen nieuwe strategieversie en geen migratie. Zie het
+[rapport](reports/RETIRED_STRATEGY_CODE_CLEANUP_2026-12-14.md) en het
+[onderzoeksregister](STRATEGY_RESEARCH_REGISTER.md).
+
+- **Actief:** Crash Rebound 1h (`3.3.0-crash-rebound`), Deep Dip 15m
+  (`3.4.0-deep-dip`) en Trend Pullback 1h (`3.5.1-trend-pullback`). Hun regels
+  zijn niet gewijzigd.
+- **Verwijderd:** de code van EMA, Donchian, XSMOM (met de rebalanceklok), Mean
+  Reversion, Inventory Scalper en `3.5.0-trend-pullback`, plus de ATR-trail, de
+  XSMOM-winstvloer, de gedeeltelijke winstneming en de Mean Reversion- en
+  scalper-exits. De versienamen blijven bekend, zodat oude beslissingen en trades
+  leesbaar blijven.
+- **Exitbeleid:** `POSITION_EXIT_POLICY_V4_0_0` heeft alleen nog een harde stop
+  per strategie: 10% Crash Rebound, 15% Deep Dip, 6% Trend Pullback, anders 5%.
+  Een positie van een gestopte versie krijgt geen strategiebeslissing meer,
+  alleen de 5%-stop. Na de reset stond zo'n positie niet open.
+- **Controle:** een replay van de engine voor en na de opschoning gaf exact
+  dezelfde beslissingen (2.784 cycli, 31.054 beslissingen). 20.000 willekeurige
+  exitgevallen gaven 0 verschillen met het oude beleid.
+- **Register:** `docs/STRATEGY_RESEARCH_REGISTER.md` noemt de criteria waaraan een
+  nieuwe strategie moet voldoen, en elke gestopte of afgewezen strategie met de
+  cijfers die haar uitsloten. Lees het vóór nieuw strategieonderzoek.
+- **Terugdraaien:** de commit terugdraaien. De database is niet gewijzigd.
+
+---
+
 ### Trend Pullback 3.5.1: 8% stijging en 5 posities (2026-12-14)
 
 Paper trading; nieuwe versie `3.5.1-trend-pullback` vervangt `3.5.0-trend-pullback`.

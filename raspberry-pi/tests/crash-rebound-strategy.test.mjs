@@ -187,7 +187,7 @@ test("Crash Rebound sells on a 12% trailing stop or after 72 hours and holds oth
   assert.match(crDecision(result, "BTC-EUR").reason, /^CRASH_REBOUND_NO_TRIGGER:/);
 });
 
-test("Crash Rebound positions use a 10% hard stop without ATR or partial profit taking", () => {
+test("Crash Rebound positions use a 10% hard stop in the exit policy", () => {
   const position = {
     amount: "1",
     entry_price: "100",
@@ -202,20 +202,18 @@ test("Crash Rebound positions use a 10% hard stop without ATR or partial profit 
   const minute = (low, high = "104") => [{
     open: "100", high, low, close: "100", timestamp: new Date(NOW.getTime() - 60_000)
   }];
-  const quiet = assessPositionExit(position, "103", minute("92"), [], NOW);
+  const quiet = assessPositionExit(position, "103", minute("92"), NOW);
   assert.equal(quiet.shouldExit, false, "an 8% dip stays inside the wide crash stop");
-  assert.equal(quiet.shouldTakePartialProfit, false, "no forced half sale at +1%");
-  assert.equal(quiet.atr, null);
   assert.equal(quiet.highWaterPrice, "104.000000000000");
 
-  const stopped = assessPositionExit(position, "95", minute("89.9"), [], NOW);
+  const stopped = assessPositionExit(position, "95", minute("89.9"), NOW);
   assert.equal(stopped.shouldExit, true);
   assert.equal(stopped.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.equal(stopped.triggerSource, "1M_CANDLE");
   assert.ok(Number(stopped.exitPrice) > 90 && Number(stopped.exitPrice) < 90.4);
 });
 
-test("Crash Rebound, Deep Dip and Trend Pullback are the only active strategies; inactive strategies only manage held positions", () => {
+test("Crash Rebound, Deep Dip and Trend Pullback are the only strategies; a retired-version position gets no strategy decision", () => {
   assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip", "3.5.1-trend-pullback"]);
   const flat = Array(150).fill(100);
   const rows = [marketRow("BTC-EUR", flat), marketRow("ETH-EUR", flat), marketRow("PEPE-EUR", flat)];
@@ -229,11 +227,8 @@ test("Crash Rebound, Deep Dip and Trend Pullback are the only active strategies;
   // Trend Pullback always records its BTC-EUR regime reference row; it never trades from it.
   const nonCrashRebound = result.decisions.filter(({ strategy_version: version, symbol }) => version !== CR
     && !(version === "3.5.1-trend-pullback" && symbol === "BTC-EUR"));
-  assert.deepEqual(
-    nonCrashRebound.map(({ strategy_version: version, symbol }) => `${version}:${symbol}`),
-    ["3.1.0-ema-1h:ETH-EUR"],
-    "an inactive strategy only evaluates the position it still holds"
-  );
-  assert.notEqual(nonCrashRebound[0].decision, "BUY");
+  // Retired strategies have no analyzer any more; such a position is left to the exit
+  // policy's 5% fallback hard stop.
+  assert.deepEqual(nonCrashRebound, []);
   assert.ok(result.decisions.every(({ decision }) => decision !== "BUY"));
 });

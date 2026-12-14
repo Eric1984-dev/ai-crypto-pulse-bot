@@ -9,6 +9,5 @@ export {
   MIN_DAILY_TURNOVER_EUR,
   PAPER_STRATEGIES,
   PAPER_STRATEGY_INTERVALS,
-  getPaperStrategyFamily,
-  XSMOM_REBALANCE_INTERVAL_MS
+  getPaperStrategyFamily
 } from "./paper-strategy-engine.mjs";

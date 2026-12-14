@@ -276,11 +276,10 @@ test("Trend Pullback positions use a 6% hard stop in the exit policy", () => {
   const minute = (low) => [{
     open: "100", high: "101", low, close: "100", timestamp: new Date(NOW.getTime() - 60_000)
   }];
-  const inside = assessPositionExit(position, "97", minute("95"), [], NOW);
+  const inside = assessPositionExit(position, "97", minute("95"), NOW);
   assert.equal(inside.shouldExit, false, "a 5% dip stays inside the 6% Trend Pullback stop");
-  assert.equal(inside.shouldTakePartialProfit, false);
 
-  const stopped = assessPositionExit(position, "94", minute("93.5"), [], NOW);
+  const stopped = assessPositionExit(position, "94", minute("93.5"), NOW);
   assert.equal(stopped.shouldExit, true);
   assert.equal(stopped.exitReason, "MAX_POSITION_LOSS_EXIT");
   assert.ok(Number(stopped.exitPrice) > 93.5 && Number(stopped.exitPrice) < 94.5);

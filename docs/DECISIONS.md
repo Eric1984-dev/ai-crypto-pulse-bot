@@ -4,6 +4,36 @@ Dit document bevat belangrijke architecturale beslissingen.
 
 ---
 
+## 2026-12-14
+
+### Code van gestopte strategieën verwijderen, database behouden
+
+Besluit:
+
+Verwijder de analyzers, Risk Manager-regels en exits van alle gestopte paper-
+strategieën. Alleen Crash Rebound 1h, Deep Dip 15m en Trend Pullback 1h blijven.
+Het exitbeleid wordt `POSITION_EXIT_POLICY_V4_0_0` met alleen een harde stop per
+strategie. De versienamen blijven in `LEGACY_PAPER_STRATEGIES`; een positie van
+een gestopte versie krijgt alleen de 5%-stop.
+
+Behoud de databaseobjecten (rebalance-tabel, scalperkolommen, oude exitredenen,
+metrics-rijen) en de dashboardlabels voor oude redencodes. Afgewezen en gestopte
+strategieën staan met hun cijfers in `docs/STRATEGY_RESEARCH_REGISTER.md`.
+
+Reden:
+
+De oude code liep niet meer, maar maakte de Risk Manager en het exitbeleid
+moeilijk te lezen en te testen. Het verwijderen van tabellen of constraints vraagt
+een migratie en kan historische exports breken; dat levert nu niets op. Het
+register voorkomt dat afgewezen ideeën opnieuw onderzocht worden.
+
+Status:
+
+Lokaal geïmplementeerd. Een replay voor en na gaf identieke beslissingen; de
+backendsuite slaagt op één al bestaande fout na. Niet gecommit of gedeployed.
+
+---
+
 ## 2026-12-09
 
 ### Winstvloer voor snelle EMA- en Donchian-posities
