@@ -115,6 +115,31 @@ Re-test only if: a new filter is added that is not just another RSI, trail or ri
 Re-test only if: per-side costs fall clearly below 0.25% + 0.10%. Patterns that hold
 positions for minutes or a few hours rarely move enough to pay a 0.7% round trip.
 
+### Daytrading (holds of hours)
+
+Researched 2026-12-14 to add active, profitable daytrades. None qualified. Source:
+[daytrade research](reports/DAYTRADE_STRATEGY_RESEARCH_2026-12-14.md).
+
+| Idea | Result |
+|---|---|
+| Hour-of-day seasonality | at most ±0.1% per hour, sign differs between years |
+| Weekday seasonality | only Thursday negative in both years; no weekday positive in both |
+| Liquidity sweep (reclaim of the previous day's low) | negative in both years, PF 0.16–0.68 |
+| VWAP stretch (buy far below the VWAP, exit at it) | negative, PF 0.25–0.75 |
+| Pullback on an up-day toward the day's open | negative, PF 0.15–0.97 |
+| Flush rebound (coin −10% in 24 h while BTC −5%), 216 settings | 202 positive in 2025, 0 in 2026 |
+| Flush rebound after a BTC turn, 384 settings | 3 positive in both, at most +€30 in 2026, neighbours negative |
+| Flash Dip 15m (liquid coin −12% in 6 h, +3% target, 12% hard stop), real engine | 2025 −€66.67 (PF 0.61), 2026 +€58.16; portfolio 2025 −€65 against baseline |
+| Flash Dip on 1h candles, real engine | 2025 −€43.72 (PF 0.64), 2026 +€42.70 |
+| Flash Dip with a BTC guard (no buy when BTC fell 2–5% in 6 h), real engine | 2025 −€14.82 to −€57.05 at every guard level |
+
+Flash Dip looked robust in the hourly model (36 of 36 settings positive in both years)
+but loses in the real engine: it buys inside the fall, and on crash days the 12% stops
+(about −€25 each) wipe out many +3% wins (about +€5 each).
+
+Re-test only if: per-side costs fall clearly below 0.25% + 0.10%, or a protection against
+continuing crashes holds in a real-engine replay of both years.
+
 ### Range and grid trading
 
 No configuration was positive out of sample: 1,296 range-rebound combinations with 0
@@ -133,7 +158,10 @@ model limit-order (maker) fills.
   usually a fit to noise.
 - The edge in this market lies in large, rare moves: crashes, deep dips, and dips inside a
   strong trend. Frequent small trades lose to costs.
+- A strategy that wins often but small (+3% target against a 12% stop) needs a very
+  high win rate; one crash day decides the year. Check the size of the losses, not only
+  the win rate.
 - More activity is not more profit. Raising Trend Pullback's trade count through RSI ≤40
   turned +€310 into +€11.
 - Research scripts that reproduce the active strategies live in `research-engine/scripts/`
-  (`crash-rebound/`, `deep-dip/`, `trend-pullback/`, `market-uptrend/`).
+  (`crash-rebound/`, `deep-dip/`, `trend-pullback/`, `market-uptrend/`, `daytrade/`).

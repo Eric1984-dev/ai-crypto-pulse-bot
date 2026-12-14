@@ -4,6 +4,21 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Daytrade-onderzoek: geen nieuwe strategie (2026-12-14)
+
+Paper trading; geen strategiewijziging. Zie het
+[rapport](reports/DAYTRADE_STRATEGY_RESEARCH_2026-12-14.md).
+
+- **Getest:** seizoenspatronen per uur en per weekdag, liquidity sweep, VWAP-stretch,
+  pullback op een stijgende dag, flush rebound (600 instellingen) en Flash Dip (een
+  liquide coin −12% in 6 uur, doel +3%, harde stop 12%).
+- **Resultaat:** geen enkel idee is na kosten winstgevend in beide jaren in de echte
+  engine. Flash Dip verloor in 2025 in elke variant (15m −€66,67, 1h −€43,72, met
+  BTC-filter −€14,82 tot −€57,05).
+- **Actief blijft:** Crash Rebound, Deep Dip en Trend Pullback, samen +€295,90 (2025)
+  en +€424,13 (2026) in dezelfde replay.
+- De ideeën staan in het [onderzoeksregister](STRATEGY_RESEARCH_REGISTER.md).
+
 ### Code van gestopte strategieën verwijderd; onderzoeksregister (2026-12-14)
 
 Paper trading; geen nieuwe strategieversie en geen migratie. Zie het
