@@ -1305,15 +1305,17 @@ a:focus-visible {
   letter-spacing: 2px;
 }
 
+/* Strategy names use the same color as their buy-watch description. */
 .brain-lobe-label {
-  fill: #dfe8f6;
+  fill: var(--lobe-color);
   font-size: 21px;
   font-weight: 800;
   letter-spacing: 2px;
+  filter: drop-shadow(0 0 6px rgb(0 0 0 / 80%));
 }
 
 .brain-lobe-sub {
-  fill: var(--lobe-color);
+  fill: #dfe8f6;
   font-weight: 700;
   letter-spacing: 1px;
 }
@@ -1566,6 +1568,29 @@ a:focus-visible {
 }
 
 /* Candle ingestion: an ACTIVE cycle before its analysis (see agent-brain.js). */
+.brain-ring-label--ingest {
+  fill: var(--status-color);
+  font-size: 27px;
+  font-weight: 900;
+  letter-spacing: 5px;
+  filter: drop-shadow(0 0 8px var(--status-color)) drop-shadow(0 0 3px rgb(0 0 0 / 90%));
+}
+
+.agent-brain[data-state="active"][data-phase="ingesting"] .brain-ring-label--ingest {
+  animation: brain-label-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes brain-label-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.6;
+  }
+}
+
 .brain-core-caption--ingest {
   fill: var(--status-color);
   font-size: 17px;

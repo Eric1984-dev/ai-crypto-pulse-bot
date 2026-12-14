@@ -282,6 +282,7 @@ test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never 
   assert.equal(container.dataset.phase, "ingesting");
   assert.match(container.innerHTML, /LOADING CANDLES · SCAN/);
   assert.match(container.innerHTML, /brain-ingest-ring/);
+  assert.match(container.innerHTML, /class="brain-ring-label brain-ring-label--ingest"/);
   assert.match(container.innerHTML, /CANDLES IN/);
 
   // Decisions newer than the cycle start: the analysis is done, so loading has ended.

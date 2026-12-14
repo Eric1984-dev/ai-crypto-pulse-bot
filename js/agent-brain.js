@@ -337,13 +337,15 @@
     const label = ingesting
       ? `LOADING CANDLES${scan}`
       : `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
-    const labelPath = `M${point(MARKET_RING_RADIUS + 26, -128)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, -52)}`;
+    // While candles load, the label is larger, so its arc spans more of the rim.
+    const [arcFrom, arcTo] = ingesting ? [-150, -30] : [-128, -52];
+    const labelPath = `M${point(MARKET_RING_RADIUS + 26, arcFrom)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, arcTo)}`;
     return `<g class="brain-market-ring" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
         ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
         <path id="brain-market-label-path" d="${labelPath}" fill="none"/>
-        <text class="brain-ring-label"><textPath href="#brain-market-label-path" startOffset="50%" text-anchor="middle">${label}</textPath></text>
+        <text class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}"><textPath href="#brain-market-label-path" startOffset="50%" text-anchor="middle">${label}</textPath></text>
       </g>`;
   }
 
