@@ -21,7 +21,7 @@ The operator reports that the Pi runtime, PostgreSQL, ingestion, AI analysis, sc
 
 ### Current paper strategies (2026-12-14)
 
-Three paper strategies are active. They share one paper portfolio, a €1,100 entry budget, at most 7 strategy positions, and the global Risk Manager limits:
+Three paper strategies are active. They share one paper portfolio, a €1,500 entry budget, at most 7 strategy positions, and the global Risk Manager limits:
 
 | Strategy | Version | Buys when | Exits |
 |---|---|---|---|

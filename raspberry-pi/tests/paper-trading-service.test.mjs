@@ -235,7 +235,7 @@ test("strategies can use the full available balance within the shared entry budg
 
   assert.equal(result.tradesExecuted, 1);
   assert.equal(quoteInput.availableBalance, "2000.000000000000");
-  assert.equal(quoteInput.maxNotional, "200.000000000000");
+  assert.equal(quoteInput.maxNotional, "300.000000000000");
   assert.equal(quoteInput.feeRate, 0.0025);
 });
 

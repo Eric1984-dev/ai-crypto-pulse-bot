@@ -18,7 +18,7 @@ import {
 } from "./paper-strategy-engine.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
-  maxPositionSizeFraction: 0.10,
+  maxPositionSizeFraction: 0.15,
   maxOpenPositions: 9,
   maxOpenPositionsPerStrategy: 3,
   minimumConfidence: 70,
@@ -28,7 +28,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   deepDipMaxOpenPositions: DEEP_DIP_RULES.maxOpenPositions,
   trendPullbackMaxOpenPositions: TREND_PULLBACK_RULES.maxOpenPositions,
   // Total euro budget all strategies may have invested at once (entry value).
-  regularPortfolioReserve: 1100,
+  regularPortfolioReserve: 1500,
   regularMaxOpenPositions: 7,
   marketDataFreshnessMs: 15 * 60 * 1000,
   futureTimestampToleranceMs: 60 * 1000,

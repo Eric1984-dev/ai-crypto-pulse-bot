@@ -28,8 +28,8 @@ and up to 5 positions are allowed (was 4). See the
 
 The global limits apply unchanged:
 - 9 open positions;
-- 10% position notional;
-- the €1,100 shared entry budget;
+- 15% position notional;
+- the €1,500 shared entry budget;
 - confidence 70;
 - the 60-minute cooldown and the 24-hour loss cooldown;
 - the daily and portfolio drawdown limits;
@@ -54,8 +54,8 @@ only executed before the next hourly candle closes; an older BUY is skipped as
 
 The global limits apply unchanged:
 - 9 open positions;
-- 10% position notional;
-- the €1,100 shared entry budget;
+- 15% position notional;
+- the €1,500 shared entry budget;
 - confidence 70;
 - the 60-minute cooldown and the 24-hour loss cooldown;
 - the daily and portfolio drawdown limits;
@@ -78,8 +78,8 @@ markets trigger at once. See the
 These global limits apply unchanged:
 
 - 9 open positions;
-- 10% position notional;
-- the €1,100 shared entry budget;
+- 15% position notional;
+- the €1,500 shared entry budget;
 - confidence 70;
 - 60-minute cooldown;
 - daily (5%) and portfolio (15%) drawdown limits;
@@ -103,8 +103,8 @@ PAPER ACTIVE
 
 ## Position Limits
 
-Entry notional is capped at 10% of current portfolio value, with the fee charged in
-addition. All strategies together may hold at most €1,100 of open entry value
+Entry notional is capped at 15% of current portfolio value, with the fee charged in
+addition. All strategies together may hold at most €1,500 of open entry value
 (`regularPortfolioReserve`) and at most seven positions (`regularMaxOpenPositions`).
 The available balance must still cover the simulated fill and fee. Per-strategy limits
 are listed above.

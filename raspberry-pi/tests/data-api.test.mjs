@@ -823,7 +823,7 @@ test("analytics and recommendations endpoints handle recommendation generator in
     assert.equal(bundleBody.data.manifest.riskSettings.feeRate, 0.0025);
     assert.equal(
       bundleBody.data.manifest.riskSettings.strategyAllocations.regularStrategies.portfolioReserveEuro,
-      1100
+      1500
     );
     assert.equal(bundleBody.data.manifest.riskSettings.strategyAllocations.meanRev, undefined);
   });

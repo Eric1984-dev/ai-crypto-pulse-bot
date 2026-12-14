@@ -27,7 +27,7 @@ A candidate is only implemented when it meets all of these criteria:
 ## Active strategies
 
 All three run in paper mode on the Raspberry Pi through the Risk Manager. They share the
-€1,100 entry budget (`PAPER_TRADING_RULES.regularPortfolioReserve`) and the global limits
+€1,500 entry budget (`PAPER_TRADING_RULES.regularPortfolioReserve`) and the global limits
 in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 
 | Strategy | Version | Idea | Exits | Evidence (real-engine replay) | Report |
@@ -150,6 +150,26 @@ positive in both halves (also at 0.15% per side), and a long-only multi-level gr
 Re-test only if: the history contains a long sideways period, and the paper engine can
 model limit-order (maker) fills.
 
+### Near-daily fourth strategy (2026-12-14)
+
+The goal was one extra strategy that trades nearly every day for about €1 per day. None
+qualified. Source:
+[daily fourth strategy research](reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md).
+
+| Idea | Result |
+|---|---|
+| Lead-lag, idiosyncratic underperformance, red-hour streaks, big flash candles | 0–4 settings positive in both years |
+| Momentum with time exits | 0 of 17 positive, about −€550 per year |
+| Daily RSI2 < 5 above the 50-day SMA | robust, but only €0.05–0.20 per day |
+| Oversold rebound during a market flush, real engine | best variant +€184 in 2025 but −€46 in 2026 against baseline; it crowds out Deep Dip and Crash Rebound |
+
+| Separate slots and budget for the oversold candidate (same portfolio) | best +€158 / +€6 against baseline; neighbours negative |
+| Limit-order (maker) execution for the active three | worse in both years in all 6 variants (−€14 to −€203) |
+| Frequent families at USDC costs or zero cost | still about zero or negative; no gross edge |
+
+Re-test only if new data (another market regime) changes the picture. Lower costs alone
+do not help.
+
 ## Lessons for the next research round
 
 - Validate with a replay of the real engine. The simplified model was too optimistic at
@@ -163,5 +183,8 @@ model limit-order (maker) fills.
   the win rate.
 - More activity is not more profit. Raising Trend Pullback's trade count through RSI ≤40
   turned +€310 into +€11.
+- A new strategy on the same crash moments as Deep Dip and Crash Rebound adds no
+  trading days; it competes with them for slots and budget. Measure the portfolio delta,
+  not the strategy's own P&L.
 - Research scripts that reproduce the active strategies live in `research-engine/scripts/`
   (`crash-rebound/`, `deep-dip/`, `trend-pullback/`, `market-uptrend/`, `daytrade/`).

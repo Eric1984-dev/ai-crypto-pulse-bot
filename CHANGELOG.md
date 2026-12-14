@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Risk Manager: positions are 15% of portfolio value (was 10%), and all strategies together may hold €1,500 of open entry value (was €1,100). The operator decided this on 2026-12-14.
+  - In the real-engine replay the trades are the same (93 in 2025, 81 in 2026).
+  - Profit rises from +€295.90 to +€446.37 (2025) and from +€424.13 to +€574.48 (2026).
+  - The largest drawdown rises from 4.3% to 6.4% (2025) and from 6.3% to 9.0% (2026).
+  - A 20% position size was rejected: only +€15 more in 2026, for a 10.9% drawdown.
+  - The daily (5%) and portfolio (15%) drawdown stops are unchanged.
+- Research for a fourth strategy that trades nearly every day found none that qualifies. It tested oversold rebounds, limit-order execution, lower costs, the listing effect, top gainers and early pump signals. See `docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md`.
+
 - Agent Brain: while candles load, the rim label "LOADING CANDLES" is larger, in the status color with a glow and a slow pulse, on a wider arc. The strategy names in the brain use the same colors as their buy-watch descriptions (Crash Rebound orange, Deep Dip blue, Trend Pullback purple).
 - Runtime: a delisted market no longer slows every cycle. Since 14:06 on 2026-12-14 Bitvavo answered HTTP 400 (errorCode 205, "market parameter is invalid") for HEI-EUR, MOVR-EUR and GLMR-EUR; each failure queued its interval for a retry, so every cycle ingested all six intervals (~320 s), overran the next slot and analysis ran only every 10 minutes. The Bitvavo client now maps errorCode 205 to `MARKET_NOT_FOUND`, the ingestion result counts these as `marketNotFound`, and the scheduler does not retry an interval whose only failures are such markets. The three markets are disabled in `AI_Crypto_Bot_Watched_Markets` (see OPERATIONS_LOG) and removed from `config/markets.js`. Mobile: the Agent Brain uses the full card width and fades only its outer rim.
 - Dashboard: the Agent Brain is larger (up to 640 px; the status card now takes half the row next to the crash watch) and shows candle ingestion. Each runtime cycle first loads candles (status `ACTIVE`), then analyses (`ANALYZING`), then trades; on the hourly slot (1m, 5m, 15m and 1h candles) ingestion alone can take longer than five minutes, so the next analysis appears late and the following five-minute slot is skipped (the scheduler never runs cycles in parallel or catches up). While a cycle is running and its analysis has not landed yet, the ring now reads "LOADING CANDLES", the core says "CANDLES IN", and a loading wave runs around the market ticks. `GET /api/v1/agent-status` adds `cycleStartedAt` while a cycle runs. The market trend, the Trend Pullback hold note and its BLOCKED summary now show Bitcoin's price and its 6-day (144-hour) average; `tradingRegime` carries `btcClose` and `btcAverage`. No new route, no migration, no trading change.

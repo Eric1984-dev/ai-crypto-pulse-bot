@@ -200,7 +200,10 @@ before execution.
 Standard rules:
 
 Maximum Position Size:
-10%
+15%
+
+The operator raised this from 10% on 2026-12-14, together with a €1,500 shared entry
+budget. Evidence: docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md.
 
 Maximum Open Positions:
 9

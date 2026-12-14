@@ -33,7 +33,7 @@ The Pi runtime is the sole application API and validates the session, request, a
 | `GET /api/v1/dashboard-data?view=analysis-export-page&source=trades&asOf=<UTC timestamp>&cursor=<opaque>` | Authenticated bounded keyset page for one allowlisted export source; pages are read sequentially by the browser. `paperExecutionAttempts` pages export the system portfolio's complete per-evaluation directional BUY/SELL audit rows with `evaluated_at <= asOf` and a trade ID when available. Cursor timestamps preserve PostgreSQL microsecond precision, with symbol tie-breakers for anchor pages. `candleWindows` pages return up to ten trade anchors and their linked AI-decision anchors, and at most 1,200 unique candle rows, each with its page-local anchor timestamps. The browser deduplicates across pages and writes separate anchor-to-candle links. |
 
 The analysis-export manifest's `riskSettings.strategyAllocations` reports the
-shared €1,100/seven-position budget of the active strategies as
+shared €1,500/seven-position budget of the active strategies as
 `regularStrategies` {`portfolioReserveEuro`, `maxOpenPositions`}, plus the
 per-strategy position caps `crashRebound`, `deepDip` and `trendPullback`
 {`maxOpenPositions`}. The `meanReversion` block was removed with the retired
