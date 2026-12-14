@@ -96,6 +96,11 @@ test("Crash Rebound fires once on the first green hourly close 3% above a 20%+ c
   const red = detectCrashReboundEpisode(normalized(hourlyCandles("BTC-EUR", [...CRASH_PATH, 75])), NOW);
   assert.equal(red.triggered, false);
   assert.equal(red.armed, true);
+  assert.ok(Math.abs(red.btcTriggerPrice - red.btcHigh72h * 0.8) < 1e-9);
+  assert.equal(red.btcClose, 75);
+  assert.ok(Math.abs(red.bounceTargetPrice - red.episodeLow * 1.03) < 1e-9);
+  assert.ok(Date.parse(red.armedUntil) > NOW.getTime(), "a bounce is still awaited");
+  assert.equal(triggered.bounceTargetPrice, null, "no bounce is awaited after the trigger");
 
   const later = detectCrashReboundEpisode(normalized(hourlyCandles("BTC-EUR", [...CRASH_PATH, 78.5, 79])), NOW);
   assert.equal(later.triggered, false, "the signal belongs to the trigger bar only");
@@ -210,8 +215,8 @@ test("Crash Rebound positions use a 10% hard stop without ATR or partial profit 
   assert.ok(Number(stopped.exitPrice) > 90 && Number(stopped.exitPrice) < 90.4);
 });
 
-test("Crash Rebound is the only active strategy; inactive strategies only manage held positions", () => {
-  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR]);
+test("Crash Rebound and Deep Dip are the only active strategies; inactive strategies only manage held positions", () => {
+  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip"]);
   const flat = Array(150).fill(100);
   const rows = [marketRow("BTC-EUR", flat), marketRow("ETH-EUR", flat), marketRow("PEPE-EUR", flat)];
   const result = analyze(rows, [{

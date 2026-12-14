@@ -40,6 +40,13 @@ export const PAPER_STRATEGIES = Object.freeze([
     family: "crash-rebound",
     priority: 5,
     active: true
+  }),
+  Object.freeze({
+    name: "CryptoPulse Deep Dip 15m",
+    version: "3.4.0-deep-dip",
+    family: "deep-dip",
+    priority: 6,
+    active: true
   })
 ]);
 
@@ -92,6 +99,22 @@ export const CRASH_REBOUND_RULES = Object.freeze({
   maxHoldHours: 72,
   entryWindowMs: 60 * 60 * 1000
 });
+export const DEEP_DIP_STRATEGY_VERSION = "3.4.0-deep-dip";
+// Research basis: docs/reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md
+export const DEEP_DIP_RULES = Object.freeze({
+  dropLookbackCandles: 48,
+  dropTriggerPct: 18,
+  watchDropPct: 12,
+  // More simultaneous triggers than this is a market-wide crash: Crash Rebound's domain.
+  maxSimultaneousTriggers: 4,
+  turnoverCandles: 96,
+  minTurnover24hEur: 200_000,
+  maxSpreadPercent: 0.25,
+  targetPct: 6,
+  hardStopPct: 15,
+  maxHoldHours: 48,
+  maxOpenPositions: 4
+});
 
 const STABLECOIN_BASES = new Set([
   "AEUR",
@@ -130,6 +153,7 @@ const XSMOM_STRATEGY = PAPER_STRATEGIES[2];
 const MEANREV_STRATEGY = PAPER_STRATEGIES[3];
 const INVENTORY_SCALPER_STRATEGY = PAPER_STRATEGIES[4];
 const CRASH_REBOUND_STRATEGY = PAPER_STRATEGIES[5];
+const DEEP_DIP_STRATEGY = PAPER_STRATEGIES[6];
 const CRASH_REBOUND_MARKETS = new Set(CRASH_REBOUND_RULES.markets);
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
@@ -199,11 +223,21 @@ export function analyzePaperStrategies({
           crashRebound: assessCrashRebound(marketContexts, openPositions, analysisTime)
         });
       }
+      if (strategy.version === DEEP_DIP_STRATEGY.version) {
+        strategyState = Object.freeze({
+          marketContexts,
+          deepDip: assessDeepDip(contexts, analysisTime)
+        });
+      }
       for (const context of contexts) {
         const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
         if (!heldPosition && (!activeVersions.has(strategy.version)
           || (strategy.version === CRASH_REBOUND_STRATEGY.version
-            && !CRASH_REBOUND_MARKETS.has(context.symbol)))) {
+            && !CRASH_REBOUND_MARKETS.has(context.symbol))
+          // Deep Dip records decisions only near or at its trigger; quiet markets would
+          // otherwise add one row per market every five minutes.
+          || (strategy.version === DEEP_DIP_STRATEGY.version
+            && !strategyState.deepDip.signals.has(context.symbol)))) {
           continue;
         }
         strategyDecisions.push(createStrategyDecision(
@@ -288,6 +322,9 @@ function createMarketContext({ symbol, candles, snapshot, now }) {
 function createStrategyDecision(strategy, context, heldPosition, strategyState) {
   if (strategy.version === CRASH_REBOUND_STRATEGY.version) {
     return analyzeCrashReboundStrategy(context, heldPosition, strategyState.crashRebound);
+  }
+  if (strategy.version === DEEP_DIP_STRATEGY.version) {
+    return analyzeDeepDipStrategy(context, heldPosition, strategyState.deepDip);
   }
   if (strategy.version === MEANREV_STRATEGY.version) {
     return analyzeMeanRevStrategy(context, heldPosition);
@@ -940,6 +977,7 @@ export function detectCrashReboundEpisode(btcHourlyCandles, now) {
   let cooldownUntil = Number.NEGATIVE_INFINITY;
   let lastTrigger = null;
   let drawdownPct = null;
+  let latestWindowHigh = null;
   for (let index = rules.drawdownLookbackHours - 1; index < tail.length; index += 1) {
     const candle = tail[index];
     const openTime = Date.parse(candle.timestamp);
@@ -948,6 +986,7 @@ export function detectCrashReboundEpisode(btcHourlyCandles, now) {
       windowHigh = Math.max(windowHigh, tail[cursor].high);
     }
     drawdownPct = (candle.close / windowHigh - 1) * 100;
+    latestWindowHigh = windowHigh;
     if (openTime < cooldownUntil) {
       continue;
     }
@@ -979,7 +1018,15 @@ export function detectCrashReboundEpisode(btcHourlyCandles, now) {
     drawdownPct,
     armed: armed !== null,
     episodeLow: lastTrigger ? lastTrigger.low : armed ? armed.low : null,
-    triggerBarAt: lastTrigger ? new Date(lastTrigger.openTime).toISOString() : null
+    triggerBarAt: lastTrigger ? new Date(lastTrigger.openTime).toISOString() : null,
+    // Human-readable distances for the dashboard watch panel; not used for decisions.
+    btcClose: latest.close,
+    btcHigh72h: latestWindowHigh,
+    btcTriggerPrice: latestWindowHigh * (1 - rules.drawdownTriggerPct / 100),
+    bounceTargetPrice: armed ? armed.low * (1 + rules.bouncePct / 100) : null,
+    armedUntil: armed
+      ? new Date(armed.at + (rules.armWindowHours + 1) * ONE_HOUR_MS).toISOString()
+      : null
   });
 }
 
@@ -1028,6 +1075,13 @@ function analyzeCrashReboundStrategy(context, heldPosition, state) {
     episodeArmed: episode.available ? episode.armed : null,
     episodeLow: episode.available && episode.episodeLow !== null ? round(episode.episodeLow) : null,
     triggerBarAt: episode.available ? episode.triggerBarAt : null,
+    btcClose: episode.available ? round(episode.btcClose) : null,
+    btcHigh72h: episode.available ? round(episode.btcHigh72h) : null,
+    btcTriggerPrice: episode.available ? round(episode.btcTriggerPrice) : null,
+    bounceTargetPrice: episode.available && episode.bounceTargetPrice !== null
+      ? round(episode.bounceTargetPrice)
+      : null,
+    armedUntil: episode.available ? episode.armedUntil : null,
     rank: ranking ? ranking.rank : null,
     reboundPct: ranking ? round(ranking.reboundPct) : null,
     basketSize: rules.basketSize
@@ -1091,6 +1145,153 @@ function assessCrashReboundExit(context, heldPosition, indicators) {
   }
   return createDecision(CRASH_REBOUND_STRATEGY, context, "HOLD",
     "CRASH_REBOUND_POSITION_HELD", exitIndicators);
+}
+
+// Deep Dip: buy a liquid market whose closed 15-minute close is at least 18% below its
+// close twelve hours earlier, as long as at most four liquid markets trigger at once (a
+// wider wave is a market-wide crash, left to Crash Rebound). Exits: a closed 15-minute
+// close 6% above entry (strategy SELL), a 48-hour time stop (strategy SELL) and a 15%
+// hard stop (exit policy).
+export function measureDeepDip(fifteenMinuteCandles, now) {
+  const rules = DEEP_DIP_RULES;
+  const tail = contiguousTail(fifteenMinuteCandles, FIFTEEN_MINUTE_MS);
+  const required = Math.max(rules.dropLookbackCandles, rules.turnoverCandles) + 1;
+  if (tail.length < required
+    || !isFresh(tail.at(-1), FIFTEEN_MINUTE_MS, FIFTEEN_MINUTE_MAX_AGE_MS, now)) {
+    return null;
+  }
+  const latest = tail.at(-1);
+  const reference = tail.at(-1 - rules.dropLookbackCandles);
+  if (!(reference.close > 0) || !(latest.close > 0)) {
+    return null;
+  }
+  const turnover24hEur = tail.slice(-1 - rules.turnoverCandles, -1)
+    .reduce((sum, { close, volume }) => sum + close * volume, 0);
+  return Object.freeze({
+    dropPct: (1 - latest.close / reference.close) * 100,
+    referenceClose: reference.close,
+    latestClose: latest.close,
+    triggerPrice: reference.close * (1 - rules.dropTriggerPct / 100),
+    candleAt: latest.timestamp,
+    turnover24hEur: Number.isFinite(turnover24hEur) ? turnover24hEur : 0
+  });
+}
+
+function assessDeepDip(contexts, now) {
+  const rules = DEEP_DIP_RULES;
+  const signals = new Map();
+  for (const context of contexts) {
+    if (!context.eligible) {
+      continue;
+    }
+    const measure = measureDeepDip(context.candles.get("15m").candles, now);
+    if (measure && measure.dropPct >= rules.watchDropPct
+      && measure.turnover24hEur >= rules.minTurnover24hEur) {
+      signals.set(context.symbol, measure);
+    }
+  }
+  const triggered = [...signals]
+    .filter(([, measure]) => measure.dropPct >= rules.dropTriggerPct)
+    .sort(([leftSymbol, left], [rightSymbol, right]) => right.dropPct - left.dropPct
+      || leftSymbol.localeCompare(rightSymbol));
+  return Object.freeze({
+    signals,
+    triggeredCount: triggered.length,
+    ranks: new Map(triggered.map(([symbol], index) => [symbol, index + 1]))
+  });
+}
+
+function analyzeDeepDipStrategy(context, heldPosition, state) {
+  const rules = DEEP_DIP_RULES;
+  const measure = state.signals.get(context.symbol) || null;
+  const spreadPercent = deepDipSpreadPercent(context.marketData);
+  const indicators = {
+    dropPct: measure ? round(measure.dropPct) : null,
+    dropTriggerPct: rules.dropTriggerPct,
+    referenceClose: measure ? round(measure.referenceClose) : null,
+    latestClose: measure ? round(measure.latestClose) : null,
+    triggerPrice: measure ? round(measure.triggerPrice) : null,
+    candleAt: measure ? measure.candleAt : null,
+    turnover24hEur: measure ? Math.round(measure.turnover24hEur) : null,
+    spreadPercent: spreadPercent === null ? null : round(spreadPercent),
+    rank: state.ranks.get(context.symbol) ?? null,
+    simultaneousTriggers: state.triggeredCount,
+    maxSimultaneousTriggers: rules.maxSimultaneousTriggers,
+    targetPct: rules.targetPct,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
+  };
+  if (heldPosition) {
+    return assessDeepDipExit(context, heldPosition, indicators);
+  }
+  if (!context.eligible) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "WAIT", context.exclusionReason, indicators);
+  }
+  if (!measure) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD", "DEEP_DIP_NO_SIGNAL", indicators);
+  }
+  if (spreadPercent === null || spreadPercent > rules.maxSpreadPercent) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "WAIT", "DEEP_DIP_WIDE_SPREAD", indicators);
+  }
+  if (measure.dropPct < rules.dropTriggerPct) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD", "DEEP_DIP_WATCHING", indicators);
+  }
+  if (state.triggeredCount > rules.maxSimultaneousTriggers) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD", "DEEP_DIP_MARKET_WIDE_CRASH", indicators);
+  }
+  return createDecision(DEEP_DIP_STRATEGY, context, "BUY", "DEEP_DIP_TRIGGERED", indicators);
+}
+
+function assessDeepDipExit(context, heldPosition, indicators) {
+  const rules = DEEP_DIP_RULES;
+  const openedAt = heldPosition.created_at instanceof Date
+    ? heldPosition.created_at.getTime()
+    : Date.parse(heldPosition.created_at);
+  const entryPrice = finiteNumber(heldPosition.entry_price);
+  if (!Number.isFinite(openedAt) || entryPrice === null || entryPrice <= 0) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD",
+      "DEEP_DIP_POSITION_DATA_UNAVAILABLE", indicators);
+  }
+  const tail = contiguousTail(context.candles.get("15m").candles, FIFTEEN_MINUTE_MS);
+  if (tail.length === 0
+    || !isFresh(tail.at(-1), FIFTEEN_MINUTE_MS, FIFTEEN_MINUTE_MAX_AGE_MS, context.now)) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "HOLD",
+      "DEEP_DIP_STALE_15M_CANDLES", indicators);
+  }
+  const targetPrice = entryPrice * (1 + rules.targetPct / 100);
+  // Only candles that closed after the entry count; the first close at or above the
+  // target triggers the exit even if a missed cycle means it is no longer the latest.
+  const closedSinceEntry = tail.filter(({ timestamp }) =>
+    Date.parse(timestamp) + FIFTEEN_MINUTE_MS > openedAt);
+  const bestClose = closedSinceEntry.reduce((best, { close }) => Math.max(best, close), 0);
+  const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const exitIndicators = {
+    ...indicators,
+    entryPrice: round(entryPrice),
+    targetPrice: round(targetPrice),
+    bestCloseSinceEntry: closedSinceEntry.length ? round(bestClose) : null,
+    latestClose: round(tail.at(-1).close),
+    heldHours: round(heldHours)
+  };
+  if (closedSinceEntry.length > 0 && bestClose >= targetPrice) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "SELL",
+      "DEEP_DIP_TARGET_REACHED", exitIndicators);
+  }
+  if (heldHours >= rules.maxHoldHours) {
+    return createDecision(DEEP_DIP_STRATEGY, context, "SELL",
+      "DEEP_DIP_TIME_STOP", exitIndicators);
+  }
+  return createDecision(DEEP_DIP_STRATEGY, context, "HOLD",
+    "DEEP_DIP_POSITION_HELD", exitIndicators);
+}
+
+function deepDipSpreadPercent(marketData) {
+  const bid = finiteNumber(marketData?.bid);
+  const ask = finiteNumber(marketData?.ask);
+  if (!marketData?.available || bid === null || ask === null || bid <= 0 || ask < bid) {
+    return null;
+  }
+  return (ask - bid) / ((ask + bid) / 2) * 100;
 }
 
 function contiguousTail(candles, intervalMs) {

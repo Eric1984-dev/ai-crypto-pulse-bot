@@ -2,7 +2,12 @@
 
 ## Current post-migration verification boundaries
 
-- **Crash Rebound as the only active strategy (2026-12-14):**
+- **Deep Dip 15m (2026-12-15):**
+  - It trades about 1 to 2 times a month, and the profit is concentrated in turbulent months. The evidence is two replayed years and 40 trades.
+  - The spreads in the replay came from a single order book, and the live 0.25% spread gate can refuse entries that the replay accepted.
+  - Crash Rebound and Deep Dip share the €1,100 regular budget. When both trigger at once, the first BUYs processed take it.
+  - Markets that are only watching (a drop of 12% or more) are the only quiet Deep Dip markets that record decisions. Other markets record none.
+- **Crash Rebound (2026-12-14):**
   - The strategy is idle most of the time: about 1.5 crash episodes per year in five years of data, so weeks without trades are expected.
   - The sample is small (8 episodes; 5 of 8 profitable at basket size 5).
   - A 5% daily drawdown can block entries on the crash day itself.

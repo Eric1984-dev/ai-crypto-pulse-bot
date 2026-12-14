@@ -161,6 +161,10 @@ function createFixture({
     }
   };
 }
+
+// Deep Dip records decisions only for markets near its trigger; the flat fixture markets
+// are quiet, so every other strategy decides once per market.
+const DECIDING_STRATEGIES = PAPER_STRATEGIES.filter(({ version }) => version !== "3.4.0-deep-dip");
 
 test("AI service analyzes enabled markets in bounded strategy-interval batches", async () => {
   const fixture = createFixture({ marketSymbols: MARKET_SYMBOLS });
@@ -171,8 +175,8 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   assert.match(result.analysisRunId, /^[0-9a-f-]{36}$/i);
   assert.equal(result.strategyHash, "a".repeat(64));
   assert.equal(result.analyzedMarkets, MARKET_SYMBOLS.length);
-  assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
-  assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
+  assert.equal(result.decisionsGenerated, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
+  assert.equal(result.decisionsStored, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
   assert.deepEqual(new Set(fixture.calls.map(({ interval }) => interval)),
     new Set(PAPER_STRATEGY_INTERVALS));
   assert.ok(fixture.calls.every(({ symbols, limit }) => symbols.length <= 4 && limit === 150));
@@ -182,11 +186,11 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   );
   assert.equal(fixture.persistCalls, 1);
   const { decisions, context } = fixture.persisted[0];
-  assert.equal(decisions.length, MARKET_SYMBOLS.length * PAPER_STRATEGIES.length);
+  assert.equal(decisions.length, MARKET_SYMBOLS.length * DECIDING_STRATEGIES.length);
   assert.equal(context.analysisRunId, result.analysisRunId);
   assert.deepEqual(
     [...new Set(decisions.map(({ strategy_version }) => strategy_version))].sort(),
-    PAPER_STRATEGIES.map(({ version }) => version).sort()
+    DECIDING_STRATEGIES.map(({ version }) => version).sort()
   );
   assert.ok(decisions.every((decision) => decision.interval === AI_DECISION_INTERVAL
     && decision.indicators.interval === AI_DECISION_INTERVAL
@@ -286,7 +290,7 @@ test("strategy errors are logged and do not prevent other strategy decisions fro
 
   const result = await fixture.service.run();
 
-  assert.equal(result.decisionsGenerated, PAPER_STRATEGIES.length);
+  assert.equal(result.decisionsGenerated, DECIDING_STRATEGIES.length);
   assert.equal(fixture.persistCalls, 1);
   assert.ok(fixture.persisted[0].decisions.some(({ strategy_version }) =>
     strategy_version === PAPER_STRATEGIES[0].version
@@ -362,7 +366,7 @@ test("incomplete persisted decision set fails instead of advancing the XSMOM clo
   const fixture = createFixture({
     xsmomRebalanceClockMode: "persistent",
     lastXsmomRebalanceAt: null,
-    persistResult: { stored: PAPER_STRATEGIES.length - 1, duplicates: 0 }
+    persistResult: { stored: DECIDING_STRATEGIES.length - 1, duplicates: 0 }
   });
 
   await assert.rejects(fixture.service.run(), { code: "AI_ANALYSIS_DECISION_SET_INCOMPLETE" });

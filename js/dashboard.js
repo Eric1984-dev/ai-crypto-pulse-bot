@@ -113,6 +113,10 @@
   }
 
   async function requestAgentStatus(fetchImpl) {
+    return (await requestAgentStatusSnapshot(fetchImpl)).status;
+  }
+
+  async function requestAgentStatusSnapshot(fetchImpl) {
     const response = await fetchDashboardResponse(fetchImpl, runtimeApiUrl("/api/v1/agent-status"), {
       method: "GET",
       cache: "no-store",
@@ -140,7 +144,11 @@
     if (!result || !result.data || !Object.prototype.hasOwnProperty.call(result.data, "status")) {
       throw new Error("Agent status response is invalid.");
     }
-    return result.data.status;
+    return {
+      status: result.data.status,
+      errorMessage: typeof result.data.errorMessage === "string" ? result.data.errorMessage : null,
+      updatedAt: typeof result.data.updatedAt === "string" ? result.data.updatedAt : null
+    };
   }
 
   async function requestArchiveHealth(fetchImpl) {
@@ -476,6 +484,7 @@
       item.symbol
     ]);
     renderPositionAiStatus(documentRef, openPositionAiStatus.items);
+    renderCrashReboundWatch(documentRef, view.crashReboundWatch);
     const chart = renderPortfolioChart(
       documentRef,
       view.portfolioSnapshots || [],
@@ -1267,36 +1276,171 @@
     }
   }
 
-  const RUNTIME_FAILURE_DISPLAY_MS = 12 * 60 * 60 * 1000;
+  const CRASH_WATCH_STATES = Object.freeze({
+    WAITING: ["WAITING", "idle"],
+    ARMED: ["CRASH DETECTED", "paused"],
+    TRIGGERED: ["BUYING", "active"],
+    IN_POSITION: ["IN POSITION", "active"],
+    UNAVAILABLE: ["NO DATA", "unknown"]
+  });
 
-  function renderRuntimeFailure(failure, documentRef, nowMs = Date.now()) {
-    const element = documentRef.querySelector("[data-dashboard-runtime-error]");
-    if (!element) {
+  const CRASH_WATCH_UNAVAILABLE_TEXT = Object.freeze({
+    NO_DECISIONS: "no Crash Rebound analysis has been stored yet",
+    STALE_DECISIONS: "the latest Crash Rebound analysis is more than 20 minutes old",
+    CRASH_REBOUND_BTC_DATA_UNAVAILABLE: "not enough Bitcoin hourly candles",
+    CRASH_REBOUND_STALE_BTC_CANDLES: "Bitcoin hourly candles are not up to date"
+  });
+
+  function formatWatchPercent(value) {
+    return typeof value === "number" && Number.isFinite(value)
+      ? `${Math.abs(value).toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`
+      : "—";
+  }
+
+  function formatWatchPrice(value) {
+    return typeof value === "number" && Number.isFinite(value) ? formatCurrency(value) : "—";
+  }
+
+  // "How close is a buy?" for Crash Rebound: distance to the crash trigger, the bounce
+  // that is awaited, and the markets that would be bought if it fired now.
+  function renderCrashReboundWatch(documentRef, watch) {
+    const panel = documentRef.querySelector("[data-crash-watch]");
+    if (!panel) {
       return;
     }
-    const validFailure = failure && typeof failure === "object"
-      && typeof failure.stage === "string"
-      && /^[a-z][a-z0-9-]{0,47}$/.test(failure.stage)
-      && typeof failure.code === "string"
-      && /^[A-Z0-9_]{1,48}$/.test(failure.code)
-      && typeof failure.occurredAt === "string"
-      && Number.isFinite(Date.parse(failure.occurredAt));
-    // Only show a runtime error for 12 hours; older ones are history, not news.
-    const recentFailure = validFailure
-      && nowMs - Date.parse(failure.occurredAt) <= RUNTIME_FAILURE_DISPLAY_MS;
-    if (!recentFailure) {
-      element.textContent = "";
-      element.hidden = true;
+    const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE", reason: "NO_DECISIONS" };
+    const status = Object.prototype.hasOwnProperty.call(CRASH_WATCH_STATES, data.status)
+      ? data.status
+      : "UNAVAILABLE";
+    const btc = data.btc && typeof data.btc === "object" ? data.btc : {};
+    const triggerPct = Number.isFinite(data.triggerPct) ? data.triggerPct : 20;
+    const bouncePct = Number.isFinite(data.bouncePct) ? data.bouncePct : 3;
+    const basketSize = Number.isSafeInteger(data.basketSize) ? data.basketSize : 5;
+    panel.dataset.state = status.toLowerCase();
+    const pill = documentRef.querySelector("[data-crash-watch-status]");
+    if (pill) {
+      pill.textContent = CRASH_WATCH_STATES[status][0];
+      pill.dataset.state = CRASH_WATCH_STATES[status][1];
+    }
+    const drawdown = Number.isFinite(btc.drawdownPct) ? btc.drawdownPct : null;
+    let headline;
+    let next;
+    if (status === "UNAVAILABLE") {
+      headline = `Watch data is not available right now: ${CRASH_WATCH_UNAVAILABLE_TEXT[data.reason] || "the analysis did not produce usable data"}.`;
+      next = "The bot cannot open Crash Rebound positions until this data is back.";
+    } else if (status === "ARMED") {
+      headline = `Crash detected: Bitcoin fell ${formatWatchPercent(drawdown)} below its 72-hour high. Now waiting for a bounce.`;
+      const until = typeof btc.armedUntil === "string" && Number.isFinite(Date.parse(btc.armedUntil))
+        ? ` before ${formatters.formatTimestamp(btc.armedUntil)}`
+        : "";
+      next = `A buy follows on the first hourly Bitcoin close at or above ${formatWatchPrice(btc.bounceTargetPrice)} that is also higher than its open (${bouncePct}% above the crash low of ${formatWatchPrice(btc.episodeLow)})${until}. Without that bounce the alert expires.`;
+    } else if (status === "TRIGGERED") {
+      headline = "Bounce confirmed after a crash: the markets below are being bought now.";
+      next = "Positions close on a 12% trailing stop, after 72 hours, or at a 10% hard stop.";
+    } else if (status === "IN_POSITION") {
+      headline = "Crash Rebound positions from the current crash are open.";
+      next = "No new Crash Rebound buys until these positions are closed (12% trailing stop, 72 hours, or 10% hard stop).";
+    } else {
+      headline = `No crash right now. Bitcoin is ${formatWatchPercent(drawdown)} below its 72-hour high; Crash Rebound only acts from −${triggerPct}%.`;
+      next = `A buy needs two steps. 1) Bitcoin closes an hour at or below ${formatWatchPrice(btc.triggerPrice)} (another ${formatWatchPercent(btc.distanceToTriggerPct)} down). 2) Within 72 hours an hourly close rises at least ${bouncePct}% above the crash low.`;
+    }
+    const headlineElement = documentRef.querySelector("[data-crash-watch-headline]");
+    if (headlineElement) {
+      headlineElement.textContent = headline;
+    }
+    const nextElement = documentRef.querySelector("[data-crash-watch-next]");
+    if (nextElement) {
+      nextElement.textContent = next;
+    }
+    const fill = documentRef.querySelector("[data-crash-watch-meter-fill]");
+    if (fill) {
+      const progress = drawdown === null ? 0 : Math.min(100, Math.max(0, -drawdown / triggerPct * 100));
+      fill.style.width = `${progress.toFixed(1)}%`;
+    }
+    const meter = documentRef.querySelector("[data-crash-watch-meter]");
+    if (meter) {
+      meter.setAttribute?.("aria-valuenow", drawdown === null ? "0" : String(Math.min(triggerPct, Math.max(0, -drawdown)).toFixed(1)));
+    }
+    for (const [name, value] of [
+      ["btcClose", formatWatchPrice(btc.close)],
+      ["btcHigh", formatWatchPrice(btc.high72h)],
+      ["triggerPrice", formatWatchPrice(btc.triggerPrice)],
+      ["distance", status === "WAITING" ? formatWatchPercent(btc.distanceToTriggerPct) : status === "UNAVAILABLE" ? "—" : "Reached"]
+    ]) {
+      const element = documentRef.querySelector(`[data-crash-watch-fact="${name}"]`);
+      if (element) {
+        element.textContent = value;
+      }
+    }
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const list = documentRef.querySelector("[data-crash-watch-candidates]");
+    if (list) {
+      list.replaceChildren();
+      for (const candidate of candidates.filter(({ inBasket }) => inBasket).slice(0, basketSize)) {
+        const item = documentRef.createElement("li");
+        const symbol = documentRef.createElement("span");
+        symbol.className = "crash-watch-symbol";
+        symbol.textContent = candidate.symbol;
+        const rebound = documentRef.createElement("span");
+        rebound.className = "crash-watch-rebound";
+        rebound.textContent = Number.isFinite(candidate.reboundPct)
+          ? `+${candidate.reboundPct.toLocaleString("en-GB", { maximumFractionDigits: 1 })}% from its 72h low`
+          : "—";
+        item.append(symbol, rebound);
+        list.append(item);
+      }
+      list.hidden = list.children.length === 0;
+    }
+    const reserve = documentRef.querySelector("[data-crash-watch-reserve]");
+    if (reserve) {
+      const nextInLine = candidates.filter(({ inBasket }) => !inBasket).slice(0, 3).map(({ symbol }) => symbol);
+      reserve.textContent = nextInLine.length
+        ? `Next in line: ${nextInLine.join(", ")}. The ranking is recalculated every cycle; the top ${basketSize} at the moment of the bounce are bought.`
+        : status === "UNAVAILABLE"
+          ? ""
+          : `The ranking is recalculated every cycle; the top ${basketSize} at the moment of the bounce are bought.`;
+    }
+    const updated = documentRef.querySelector("[data-crash-watch-updated]");
+    if (updated) {
+      updated.textContent = typeof data.evaluatedAt === "string" && Number.isFinite(Date.parse(data.evaluatedAt))
+        ? `Last analysis: ${formatters.formatTimestamp(data.evaluatedAt)}`
+        : "";
+    }
+  }
+
+  // Shown only while the agent status is ERROR; it disappears as soon as a run succeeds.
+  function renderAgentError(documentRef, { status, errorMessage = null, updatedAt = null } = {}) {
+    const banner = documentRef.querySelector("[data-dashboard-agent-error]");
+    if (!banner) {
       return;
     }
-    element.textContent = `Last runtime error: ${failure.code} during ${failure.stage} · ${formatters.formatTimestamp(failure.occurredAt)}`;
-    element.hidden = false;
+    const active = typeof status === "string" && status.trim().toUpperCase() === "ERROR";
+    banner.hidden = !active;
+    const detail = documentRef.querySelector("[data-dashboard-agent-error-detail]");
+    const technical = documentRef.querySelector("[data-dashboard-agent-error-technical]");
+    if (!active) {
+      if (detail) {
+        detail.textContent = "";
+      }
+      if (technical) {
+        technical.textContent = "";
+      }
+      return;
+    }
+    if (detail) {
+      detail.textContent = plainLanguage.describeAgentError(errorMessage);
+    }
+    if (technical) {
+      const since = typeof updatedAt === "string" && Number.isFinite(Date.parse(updatedAt))
+        ? ` · since ${formatters.formatTimestamp(updatedAt)}`
+        : "";
+      technical.textContent = `${errorMessage || "No technical details stored."}${since}`;
+    }
   }
 
   function renderRuntimeActivity(health, documentRef, nowMs) {
     const cycle = health && health.runtime && health.runtime.lastCycle;
     const runtime = health && health.runtime;
-    renderRuntimeFailure(runtime && runtime.lastFailure, documentRef, nowMs);
     const cycleAt = cycle && typeof cycle.cycleAt === "string"
       && Number.isFinite(Date.parse(cycle.cycleAt))
       ? cycle.cycleAt
@@ -1638,6 +1782,13 @@
     let disposed = false;
     let realtimeCleanup = null;
     const onDashboardResize = () => updateDashboardListViewports(documentRef);
+    // The portfolio chart starts collapsed; Chart.js must re-measure once it becomes visible.
+    const chartPanel = documentRef.querySelector("[data-dashboard-chart-panel]");
+    const onChartPanelToggle = () => {
+      if (chartPanel?.open && chart && typeof chart.resize === "function") {
+        chart.resize();
+      }
+    };
     function redirectToLogin() {
       if (loginRedirected) {
         return;
@@ -1674,7 +1825,10 @@
           return;
         }
         chart = renderDashboard(data, documentRef, ChartConstructor, chart);
-        applyAgentStatus(data.agentStatus && data.agentStatus.status);
+        applyAgentStatus(data.agentStatus && data.agentStatus.status, {
+          errorMessage: data.agentStatus && data.agentStatus.errorMessage,
+          updatedAt: data.agentStatus && data.agentStatus.updated_at
+        });
         dashboardDataLoaded = true;
       } catch (error) {
         if (disposed) {
@@ -1709,7 +1863,7 @@
       }
     }
 
-    function applyAgentStatus(status) {
+    function applyAgentStatus(status, details = {}) {
       const normalizedStatus = typeof status === "string"
         ? status.trim().toUpperCase()
         : "";
@@ -1717,6 +1871,7 @@
         ? normalizedStatus
         : null;
       setStatus(documentRef, "agent", currentAgentStatus);
+      renderAgentError(documentRef, { status: currentAgentStatus, ...details });
       if (brainElement) {
         brainElement.dataset.state = (currentAgentStatus || "UNKNOWN").toLowerCase();
       }
@@ -1823,9 +1978,9 @@
       }
       statusRequestInProgress = true;
       try {
-        const status = await requestAgentStatus(fetchImpl);
+        const snapshot = await requestAgentStatusSnapshot(fetchImpl);
         if (!disposed && documentRef.visibilityState !== "hidden") {
-          applyAgentStatus(status);
+          applyAgentStatus(snapshot.status, snapshot);
         }
       } catch (error) {
         if (disposed) {
@@ -2036,6 +2191,7 @@
         windowRef.removeEventListener("pageshow", onPageShow);
         windowRef.removeEventListener("resize", onDashboardResize);
       }
+      chartPanel?.removeEventListener?.("toggle", onChartPanelToggle);
       if (brain && typeof brain.dispose === "function") {
         brain.dispose();
       }
@@ -2049,6 +2205,7 @@
     windowRef.addEventListener?.("pagehide", onPageHide);
     windowRef.addEventListener?.("pageshow", onPageShow);
     windowRef.addEventListener?.("resize", onDashboardResize);
+    chartPanel?.addEventListener?.("toggle", onChartPanelToggle);
     const authReady = windowRef.CryptoPulseAuthReady;
     if (authReady && typeof authReady.then === "function") {
       authReady.then(async () => {
@@ -2071,6 +2228,8 @@
     createPortfolioChartConfig,
     emptyDashboardData,
     initializeKpiInfo,
+    renderAgentError,
+    renderCrashReboundWatch,
     requestAgentStatus,
     requestArchiveHealth,
     renderArchiveHealth,

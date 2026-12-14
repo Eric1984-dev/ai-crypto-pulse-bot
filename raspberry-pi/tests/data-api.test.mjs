@@ -1104,3 +1104,25 @@ test("data endpoints reject unknown query parameters and map database failures t
     assert.equal(JSON.stringify(body).includes("SELECT"), false);
   });
 });
+
+test("agent status adds the sanitized error message only while the status is ERROR", async () => {
+  for (const [statusRowValue, expected] of [
+    [
+      { ...statusRow, status: "ERROR", error_message: "Runtime cycle failed during ai-analysis (POSTGRES_READ_FAILED)." },
+      {
+        status: "ERROR",
+        errorMessage: "Runtime cycle failed during ai-analysis (POSTGRES_READ_FAILED).",
+        updatedAt: new Date(capturedAt).toISOString()
+      }
+    ],
+    [{ ...statusRow, status: "ERROR", error_message: "token=abc@secret" }, { status: "ERROR" }],
+    [{ ...statusRow, status: "ACTIVE", error_message: "Runtime cycle failed during ai-analysis (X)." }, { status: "ACTIVE" }]
+  ]) {
+    const pool = createPool({ status: statusRowValue });
+    await withServer({ dataRepositories: createRepositories(pool) }, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/v1/agent-status`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: expected });
+    });
+  }
+});

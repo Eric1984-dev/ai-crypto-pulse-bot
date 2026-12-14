@@ -6,6 +6,20 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Add the Deep Dip 15m paper strategy (`3.4.0-deep-dip`), active next to Crash Rebound.
+  - Entry: it buys a liquid coin whose 15-minute close is at least 18% below its close 12 hours earlier, with at least €200k turnover in the previous 24 hours and a live spread of at most 0.25%. The deepest drop is bought first.
+  - It stands aside when more than four coins trigger together, because Crash Rebound handles market-wide crashes.
+  - Exits: a 6% target on a closed 15-minute candle, a 48-hour time stop, or a 15% hard stop. At most 4 positions.
+  - It records decisions only for held, watching (12%+ drop) or triggered markets, which keeps the decisions table small.
+  - Real-engine replay: 13 trades and +€123.53 in the last year (last 30 days +€97.40); 27 trades and +€146.24 in the year before.
+  - The dashboard lists both active strategies. No migration. See the [report](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md).
+- Dashboard:
+  - The portfolio chart now starts collapsed.
+  - While the agent status is `ERROR`, a red banner at the top explains in plain language which step failed and why, plus the stored code. It disappears as soon as the status is `ACTIVE` or `ANALYZING`. It replaces the line that showed the last runtime error for 12 hours.
+  - The Near Buy list is replaced by a Crash Rebound watch. It shows how far Bitcoin is below its 72-hour high, the crash level (−20%) and how far that still is, the bounce price once a crash is detected, and the five markets that would be bought right now.
+  - Crash Rebound decisions now store the BTC close, 72-hour high, trigger price, bounce target and armed-until time; these are for display only.
+  - `/api/v1/agent-status` and `dashboard-data` carry the sanitized error message.
+  - No migration and no new route. The watch query uses the existing `AI_Crypto_Bot_AI_Decisions_strategy_latest_idx` (65 ms cold on the Pi).
 - Add the Crash Rebound 1h paper strategy (`3.3.0-crash-rebound`). It buys the five strongest of 12 large coins after BTC falls at least 20% within 72 hours and closes green 3% above the low. Exits: 12% trailing stop, 72-hour time stop, or 10% hard stop. It is now the only active strategy: the other five keep their code but write no decisions, except to manage positions they still hold. The dashboard shows only Crash Rebound. The Analytics page moves to the dashboard theme with a cleaner layout, a 25-second timeout with one retry, a session cache, and lazy Chart.js loading. The paper reset script gains `keep_market_data=on`. Research: last 10 days +€74.48 (research engine) and +€66.69 (real engine replay); 5 years +€253.52 with profit factor 2.43. No migration. See the [report](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md).
 
 - Switch off new Mean Reversion entries (reserve set to 0), gate XSMOM entries by the Donchian BTC/ETH daily-EMA50 regime, add a 24-hour per-market loss cooldown reusing `COOLDOWN_ACTIVE`, add a plain-language "At a glance" dashboard summary, move Mean Reversion to a switched-off strategies panel, and restyle the dashboard with a dashboard-only theme (`css/dashboard-modern.css`) that keeps the Agent Brain unchanged. Additive dashboard-data fields only; no migration or route. Local code and tests; Pi and Vercel rollout pending. See [the report](./reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md).

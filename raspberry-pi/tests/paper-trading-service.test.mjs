@@ -1889,3 +1889,63 @@ test("Crash Rebound may hold five positions and skips only the 24-hour loss cool
     assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
   });
 });
+
+test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", async (t) => {
+  const dipDecision = (symbol) => makeDecision({
+    symbol,
+    strategy_name: "CryptoPulse Deep Dip 15m",
+    strategy_version: "3.4.0-deep-dip",
+    indicators: { rank: 1 }
+  });
+  const dipPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"]
+    .slice(0, count)
+    .map((symbol, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 80).padStart(12, "0")}`,
+      symbol,
+      amount: "1",
+      entry_price: "10",
+      entry_cost_basis: "10",
+      current_price: "10",
+      unrealized_pnl: "0",
+      high_water_price: "10",
+      trailing_stop_price: null,
+      strategy_version: "3.4.0-deep-dip"
+    }));
+  const allMarkets = async (_client, symbols) =>
+    symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+
+  await t.test("a fourth Deep Dip position is allowed", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [dipDecision("ZZZ-EUR")],
+      listOpenPositions: async () => dipPositions(3),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("a fifth Deep Dip position is refused", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [dipDecision("ZZZ-EUR")],
+      listOpenPositions: async () => dipPositions(4),
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+  });
+
+  await t.test("a recent losing exit in the same market blocks a new entry for 24 hours", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [dipDecision(SYMBOL)],
+      listCooldowns: async () => ({
+        all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
+        meanRev: new Map(),
+        lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 3 * 60 * 60 * 1000)]])
+      })
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
+  });
+});

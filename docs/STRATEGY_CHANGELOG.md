@@ -4,6 +4,31 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Deep Dip 15m toegevoegd, actief naast Crash Rebound (2026-12-15)
+
+Paper trading; nieuwe versie `3.4.0-deep-dip`. Geen migratie. Zie het
+[rapport](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md).
+
+- **Signaal:** een liquide munt sluit op een 15m-candle minstens 18% onder de
+  close van 12 uur eerder. De munt moet minstens €200.000 omzet hebben in de
+  vorige 24 uur, en de live spread mag hoogstens 0,25% zijn. De diepste daling
+  wordt eerst gekocht.
+- **Breedtefilter:** gaan meer dan 4 munten tegelijk over de drempel, dan is het
+  een marktbrede crash. Deep Dip koopt dan niet; dat is het domein van Crash
+  Rebound.
+- **Exits:** een 15m-close 6% boven de instap, 48 uur tijdslimiet, of 15% harde
+  stop (op 1m-candles).
+- **Limieten:** maximaal 4 posities. De 24-uurs verlies-cooldown blijft gelden.
+- **Logging:** beslissingen worden alleen opgeslagen voor munten die
+  vastgehouden worden, minstens 12% gedaald zijn, of triggeren. Zo groeit de
+  beslissingentabel niet elke 5 minuten met een rij per markt.
+- **Replay met de echte engine:**
+  - 2026: 13 trades, +€123,53, PF 8,8;
+  - laatste 30 dagen: +€97,40;
+  - 2025: 27 trades, +€146,24, PF 2,0.
+- **Terugdraaien:** zet `active: false` voor `3.4.0-deep-dip` in
+  `PAPER_STRATEGIES`.
+
 ### Crash Rebound 1h toegevoegd, enige actieve strategie (2026-12-14)
 
 Paper trading; nieuwe versie `3.3.0-crash-rebound`. Zie het

@@ -224,21 +224,6 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].textContent, "Checked 2 positions · 1 automatic sale");
   assert.equal(elements.get("[data-dashboard-activity-status=\"position-exit-monitor\"]")[0].dataset.state, "completed");
   assert.equal(elements.get("[data-dashboard-activity=\"position-exit-monitor\"]")[0].dateTime, "2026-11-06T11:56:00.000Z");
-  assert.match(elements.get("[data-dashboard-runtime-error]")[0].textContent, /AI_DECISION_WRITE_FAILED/);
-  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, false);
-  dashboard.renderArchiveHealth(health, dashboardDocument, {
-    now: Date.parse("2026-11-06T23:58:00.000Z")
-  });
-  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, false, "still shown at exactly 12h");
-  dashboard.renderArchiveHealth(health, dashboardDocument, {
-    now: Date.parse("2026-11-06T23:58:01.000Z")
-  });
-  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, true, "hidden after 12h");
-  dashboard.renderArchiveHealth({
-    ...health,
-    runtime: { ...health.runtime, lastFailure: null }
-  }, dashboardDocument, failureClock);
-  assert.equal(elements.get("[data-dashboard-runtime-error]")[0].hidden, true);
   dashboard.renderArchiveHealth({
     ...health,
     runtime: {
@@ -899,13 +884,17 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 1);
+  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 2);
   assert.match(strategyOverview[1], /strategy-item-crash/);
+  assert.match(strategyOverview[1], /strategy-item-dip/);
+  assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
+  assert.match(strategyOverview[1], /at least 18% below its price of 12 hours earlier/);
   assert.match(strategyOverview[1], /Bitcoin at least 20% below its 72-hour high/);
   assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /only strategy that opens new paper positions/);
+  assert.match(strategyOverview[1], /Crash Rebound and Deep Dip are the only strategies that open new paper positions/);
+  assert.match(styles, /\.strategy-item-dip\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-crash\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
@@ -946,7 +935,7 @@ test("Agent Status spans the dashboard while Risk Control sits beside Position M
   const statusPanel = html.indexOf('class="dashboard-panel status-panel"');
   const agentStatus = html.indexOf("<h2>Agent Status</h2>", statusPanel);
   const brain = html.indexOf('data-agent-brain-stage', agentStatus);
-  const portfolioChart = html.indexOf('class="dashboard-panel chart-panel"');
+  const portfolioChart = html.indexOf('class="dashboard-panel dashboard-list-panel chart-panel"');
   const portfolioSummary = html.indexOf('id="summary-heading"');
   const summaries = html.match(
     /<section class="dashboard-grid dashboard-grid-lists"[^>]*>([\s\S]*?)<\/section>/
@@ -1204,17 +1193,16 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   const panels = listSection
     ? [...listSection[1].matchAll(/<details class="dashboard-panel dashboard-list-panel">([\s\S]*?)<\/details>/g)]
     : [];
-  assert.equal(panels.length, 4);
+  assert.equal(panels.length, 3);
   assert.deepEqual(panels.map(([, panel]) => panel.match(/<p class="eyebrow">([^<]+)<\/p>/)[1]), [
-    "AI signals",
     "Portfolio",
     "Activity",
     "Latest AI signal"
   ]);
   assert.doesNotMatch(html, /Market universe|data-dashboard-list="markets"/);
   assert.doesNotMatch(listSection[1], /<details\b[^>]*\bopen(?:\s|>)/);
+  assert.doesNotMatch(html, /Near Buy|data-dashboard-list="near-buy-markets"/);
   for (const [title, value] of [
-    ["Near Buy", "nearBuyMarkets"],
     ["Open Positions", "openPositions"],
     ["Recent Trades", "recentTradeItems"],
     ["Current signals for open positions", "openPositionAiStatus"]
@@ -1226,7 +1214,7 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   }
   assert.doesNotMatch(listSection[1], /class="count-pill"/);
   assert.match(styles, /\.dashboard-shell\s*\{[^}]*padding-block:\s*16px 64px;/s);
-  for (const listName of ["near-buy-markets", "positions", "trades", "position-ai-status"]) {
+  for (const listName of ["positions", "trades", "position-ai-status"]) {
     assert.match(listSection[1], new RegExp(`data-dashboard-list="${listName}"`));
   }
   assert.doesNotMatch(listSection[1], /Recent AI Decisions/);
@@ -1951,10 +1939,10 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
 
   dashboard.renderDashboard(data, dashboardDocument, null);
 
-  assert.match(text("glanceTradingStatus"), /waiting for a market crash/);
+  assert.match(text("glanceTradingStatus"), /waiting for sharp drops: Deep Dip .* Crash Rebound/);
   assert.doesNotMatch(text("glanceTradingStatus"), /Donchian|Momentum|EMA|Scalper/);
   assert.match(text("glanceMarketTrend"), /^Negative/);
-  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h");
+  assert.equal(text("glanceActiveStrategies"), "Crash Rebound 1h, Deep Dip 15m");
   assert.equal(text("glanceOpenPositions"), "2");
   assert.equal(text("glanceDailyPnl"), "-€3.50");
   assert.equal(text("glanceWeeklyPnl"), "€12.25");
@@ -1971,7 +1959,7 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
   const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /^Active and waiting for a market crash/);
+  assert.match(text("glanceTradingStatus"), /^Active and waiting for sharp drops/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
   assert.equal(text("glanceLastRefusedTrade"), "No refused trades recorded.");
@@ -2038,4 +2026,98 @@ test("dashboard markup contains every at-a-glance value", () => {
   assert.match(html, /data-dashboard-value="glanceTradingStatus"/);
   assert.match(html, /data-dashboard-value="glanceLastRefusedTrade"/);
   assert.match(html, /data-dashboard-value="glanceWeeklyPnl"/);
+});
+
+function createGenericDocument() {
+  const nodes = new Map();
+  const makeNode = () => ({
+    textContent: "",
+    hidden: false,
+    dataset: {},
+    style: {},
+    children: [],
+    className: "",
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    append(...children) {
+      this.children.push(...children);
+      this.textContent += children.map((child) => child.textContent || "").join(" ");
+    },
+    replaceChildren() { this.children = []; this.textContent = ""; }
+  });
+  return {
+    nodes,
+    querySelector(selector) {
+      if (!nodes.has(selector)) {
+        nodes.set(selector, makeNode());
+      }
+      return nodes.get(selector);
+    },
+    createElement: makeNode
+  };
+}
+
+test("agent error banner is shown only while the status is ERROR, with a plain explanation", () => {
+  const documentRef = createGenericDocument();
+  const banner = documentRef.querySelector("[data-dashboard-agent-error]");
+  dashboard.renderAgentError(documentRef, {
+    status: "ERROR",
+    errorMessage: "Runtime cycle failed during ai-analysis (POSTGRES_READ_FAILED).",
+    updatedAt: "2026-12-14T08:00:00.000Z"
+  });
+  assert.equal(banner.hidden, false);
+  assert.match(documentRef.querySelector("[data-dashboard-agent-error-detail]").textContent,
+    /analysing the markets.*database on the Raspberry Pi did not respond in time/);
+  assert.match(documentRef.querySelector("[data-dashboard-agent-error-technical]").textContent,
+    /POSTGRES_READ_FAILED.*since/);
+  for (const status of ["ACTIVE", "ANALYZING", "IDLE", null]) {
+    dashboard.renderAgentError(documentRef, { status });
+    assert.equal(banner.hidden, true, `hidden for ${status}`);
+    assert.equal(documentRef.querySelector("[data-dashboard-agent-error-detail]").textContent, "");
+  }
+});
+
+test("Crash Rebound watch explains the distance to a buy and the would-be basket", () => {
+  const documentRef = createGenericDocument();
+  const candidates = ["XLM-EUR", "XRP-EUR", "DOT-EUR", "SOL-EUR", "LTC-EUR", "ADA-EUR", "ETH-EUR"]
+    .map((symbol, index) => ({ symbol, rank: index + 1, reboundPct: 10 - index, inBasket: index < 5 }));
+  dashboard.renderCrashReboundWatch(documentRef, {
+    status: "WAITING",
+    triggerPct: 20,
+    bouncePct: 3,
+    basketSize: 5,
+    evaluatedAt: "2026-12-14T08:00:00.000Z",
+    btc: { drawdownPct: -5, close: 45000, high72h: 47368.42, triggerPrice: 37894.74, distanceToTriggerPct: 15.79 },
+    candidates
+  });
+  assert.equal(documentRef.querySelector("[data-crash-watch-status]").textContent, "WAITING");
+  assert.match(documentRef.querySelector("[data-crash-watch-headline]").textContent, /No crash right now.*5% below/);
+  assert.match(documentRef.querySelector("[data-crash-watch-next]").textContent, /another 15\.8% down/);
+  assert.equal(documentRef.querySelector("[data-crash-watch-meter-fill]").style.width, "25.0%");
+  assert.equal(documentRef.querySelector("[data-crash-watch-candidates]").children.length, 5);
+  assert.match(documentRef.querySelector("[data-crash-watch-reserve]").textContent, /Next in line: ADA-EUR, ETH-EUR/);
+
+  dashboard.renderCrashReboundWatch(documentRef, {
+    status: "ARMED",
+    btc: { drawdownPct: -22, episodeLow: 36000, bounceTargetPrice: 37080, armedUntil: "2026-12-15T08:00:00.000Z" },
+    candidates
+  });
+  assert.equal(documentRef.querySelector("[data-crash-watch-status]").textContent, "CRASH DETECTED");
+  assert.match(documentRef.querySelector("[data-crash-watch-next]").textContent, /close at or above €37,080\.00/);
+  assert.equal(documentRef.querySelector("[data-crash-watch-meter-fill]").style.width, "100.0%");
+
+  dashboard.renderCrashReboundWatch(documentRef, { status: "UNAVAILABLE", reason: "STALE_DECISIONS" });
+  assert.equal(documentRef.querySelector("[data-crash-watch-status]").textContent, "NO DATA");
+  assert.match(documentRef.querySelector("[data-crash-watch-headline]").textContent, /more than 20 minutes old/);
+});
+
+test("dashboard collapses the portfolio chart and replaces runtime-error and Near Buy blocks", () => {
+  const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
+  const chartPanel = html.match(/<details class="dashboard-panel dashboard-list-panel chart-panel"[^>]*>/);
+  assert.ok(chartPanel);
+  assert.doesNotMatch(chartPanel[0], /\sopen(?:\s|>)/);
+  assert.match(html, /<div class="dashboard-agent-error" data-dashboard-agent-error role="alert" hidden>/);
+  assert.doesNotMatch(html, /data-dashboard-runtime-error/);
+  assert.match(html, /data-crash-watch /);
+  assert.ok(html.indexOf("data-crash-watch ") > html.indexOf("data-agent-brain-stage"));
 });

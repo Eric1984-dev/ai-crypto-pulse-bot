@@ -28,6 +28,14 @@ import { validateEnabledWatchedMarkets } from "../services/watched-markets.mjs";
 import { validateQuery } from "./request-validation.mjs";
 import { SUPPORTED_DASHBOARD_ANALYTICS_PERIODS } from "../services/dashboard-analytics.mjs";
 import { collectSystemMetrics } from "../monitoring/system-metrics.mjs";
+import {
+  buildCrashReboundWatch,
+  CRASH_REBOUND_WATCH_MAX_AGE_MS
+} from "../services/crash-rebound-watch.mjs";
+import {
+  CRASH_REBOUND_RULES,
+  CRASH_REBOUND_STRATEGY_VERSION
+} from "../services/paper-strategy-engine.mjs";
 
 export const DATA_PATHS = Object.freeze({
   markets: "/api/v1/markets",
@@ -478,6 +486,12 @@ export function registerDataRoutes(router, repositories, {
       .filter((decision) => isNearBuyDecision(decision, Date.parse(generatedAt))
         && !openPositionSymbols.has(decision.symbol))
       .map(({ symbol }) => ({ symbol }));
+    const crashReboundWatch = await readCrashReboundWatch(
+      repositories.aiDecisions,
+      Date.parse(generatedAt),
+      logger,
+      context.requestId
+    );
     let shadowExitScenarios = { status: "UNAVAILABLE", positions: [] };
     try {
       shadowExitScenarios = await readRepository(
@@ -502,6 +516,7 @@ export function registerDataRoutes(router, repositories, {
         shadowExitScenarios,
         openPositionAiStatus: accountData.openPositionAiStatus,
         nearBuyMarkets: { count: nearBuyMarkets.length, items: nearBuyMarkets },
+        crashReboundWatch,
         recentTrades: accountData.recentTrades,
         latestRejectedTrade: accountData.latestRejectedTrade ?? null,
         tradingRegime: accountData.tradingRegime ?? null,
@@ -581,9 +596,12 @@ export function registerDataRoutes(router, repositories, {
       "Agent status is temporarily unavailable."
     );
     const value = typeof status?.status === "string" ? status.status.toUpperCase() : null;
-    sendJson(context, 200, {
-      data: { status: STATUS_VALUES.has(value) ? value : null }
-    });
+    const data = { status: STATUS_VALUES.has(value) ? value : null };
+    if (data.status === "ERROR" && typeof status?.errorMessage === "string") {
+      data.errorMessage = status.errorMessage;
+      data.updatedAt = status.updated_at ?? null;
+    }
+    sendJson(context, 200, { data });
   });
 
   router.register("GET", DATA_PATHS.marketSummary, async (context) => {
@@ -752,6 +770,28 @@ function validateRepositories(repositories) {
   if (!repositories || Object.entries(requiredMethods).some(([name, methods]) =>
     !repositories[name] || methods.some((method) => typeof repositories[name][method] !== "function"))) {
     throw new TypeError("All read-only data repositories are required.");
+  }
+}
+
+// The watch panel is informative: a failure here must never take the dashboard down.
+async function readCrashReboundWatch(aiDecisions, nowMs, logger, requestId) {
+  if (typeof aiDecisions?.listLatestForStrategy !== "function") {
+    return buildCrashReboundWatch([], nowMs);
+  }
+  try {
+    const decisions = await aiDecisions.listLatestForStrategy({
+      strategyVersion: CRASH_REBOUND_STRATEGY_VERSION,
+      symbols: [...CRASH_REBOUND_RULES.markets],
+      since: new Date(nowMs - 3 * CRASH_REBOUND_WATCH_MAX_AGE_MS)
+    });
+    return buildCrashReboundWatch(decisions, nowMs);
+  } catch (error) {
+    logger?.warn?.(JSON.stringify({
+      event: "crash_rebound_watch_unavailable",
+      requestId,
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+    }));
+    return buildCrashReboundWatch([], nowMs);
   }
 }
 

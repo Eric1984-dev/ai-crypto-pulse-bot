@@ -64,7 +64,13 @@
     INVENTORY_SCALPER_REGIME_EXIT: "Position closed because the market trend turned negative.",
     CRASH_REBOUND_TRIGGERED: "Bought after a market crash and a confirmed bounce.",
     CRASH_REBOUND_TRAILING_STOP: "Crash Rebound position closed by its 12% trailing stop.",
-    CRASH_REBOUND_TIME_STOP: "Crash Rebound position closed after its 72-hour holding time."
+    CRASH_REBOUND_TIME_STOP: "Crash Rebound position closed after its 72-hour holding time.",
+    DEEP_DIP_TRIGGERED: "Bought after this coin fell at least 18% within 12 hours.",
+    DEEP_DIP_TARGET_REACHED: "Deep Dip position closed at its 6% profit target.",
+    DEEP_DIP_TIME_STOP: "Deep Dip position closed after its 48-hour holding time.",
+    DEEP_DIP_WATCHING: "Falling fast, but not yet 18% below its price of 12 hours ago.",
+    DEEP_DIP_MARKET_WIDE_CRASH: "Too many coins are crashing at once; Deep Dip leaves market-wide crashes to Crash Rebound.",
+    DEEP_DIP_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely."
   });
 
   const STRATEGY_NAMES = Object.freeze({
@@ -74,11 +80,13 @@
     "3.1.1-xsmom-daily": "Momentum daily",
     "3.1.0-meanrev-15m": "Mean Reversion 15m",
     "3.2.0-inventory-scalper": "Inventory Scalper 5m",
-    "3.3.0-crash-rebound": "Crash Rebound 1h"
+    "3.3.0-crash-rebound": "Crash Rebound 1h",
+    "3.4.0-deep-dip": "Deep Dip 15m"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
-    "Crash Rebound 1h"
+    "Crash Rebound 1h",
+    "Deep Dip 15m"
   ]);
 
   function describeReason(code) {
@@ -108,7 +116,7 @@
     if (agentStatus === "ERROR") {
       return "The agent reported an error: no new purchases until it recovers.";
     }
-    return "Active and waiting for a market crash: Crash Rebound buys only after Bitcoin falls at least 20% within 72 hours and then bounces.";
+    return "Active and waiting for sharp drops: Deep Dip buys a coin that falls at least 18% within 12 hours; Crash Rebound buys after Bitcoin falls at least 20% within 72 hours and bounces.";
   }
 
   function describeMarketTrend(regime) {
@@ -123,8 +131,60 @@
       : "Negative (Bitcoin and/or Ethereum are below their 50-day average)";
   }
 
+  const AGENT_ERROR_STAGES = Object.freeze({
+    "market-ingestion": "while fetching market prices and candles from Bitvavo",
+    "snapshot-refresh": "while refreshing current market prices",
+    "execution-snapshot-refresh": "while refreshing prices just before trading",
+    "ai-analysis": "while the strategy was analysing the markets",
+    "paper-trading": "while processing paper trades",
+    "position-exits": "while checking open positions",
+    "position-exit-monitor": "while checking open positions",
+    retention: "while cleaning up old data"
+  });
+
+  const AGENT_ERROR_FIXED_MESSAGES = Object.freeze({
+    "Interrupted runtime activity was detected during startup.":
+      "The bot was restarted while it was busy, so the interrupted run was marked as failed.",
+    "Runtime position exit monitor failed.":
+      "The one-minute check of open positions failed.",
+    "Paper portfolio emergency drawdown threshold reached.":
+      "The portfolio loss limit was reached, so trading was stopped for safety."
+  });
+
+  function describeAgentErrorCause(code) {
+    if (/POSTGRES|DATABASE|_READ_FAILED|_WRITE_FAILED|STORAGE/.test(code)) {
+      return "The database on the Raspberry Pi did not respond in time.";
+    }
+    if (/BITVAVO|PROVIDER|MARKET_DATA|TICKER|CANDLE/.test(code)) {
+      return "Market data from Bitvavo could not be fetched or stored.";
+    }
+    if (/TIMEOUT/.test(code)) {
+      return "A step took longer than allowed.";
+    }
+    return "An unexpected error occurred.";
+  }
+
+  // Explains a stored agent error message ("Runtime cycle failed during <stage> (<CODE>).").
+  function describeAgentError(message) {
+    if (typeof message !== "string" || !message.trim()) {
+      return "The agent reported an error. No details are available yet.";
+    }
+    const text = message.trim();
+    if (Object.prototype.hasOwnProperty.call(AGENT_ERROR_FIXED_MESSAGES, text)) {
+      return AGENT_ERROR_FIXED_MESSAGES[text];
+    }
+    const match = /^Runtime cycle failed during ([a-z][a-z0-9-]*) \(([A-Z0-9_]+)\)\.$/.exec(text);
+    if (!match) {
+      return "The agent reported an error.";
+    }
+    const [, stage, code] = match;
+    const where = AGENT_ERROR_STAGES[stage] || `during the ${stage} step`;
+    return `The last run failed ${where}. ${describeAgentErrorCause(code)}`;
+  }
+
   return Object.freeze({
     ACTIVE_STRATEGIES,
+    describeAgentError,
     describeReason,
     describeStrategy,
     describeTradingStatus,

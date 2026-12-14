@@ -29,6 +29,10 @@ const CRASH_REBOUND_STRATEGY_VERSION = "3.3.0-crash-rebound";
 // Crash Rebound keeps only a wide hard stop here; its 12% trailing stop and 72-hour time
 // stop are strategy SELL decisions on closed hourly candles (paper-strategy-engine).
 export const CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS = 1000;
+const DEEP_DIP_STRATEGY_VERSION = "3.4.0-deep-dip";
+// Deep Dip likewise keeps only a wide hard stop here; its 7% target and 48-hour time stop
+// are strategy SELL decisions on closed 15-minute candles (paper-strategy-engine).
+export const DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS = 1500;
 const MINIMUM_ATR_CANDLES = 15;
 const INVENTORY_SCALPER_ONE_HOUR_MS = 60 * 60 * 1000;
 const INVENTORY_SCALPER_ONE_HOUR_FRESHNESS_MS = 2 * INVENTORY_SCALPER_ONE_HOUR_MS;
@@ -72,13 +76,17 @@ export function assessPositionExit(
   if (position.strategy_version === MEANREV_STRATEGY_VERSION) {
     return assessMeanRevPositionExit(position, marketPrice, oneMinuteCandles, now);
   }
-  if (position.strategy_version === CRASH_REBOUND_STRATEGY_VERSION) {
+  if (position.strategy_version === CRASH_REBOUND_STRATEGY_VERSION
+    || position.strategy_version === DEEP_DIP_STRATEGY_VERSION) {
     return assessCrashReboundPositionExit(
       position,
       marketPrice,
       oneMinuteCandles,
       now,
-      marketPriceIsFresh
+      marketPriceIsFresh,
+      position.strategy_version === DEEP_DIP_STRATEGY_VERSION
+        ? DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS
+        : CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS
     );
   }
   const mark = decimalToScaled(marketPrice);
@@ -412,12 +420,13 @@ function assessCrashReboundPositionExit(
   marketPrice,
   oneMinuteCandles,
   now,
-  marketPriceIsFresh
+  marketPriceIsFresh,
+  maximumLossBasisPoints = CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS
 ) {
   const mark = decimalToScaled(marketPrice);
   const nowMs = timestampMilliseconds(now);
   const economics = getPositionEconomics(position);
-  const stop = maximumLossPrice(economics, CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS);
+  const stop = maximumLossPrice(economics, maximumLossBasisPoints);
   let highWater = decimalToScaled(position.high_water_price ?? position.current_price);
   let lastExitCheckedAt = position.last_exit_checked_at ?? position.created_at;
   const minuteQuality = validateOneMinuteCandles(oneMinuteCandles, lastExitCheckedAt, nowMs);

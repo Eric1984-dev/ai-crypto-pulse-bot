@@ -181,7 +181,29 @@ Prior V2.0/V2.1 research below and in the linked reports is historical evidence
 only; its confidence, alignment, and BUY-filter rules are not current v3 entry
 gates.
 
-### `3.3.0-crash-rebound` (only active strategy since 2026-12-14)
+### `3.4.0-deep-dip` (active next to Crash Rebound since 2026-12-15)
+
+Deep Dip passes through the same Risk Manager. The global limits apply unchanged:
+- 9 open positions;
+- 10% position notional;
+- the €1,100 shared regular budget;
+- confidence 70;
+- the 60-minute cooldown and the 24-hour loss cooldown;
+- the daily and portfolio drawdown limits;
+- emergency state.
+
+Two documented exceptions apply to this strategy only:
+
+- up to 4 Deep Dip positions (`deepDipMaxOpenPositions`);
+- a 15% cost-basis hard stop instead of 5%, with no ATR or partial-profit exits.
+
+Strategy exits are a 6% target on a closed 15-minute candle and a 48-hour time
+stop. Entries need at least €200,000 of turnover in the previous 24 hours and a
+live spread of at most 0.25%. Deep Dip stands aside when more than four liquid
+markets trigger at once. See the
+[report](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md).
+
+### `3.3.0-crash-rebound` (active since 2026-12-14)
 
 Crash Rebound passes through the same Risk Manager. These global limits apply
 unchanged:

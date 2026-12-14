@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add the Deep Dip 15m paper strategy (`3.4.0-deep-dip`), active next to Crash Rebound.
+  - Entry: it buys a liquid coin whose 15-minute close is at least 18% below its close 12 hours earlier, with at least €200k turnover in the previous 24 hours and a live spread of at most 0.25%. The deepest drop is bought first.
+  - It stands aside when more than four coins trigger together, because Crash Rebound handles market-wide crashes.
+  - Exits: a 6% target on a closed 15-minute candle, a 48-hour time stop, or a 15% hard stop. At most 4 positions.
+  - It records decisions only for held, watching (12%+ drop) or triggered markets, which keeps the decisions table small.
+  - Real-engine replay: 13 trades and +€123.53 in the last year (last 30 days +€97.40); 27 trades and +€146.24 in the year before.
+  - The dashboard lists both active strategies. No migration. See the [report](docs/reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md).
+- Dashboard:
+  - The portfolio chart now starts collapsed.
+  - While the agent status is `ERROR`, a red banner at the top explains in plain language which step failed and why, plus the stored code. It disappears as soon as the status is `ACTIVE` or `ANALYZING`. It replaces the line that showed the last runtime error for 12 hours.
+  - The Near Buy list is replaced by a Crash Rebound watch. It shows how far Bitcoin is below its 72-hour high, the crash level (−20%) and how far that still is, the bounce price once a crash is detected, and the five markets that would be bought right now.
+  - Crash Rebound decisions now store the BTC close, 72-hour high, trigger price, bounce target and armed-until time; these are for display only.
+  - `/api/v1/agent-status` and `dashboard-data` carry the sanitized error message.
+  - No migration and no new route. The watch query uses the existing `AI_Crypto_Bot_AI_Decisions_strategy_latest_idx` (65 ms cold on the Pi).
 - Add the Crash Rebound 1h paper strategy (`3.3.0-crash-rebound`). It buys the five strongest of 12 large coins after BTC falls at least 20% within 72 hours and closes green 3% above the low. Exits: 12% trailing stop, 72-hour time stop, or 10% hard stop. It is now the only active strategy: the other five keep their code but write no decisions, except to manage positions they still hold. The dashboard shows only Crash Rebound. The Analytics page moves to the dashboard theme with a cleaner layout, a 25-second timeout with one retry, a session cache, and lazy Chart.js loading. The paper reset script gains `keep_market_data=on`. Research: last 10 days +€74.48 (research engine) and +€66.69 (real engine replay); 5 years +€253.52 with profit factor 2.43. No migration. See the [report](docs/reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md).
 - Dashboard: pass `tradingRegime` and `latestRejectedTrade` through `GET /api/v1/dashboard-data` (the route dropped them, so Market trend always showed "Not available yet"), remove the paused-strategies row and the Mean Reversion panel, and hide the last runtime error after 12 hours. A grid/range strategy was researched but not added because no configuration was profitable out of sample; see `docs/reports/RANGE_STRATEGY_RESEARCH_AND_DASHBOARD_FIXES_2026-12-13.md`.
 - Switch off new Mean Reversion entries (HOLD `MEANREV_ENTRIES_DISABLED`, reserve set to 0), gate XSMOM entries by the same BTC/ETH daily-EMA50 regime as Donchian (existing reason codes), and add a 24-hour per-market cooldown after a losing exit (existing `COOLDOWN_ACTIVE`). The dashboard gains an "At a glance" summary (trading status, market trend, active/paused strategies, today and 7-day result, last trade, last refused trade), shows Mean Reversion under switched-off strategies, and replaces technical exit and reason codes with plain English; `/api/v1/dashboard-data` gains additive `portfolio.weeklyPnl`, `latestRejectedTrade` and `tradingRegime`. No migration or new route. Focused tests pass except two unrelated pre-existing `data-api` failures; nothing is deployed. See the [report](docs/reports/STRATEGY_GATES_AND_DASHBOARD_PLAIN_LANGUAGE_2026-12-13.md).

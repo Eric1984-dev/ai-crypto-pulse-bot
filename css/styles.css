@@ -1210,15 +1210,58 @@ a:focus-visible {
   line-height: 1.45;
 }
 
-.dashboard-runtime-error {
-  margin: 10px 18px 0;
-  padding: 10px 12px;
-  border: 1px solid rgb(251 191 36 / 40%);
-  border-radius: 8px;
-  background: rgb(251 191 36 / 8%);
-  color: var(--warning);
+.dashboard-agent-error {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  border: 1px solid rgb(255 96 120 / 55%);
+  border-radius: 14px;
+  background: linear-gradient(105deg, rgb(255 96 120 / 18%), rgb(255 96 120 / 6%));
+  color: #ffe3e8;
+}
+
+.dashboard-agent-error[hidden] {
+  display: none;
+}
+
+.dashboard-agent-error-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #ff6078;
+  color: #1a0b10;
+  font-weight: 800;
+}
+
+.dashboard-agent-error p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.dashboard-agent-error-title {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.dashboard-agent-error-detail {
+  margin-top: 4px !important;
+  font-size: 14px;
+}
+
+.dashboard-agent-error-hint,
+.dashboard-agent-error-technical {
+  margin-top: 6px !important;
+  color: #f5b3bf;
   font-size: 12px;
-  line-height: 1.45;
+}
+
+.dashboard-agent-error-technical {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 .agent-status-wave {
@@ -1390,6 +1433,10 @@ a:focus-visible {
 
 .strategy-item-crash {
   --strategy-color: #f28b6b;
+}
+
+.strategy-item-dip {
+  --strategy-color: #7fb8f0;
 }
 
 .strategy-list > .strategy-item > strong {

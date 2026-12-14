@@ -35,6 +35,25 @@ const LATEST_ENABLED_MARKET_DECISIONS_SQL = `
   ORDER BY watched_market.priority ASC, watched_market.symbol ASC
   LIMIT $1
 `;
+const LATEST_STRATEGY_DECISIONS_SQL = `
+  SELECT latest_decision.id, latest_decision.symbol, latest_decision.decision,
+         latest_decision.confidence, latest_decision.reason,
+         latest_decision.indicators, latest_decision.strategy_name,
+         latest_decision.strategy_version, latest_decision.created_at
+  FROM pg_catalog.unnest($2::text[]) AS market(symbol)
+  CROSS JOIN LATERAL (
+    SELECT decision.id, decision.symbol, decision.decision, decision.confidence,
+           decision.reason, decision.indicators, decision.strategy_name,
+           decision.strategy_version, decision.created_at
+    FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
+    WHERE decision.symbol = market.symbol
+      AND decision.strategy_version = $1
+      AND decision.created_at >= $3::timestamptz
+    ORDER BY decision.created_at DESC, decision.id DESC
+    LIMIT 1
+  ) AS latest_decision
+  ORDER BY latest_decision.symbol ASC
+`;
 const AI_DECISION_COUNT_SQL = `
   SELECT COUNT(*)::integer AS total_count
   FROM public."AI_Crypto_Bot_AI_Decisions"
@@ -71,6 +90,23 @@ export class AiDecisionsRepository {
       LATEST_ENABLED_MARKET_DECISIONS_SQL,
       [boundedLimit],
       { logger: this.logger }
+    );
+    return result.rows.map(normalizeDecision);
+  }
+
+  // Latest decision of one strategy per given market, within a recent window.
+  async listLatestForStrategy({ strategyVersion, symbols, since }) {
+    if (typeof strategyVersion !== "string" || !strategyVersion
+      || !Array.isArray(symbols) || symbols.length === 0 || symbols.length > 50
+      || symbols.some((symbol) => typeof symbol !== "string" || !/^[A-Z0-9]{1,20}-EUR$/.test(symbol))
+      || !(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Latest strategy decision filters are invalid.");
+    }
+    const result = await queryReadOnly(
+      this.pool,
+      LATEST_STRATEGY_DECISIONS_SQL,
+      [strategyVersion, symbols, since.toISOString()],
+      { logger: this.logger, operationName: "latest_strategy_decisions" }
     );
     return result.rows.map(normalizeDecision);
   }

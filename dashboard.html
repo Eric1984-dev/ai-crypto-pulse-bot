@@ -61,6 +61,15 @@
           <time class="dashboard-pi-service-start-time" data-dashboard-pi-service-start-time aria-label="Last cryptopulse-runtime.service start time">Last service start: —</time>
         </div>
       </div>
+      <div class="dashboard-agent-error" data-dashboard-agent-error role="alert" hidden>
+        <span class="dashboard-agent-error-icon" aria-hidden="true">!</span>
+        <div>
+          <p class="dashboard-agent-error-title">The agent reported an error</p>
+          <p class="dashboard-agent-error-detail" data-dashboard-agent-error-detail></p>
+          <p class="dashboard-agent-error-hint">The failed step is skipped for this run. The bot tries again automatically at the next 5-minute cycle; this message disappears as soon as the agent is active again.</p>
+          <p class="dashboard-agent-error-technical" data-dashboard-agent-error-technical></p>
+        </div>
+      </div>
       <p data-auth-message role="status" aria-live="polite"></p>
       <p class="dashboard-muted realtime-status" data-realtime-status role="status" aria-live="polite" hidden></p>
       <span class="dashboard-updated" data-dashboard-loading role="status" aria-live="polite" hidden>Loading dashboard data…</span>
@@ -290,7 +299,6 @@
               <span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
-          <p class="dashboard-runtime-error" data-dashboard-runtime-error role="status" aria-live="polite" hidden></p>
           <details class="archive-health-panel">
             <summary class="panel-heading agent-status-monitor">
               <p id="archive-health-heading" class="agent-status-title">Infrastructure</p>
@@ -354,38 +362,59 @@
         </article>
       </section>
 
-      <section class="dashboard-panel chart-panel" aria-labelledby="portfolio-chart-heading">
+      <section class="dashboard-panel crash-watch-panel" aria-labelledby="crash-watch-heading" data-crash-watch data-state="unavailable">
         <div class="panel-heading">
           <div>
+            <p class="eyebrow">Crash Rebound watch</p>
+            <h2 id="crash-watch-heading">How close is a buy?</h2>
+          </div>
+          <span class="status-pill" data-crash-watch-status data-state="unknown">NO DATA</span>
+        </div>
+        <p class="crash-watch-headline" data-crash-watch-headline>Waiting for the first Crash Rebound analysis…</p>
+        <div class="crash-watch-meter" data-crash-watch-meter role="meter" aria-label="Bitcoin drop from its 72-hour high, out of the 20% crash level" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0">
+          <span class="crash-watch-meter-fill" data-crash-watch-meter-fill></span>
+        </div>
+        <div class="crash-watch-scale" aria-hidden="true"><span>0%</span><span>−10%</span><span>−20% crash level</span></div>
+        <dl class="crash-watch-facts">
+          <div><dt>Bitcoin now</dt><dd data-crash-watch-fact="btcClose">—</dd></div>
+          <div><dt>72-hour high</dt><dd data-crash-watch-fact="btcHigh">—</dd></div>
+          <div><dt>Crash level (−20%)</dt><dd data-crash-watch-fact="triggerPrice">—</dd></div>
+          <div><dt>Still to fall</dt><dd data-crash-watch-fact="distance">—</dd></div>
+        </dl>
+        <p class="crash-watch-next" data-crash-watch-next></p>
+        <h3 class="crash-watch-subheading">Would be bought if it triggered now</h3>
+        <ol class="crash-watch-candidates" data-crash-watch-candidates hidden></ol>
+        <p class="dashboard-muted crash-watch-reserve" data-crash-watch-reserve></p>
+        <p class="dashboard-muted crash-watch-updated" data-crash-watch-updated></p>
+      </section>
+
+      <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Portfolio</p>
             <h2 id="portfolio-chart-heading">Portfolio history</h2>
           </div>
-        </div>
+        </summary>
         <div class="chart-frame">
           <canvas data-portfolio-chart aria-label="Portfolio value history chart" role="img" hidden></canvas>
           <p class="dashboard-empty" data-dashboard-chart-empty>Portfolio history will appear after the first database snapshot.</p>
         </div>
-      </section>
+      </details>
 
       <section class="dashboard-grid dashboard-grid-lists" aria-label="Portfolio, agent, and risk summaries">
         <details class="dashboard-panel dashboard-list-panel" aria-labelledby="paper-strategies-heading">
           <summary class="panel-heading">
             <div>
-              <p class="eyebrow">Active paper strategy</p>
-              <h2 id="paper-strategies-heading">Current strategy</h2>
+              <p class="eyebrow">Active paper strategies</p>
+              <h2 id="paper-strategies-heading">Current strategies</h2>
             </div>
           </summary>
           <ul class="dashboard-list strategy-list">
             <li class="strategy-item strategy-item-crash"><strong>Crash Rebound 1h · 3.3.0-crash-rebound</strong><span>Waits for a market-wide crash: Bitcoin at least 20% below its 72-hour high. It buys only after a confirmed bounce (a green hourly close at least 3% above the crash low), choosing the five strongest rebounders among 12 large, liquid coins. Positions close on a 12% trailing stop, after 72 hours, or at a 10% hard stop. It is inactive most of the time; in five years of data it found 8 crashes, 5 of them profitable (net +€254 with five positions).</span></li>
+            <li class="strategy-item strategy-item-dip"><strong>Deep Dip 15m · 3.4.0-deep-dip</strong><span>Buys a single liquid coin whose 15-minute close is at least 18% below its price of 12 hours earlier, at most four at a time. When more than four coins trigger together it stands aside, because a market-wide crash is Crash Rebound's job. Positions close at a 6% profit (closed 15-minute candle), after 48 hours, or at a 15% hard stop. Replayed with the real engine: 13 trades and +€124 over the last year, 27 trades and +€146 over the year before.</span></li>
           </ul>
-          <p class="dashboard-muted">Crash Rebound is the only strategy that opens new paper positions. It reads closed 1-hour candles, and the exit monitor checks its 10% hard stop on 1-minute candles. Most of the time it waits; when no market-wide crash is underway, no trades is the expected result.</p>
+          <p class="dashboard-muted">Crash Rebound and Deep Dip are the only strategies that open new paper positions. Crash Rebound reads closed 1-hour candles; Deep Dip reads closed 15-minute candles. The exit monitor checks their hard stops (10% and 15%) on 1-minute candles. Both wait for sharp drops, so quiet weeks without trades are expected.</p>
           <a class="dashboard-link" href="/analytics.html">View strategy results in Analytics</a>
-        </details>
-        <details class="dashboard-panel dashboard-list-panel">
-          <summary class="panel-heading">
-            <div><p class="eyebrow">AI signals</p><h2>Near Buy <span class="dashboard-panel-count">(<span data-dashboard-value="nearBuyMarkets">0</span>)</span></h2></div>
-          </summary>
-          <ul class="dashboard-list" data-dashboard-list="near-buy-markets" hidden></ul>
-          <p class="dashboard-empty" data-dashboard-empty="near-buy-markets">No markets near a BUY signal.</p>
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">

@@ -10,6 +10,8 @@ import {
 import {
   CRASH_REBOUND_RULES,
   CRASH_REBOUND_STRATEGY_VERSION,
+  DEEP_DIP_RULES,
+  DEEP_DIP_STRATEGY_VERSION,
   getPaperStrategyFamily,
   INVENTORY_SCALPER_STRATEGY_VERSION,
   INVENTORY_SCALPER_TARGET_NET_PROFIT_PCT,
@@ -38,6 +40,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   inventoryScalperRiskBudgetFraction: 0.0025,
   inventoryScalperTimeStopMs: 30 * 60 * 1000,
   crashReboundMaxOpenPositions: CRASH_REBOUND_RULES.basketSize,
+  deepDipMaxOpenPositions: DEEP_DIP_RULES.maxOpenPositions,
   meanRevFeeRate: 0.0025,
   regularPortfolioReserve: 1100,
   regularMaxOpenPositions: 7,
@@ -1071,6 +1074,7 @@ function getBuySkipReason({
   const isInventoryScalper =
     decision.strategy_version === INVENTORY_SCALPER_STRATEGY_VERSION;
   const isCrashRebound = decision.strategy_version === CRASH_REBOUND_STRATEGY_VERSION;
+  const isDeepDip = decision.strategy_version === DEEP_DIP_STRATEGY_VERSION;
   if (isMeanRev && !isMeanRevMarketEligible(marketData.get(decision.symbol))) {
     return "MEANREV_MARKET_FILTER";
   }
@@ -1102,7 +1106,9 @@ function getBuySkipReason({
       ? PAPER_TRADING_RULES.inventoryScalperMaxOpenPositions
       : isCrashRebound
         ? PAPER_TRADING_RULES.crashReboundMaxOpenPositions
-        : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+        : isDeepDip
+          ? PAPER_TRADING_RULES.deepDipMaxOpenPositions
+          : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
   const budget = getStrategyBudget(openPositions, state);
