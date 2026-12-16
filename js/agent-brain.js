@@ -29,8 +29,6 @@
   const MAX_POSITION_NODES = 12;
   // The AI Trader may hold at most this many positions at once.
   const AI_SLOTS = 3;
-  // Position wires run outside the lobes: along this circle, then straight in to their own lobe.
-  const WIRE_RADIUS = 378;
   // A new analysis plays a one-shot scan burst, but only when it is this recent.
   const BURST_MAX_AGE_MS = 3 * 60 * 1000;
   const BURST_DURATION_MS = 9000;
@@ -445,7 +443,7 @@
       ? Math.max(0, Date.now() - strategy.reviewedAt) : null;
     const fresh = reviewAgeMs !== null && !thinking && reviewAgeMs <= 3 * 60_000;
     const ageText = reviewAgeMs === null ? ""
-      : `<text x="${cx}" y="${fixed(center.y - 26)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "reviewed just now" : reviewAgeMs < 90 * 60_000 ? `reviewed ${Math.round(reviewAgeMs / 60_000)} min ago` : `reviewed ${Math.round(reviewAgeMs / 3_600_000)} h ago`}</text>`;
+      : `<text x="${cx}" y="${fixed(center.y - 42)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
     // The AI Trader's arc is the share of its daily call budget used; its value reads "AI".
     const valueText = lobe.key === "ai"
@@ -470,6 +468,42 @@
       </g>`;
   }
 
+  // A position wire meanders from its market on the ring to its own lobe. It may dip into
+  // the gaps between lobes but never crosses another lobe: near a lobe's angle it stays outside
+  // WIRE_OUTER_MIN, only in the middle of a gap does it reach down to WIRE_GAP_MIN.
+  const WIRE_OUTER = 374;
+  const WIRE_OUTER_MIN = 364;
+  const WIRE_GAP_MIN = 312;
+
+  function wirePath(node, positionAngle, lobe) {
+    const turn = ((lobe.angle - positionAngle + 540) % 360) - 180;
+    const steps = Math.max(2, Math.ceil(Math.abs(turn) / 9));
+    const phase = (positionAngle * 0.37) % (2 * Math.PI);
+    const points = [node];
+    for (let index = 1; index <= steps; index += 1) {
+      const angle = positionAngle + turn * index / steps;
+      const nearest = Math.min(...strategyLobes.map((other) => Math.abs(((angle - other.angle + 540) % 360) - 180)));
+      // 0 beside a lobe, 1 in the middle of a gap (gap centres are 36 degrees from a lobe).
+      const room = Math.min(1, Math.max(0, (nearest - 24) / 12));
+      const wobble = Math.sin(index * 1.7 + phase);
+      const radius = index === steps ? WIRE_OUTER
+        : WIRE_OUTER - room * (WIRE_OUTER - WIRE_GAP_MIN) * (0.55 + 0.45 * Math.abs(wobble))
+          + (1 - room) * 8 * wobble;
+      points.push(polar(Math.max(radius, room > 0 ? WIRE_GAP_MIN : WIRE_OUTER_MIN), angle));
+    }
+    points.push(polar(lobe.distance + LOBE_RADIUS + 8, lobe.angle));
+    // Catmull-Rom through the points, written as cubic Beziers.
+    let path = `M${fixed(points[0].x)} ${fixed(points[0].y)}`;
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const before = points[Math.max(0, index - 1)];
+      const from = points[index];
+      const to = points[index + 1];
+      const after = points[Math.min(points.length - 1, index + 2)];
+      path += `C${fixed(from.x + (to.x - before.x) / 6)} ${fixed(from.y + (to.y - before.y) / 6)} ${fixed(to.x - (after.x - from.x) / 6)} ${fixed(to.y - (after.y - from.y) / 6)} ${fixed(to.x)} ${fixed(to.y)}`;
+    }
+    return path;
+  }
+
   function createPositions(placedPositions) {
     return placedPositions.map((position) => {
       const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
@@ -477,13 +511,7 @@
       const node = polar(MARKET_RING_RADIUS, position.angle);
       const wire = lobe
         ? (() => {
-          // Never across another lobe: in from the market ring to WIRE_RADIUS, along that
-          // circle (the short way round) to the lobe's angle, then in to the lobe's rim.
-          const outer = polar(WIRE_RADIUS, position.angle);
-          const turn = ((lobe.angle - position.angle + 540) % 360) - 180;
-          const along = Math.abs(turn) < 0.5 ? "" : `A${WIRE_RADIUS} ${WIRE_RADIUS} 0 0 ${turn > 0 ? 1 : 0} ${fixed(polar(WIRE_RADIUS, lobe.angle).x)} ${fixed(polar(WIRE_RADIUS, lobe.angle).y)}`;
-          const target = polar(lobe.distance + LOBE_RADIUS + 8, lobe.angle);
-          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(outer.x)} ${fixed(outer.y)}${along}L${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
+          return `<path d="${wirePath(node, position.angle, lobe)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
       const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);

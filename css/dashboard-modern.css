@@ -100,11 +100,11 @@ body.dashboard-modern .dashboard-shell > [hidden] {
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / span 6;
+    grid-column: 1 / span 7;
   }
 
   body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 7 / -1;
+    grid-column: 8 / -1;
     align-self: stretch;
   }
 }
@@ -305,7 +305,7 @@ body.dashboard-modern .agent-brain {
 }
 
 body.dashboard-modern .agent-brain-stage {
-  width: min(100%, 640px);
+  width: min(100%, 760px);
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;
@@ -839,6 +839,18 @@ body.dashboard-modern .site-footer {
     -webkit-mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
     mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
   }
+
+  /* The whole brain is drawn in a 1000-unit box, so on a phone (about 0.37 px per unit) the
+     text is enlarged here to stay readable; the lobe names are limited by their arcs. */
+  body.dashboard-modern .brain-ring-label { font-size: 30px; }
+  body.dashboard-modern .brain-lobe-label { font-size: 20px; }
+  body.dashboard-modern .brain-lobe-pill { font-size: 21px; }
+  body.dashboard-modern .brain-lobe-value { font-size: 46px; }
+  body.dashboard-modern .brain-lobe-age { font-size: 17px; }
+  body.dashboard-modern .brain-cortex .brain-position-label { font-size: 32px; }
+  body.dashboard-modern .brain-cortex .brain-position-pnl { font-size: 27px; }
+  body.dashboard-modern .brain-core-status { font-size: 40px; }
+  body.dashboard-modern .brain-core-caption { font-size: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

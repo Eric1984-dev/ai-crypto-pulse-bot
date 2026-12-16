@@ -351,10 +351,10 @@ test("the AI lobe shows when the model last reviewed and keeps a steady afterglo
   const withAi = (ai) => render("IDLE", { ...telemetry, strategies: { ...telemetry.strategies, ai } }).html;
   const recent = withAi({ progress: 20, pill: "WAITING", reviewedAt: new Date(Date.now() - 90_000).toISOString() });
   assert.match(recent, /brain-lobe--ai brain-lobe--watching brain-lobe--fresh/);
-  assert.match(recent, /class="brain-lobe-age">reviewed 2 min ago</);
+  assert.match(recent, /class="brain-lobe-age">2m ago</);
   const old = withAi({ progress: 20, pill: "WAITING", reviewedAt: new Date(Date.now() - 30 * 60_000).toISOString() });
   assert.doesNotMatch(old, /brain-lobe--fresh/);
-  assert.match(old, /reviewed 30 min ago/);
+  assert.match(old, />30m ago</);
   assert.doesNotMatch(withAi({ progress: 20, pill: "WAITING" }), /brain-lobe-age/);
 });
 
@@ -369,10 +369,26 @@ test("the AI ring shows used slots and position wires stay outside every lobe", 
   assert.equal(aiRing(held(2)), "67");
   assert.equal(aiRing(held(3)), "100");
   assert.equal(aiRing(held(0)), "20");
-  // Every wire point is farther from the core than the outer edge of the lobes (266 + 84 + 6).
-  for (const wire of held(3).match(/<path d="[^"]*" class="brain-position-wire"/g) || []) {
-    const points = [...wire.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => Math.hypot(m[1] - 500, m[2] - 500));
-    assert.ok(points.every((radius) => radius >= 355), wire);
-    assert.doesNotMatch(wire, /Q/);
+  // Sampled along each curve, a wire keeps clear of every lobe (radius 84 plus its rim).
+  const centers = [[-126, 266], [-54, 266], [18, 266], [90, 266], [162, 266]]
+    .map(([deg, dist]) => [500 + dist * Math.cos(deg * Math.PI / 180), 500 + dist * Math.sin(deg * Math.PI / 180)]);
+  for (const html of [held(1), held(3), render("ACTIVE").html]) {
+    for (const wire of html.match(/<path d="[^"]*" class="brain-position-wire"/g) || []) {
+      const numbers = wire.match(/-?[\d.]+/g).map(Number);
+      const [x0, y0, ...rest] = numbers;
+      let from = [x0, y0];
+      for (let i = 0; i + 5 < rest.length; i += 6) {
+        const [c1x, c1y, c2x, c2y, x, y] = rest.slice(i, i + 6);
+        for (let step = 0; step <= 20; step += 1) {
+          const u = step / 20; const v = 1 - u;
+          const px = v ** 3 * from[0] + 3 * v * v * u * c1x + 3 * v * u * u * c2x + u ** 3 * x;
+          const py = v ** 3 * from[1] + 3 * v * v * u * c1y + 3 * v * u * u * c2y + u ** 3 * y;
+          for (const [cx, cy] of centers) {
+            assert.ok(Math.hypot(px - cx, py - cy) >= 88, wire);
+          }
+        }
+        from = [x, y];
+      }
+    }
   }
 });
