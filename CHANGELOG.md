@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent Brain, positions: a position now sits on the market ring beside the lobe of the strategy that opened it (at least 26 degrees off, never straight up or due left/right, always 18 degrees from another node), joined to it by a straight, glowing dotted line in the strategy's colour that stops just short of the lobe. The node at the end of the line fades softly in and out the whole time while the agent is running (ACTIVE, ANALYZING, IDLE, ERROR; static otherwise). The meandering wires were dropped. The brain is back to its former desktop size (640 px, 6 of 12 columns) and drawn 7% larger on phones; the ring caption moved down a little so nothing is cropped.
 - Agent Brain: the dotted position wires glow in their strategy colour (brighter, slightly thicker), and the brain is larger again: up to 1000 px wide, with the wider status card from 1180 px.
 - Agent Brain: the interval suffixes (1h, 15m, 1d) are removed from the four strategy names; the AI lobe keeps "LLM".
 - Agent Brain larger again: up to 920 px wide, and on screens of 1280 px and more the status card spans 8 of 12 columns (the buy-watch card 4).

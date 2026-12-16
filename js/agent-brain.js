@@ -238,28 +238,49 @@
 
   // Spreads position nodes over the ring: start at a stable angle per symbol, then push
   // nodes apart until they are at least 22 degrees from each other.
+  // A position sits on the market ring beside the lobe of the strategy that opened it (offsets
+  // alternate left and right of the lobe, 26 degrees or more away so its wire is a visible
+  // straight line). Positions of a retired strategy are spread by their symbol as before.
+  const POSITION_OFFSETS = Object.freeze([26, -26, 40, -40, 54, -54]);
+
   function placePositions(positions) {
-    const placed = positions
-      .map((position) => ({ ...position, angle: hashSymbol(position.symbol) % 360 }))
-      .sort((a, b) => a.angle - b.angle);
-    for (let pass = 0; pass < 24; pass += 1) {
-      for (let index = 0; index < placed.length; index += 1) {
-        const next = placed[(index + 1) % placed.length];
-        if (placed.length < 2) {
-          break;
-        }
-        let gap = next.angle - placed[index].angle;
-        if (index === placed.length - 1) {
+    const perLobe = new Map();
+    const placed = [];
+    const loose = [];
+    for (const position of positions) {
+      const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
+      if (!lobe) {
+        loose.push({ ...position, angle: hashSymbol(position.symbol) % 360 });
+        continue;
+      }
+      // Angles whose label would run off the picture (due left or right) or into the ring caption
+      // (straight up) are skipped.
+      const offsets = POSITION_OFFSETS.filter((offset) => {
+        const radians = (lobe.angle + offset) * Math.PI / 180;
+        return Math.abs(Math.cos(radians)) <= 0.95 && Math.abs(angularDistance(lobe.angle + offset, -90)) >= 20;
+      });
+      const used = perLobe.get(lobe.key) ?? 0;
+      perLobe.set(lobe.key, used + 1);
+      placed.push({ ...position, angle: lobe.angle + offsets[used % offsets.length] });
+    }
+    // Keep every pair of nodes (and so their labels) at least 18 degrees apart.
+    const all = [...placed, ...loose].map((position) => ({ ...position, angle: ((position.angle % 360) + 360) % 360 }));
+    all.sort((x, y) => x.angle - y.angle);
+    for (let pass = 0; pass < 40; pass += 1) {
+      for (let index = 0; index < all.length && all.length > 1; index += 1) {
+        const next = all[(index + 1) % all.length];
+        let gap = next.angle - all[index].angle;
+        if (index === all.length - 1) {
           gap += 360;
         }
-        if (gap < 22) {
-          const push = (22 - gap) / 2;
-          placed[index].angle -= push;
+        if (gap < 18) {
+          const push = (18 - gap) / 2;
+          all[index].angle -= push;
           next.angle += push;
         }
       }
     }
-    return placed.map((position) => ({ ...position, angle: ((position.angle % 360) + 360) % 360 }));
+    return all.map((position) => ({ ...position, angle: ((position.angle % 360) + 360) % 360 }));
   }
 
   function createDefs(config) {
@@ -365,7 +386,7 @@
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
         ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
-        <text x="${CENTER}" y="52" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
+        <text x="${CENTER}" y="64" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
   }
 
@@ -468,42 +489,6 @@
       </g>`;
   }
 
-  // A position wire meanders from its market on the ring to its own lobe. It may dip into
-  // the gaps between lobes but never crosses another lobe: near a lobe's angle it stays outside
-  // WIRE_OUTER_MIN, only in the middle of a gap does it reach down to WIRE_GAP_MIN.
-  const WIRE_OUTER = 374;
-  const WIRE_OUTER_MIN = 364;
-  const WIRE_GAP_MIN = 312;
-
-  function wirePath(node, positionAngle, lobe) {
-    const turn = ((lobe.angle - positionAngle + 540) % 360) - 180;
-    const steps = Math.max(2, Math.ceil(Math.abs(turn) / 9));
-    const phase = (positionAngle * 0.37) % (2 * Math.PI);
-    const points = [node];
-    for (let index = 1; index <= steps; index += 1) {
-      const angle = positionAngle + turn * index / steps;
-      const nearest = Math.min(...strategyLobes.map((other) => Math.abs(((angle - other.angle + 540) % 360) - 180)));
-      // 0 beside a lobe, 1 in the middle of a gap (gap centres are 36 degrees from a lobe).
-      const room = Math.min(1, Math.max(0, (nearest - 24) / 12));
-      const wobble = Math.sin(index * 1.7 + phase);
-      const radius = index === steps ? WIRE_OUTER
-        : WIRE_OUTER - room * (WIRE_OUTER - WIRE_GAP_MIN) * (0.55 + 0.45 * Math.abs(wobble))
-          + (1 - room) * 8 * wobble;
-      points.push(polar(Math.max(radius, room > 0 ? WIRE_GAP_MIN : WIRE_OUTER_MIN), angle));
-    }
-    points.push(polar(lobe.distance + LOBE_RADIUS + 8, lobe.angle));
-    // Catmull-Rom through the points, written as cubic Beziers.
-    let path = `M${fixed(points[0].x)} ${fixed(points[0].y)}`;
-    for (let index = 0; index < points.length - 1; index += 1) {
-      const before = points[Math.max(0, index - 1)];
-      const from = points[index];
-      const to = points[index + 1];
-      const after = points[Math.min(points.length - 1, index + 2)];
-      path += `C${fixed(from.x + (to.x - before.x) / 6)} ${fixed(from.y + (to.y - before.y) / 6)} ${fixed(to.x - (after.x - from.x) / 6)} ${fixed(to.y - (after.y - from.y) / 6)} ${fixed(to.x)} ${fixed(to.y)}`;
-    }
-    return path;
-  }
-
   function createPositions(placedPositions) {
     return placedPositions.map((position) => {
       const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
@@ -511,16 +496,23 @@
       const node = polar(MARKET_RING_RADIUS, position.angle);
       const wire = lobe
         ? (() => {
-          return `<path d="${wirePath(node, position.angle, lobe)}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/>`;
+          // A straight line from the node to just outside its own lobe (never touching it).
+          const center = polar(lobe.distance, lobe.angle);
+          const length = Math.hypot(node.x - center.x, node.y - center.y);
+          const reach = (LOBE_RADIUS + 14) / length;
+          const end = { x: center.x + (node.x - center.x) * reach, y: center.y + (node.y - center.y) * reach };
+          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(end.x)} ${fixed(end.y)}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/>`;
         })()
         : "";
       const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);
-      const anchor = labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
+      // Near the left and right edge the text is centred under (or over) the node so it never leaves the picture.
+      const sideways = Math.abs(labelPoint.x - CENTER) > 360;
+      const anchor = sideways ? "middle" : labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
         ? ""
         : `${position.pnlPercent >= 0 ? "+" : "−"}${Math.abs(position.pnlPercent).toFixed(1)}%`;
-      const verticalShift = labelPoint.y < CENTER - 300 ? -14 : labelPoint.y > CENTER + 300 ? 18 : 0;
+      const verticalShift = labelPoint.y < CENTER - 300 ? -14 : labelPoint.y > CENTER + 300 ? 18 : sideways ? (labelPoint.y < CENTER ? -28 : 30) : 0;
       return `<g class="brain-position" style="--node-color: ${color}">
           ${wire}
           <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="20" class="brain-position-halo" filter="url(#brain-soft-glow)"/>

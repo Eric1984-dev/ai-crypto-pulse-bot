@@ -369,26 +369,24 @@ test("the AI ring shows used slots and position wires stay outside every lobe", 
   assert.equal(aiRing(held(2)), "67");
   assert.equal(aiRing(held(3)), "100");
   assert.equal(aiRing(held(0)), "20");
-  // Sampled along each curve, a wire keeps clear of every lobe (radius 84 plus its rim).
+  // Each wire is a straight line that stops short of its own lobe and never touches another one.
   const centers = [[-126, 266], [-54, 266], [18, 266], [90, 266], [162, 266]]
     .map(([deg, dist]) => [500 + dist * Math.cos(deg * Math.PI / 180), 500 + dist * Math.sin(deg * Math.PI / 180)]);
+  let checked = 0;
   for (const html of [held(1), held(3), render("ACTIVE").html]) {
     for (const wire of html.match(/<path d="[^"]*" class="brain-position-wire"/g) || []) {
-      const numbers = wire.match(/-?[\d.]+/g).map(Number);
-      const [x0, y0, ...rest] = numbers;
-      let from = [x0, y0];
-      for (let i = 0; i + 5 < rest.length; i += 6) {
-        const [c1x, c1y, c2x, c2y, x, y] = rest.slice(i, i + 6);
-        for (let step = 0; step <= 20; step += 1) {
-          const u = step / 20; const v = 1 - u;
-          const px = v ** 3 * from[0] + 3 * v * v * u * c1x + 3 * v * u * u * c2x + u ** 3 * x;
-          const py = v ** 3 * from[1] + 3 * v * v * u * c1y + 3 * v * u * u * c2y + u ** 3 * y;
-          for (const [cx, cy] of centers) {
-            assert.ok(Math.hypot(px - cx, py - cy) >= 88, wire);
-          }
-        }
-        from = [x, y];
-      }
+      const [x0, y0, x1, y1] = wire.match(/-?[\d.]+/g).map(Number);
+      assert.match(wire, /d="M[\d.]+ [\d.]+L[\d.]+ [\d.]+"/);
+      const distances = centers.map(([cx, cy]) => Math.min(...Array.from({ length: 21 }, (_, step) =>
+        Math.hypot(x0 + (x1 - x0) * step / 20 - cx, y0 + (y1 - y0) * step / 20 - cy))));
+      distances.sort((p, q) => p - q);
+      assert.ok(distances[0] >= 90, wire);
+      assert.ok(distances[1] >= 150, wire);
+      assert.ok(Math.hypot(x1 - x0, y1 - y0) >= 30, wire);
+      checked += 1;
     }
   }
+  assert.ok(checked >= 7);
+  // The node at the end of a wire fades softly, only while the agent is running.
+  assert.match(styles, /\.agent-brain:is\(\[data-state="active"\][^{]*\.brain-position-node[^{]*\{\s*animation: brain-node-fade/);
 });

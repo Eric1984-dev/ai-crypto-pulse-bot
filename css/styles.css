@@ -1400,8 +1400,8 @@ a:focus-visible {
 
 .brain-position-wire {
   fill: none;
-  stroke-width: 3.2;
-  stroke-opacity: 0.95;
+  stroke-width: 4;
+  stroke-opacity: 1;
   stroke-dasharray: 3 7;
   stroke-linecap: round;
   filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
@@ -1655,6 +1655,22 @@ a:focus-visible {
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe-junction {
   animation: brain-twinkle 2.6s ease-in-out infinite;
+}
+
+/* The node at the end of a position wire fades softly in and out the whole time (agent running only). */
+.agent-brain:is([data-state="active"], [data-state="analyzing"], [data-state="idle"], [data-state="error"]) :is(.brain-position-node, .brain-position-halo) {
+  animation: brain-node-fade 3.4s ease-in-out infinite;
+}
+
+@keyframes brain-node-fade {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.2;
+  }
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-position-wire {

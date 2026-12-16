@@ -100,23 +100,12 @@ body.dashboard-modern .dashboard-shell > [hidden] {
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / span 7;
+    grid-column: 1 / span 6;
   }
 
   body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 8 / -1;
+    grid-column: 7 / -1;
     align-self: stretch;
-  }
-}
-
-/* Wide screens: give the brain even more room. */
-@media (min-width: 1180px) {
-  body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / span 8;
-  }
-
-  body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 9 / -1;
   }
 }
 
@@ -316,7 +305,7 @@ body.dashboard-modern .agent-brain {
 }
 
 body.dashboard-modern .agent-brain-stage {
-  width: min(100%, 1000px);
+  width: min(100%, 640px);
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;
@@ -849,6 +838,11 @@ body.dashboard-modern .site-footer {
     width: 100%;
     -webkit-mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
     mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
+  }
+
+  /* Phones: draw the brain 7% larger inside the card; only its empty margin is cropped. */
+  body.dashboard-modern .agent-brain-stage .agent-circuit-art {
+    transform: scale(1.07);
   }
 
   /* The whole brain is drawn in a 1000-unit box, so on a phone (about 0.37 px per unit) the
