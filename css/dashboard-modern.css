@@ -109,6 +109,17 @@ body.dashboard-modern .dashboard-shell > [hidden] {
   }
 }
 
+/* Wide screens: give the brain even more room. */
+@media (min-width: 1280px) {
+  body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
+    grid-column: 1 / span 8;
+  }
+
+  body.dashboard-modern .dashboard-shell > .crash-watch-panel {
+    grid-column: 9 / -1;
+  }
+}
+
 /* Cards */
 body.dashboard-modern .metric-card,
 body.dashboard-modern .dashboard-panel,
@@ -305,7 +316,7 @@ body.dashboard-modern .agent-brain {
 }
 
 body.dashboard-modern .agent-brain-stage {
-  width: min(100%, 760px);
+  width: min(100%, 920px);
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;
