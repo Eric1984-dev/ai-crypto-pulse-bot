@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent Brain: the dotted position wires glow in their strategy colour (brighter, slightly thicker), and the brain is larger again: up to 1000 px wide, with the wider status card from 1180 px.
 - Agent Brain: the interval suffixes (1h, 15m, 1d) are removed from the four strategy names; the AI lobe keeps "LLM".
 - Agent Brain larger again: up to 920 px wide, and on screens of 1280 px and more the status card spans 8 of 12 columns (the buy-watch card 4).
 - Agent Brain: bigger on desktop (the stage is up to 760 px wide and the status card spans 7 of 12 columns) and readable on phones (the SVG text is enlarged below 560 px). The AI lobe's review age is now the short "16m ago" above the "AI", where it no longer runs into the value or the ring. Position wires meander instead of hugging the outside: they curve through the gaps between the lobes but stay clear of every lobe (a test samples the curves).

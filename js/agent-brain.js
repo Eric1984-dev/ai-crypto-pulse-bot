@@ -511,7 +511,7 @@
       const node = polar(MARKET_RING_RADIUS, position.angle);
       const wire = lobe
         ? (() => {
-          return `<path d="${wirePath(node, position.angle, lobe)}" class="brain-position-wire" style="stroke: ${color}"/>`;
+          return `<path d="${wirePath(node, position.angle, lobe)}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/>`;
         })()
         : "";
       const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);

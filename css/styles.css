@@ -1400,9 +1400,11 @@ a:focus-visible {
 
 .brain-position-wire {
   fill: none;
-  stroke-width: 2.5;
-  stroke-opacity: 0.65;
+  stroke-width: 3.2;
+  stroke-opacity: 0.95;
   stroke-dasharray: 3 7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
 }
 
 .brain-position-halo {

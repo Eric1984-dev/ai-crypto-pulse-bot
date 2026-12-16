@@ -110,7 +110,7 @@ body.dashboard-modern .dashboard-shell > [hidden] {
 }
 
 /* Wide screens: give the brain even more room. */
-@media (min-width: 1280px) {
+@media (min-width: 1180px) {
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
     grid-column: 1 / span 8;
   }
@@ -316,7 +316,7 @@ body.dashboard-modern .agent-brain {
 }
 
 body.dashboard-modern .agent-brain-stage {
-  width: min(100%, 920px);
+  width: min(100%, 1000px);
   border-radius: 16px;
   background: radial-gradient(ellipse at center, rgb(106 166 255 / 10%) 0%, rgb(10 14 23 / 0%) 70%);
   box-shadow: none;
