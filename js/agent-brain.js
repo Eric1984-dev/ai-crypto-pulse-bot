@@ -54,11 +54,11 @@
 
   // The five active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -126, distance: 266, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -54, distance: 266, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 18, distance: 266, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "", color: "#f28b6b", angle: -126, distance: 266, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "", color: "#7fb8f0", angle: -54, distance: 266, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "", color: "#6fd6b0", angle: 18, distance: 266, family: "-squeeze-breakout" }),
     Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 266, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 162, distance: 266, family: "-trend-pullback" })
+    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "", color: "#c3a6f2", angle: 162, distance: 266, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -464,7 +464,7 @@
         ${strike}
         ${heldDots.join("")}
         <path id="brain-lobe-label-${lobe.key}" d="${labelPath}" fill="none"/>
-        <text class="brain-lobe-label"><textPath href="#brain-lobe-label-${lobe.key}" startOffset="50%" text-anchor="middle">${lobe.label}<tspan class="brain-lobe-sub" dx="8">${lobe.sub}</tspan></textPath></text>
+        <text class="brain-lobe-label"><textPath href="#brain-lobe-label-${lobe.key}" startOffset="50%" text-anchor="middle">${lobe.label}${lobe.sub ? `<tspan class="brain-lobe-sub" dx="8">${lobe.sub}</tspan>` : ""}</textPath></text>
       </g>`;
   }
 

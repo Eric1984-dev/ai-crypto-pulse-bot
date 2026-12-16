@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent Brain: the interval suffixes (1h, 15m, 1d) are removed from the four strategy names; the AI lobe keeps "LLM".
 - Agent Brain larger again: up to 920 px wide, and on screens of 1280 px and more the status card spans 8 of 12 columns (the buy-watch card 4).
 - Agent Brain: bigger on desktop (the stage is up to 760 px wide and the status card spans 7 of 12 columns) and readable on phones (the SVG text is enlarged below 560 px). The AI lobe's review age is now the short "16m ago" above the "AI", where it no longer runs into the value or the ring. Position wires meander instead of hugging the outside: they curve through the gaps between the lobes but stay clear of every lobe (a test samples the curves).
 - AI Trader cadence fix: the interval set in Settings is now the maximum time between requests. Before, the model's own `next_review_minutes` (15–120, up to 180 accepted) replaced it, so the AI kept asking hourly although 45 minutes was set. The model can still ask to look sooner (never below 15 minutes). The dashboard's "Next request" estimate follows the same rule and uses the review interval while an AI position is open; skip reasons are shown in plain words ("at least 15 min between requests" instead of "too soon").
