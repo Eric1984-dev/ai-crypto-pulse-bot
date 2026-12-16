@@ -1481,7 +1481,7 @@
     CLOSE: ["CLOSE", "paused"],
     BLOCKED: ["BLOCKED", "idle"],
     BUYING: ["BUYING", "active"],
-    AI_ACTIVE: ["AI ACTIVE", "active"],
+    HOLDING: ["HOLDING", "active"],
     THINKING: ["THINKING", "analyzing"],
     OFF: ["OFF", "stopped"],
     UNAVAILABLE: ["NO DATA", "unknown"]
@@ -1856,13 +1856,13 @@
       pill = "THINKING";
       summary = `The AI is analysing the market right now (${data.model || "model"}).${heldText}`;
     } else {
-      pill = "AI_ACTIVE";
-      summary = `AI active (${data.model || "model"}). Last review ${run ? describeAge(run.startedAt) : "pending"}; ${calls} ${calls === 1 ? "call" : "calls"} and ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))} tokens today.${heldText}`;
+      pill = held > 0 ? "HOLDING" : "WAITING";
+      summary = `AI on and waiting for its next review (${data.model || "model"}). Last review ${run ? describeAge(run.startedAt) : "pending"}; ${calls} ${calls === 1 ? "call" : "calls"} and ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))} tokens today.${heldText}`;
     }
     // Like the other strategies, the bar shows how close the AI is to a buy: the closest market it
     // follows (or 100 when it just accepted a BUY), not how many requests are used.
     const latestActions = ((Array.isArray(data.recentRuns) ? data.recentRuns : []).find((item) => item.status === "COMPLETED")?.actions) || [];
-    const closeness = latestActions.some((action) => action.type === "BUY" && action.status === "ACCEPTED")
+    const closeness = held === 0 && latestActions.some((action) => action.type === "BUY" && action.status === "ACCEPTED")
       ? 100
       : Math.max(0, ...latestActions.filter((action) => action.type === "WATCH").map((action) => Number(action.progressPct) || 0));
     if (data.enabled === true && !data.unavailable && closeness > 0) {
@@ -1963,8 +1963,8 @@
       state = "analyzing";
       summary = `The AI is working on a request now (${data.provider}, ${data.model}).`;
     } else {
-      label = "AI ACTIVE";
-      state = "active";
+      label = "WAITING";
+      state = "idle";
       summary = `${data.provider}, ${data.model}. Limits: ${data.maxCallsPerDay} requests per day, new trades every ${data.scanIntervalMinutes} min, reviews every ${data.reviewIntervalMinutes} min while a position is open.`;
     }
     if (pill) {

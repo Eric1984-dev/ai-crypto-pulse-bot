@@ -2352,7 +2352,7 @@ function createAiWatchDocument() {
   };
 }
 
-test("the AI Trader row shows OFF, THINKING and AI ACTIVE with calls, tokens and proposals", () => {
+test("the AI Trader row shows OFF, THINKING, WAITING and HOLDING with calls, tokens and proposals", () => {
   const off = createAiWatchDocument();
   dashboard.renderAiTraderWatch(off, { enabled: false, reason: "AI_TRADER_ENABLED is not true" }, { items: [] });
   assert.equal(off.nodes.get('[data-buy-watch-status="ai"]').textContent, "OFF");
@@ -2369,13 +2369,16 @@ test("the AI Trader row shows OFF, THINKING and AI ACTIVE with calls, tokens and
   };
   const active = createAiWatchDocument();
   dashboard.renderAiTraderWatch(active, status, { items: [{ opened_by_strategy_version: "4.0.0-ai-trader" }] });
-  assert.equal(active.nodes.get('[data-buy-watch-status="ai"]').textContent, "AI ACTIVE");
+  assert.equal(active.nodes.get('[data-buy-watch-status="ai"]').textContent, "HOLDING");
   const summary = active.nodes.get('[data-buy-watch-summary="ai"]').textContent;
   assert.match(summary, /12 min ago/);
   assert.match(summary, /6 calls and 14\.4k tokens today/);
   assert.match(summary, /Holding 1 AI position/);
   assert.equal(active.nodes.get('[data-buy-watch-candidates="ai"]').children.length, 2);
 
+  const waiting = createAiWatchDocument();
+  dashboard.renderAiTraderWatch(waiting, status, { items: [] });
+  assert.equal(waiting.nodes.get('[data-buy-watch-status="ai"]').textContent, "WAITING");
   const thinking = createAiWatchDocument();
   dashboard.renderAiTraderWatch(thinking, { ...status, thinking: true }, { items: [] });
   assert.equal(thinking.nodes.get('[data-buy-watch-status="ai"]').textContent, "THINKING");
@@ -2441,7 +2444,7 @@ test("the AI panel shows requests and tokens against their limits, cost, timing 
   };
   dashboard.renderAiTraderPanel(documentRef, base, []);
   const text = (selector) => documentRef.nodes.get(selector).textContent;
-  assert.equal(text("[data-ai-panel-status]"), "AI ACTIVE");
+  assert.equal(text("[data-ai-panel-status]"), "WAITING");
   assert.equal(text('[data-ai-kpi="calls"]'), "11 / 12");
   assert.equal(text('[data-ai-kpi="tokens"]'), "210.0k / 1500.0k");
   assert.equal(documentRef.nodes.get('[data-ai-meter="calls"]').dataset.level, "high");
