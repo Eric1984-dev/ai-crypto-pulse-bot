@@ -8,6 +8,8 @@ import {
   POSITION_EXIT_POLICY
 } from "./position-exit-policy.mjs";
 import {
+  AI_TRADER_RULES,
+  AI_TRADER_STRATEGY_VERSION,
   CRASH_REBOUND_RULES,
   CRASH_REBOUND_STRATEGY_VERSION,
   DEEP_DIP_RULES,
@@ -40,6 +42,13 @@ export const PAPER_TRADING_RULES = Object.freeze({
   squeezeBreakoutMaxOpenPositions: SQUEEZE_BREAKOUT_RULES.maxOpenPositions,
   squeezeBreakoutPositionFraction: 0.06,
   squeezeBreakoutReserve: 650,
+  // The AI Trader (a language model proposing trades) is deliberately small and has its own
+  // budget and slots, outside the shared reserve and the regular slot limit, so an experiment
+  // with model-driven trades cannot take budget from the rule-based strategies. It still
+  // counts toward the portfolio-wide maximum of open positions and every drawdown limit.
+  aiTraderMaxOpenPositions: AI_TRADER_RULES.maxOpenPositions,
+  aiTraderPositionFraction: 0.05,
+  aiTraderReserve: 400,
   // Total euro budget the other strategies may have invested at once (entry value).
   regularPortfolioReserve: 1500,
   regularMaxOpenPositions: 7,
@@ -572,11 +581,15 @@ export function createPaperTradingService({
 
                 const budget = getStrategyBudget(openPositions, state);
                 const isSqueezeBuy = decision.strategy_version === SQUEEZE_BREAKOUT_STRATEGY_VERSION;
+                const isAiTraderBuy = decision.strategy_version === AI_TRADER_STRATEGY_VERSION;
                 const maximumNotional = Math.min(
                   Number(state.portfolioValue) * (isSqueezeBuy
                     ? PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
-                    : PAPER_TRADING_RULES.maxPositionSizeFraction),
-                  (isSqueezeBuy ? budget.squeezeRemaining : budget.regularRemaining)
+                    : isAiTraderBuy
+                      ? PAPER_TRADING_RULES.aiTraderPositionFraction
+                      : PAPER_TRADING_RULES.maxPositionSizeFraction),
+                  (isSqueezeBuy ? budget.squeezeRemaining
+                    : isAiTraderBuy ? budget.aiTraderRemaining : budget.regularRemaining)
                     / (1 + PAPER_TRADING_RULES.feeRate)
                 );
                 const quote = await repository.quoteBuy(client, {
@@ -896,6 +909,7 @@ function getBuySkipReason({
   const isDeepDip = decision.strategy_version === DEEP_DIP_STRATEGY_VERSION;
   const isTrendPullback = decision.strategy_version === TREND_PULLBACK_STRATEGY_VERSION;
   const isSqueezeBreakout = decision.strategy_version === SQUEEZE_BREAKOUT_STRATEGY_VERSION;
+  const isAiTrader = decision.strategy_version === AI_TRADER_STRATEGY_VERSION;
   const strategyFamily = getPaperStrategyFamily(decision.strategy_version);
   if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
     getPaperStrategyFamily(version) === strategyFamily
@@ -907,17 +921,20 @@ function getBuySkipReason({
         ? PAPER_TRADING_RULES.trendPullbackMaxOpenPositions
         : isSqueezeBreakout
           ? PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions
-          : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+          : isAiTrader
+            ? PAPER_TRADING_RULES.aiTraderMaxOpenPositions
+            : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
-  // Squeeze Breakout has its own budget and is outside the regular slot limit.
-  if (!isSqueezeBreakout
+  // Squeeze Breakout and the AI Trader have their own budget and are outside the regular slot limit.
+  if (!isSqueezeBreakout && !isAiTrader
     && openPositions.filter(isRegularPosition).length
       >= PAPER_TRADING_RULES.regularMaxOpenPositions) {
     return "REGULAR_STRATEGY_POSITION_LIMIT";
   }
   const strategyBudget = getStrategyBudget(openPositions, state);
-  if ((isSqueezeBreakout ? strategyBudget.squeezeRemaining : strategyBudget.regularRemaining) <= 0) {
+  if ((isSqueezeBreakout ? strategyBudget.squeezeRemaining
+    : isAiTrader ? strategyBudget.aiTraderRemaining : strategyBudget.regularRemaining) <= 0) {
     return "REGULAR_STRATEGY_BUDGET_EXHAUSTED";
   }
   if (isInCooldown(cooldownAt, currentTime, PAPER_TRADING_RULES.cooldownMs)) {
@@ -949,12 +966,14 @@ function getBuySkipReason({
 // All strategies share one entry budget (regularPortfolioReserve). The name is kept from
 // when Mean Reversion had a separate reserve, so logs and the export manifest stay stable.
 function isRegularPosition(position) {
-  return position.strategy_version !== SQUEEZE_BREAKOUT_STRATEGY_VERSION;
+  return position.strategy_version !== SQUEEZE_BREAKOUT_STRATEGY_VERSION
+    && position.strategy_version !== AI_TRADER_STRATEGY_VERSION;
 }
 
 function getStrategyBudget(openPositions, state) {
   let invested = 0;
   let squeezeInvested = 0;
+  let aiTraderInvested = 0;
   for (const position of openPositions) {
     const amount = Number(position.amount);
     const entryPrice = Number(position.entry_price ?? position.current_price);
@@ -967,6 +986,8 @@ function getStrategyBudget(openPositions, state) {
     }
     if (isRegularPosition(position)) {
       invested += amount * entryPrice;
+    } else if (position.strategy_version === AI_TRADER_STRATEGY_VERSION) {
+      aiTraderInvested += amount * entryPrice;
     } else {
       squeezeInvested += amount * entryPrice;
     }
@@ -981,6 +1002,7 @@ function getStrategyBudget(openPositions, state) {
   return {
     regularRemaining: Math.max(0, PAPER_TRADING_RULES.regularPortfolioReserve - invested),
     squeezeRemaining: Math.max(0, PAPER_TRADING_RULES.squeezeBreakoutReserve - squeezeInvested),
+    aiTraderRemaining: Math.max(0, PAPER_TRADING_RULES.aiTraderReserve - aiTraderInvested),
     regularAvailableBalance: availableBalance
   };
 }

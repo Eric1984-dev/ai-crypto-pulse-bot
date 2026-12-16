@@ -3,6 +3,8 @@ import { createPersistentSessionStore } from "../auth/persistent-session-store.m
 import { createPostgresPool } from "../database/pool.mjs";
 import { createOperationalHealthSnapshot } from "../monitoring/operational-health.mjs";
 import { createRequestMetrics } from "../monitoring/request-metrics.mjs";
+import { AiTraderRepository } from "../repositories/ai-trader-repository.mjs";
+import { createAiTraderService, readAiTraderConfig } from "../services/ai-trader-service.mjs";
 import { AiDecisionsRepository } from "../repositories/ai-decisions-repository.mjs";
 import { DashboardRepository } from "../repositories/dashboard-repository.mjs";
 import { MarketDataRepository } from "../repositories/market-data-repository.mjs";
@@ -222,7 +224,10 @@ export async function startRuntime(config, {
         Pool,
         logger,
         refreshMarketSnapshots,
-        readStrategySwitches: () => paperRepository.readStrategySwitches()
+        readStrategySwitches: () => paperRepository.readStrategySwitches(),
+        readAiTraderSignals: (since) => paperRepository.readAiTraderSignals({
+          since: new Date(since.getTime() - 21 * 24 * 60 * 60 * 1000)
+        })
       }),
       runPaperTrading: ({ analysisRunId }) => paperTrading.run({ analysisRunId }),
       updateAgentStatus: (status) => paperTrading.updateAgentStatus(status),
@@ -230,6 +235,14 @@ export async function startRuntime(config, {
       initialErrorNotificationSent,
       assertOwnership: () => ownershipLock.assertHeld(),
       retentionService,
+      logger
+    });
+    // The AI Trader (a language model proposing paper trades) runs on its own timer, never inside
+    // the analysis cycle. Without AI_TRADER_ENABLED=true it makes no call and uses no tokens.
+    const aiTrader = createAiTraderService({
+      config: readAiTraderConfig(env),
+      market: new AiTraderRepository(pool, { logger }),
+      paper: paperRepository,
       logger
     });
     const runtimeHealth = {
@@ -460,6 +473,7 @@ export async function startRuntime(config, {
       aiDecisions: new AiDecisionsRepository(pool, { logger }),
       dashboard: new DashboardRepository(pool, { logger }),
       runtimeStatus: new RuntimeStatusRepository(pool, { logger }),
+      aiTrader: Object.freeze({ status: () => aiTrader.readStatus() }),
       strategySwitches: Object.freeze({
         read: () => paperTrading.readStrategySwitches(),
         set: (change) => paperTrading.setStrategySwitch(change)
@@ -483,6 +497,8 @@ export async function startRuntime(config, {
     await waitForListening(server, config.api.host, config.api.port);
     scheduler.start();
     runtimeHealth.scheduler = "running";
+    const aiTraderTimer = setInterval(() => { void aiTrader.tick(); }, 60_000);
+    aiTraderTimer.unref?.();
     if (existingStatus.status === "IDLE") {
       await paperTrading.updateAgentStatus({
         status: "ACTIVE",
@@ -510,6 +526,7 @@ export async function startRuntime(config, {
           return;
         }
         closed = true;
+        clearInterval(aiTraderTimer);
         runtimeHealth.scheduler = "stopping";
         let closeError;
         let cycleStopped = false;

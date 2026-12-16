@@ -423,10 +423,12 @@ export const PAPER_TRADING_INSERT_TABLES = Object.freeze([
   "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
 
-// Tables the paper role may insert into when they exist (Phase 8.31 strategy switches). They are
-// not required: a database without the migration still passes the contract.
+// Tables the paper role may insert into when they exist (Phase 8.31 strategy switches, Phase 8.32
+// AI Trader). They are not required: a database without the migration still passes the contract.
 export const PAPER_TRADING_OPTIONAL_INSERT_TABLES = Object.freeze([
-  "AI_Crypto_Bot_Strategy_Switches"
+  "AI_Crypto_Bot_Strategy_Switches",
+  "AI_Crypto_Bot_AI_Trader_Runs",
+  "AI_Crypto_Bot_AI_Trader_Signals"
 ]);
 
 export const PAPER_TRADING_UPDATE_TABLES = Object.freeze([

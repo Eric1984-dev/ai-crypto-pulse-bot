@@ -66,7 +66,8 @@ export async function runAiAnalysisStage({
   Pool,
   logger = console,
   refreshMarketSnapshots,
-  readStrategySwitches = null
+  readStrategySwitches = null,
+  readAiTraderSignals = null
 }) {
   const stageConfig = createAiAnalysisDatabaseConfig(config, env);
   const pool = createWorkerPool(stageConfig, Pool, logger);
@@ -76,7 +77,8 @@ export async function runAiAnalysisStage({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
       aiAnalysisRepository: new AiAnalysisRepository(pool, { logger }),
       refreshMarketSnapshots,
-      readStrategySwitches
+      readStrategySwitches,
+      readAiTraderSignals
     });
     return analysis.run();
   });

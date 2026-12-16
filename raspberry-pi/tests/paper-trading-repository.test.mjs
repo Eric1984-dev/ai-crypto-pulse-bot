@@ -1581,3 +1581,54 @@ test("strategy switches read as empty while the migration is not applied", async
     await database.close();
   }
 });
+
+test("AI Trader tables: runs and signals are stored together and read back; missing tables read as empty", async () => {
+  const database = new PGlite();
+  try {
+    const migration = await readFile(new URL("../migrations/phase-8.32-ai-trader.sql", import.meta.url), "utf8");
+    // The tables, indexes and checks only; the switch constraint and role grants need the full schema.
+    await database.exec(migration.slice(migration.indexOf("CREATE TABLE"),
+      migration.indexOf("-- The strategy switch (Settings page)")));
+    const pool = { connect: async () => ({ query: database.query.bind(database), release() {} }),
+      query: database.query.bind(database) };
+    const repository = new PaperTradingRepository(pool, { logger: { error() {}, warn() {}, info() {} } });
+    const startedAt = new Date("2026-12-16T12:00:00Z");
+    const runId = await repository.recordAiTraderRun({
+      startedAt, finishedAt: new Date("2026-12-16T12:00:09Z"), provider: "anthropic", model: "m",
+      status: "COMPLETED", trigger: "SCAN", inputTokens: 2000, outputTokens: 400, costUsd: 0.012,
+      latencyMs: 9000, candidates: 20, marketView: "calm", actions: [{ type: "BUY", status: "ACCEPTED" }],
+      errorCode: null, nextReviewMinutes: 60
+    }, [
+      { symbol: "AAA-EUR", kind: "ENTRY", referencePrice: 100, targetPct: 8, stopPct: 4, maxHoldHours: 48,
+        confidence: 80, thesis: "t", validUntil: new Date("2026-12-16T12:45:00Z") },
+      { symbol: "AAA-EUR", kind: "ADJUST", referencePrice: 101, targetPct: null, stopPct: -2, maxHoldHours: null,
+        confidence: null, thesis: null, validUntil: null }
+    ]);
+    assert.ok(runId);
+    const signals = await repository.readAiTraderSignals({ since: new Date("2026-12-01T00:00:00Z") });
+    assert.deepEqual(signals.map(({ kind }) => kind), ["ENTRY", "ADJUST"]);
+    const runs = await repository.readAiTraderRuns({ limit: 5 });
+    assert.equal(runs[0].market_view, "calm");
+    assert.equal(runs[0].next_review_minutes, 60);
+    const usage = await repository.readAiTraderUsage({ since: new Date("2026-12-16T00:00:00Z") });
+    assert.deepEqual([usage.calls, usage.inputTokens, usage.outputTokens], [1, 2000, 400]);
+    // An entry must be complete, and a stop above the allowed range is refused.
+    await assert.rejects(database.query(
+      `INSERT INTO public."AI_Crypto_Bot_AI_Trader_Signals" (run_id, symbol, kind) VALUES (${runId}, 'AAA-EUR', 'ENTRY')`));
+    await assert.rejects(database.query(
+      `INSERT INTO public."AI_Crypto_Bot_AI_Trader_Signals" (run_id, symbol, kind, stop_pct) VALUES (${runId}, 'AAA-EUR', 'ADJUST', 50)`));
+  } finally {
+    await database.close();
+  }
+  const empty = new PGlite();
+  try {
+    const repository = new PaperTradingRepository({
+      connect: async () => ({ query: empty.query.bind(empty), release() {} }),
+      query: empty.query.bind(empty)
+    }, { logger: { error() {}, warn() {}, info() {} } });
+    assert.deepEqual([...await repository.readAiTraderSignals({ since: new Date() })], []);
+    assert.equal((await repository.readAiTraderUsage({ since: new Date() })).calls, 0);
+  } finally {
+    await empty.close();
+  }
+});

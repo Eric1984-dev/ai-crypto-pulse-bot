@@ -1,4 +1,5 @@
 import {
+  AI_TRADER_STRATEGY_VERSION,
   CRASH_REBOUND_STRATEGY_VERSION,
   DEEP_DIP_STRATEGY_VERSION,
   SQUEEZE_BREAKOUT_STRATEGY_VERSION,
@@ -11,7 +12,8 @@ export const STRATEGY_SWITCHES = Object.freeze([
   Object.freeze({ key: "crash-rebound", name: "Crash Rebound", interval: "1h", version: CRASH_REBOUND_STRATEGY_VERSION }),
   Object.freeze({ key: "deep-dip", name: "Deep Dip", interval: "15m", version: DEEP_DIP_STRATEGY_VERSION }),
   Object.freeze({ key: "trend-pullback", name: "Trend Pullback", interval: "1h", version: TREND_PULLBACK_STRATEGY_VERSION }),
-  Object.freeze({ key: "squeeze-breakout", name: "Squeeze Breakout", interval: "1d", version: SQUEEZE_BREAKOUT_STRATEGY_VERSION })
+  Object.freeze({ key: "squeeze-breakout", name: "Squeeze Breakout", interval: "1d", version: SQUEEZE_BREAKOUT_STRATEGY_VERSION }),
+  Object.freeze({ key: "ai-trader", name: "AI Trader", interval: "LLM", version: AI_TRADER_STRATEGY_VERSION })
 ]);
 
 const SWITCH_KEYS = new Set(STRATEGY_SWITCHES.map(({ key }) => key));

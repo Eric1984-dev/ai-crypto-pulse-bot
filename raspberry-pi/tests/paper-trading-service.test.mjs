@@ -1514,6 +1514,72 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
   });
 });
 
+test("the AI Trader trades small positions from its own budget and slots", async (t) => {
+  const AIV = "4.0.0-ai-trader";
+  const aiDecision = (symbol) => makeDecision({
+    symbol, strategy_name: "CryptoPulse AI Trader", strategy_version: AIV, indicators: { rank: 1 }
+  });
+  const position = (symbol, index, version, amount = "1", entry = "10") => ({
+    id: `00000000-0000-4000-8000-${String(index + 300).padStart(12, "0")}`,
+    symbol, amount, entry_price: entry, entry_cost_basis: String(Number(amount) * Number(entry)),
+    current_price: entry, unrealized_pnl: "0", high_water_price: entry, trailing_stop_price: null,
+    strategy_version: version
+  });
+  const allMarkets = async (_client, symbols) =>
+    symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+  const quoteOk = { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
+
+  await t.test("a buy is capped by its own 400 euro budget", async () => {
+    let quoteInput = null;
+    const repository = makeRepository({
+      listLatestDecisions: async () => [aiDecision("ZZZ-EUR")], listMarketData: allMarkets,
+      quoteBuy: async (_client, input) => { quoteInput = input; return quoteOk; }
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+    // 5% of 10000 is 500; the 400 euro own budget caps it at 400 / 1.0025.
+    assert.equal(quoteInput.maxNotional, "399.002493765586");
+  });
+
+  await t.test("it stops at its own 400 euro budget", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
+      listOpenPositions: async () => [position("S1-EUR", 1, AIV, "40", "10")],
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
+  });
+
+  await t.test("it holds at most three positions, and they do not use the shared budget", async () => {
+    const three = ["S1", "S2", "S3"].map((s, i) => position(`${s}-EUR`, i + 10, AIV, "1", "10"));
+    const repository = makeRepository({
+      listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
+      listOpenPositions: async () => three, listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+    const shared = makeRepository({
+      listLatestDecisions: async () => [makeDecision({ symbol: "ZZZ-EUR", indicators: { rank: 1 } })],
+      listOpenPositions: async () => [position("S1-EUR", 20, AIV, "30", "10")],
+      listMarketData: allMarkets, quoteBuy: async () => quoteOk
+    });
+    assert.equal((await makeService(shared).run()).tradesExecuted, 1);
+  });
+
+  await t.test("a switched-off AI Trader is refused like any switched-off strategy", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [aiDecision("ZZZ-EUR")], listMarketData: allMarkets,
+      readStrategySwitches: async () => [{ strategy_key: "ai-trader", enabled: false, created_at: NOW }]
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_DISABLED");
+  });
+});
+
 test("a switched-off strategy opens nothing, the others keep trading, and exits are unaffected", async (t) => {
   const DISABLED_ROW = {
     strategy_key: "deep-dip",
@@ -1585,7 +1651,7 @@ test("a switched-off strategy opens nothing, the others keep trading, and exits 
     });
     const service = makeService(repository);
     const view = await service.readStrategySwitches();
-    assert.equal(view.length, 4);
+    assert.equal(view.length, 5);
     assert.equal(view.find(({ key }) => key === "deep-dip").enabled, false);
     assert.equal(view.find(({ key }) => key === "crash-rebound").enabled, true);
     assert.equal(await service.setStrategySwitch({

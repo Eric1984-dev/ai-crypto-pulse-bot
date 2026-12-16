@@ -23,6 +23,10 @@ The operator can switch each strategy on or off on the Settings page. A switched
 - positions it already holds stay open and are still closed by its normal exits and hard stop, because abandoning an open position would be the less safe choice;
 - the dashboard and the Agent Brain show it as INACTIVE.
 
+### AI Trader (Phase 8.32)
+
+The AI Trader (`4.0.0-ai-trader`) is a language model that proposes paper trades. It never trades by itself: its validated proposals become decisions that pass the same Risk Manager as every other strategy. Its own limits: 5% of the portfolio per position, a separate €400 entry budget and at most three positions, outside the shared €1,500 budget and the regular seven slots; the portfolio-wide maximum of nine positions, cooldowns, daily and portfolio drawdown limits and the emergency states still apply. Each trade carries a model-set target (2–25%), stop (2–10%) and holding time (4–240 h); target, stop and time are evaluated every analysis cycle (about 5 minutes, on the bid), a stop can only be tightened, and an 8% hard stop on 1-minute candles runs behind them. Proposals are rejected unless the market is known, free, confidence ≥ 70 and (target − 0.7% costs) / stop ≥ 1.5; a BUY is only issued while the price is within −2%/+1.5% of the analysed price and the spread ≤ 0.3%. Model calls are bounded by `AI_TRADER_MAX_CALLS_PER_DAY` (30), `AI_TRADER_MAX_TOKENS_PER_DAY` (400,000) and an optional cost cap, and stop completely while the strategy is switched off, the agent is STOPPED, or there is nothing to do (paused or emergency state without open AI positions). Disabled or unconfigured, it is inert.
+
 Every change is stored append-only in `AI_Crypto_Bot_Strategy_Switches` and logged. Switching a strategy on again needs no restart. The change takes effect with the next analysis cycle (at most one cycle).
 
 Browser clients cannot write trades, positions, balances, or snapshots. The executor uses

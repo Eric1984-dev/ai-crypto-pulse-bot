@@ -62,7 +62,7 @@ test("Agent Status maps known and unknown states; only running states animate", 
   assert.equal(agentBrain.mapEmergencyState("bogus").state, "UNKNOWN");
 });
 
-test("the cortex is a self-contained vector SVG with core, four strategy lobes and a market ring", () => {
+test("the cortex is a self-contained vector SVG with core, five strategy lobes and a market ring", () => {
   const { html } = render("ANALYZING");
   assert.match(html, /<svg class="agent-circuit-art brain-cortex brain-cortex--analyzing brain-emergency--normal" viewBox="0 0 1000 1000"/);
   assert.doesNotMatch(html, /<image\b|\.png/);
@@ -72,7 +72,7 @@ test("the cortex is a self-contained vector SVG with core, four strategy lobes a
     assert.match(html, new RegExp(`brain-lobe--${lobe.key} `));
     assert.ok(html.includes(lobe.label));
   }
-  assert.equal(agentBrain.strategyLobes.length, 4);
+  assert.equal(agentBrain.strategyLobes.length, 5);
   assert.equal((html.match(/class="brain-market-tick/g) || []).length, 156);
   assert.match(html, />156 MARKETS</);
   assert.ok(agentBrain.signalRoutes.length >= 20);
@@ -326,4 +326,23 @@ test("telemetry marks a strategy inactive from the flag or the INACTIVE pill", (
   assert.deepEqual(normalized.strategies.crash, { progress: 0, pill: "INACTIVE", inactive: true });
   assert.deepEqual(normalized.strategies.dip, { progress: 0, pill: "INACTIVE", inactive: true });
   assert.deepEqual(normalized.strategies.pullback, { progress: 0, pill: "NO DATA" });
+});
+
+test("the AI Trader lobe shows AI ACTIVE, THINKING with a flare, OFF dimmed, and INACTIVE crossed out", () => {
+  const withAi = (ai) => render("ACTIVE", { ...telemetry, strategies: { ...telemetry.strategies, ai } }).html;
+  const active = withAi({ progress: 20, pill: "AI ACTIVE" });
+  assert.match(active, /brain-lobe--ai brain-lobe--watching/);
+  assert.match(active, /class="brain-lobe-pill">AI ACTIVE</);
+  assert.match(active, /class="brain-lobe-value">AI</);
+  assert.ok(active.includes("AI TRADER"));
+  const thinking = withAi({ progress: 100, pill: "THINKING" });
+  assert.match(thinking, /brain-lobe--ai brain-lobe--thinking/);
+  assert.match(thinking, /class="brain-lobe-flare"/);
+  assert.match(withAi({ progress: 0, pill: "OFF" }), /brain-lobe--ai brain-lobe--off/);
+  const inactive = withAi({ progress: 0, pill: "INACTIVE", inactive: true });
+  assert.match(inactive, /brain-lobe--ai brain-lobe--inactive/);
+  assert.match(inactive, /class="brain-lobe-strike"/);
+  // A held AI position is wired to the AI lobe.
+  const held = render("ACTIVE", { ...telemetry, positions: [{ symbol: "HYPE-EUR", strategyVersion: "4.0.0-ai-trader", pnlPercent: 1.2 }] }).html;
+  assert.match(held, /class="brain-lobe-held"/);
 });

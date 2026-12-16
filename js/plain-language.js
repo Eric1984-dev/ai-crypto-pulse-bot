@@ -79,6 +79,16 @@
     TREND_PULLBACK_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely.",
     TREND_PULLBACK_NO_SIGNAL: "Reference check of the Bitcoin trend for Trend Pullback; nothing to buy here.",
     TREND_PULLBACK_POSITION_HELD: "Trend Pullback position held; its 4% trailing stop is being followed.",
+    AI_TRADER_TRIGGERED: "Bought on the AI's proposal, after a live check of price and spread; the Risk Manager approved it.",
+    AI_TRADER_TARGET_REACHED: "Sold because the price reached the profit target the AI set for this trade.",
+    AI_TRADER_STOP_REACHED: "Sold because the price fell to the stop the AI set (or moved up to) for this trade.",
+    AI_TRADER_TIME_STOP: "Sold because the AI's maximum holding time for this trade ran out.",
+    AI_TRADER_MODEL_EXIT: "Sold because the AI judged its reason for the trade was no longer valid.",
+    AI_TRADER_POSITION_HELD: "AI position held until its target, stop or time limit, or until the AI exits it.",
+    AI_TRADER_POSITION_DATA_UNAVAILABLE: "AI position held; its plan or price data is temporarily unavailable.",
+    AI_TRADER_MARKET_DATA_UNAVAILABLE: "AI position held; market data is stale, so target and stop are not checked this cycle.",
+    AI_TRADER_PRICE_MOVED: "The price moved too far from where the AI analysed it, so the proposal is not bought.",
+    AI_TRADER_WIDE_SPREAD: "The spread is too wide for the AI's proposal to be bought now.",
     SQUEEZE_BREAKOUT_TRIGGERED: "Bought after Bitcoin broke out of a tight multi-day range; this coin is among the most-traded.",
     SQUEEZE_BREAKOUT_TIME_STOP: "Squeeze Breakout position closed after its 10-day holding time.",
     SQUEEZE_BREAKOUT_NO_SIGNAL: "Reference check of Bitcoin's daily range for Squeeze Breakout; no breakout today.",
@@ -103,14 +113,16 @@
     "3.4.0-deep-dip": "Deep Dip 15m",
     "3.5.0-trend-pullback": "Trend Pullback 1h",
     "3.5.1-trend-pullback": "Trend Pullback 1h",
-    "3.6.0-squeeze-breakout": "Squeeze Breakout 1d"
+    "3.6.0-squeeze-breakout": "Squeeze Breakout 1d",
+    "4.0.0-ai-trader": "AI Trader (LLM)"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
     "Crash Rebound 1h",
     "Deep Dip 15m",
     "Trend Pullback 1h",
-    "Squeeze Breakout 1d"
+    "Squeeze Breakout 1d",
+    "AI Trader (LLM)"
   ]);
 
   function describeReason(code) {
@@ -172,6 +184,11 @@
       {
         name: "Squeeze Breakout",
         text: "buys the most-traded coins right after Bitcoin breaks out of a tight multi-day range.",
+        note: null
+      },
+      {
+        name: "AI Trader",
+        text: "a language model proposes a few well-argued trades with their own target and stop; the Risk Manager still decides.",
         note: null
       }
     ].map((item) => inactive.has(item.name)

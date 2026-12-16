@@ -1,0 +1,438 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  AI_TRADER_STRATEGY_VERSION,
+  analyzePaperStrategies
+} from "../src/services/paper-strategy-engine.mjs";
+import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
+import {
+  buildBrief,
+  computeFeatures,
+  extractJsonObject,
+  selectCandidates,
+  validateModelOutput
+} from "../src/services/ai-trader-brief.mjs";
+import {
+  computeCostUsd,
+  createAnthropicProvider,
+  createClaudeCliProvider
+} from "../src/services/ai-trader-providers.mjs";
+import {
+  createAiTraderService,
+  decideAiTraderRun,
+  readAiTraderConfig
+} from "../src/services/ai-trader-service.mjs";
+import { assessPositionExit, getHardStopBasisPoints } from "../src/services/position-exit-policy.mjs";
+
+const AI = AI_TRADER_STRATEGY_VERSION;
+const NOW = new Date("2026-12-16T12:00:00.000Z");
+const HOUR = CANDLE_INTERVAL_MS["1h"];
+const DAY = CANDLE_INTERVAL_MS["1d"];
+
+function candles(symbol) {
+  const hourStart = Math.floor(NOW.getTime() / HOUR) * HOUR - HOUR;
+  const dayStart = Math.floor(NOW.getTime() / DAY) * DAY - DAY;
+  return [
+    ...Array.from({ length: 60 }, (_, i) => ({
+      symbol, interval: "1h", open: 100, high: 100.1, low: 99.9, close: 100, volume: 100,
+      timestamp: new Date(hourStart - (59 - i) * HOUR)
+    })),
+    ...Array.from({ length: 60 }, (_, i) => ({
+      symbol, interval: "1d", open: 100, high: 100.5, low: 99.5, close: 100, volume: 5000,
+      timestamp: new Date(dayStart - (59 - i) * DAY)
+    }))
+  ];
+}
+const snapshot = (symbol, price, spread = 0.001) => ({
+  symbol, price, volume: 100000, bid: price * (1 - spread / 2), ask: price * (1 + spread / 2),
+  captured_at: new Date(NOW.getTime() - 30_000)
+});
+const signal = (overrides = {}) => ({
+  id: 1, symbol: "AAA-EUR", kind: "ENTRY", reference_price: 100, target_pct: 8, stop_pct: 4,
+  max_hold_hours: 48, confidence: 80, thesis: "test thesis",
+  valid_until: new Date(NOW.getTime() + 30 * 60_000), created_at: new Date(NOW.getTime() - 5 * 60_000),
+  ...overrides
+});
+
+function analyze({ signals = [], openPositions = [], price = 100, spread = 0.001, active = [AI] } = {}) {
+  const symbols = ["AAA-EUR", "BBB-EUR"];
+  return analyzePaperStrategies({
+    markets: symbols.map((symbol) => ({ symbol, enabled: true, priority: 1 })),
+    candlesBySymbol: new Map(symbols.map((s) => [s, candles(s)])),
+    snapshotsBySymbol: new Map([["AAA-EUR", snapshot("AAA-EUR", price, spread)],
+      ["BBB-EUR", snapshot("BBB-EUR", 100)]]),
+    openPositions, aiTraderSignals: signals, activeStrategyVersions: active, now: NOW
+  });
+}
+const aiDecisions = (result) => result.decisions.filter(({ strategy_version: v }) => v === AI);
+const held = (overrides = {}) => ({
+  symbol: "AAA-EUR", strategy_version: AI, entry_price: 100,
+  created_at: new Date(NOW.getTime() - 2 * HOUR).toISOString(), ...overrides
+});
+const heldSignals = (extra = []) => [
+  signal({ created_at: new Date(NOW.getTime() - 3 * HOUR), valid_until: new Date(NOW.getTime() - 2 * HOUR) }),
+  ...extra
+];
+
+test("without signals the AI Trader records nothing and opens nothing", () => {
+  const result = analyze();
+  assert.deepEqual(result.strategyErrors, []);
+  assert.deepEqual(aiDecisions(result), []);
+});
+
+test("an unexpired entry signal becomes one BUY, ranked by model confidence", () => {
+  const result = analyze({ signals: [signal(), signal({ id: 2, symbol: "BBB-EUR", confidence: 90 })] });
+  const buys = aiDecisions(result).filter(({ decision }) => decision === "BUY");
+  assert.deepEqual(buys.map(({ symbol, indicators }) => [symbol, indicators.rank]),
+    [["AAA-EUR", 2], ["BBB-EUR", 1]]);
+  assert.equal(buys[0].indicators.targetPct, 8);
+  assert.match(buys[0].reason, /AI_TRADER_TRIGGERED/);
+});
+
+test("an expired signal, a moved price and a wide spread do not buy", () => {
+  assert.deepEqual(aiDecisions(analyze({ signals: [signal({ valid_until: new Date(NOW.getTime() - 1000) })] })), []);
+  const moved = aiDecisions(analyze({ signals: [signal()], price: 103 }))[0];
+  assert.equal(moved.decision, "HOLD");
+  assert.match(moved.reason, /AI_TRADER_PRICE_MOVED/);
+  const wide = aiDecisions(analyze({ signals: [signal()], spread: 0.01 }))[0];
+  assert.equal(wide.decision, "HOLD");
+  assert.match(wide.reason, /AI_TRADER_WIDE_SPREAD/);
+});
+
+test("a later EXIT signal cancels an unused entry signal", () => {
+  const exit = signal({ id: 3, kind: "EXIT", created_at: new Date(NOW.getTime() - 60_000), valid_until: null });
+  assert.deepEqual(aiDecisions(analyze({ signals: [signal(), exit] })), []);
+});
+
+test("a held position sells at the model target, at its stop and on the time stop", () => {
+  const sell = (price, extra = {}, signals = heldSignals()) => aiDecisions(analyze({
+    signals, openPositions: [held(extra)], price
+  }))[0];
+  assert.match(sell(108.5).reason, /AI_TRADER_TARGET_REACHED/);
+  assert.equal(sell(108.5).decision, "SELL");
+  assert.match(sell(95.5).reason, /AI_TRADER_STOP_REACHED/);
+  assert.equal(sell(100).decision, "HOLD");
+  assert.match(sell(100).reason, /AI_TRADER_POSITION_HELD/);
+  const oldPlan = [signal({ created_at: new Date(NOW.getTime() - 50 * HOUR), valid_until: new Date(NOW.getTime() - 49 * HOUR) })];
+  const old = sell(100, { created_at: new Date(NOW.getTime() - 49 * HOUR).toISOString() }, oldPlan);
+  assert.match(old.reason, /AI_TRADER_TIME_STOP/);
+  assert.equal(old.decision, "SELL");
+});
+
+test("model EXIT sells; ADJUST can only tighten the stop and may move the target", () => {
+  const exit = signal({ id: 5, kind: "EXIT", created_at: new Date(NOW.getTime() - 60_000), valid_until: null });
+  const exited = aiDecisions(analyze({ signals: heldSignals([exit]), openPositions: [held()] }))[0];
+  assert.match(exited.reason, /AI_TRADER_MODEL_EXIT/);
+  const adjust = (stopPct, targetPct = null) => signal({
+    id: 6, kind: "ADJUST", stop_pct: stopPct, target_pct: targetPct, valid_until: null,
+    created_at: new Date(NOW.getTime() - 60 * 60_000)
+  });
+  // Stop moved to -1%: a bid at 98.5 now stops out.
+  const tightened = aiDecisions(analyze({
+    signals: heldSignals([adjust(1)]), openPositions: [held()], price: 98.5
+  }))[0];
+  assert.match(tightened.reason, /AI_TRADER_STOP_REACHED/);
+  // A looser stop (-9%) never replaces the original -4% stop.
+  const loosened = aiDecisions(analyze({
+    signals: heldSignals([adjust(9)]), openPositions: [held()], price: 95.5
+  }))[0];
+  assert.match(loosened.reason, /AI_TRADER_STOP_REACHED/);
+  // A negative stop distance locks in profit above the entry price.
+  const locked = aiDecisions(analyze({
+    signals: heldSignals([adjust(-2)]), openPositions: [held()], price: 101.5
+  }))[0];
+  assert.match(locked.reason, /AI_TRADER_STOP_REACHED/);
+  const retargeted = aiDecisions(analyze({
+    signals: heldSignals([adjust(null, 3)]), openPositions: [held()], price: 103.5
+  }))[0];
+  assert.match(retargeted.reason, /AI_TRADER_TARGET_REACHED/);
+});
+
+test("a held position without a stored plan still gets default exits", () => {
+  const decision = aiDecisions(analyze({ signals: [], openPositions: [held()], price: 94 }))[0];
+  assert.equal(decision.decision, "SELL");
+  assert.match(decision.reason, /AI_TRADER_STOP_REACHED/);
+});
+
+test("a switched-off AI Trader decides nothing for new markets but still manages a held position", () => {
+  const off = analyze({ signals: [signal()], active: [] });
+  assert.deepEqual(aiDecisions(off), []);
+  const managed = analyze({ signals: heldSignals(), openPositions: [held()], active: [], price: 109 });
+  assert.equal(aiDecisions(managed)[0].decision, "SELL");
+});
+
+test("the AI Trader has an 8% hard stop behind its own plan", () => {
+  assert.equal(getHardStopBasisPoints(AI), 800);
+  assert.equal(typeof assessPositionExit, "function");
+});
+
+// ---- brief and validation -------------------------------------------------------------------
+
+function featureSet(symbol, price, overrides = {}) {
+  const hourly = Array.from({ length: 50 }, () => ({ close: price, volume: 10 }));
+  const daily = Array.from({ length: 14 }, () => ({ close: price, high: price * 1.01, low: price * 0.99, volume: 50_000 }));
+  return { ...computeFeatures(symbol, { price, bid: price * 0.9995, ask: price * 1.0005 }, hourly, daily), ...overrides };
+}
+
+test("the shortlist drops stablecoins, illiquid and wide-spread markets and keeps held markets", () => {
+  const list = [
+    featureSet("AAA-EUR", 100), featureSet("USDC-EUR", 1), featureSet("THIN-EUR", 5, { turnoverEur: 1000 }),
+    featureSet("WIDE-EUR", 5, { spreadPercent: 2 }), featureSet("HELD-EUR", 10, { turnoverEur: 10 })
+  ];
+  const picked = selectCandidates(list, { heldSymbols: new Set(["HELD-EUR"]), now: NOW }).map(({ symbol }) => symbol);
+  assert.deepEqual(picked.sort(), ["AAA-EUR", "HELD-EUR"]);
+});
+
+test("the brief is compact text with the plan of every held AI position", () => {
+  const text = buildBrief({
+    now: NOW, btc: featureSet("BTC-EUR", 40000), candidates: [featureSet("AAA-EUR", 100)],
+    positions: [{ symbol: "AAA-EUR", strategy_version: AI, entry_price: 100, current_price: 102, created_at: NOW.toISOString() },
+      { symbol: "ZZZ-EUR", strategy_version: "3.4.0-deep-dip", entry_price: 1, current_price: 1, created_at: NOW.toISOString() }],
+    plans: new Map([["AAA-EUR", { targetPrice: 108, stopPrice: 96, holdHours: 48 }]]),
+    entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 300
+  });
+  assert.match(text, /AAA-EUR entry=100 now=102 pnl=\+2\.00%/);
+  assert.match(text, /occupied by other strategies.*ZZZ-EUR/);
+  assert.ok(text.length < 4000);
+});
+
+const ctx = (overrides = {}) => ({
+  prices: new Map([["AAA-EUR", 100], ["BBB-EUR", 50], ["HELD-EUR", 10]]),
+  occupied: new Set(["HELD-EUR"]),
+  plans: new Map([["HELD-EUR", { stopPrice: 9.6 }]]),
+  entryPrices: new Map([["HELD-EUR", 10]]),
+  entriesAllowed: true, slotsFree: 2, now: NOW, validForMs: 45 * 60_000, ...overrides
+});
+const reply = (actions, extra = {}) => `Here you go:\n${JSON.stringify({ market_view: "calm", actions, next_review_minutes: 200, ...extra })}`;
+const buy = (overrides = {}) => ({
+  type: "BUY", symbol: "AAA-EUR", confidence: 80, target_pct: 8, stop_pct: 4, max_hold_hours: 48, thesis: "x", ...overrides
+});
+
+test("a valid BUY becomes an entry signal at the live price and the review time is bounded", () => {
+  const result = validateModelOutput(reply([buy()]), ctx());
+  assert.equal(result.ok, true);
+  assert.equal(result.signals[0].kind, "ENTRY");
+  assert.equal(result.signals[0].referencePrice, 100);
+  assert.equal(result.nextReviewMinutes, 120);
+  assert.equal(result.marketView, "calm");
+});
+
+test("invalid model proposals are rejected with a reason and never stored", () => {
+  const rejected = (action, context = ctx()) => validateModelOutput(reply([action]), context).actions[0].detail;
+  assert.equal(rejected(buy({ symbol: "NOPE-EUR" })), "UNKNOWN_SYMBOL");
+  assert.equal(rejected(buy({ symbol: "HELD-EUR" })), "MARKET_OCCUPIED");
+  assert.equal(rejected(buy({ confidence: 60 })), "LOW_CONFIDENCE");
+  assert.equal(rejected(buy({ target_pct: 50 })), "TARGET_OUT_OF_RANGE");
+  assert.equal(rejected(buy({ stop_pct: 0.5 })), "STOP_OUT_OF_RANGE");
+  assert.equal(rejected(buy({ max_hold_hours: 1 })), "HOLD_OUT_OF_RANGE");
+  assert.equal(rejected(buy({ target_pct: 3, stop_pct: 4 })), "REWARD_RISK_TOO_LOW");
+  assert.equal(rejected(buy(), ctx({ entriesAllowed: false })), "ENTRIES_NOT_ALLOWED");
+  assert.equal(rejected({ type: "EXIT", symbol: "AAA-EUR" }), "NOT_HELD");
+  assert.equal(rejected({ type: "ADJUST", symbol: "HELD-EUR", stop_pct: 9 }), "STOP_NOT_TIGHTER");
+  assert.equal(rejected({ type: "SELLSHORT", symbol: "AAA-EUR" }), "UNKNOWN_TYPE");
+  const none = validateModelOutput(reply([buy({ confidence: 10 })]), ctx());
+  assert.deepEqual(none.signals, []);
+});
+
+test("entries are limited to the free slots and tightening a stop is accepted", () => {
+  const result = validateModelOutput(reply([buy(), buy({ symbol: "BBB-EUR" }), buy({ symbol: "AAA-EUR" })]),
+    ctx({ slotsFree: 1 }));
+  assert.equal(result.signals.length, 1);
+  const adjusted = validateModelOutput(reply([{ type: "ADJUST", symbol: "HELD-EUR", stop_pct: 1 }]), ctx());
+  assert.equal(adjusted.signals[0].kind, "ADJUST");
+});
+
+test("unreadable model text is an invalid response and parses safely", () => {
+  assert.equal(validateModelOutput("no json here", ctx()).errorCode, "AI_TRADER_RESPONSE_INVALID");
+  assert.equal(validateModelOutput("{broken", ctx()).ok, false);
+  assert.equal(extractJsonObject("[1,2]"), null);
+});
+
+// ---- config, cadence and cost ----------------------------------------------------------------
+
+test("the AI Trader is off unless explicitly enabled and fully configured", () => {
+  assert.equal(readAiTraderConfig({}).enabled, false);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true" }).enabled, false);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "anthropic" }).enabled, false);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "anthropic",
+    ANTHROPIC_API_KEY: "k", AI_TRADER_MAX_CALLS_PER_DAY: "abc" }).enabled, false);
+  const ok = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "k" });
+  assert.equal(ok.enabled, true);
+  assert.equal(ok.model, "claude-sonnet-5-5");
+  assert.equal(ok.maxCallsPerDay, 30);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).enabled, true);
+});
+
+const CONFIG = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" });
+const idle = { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+const decide = (overrides = {}) => decideAiTraderRun({
+  config: CONFIG, now: NOW, lastRun: null, usage: idle, switchEnabled: true, agentStatus: "ACTIVE",
+  emergencyStatus: "NORMAL", openAiPositions: 0, slotsFree: 3, btcMove1hPercent: 0, ...overrides
+});
+const ranAgo = (minutes, extra = {}) => ({ started_at: new Date(NOW.getTime() - minutes * 60_000), status: "COMPLETED", ...extra });
+
+test("when the switch is off the AI makes no call at all", () => {
+  assert.deepEqual(decide({ switchEnabled: false }), { run: false, reason: "SWITCHED_OFF" });
+  assert.deepEqual(decide({ switchEnabled: false, openAiPositions: 2, lastRun: ranAgo(500) }),
+    { run: false, reason: "SWITCHED_OFF" });
+});
+
+test("cadence: scan hourly, review sooner with open positions, volatility triggers, caps stop everything", () => {
+  assert.equal(decide().trigger, "FIRST");
+  assert.equal(decide({ lastRun: ranAgo(30) }).run, false);
+  assert.equal(decide({ lastRun: ranAgo(61) }).trigger, "SCAN");
+  assert.equal(decide({ lastRun: ranAgo(46), openAiPositions: 1 }).trigger, "REVIEW");
+  assert.equal(decide({ lastRun: ranAgo(10), btcMove1hPercent: 3 }).reason, "TOO_SOON");
+  assert.equal(decide({ lastRun: ranAgo(25), btcMove1hPercent: -2 }).trigger, "VOLATILITY");
+  assert.equal(decide({ lastRun: ranAgo(61, { next_review_minutes: 120 }) }).run, false);
+  assert.equal(decide({ lastRun: ranAgo(121, { next_review_minutes: 120 }) }).run, true);
+  assert.equal(decide({ lastRun: ranAgo(65, { status: "FAILED" }) }).run, true);
+  assert.equal(decide({ lastRun: ranAgo(20, { status: "FAILED" }) }).reason, "FAILURE_BACKOFF");
+  assert.equal(decide({ usage: { ...idle, calls: 30 } }).reason, "DAILY_CALL_LIMIT");
+  assert.equal(decide({ usage: { ...idle, inputTokens: 390_000, outputTokens: 20_000 } }).reason, "DAILY_TOKEN_LIMIT");
+  const priced = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_MAX_COST_USD_PER_DAY: "1" });
+  assert.equal(decide({ config: priced, usage: { ...idle, costUsd: 1.2 } }).reason, "DAILY_COST_LIMIT");
+});
+
+test("no new entries while paused or full, but open positions are still reviewed", () => {
+  assert.equal(decide({ emergencyStatus: "PAUSED" }).reason, "TRADING_NOT_NORMAL");
+  assert.equal(decide({ emergencyStatus: "PAUSED", openAiPositions: 1 }).entriesAllowed, false);
+  assert.equal(decide({ slotsFree: 0 }).reason, "NOTHING_TO_DO");
+  assert.equal(decide({ agentStatus: "STOPPED" }).reason, "AGENT_STOPPED");
+});
+
+test("cost comes from the provider when reported, otherwise from configured prices", () => {
+  assert.equal(computeCostUsd({ inputTokens: 1000, outputTokens: 1000, reportedCostUsd: 0.5 }, null), 0.5);
+  assert.equal(computeCostUsd({ inputTokens: 1_000_000, outputTokens: 500_000, reportedCostUsd: null },
+    { inputPerMtok: 3, outputPerMtok: 10 }), 8);
+  assert.equal(computeCostUsd({ inputTokens: 5, outputTokens: 5 }, { inputPerMtok: 0, outputPerMtok: 0 }), 0);
+});
+
+// ---- providers -------------------------------------------------------------------------------
+
+test("the Anthropic provider sends the key only in a header and reports the returned usage", async () => {
+  let call;
+  const provider = createAnthropicProvider({
+    apiKey: "secret-key", model: "claude-sonnet-5-5", timeoutMs: 1000,
+    fetchImpl: async (url, init) => {
+      call = { url, init };
+      return { ok: true, status: 200, json: async () => ({
+        content: [{ type: "text", text: "{}" }], usage: { input_tokens: 1200, output_tokens: 300 }
+      }) };
+    }
+  });
+  const result = await provider.complete({ system: "s", user: "u" });
+  assert.equal(call.url, "https://api.anthropic.com/v1/messages");
+  assert.equal(call.init.headers["x-api-key"], "secret-key");
+  assert.ok(!call.init.body.includes("secret-key"));
+  assert.deepEqual([result.inputTokens, result.outputTokens], [1200, 300]);
+  const failing = createAnthropicProvider({
+    apiKey: "secret-key", model: "m", timeoutMs: 1000,
+    fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ error: "secret-key" }) })
+  });
+  await assert.rejects(failing.complete({ system: "s", user: "u" }),
+    (error) => error.code === "AI_TRADER_PROVIDER_HTTP_401" && !error.message.includes("secret-key"));
+});
+
+test("the Claude CLI provider reads the JSON result of a fake CLI", async () => {
+  const { EventEmitter } = await import("node:events");
+  const fake = () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stdin = { end: () => setImmediate(() => {
+      child.stdout.emit("data", JSON.stringify({ result: "{}", usage: { input_tokens: 10, output_tokens: 4 }, total_cost_usd: 0.01 }));
+      child.emit("close", 0);
+    }) };
+    return child;
+  };
+  const provider = createClaudeCliProvider({ model: "claude-sonnet-5-5", timeoutMs: 1000, spawnImpl: fake });
+  const result = await provider.complete({ system: "s", user: "u" });
+  assert.deepEqual([result.text, result.inputTokens, result.outputTokens, result.reportedCostUsd], ["{}", 10, 4, 0.01]);
+});
+
+// ---- service ---------------------------------------------------------------------------------
+
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false } = {}) {
+  const stored = [];
+  let calls = 0;
+  const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
+    ["AAA-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))]]);
+  const candles1d = new Map([["BTC-EUR", Array.from({ length: 14 }, () => ({ close: 100, high: 101, low: 99, volume: 50000 }))],
+    ["AAA-EUR", Array.from({ length: 14 }, () => ({ close: 100, high: 101, low: 99, volume: 50000 }))]]);
+  const quote = (symbol) => ({ symbol, price: 100, bid: 99.95, ask: 100.05, volume: 1, dailyChange: 0,
+    high24h: 101, low24h: 99, capturedAt: new Date(NOW.getTime() - 60_000).toISOString() });
+  const service = createAiTraderService({
+    config: { ...CONFIG, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    providerFactory: () => ({ name: "fake", model: "fake-model", complete: async () => {
+      calls += 1;
+      if (failProvider) {
+        throw Object.assign(new Error("x"), { code: "AI_TRADER_PROVIDER_TIMEOUT" });
+      }
+      return { text: text ?? JSON.stringify({ market_view: "calm", actions: [buy()], next_review_minutes: 60 }),
+        inputTokens: 2000, outputTokens: 400, reportedCostUsd: null };
+    } }),
+    market: {
+      readQuotes: async () => [quote("BTC-EUR"), quote("AAA-EUR")],
+      readCandles: async (interval) => (interval === "1d" ? candles1d : candles1h),
+      readOpenPositions: async () => positions
+    },
+    paper: {
+      readStrategySwitches: async () => switches,
+      readAgentStatus: async () => ({ status: "ACTIVE" }),
+      readEmergencyStatus: async () => "NORMAL",
+      readAiTraderRuns: async () => runs,
+      readAiTraderUsage: async () => usage,
+      readAiTraderSignals: async () => [],
+      recordAiTraderRun: async (run, signals) => { stored.push({ run, signals }); return 1; }
+    }
+  });
+  return { service, stored, calls: () => calls };
+}
+
+test("a due run stores the run and the validated entry signal", async () => {
+  const fixture = serviceFixture();
+  const result = await fixture.service.tick();
+  assert.deepEqual([result.ran, result.status, result.signals], [true, "COMPLETED", 1]);
+  const { run, signals } = fixture.stored[0];
+  assert.deepEqual([run.inputTokens, run.outputTokens, run.provider, run.trigger], [2000, 400, "fake", "FIRST"]);
+  assert.equal(signals[0].symbol, "AAA-EUR");
+  assert.equal(run.nextReviewMinutes, 60);
+});
+
+test("a switched-off AI Trader never reaches the model", async () => {
+  const fixture = serviceFixture({
+    switches: [{ strategy_key: "ai-trader", enabled: false, created_at: NOW }]
+  });
+  assert.deepEqual(await fixture.service.tick(), { ran: false, reason: "SWITCHED_OFF" });
+  assert.deepEqual(await fixture.service.tick({ force: true }), { ran: false, reason: "SWITCHED_OFF" });
+  assert.equal(fixture.calls(), 0);
+  assert.equal(fixture.stored.length, 0);
+});
+
+test("a failing provider is recorded as FAILED without signals and without throwing", async () => {
+  const fixture = serviceFixture({ failProvider: true });
+  const result = await fixture.service.tick();
+  assert.equal(result.status, "FAILED");
+  assert.equal(fixture.stored[0].run.errorCode, "AI_TRADER_PROVIDER_TIMEOUT");
+  assert.deepEqual(fixture.stored[0].signals, []);
+});
+
+test("garbage from the model stores a FAILED run and no signal", async () => {
+  const fixture = serviceFixture({ text: "I think you should buy everything" });
+  const result = await fixture.service.tick();
+  assert.equal(result.status, "FAILED");
+  assert.deepEqual(fixture.stored[0].signals, []);
+});
+
+test("the daily call cap stops further model calls", async () => {
+  const fixture = serviceFixture({ usage: { ...idle, calls: 30 } });
+  assert.deepEqual(await fixture.service.tick(), { ran: false, reason: "DAILY_CALL_LIMIT" });
+  assert.equal(fixture.calls(), 0);
+});
+
+test("a disabled configuration has no provider and never runs", async () => {
+  const service = createAiTraderService({
+    config: readAiTraderConfig({}), market: {}, paper: {}, logger: { info() {}, warn() {}, error() {} }
+  });
+  assert.deepEqual(await service.tick(), { ran: false, reason: "DISABLED_BY_CONFIG" });
+});

@@ -503,6 +503,7 @@
     renderDeepDipWatch(documentRef, view.deepDipWatch);
     renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
+    renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
       documentRef,
@@ -1479,6 +1480,9 @@
     CLOSE: ["CLOSE", "paused"],
     BLOCKED: ["BLOCKED", "idle"],
     BUYING: ["BUYING", "active"],
+    AI_ACTIVE: ["AI ACTIVE", "active"],
+    THINKING: ["THINKING", "analyzing"],
+    OFF: ["OFF", "stopped"],
     UNAVAILABLE: ["NO DATA", "unknown"]
   });
 
@@ -1814,11 +1818,80 @@
     setWatchUpdated(documentRef, "squeeze", data.evaluatedAt);
   }
 
+  function describeAge(iso, nowMs = Date.now()) {
+    const time = Date.parse(iso);
+    if (!Number.isFinite(time)) {
+      return "never";
+    }
+    const minutes = Math.max(0, Math.round((nowMs - time) / 60000));
+    return minutes < 1 ? "just now" : minutes < 90 ? `${minutes} min ago` : `${Math.round(minutes / 60)} h ago`;
+  }
+
+  function formatTokens(value) {
+    const number = Number(value) || 0;
+    return number >= 1000 ? `${(number / 1000).toFixed(1)}k` : String(number);
+  }
+
+  // The AI Trader: a language model that proposes and manages paper trades. Shows clearly
+  // whether the AI is on, working right now, and what it did (calls, tokens, proposals).
+  function renderAiTraderWatch(documentRef, status, openPositions) {
+    const data = status && typeof status === "object" ? status : { enabled: false, reason: "NO_DATA" };
+    const held = (Array.isArray(openPositions?.items) ? openPositions.items : [])
+      .filter((item) => String(item.opened_by_strategy_version || item.strategy_version || "").endsWith("-ai-trader"))
+      .length;
+    const heldText = held > 0 ? ` Holding ${held} AI ${held === 1 ? "position" : "positions"}.` : "";
+    const today = data.today && typeof data.today === "object" ? data.today : {};
+    const calls = Number(today.calls) || 0;
+    const maxCalls = Number(data.maxCallsPerDay) || 0;
+    const progress = maxCalls > 0 ? (calls / maxCalls) * 100 : 0;
+    const run = data.lastRun && typeof data.lastRun === "object" ? data.lastRun : null;
+    let pill = "UNAVAILABLE";
+    let summary;
+    if (data.unavailable) {
+      summary = "The AI Trader status is temporarily unavailable.";
+    } else if (data.enabled !== true) {
+      pill = "OFF";
+      summary = `The AI Trader is not switched on in the Raspberry Pi configuration (${data.reason || "not configured"}). No model calls, no tokens.${heldText}`;
+    } else if (data.thinking === true) {
+      pill = "THINKING";
+      summary = `The AI is analysing the market right now (${data.model || "model"}).${heldText}`;
+    } else {
+      pill = "AI_ACTIVE";
+      summary = `AI active (${data.model || "model"}). Last review ${run ? describeAge(run.startedAt) : "pending"}; ${calls} ${calls === 1 ? "call" : "calls"} and ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))} tokens today.${heldText}`;
+    }
+    setBuyWatchRow(documentRef, "ai", { progress, summary, pill });
+    const known = data.enabled === true && !data.unavailable;
+    renderBuyWatchSteps(documentRef, "ai", [
+      [data.enabled === true, `Configured on the Raspberry Pi (${data.provider || "off"}${data.model ? ", " + data.model : ""})`],
+      [known ? run !== null && run.status === "COMPLETED" : null,
+        run ? `Last model call ${describeAge(run.startedAt)}: ${run.status}${run.errorCode ? " (" + run.errorCode + ")" : ""}` : "No model call yet"],
+      [known ? maxCalls > calls : null, `Calls today: ${calls} of ${maxCalls || "?"}; tokens today: ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))}${Number(today.costUsd) > 0 ? "; cost about $" + Number(today.costUsd).toFixed(3) : ""}`],
+      [known ? held < 3 : null, `A free AI position: ${held} of 3 in use`]
+    ]);
+    setBuyWatchText(documentRef, "data-buy-watch-rules", "ai",
+      `${run && run.marketView ? "Model's market view: " + run.marketView + " " : ""}Every proposal is checked against live prices and the Risk Manager. Targets, stops and holding times are set by the model per trade and are checked every analysis cycle (about 5 minutes); an 8% hard stop runs behind them.`);
+    const proposals = [];
+    for (const item of Array.isArray(data.recentRuns) ? data.recentRuns : []) {
+      for (const action of Array.isArray(item.actions) ? item.actions : []) {
+        proposals.push({ symbol: action.symbol || "—", type: action.type, ok: action.status === "ACCEPTED", detail: action.detail, at: item.startedAt });
+      }
+    }
+    renderBuyWatchCandidates(documentRef, "ai", proposals.slice(0, 8).map((item) => ({
+      symbol: item.symbol,
+      progressPct: item.ok ? 100 : 0,
+      text: `${item.type} ${item.ok ? "accepted" : "rejected" + (item.detail ? " (" + item.detail + ")" : "")} · ${describeAge(item.at)}`
+    })), (item) => item.text);
+    setBuyWatchText(documentRef, "data-buy-watch-empty", "ai", known && proposals.length === 0
+      ? "The AI has made no proposals yet; waiting is a valid answer." : "");
+    setWatchUpdated(documentRef, "ai", run ? run.startedAt : null);
+  }
+
   const SWITCH_ROW_KEYS = Object.freeze({
     "crash-rebound": "crash",
     "deep-dip": "dip",
     "trend-pullback": "pullback",
-    "squeeze-breakout": "squeeze"
+    "squeeze-breakout": "squeeze",
+    "ai-trader": "ai"
   });
 
   function inactiveStrategyKeys(switches) {
@@ -1854,7 +1927,9 @@
       }
       const summary = documentRef.querySelector(`[data-buy-watch-summary="${rowKey}"]`);
       if (summary) {
-        summary.textContent = "Switched off in Settings. This strategy opens no new positions.";
+        summary.textContent = rowKey === "ai"
+          ? "Switched off in Settings. The AI makes no model calls and uses no tokens; it opens no new positions."
+          : "Switched off in Settings. This strategy opens no new positions.";
       }
       const fill = documentRef.querySelector(`[data-buy-watch-fill="${rowKey}"]`);
       if (fill) {
@@ -1878,7 +1953,7 @@
   function buildBrainTelemetry(data, documentRef) {
     const view = data && typeof data === "object" ? data : {};
     const strategies = {};
-    for (const key of ["crash", "dip", "pullback", "squeeze"]) {
+    for (const key of ["crash", "dip", "pullback", "squeeze", "ai"]) {
       const row = documentRef.querySelector?.(`[data-buy-watch-row="${key}"]`);
       const pill = documentRef.querySelector?.(key === "crash"
         ? "[data-crash-watch-status]"
@@ -2745,6 +2820,7 @@
     renderDeepDipWatch,
     renderTrendPullbackWatch,
     renderSqueezeBreakoutWatch,
+    renderAiTraderWatch,
     applyStrategySwitches,
     requestAgentStatus,
     requestArchiveHealth,

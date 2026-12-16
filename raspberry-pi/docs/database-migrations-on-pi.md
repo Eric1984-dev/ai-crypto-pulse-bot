@@ -1353,6 +1353,27 @@ and verify startup, Analytics access, and an AI cycle using the normal
 operator procedure. Compare observed Analytics/candle query durations and
 error logs before concluding that production latency improved.
 
+## Phase 8.32 AI Trader
+
+Phase 8.32 adds `AI_Crypto_Bot_AI_Trader_Runs` and `AI_Crypto_Bot_AI_Trader_Signals`, adds `ai-trader` to the strategy-switch key check and grants the paper role SELECT and INSERT on both tables. It changes no rows. The `postgres` user cannot read files under `/home/eric`, so pipe the file into `psql` instead of using `\i`:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo systemctl stop cryptopulse-runtime.service
+grep '^PAPER_DATABASE_USER=' .env
+( echo "SELECT pg_catalog.set_config('cryptopulse.paper_database_user','ai_crypto_bot_paper_writer',false);"; cat migrations/phase-8.32-ai-trader.sql ) | sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+sudo systemctl start cryptopulse-runtime.service
+```
+
+Use the exact `PAPER_DATABASE_USER` value in place of `ai_crypto_bot_paper_writer` if it differs. The output must end in `COMMIT`. Verify:
+
+```sql
+SELECT pg_catalog.has_table_privilege('ai_crypto_bot_paper_writer', 'public."AI_Crypto_Bot_AI_Trader_Runs"', 'SELECT, INSERT') AS runs,
+       pg_catalog.has_table_privilege('ai_crypto_bot_paper_writer', 'public."AI_Crypto_Bot_AI_Trader_Signals"', 'SELECT, INSERT') AS signals;
+```
+
+Then enable the AI Trader in the Pi `.env` (see `.env.example`: `AI_TRADER_ENABLED=true`, `AI_TRADER_PROVIDER`, `ANTHROPIC_API_KEY` for the API provider) and restart the runtime. Skipping the migration is safe: the AI Trader then finds no tables and stays inert.
+
 ## Phase 8.31 strategy switches
 
 Phase 8.31 adds `AI_Crypto_Bot_Strategy_Switches` (append-only, newest row per strategy wins), allows the audit reason `STRATEGY_DISABLED`, and grants the paper role SELECT and INSERT on the new table. It changes no rows. Apply it once, with the runtime stopped, after pulling the matching code:

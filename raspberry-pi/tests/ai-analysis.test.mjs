@@ -159,7 +159,7 @@ function createFixture({
 // Deep Dip and Trend Pullback record decisions only for markets near their trigger; the flat fixture markets
 // are quiet, so every other strategy decides once per market.
 const DECIDING_STRATEGIES = PAPER_STRATEGIES.filter(({ version }) =>
-  !["3.4.0-deep-dip", "3.5.1-trend-pullback", "3.6.0-squeeze-breakout"].includes(version));
+  !["3.4.0-deep-dip", "3.5.1-trend-pullback", "3.6.0-squeeze-breakout", "4.0.0-ai-trader"].includes(version));
 // Trend Pullback and Squeeze Breakout each always record one BTC-EUR reference row for the dashboard.
 // (Deep Dip's deepest-drop row needs 97 contiguous 15m candles, which the fixture lacks.)
 const REFERENCE_ROWS = 2;

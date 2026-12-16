@@ -1,7 +1,7 @@
 // Agent Brain: a status-driven vector "neural cortex".
 //
 // - The core shows the Agent Status (from AI_Crypto_Bot_Status) and the Emergency State.
-// - Four lobes are the active strategies; each arc shows how close that strategy is to a buy.
+// - Five lobes are the active strategies (the fifth is the AI Trader, a language model); each arc shows how close that strategy is to a buy.
 // - The outer ring has one tick per tracked market; open positions light up as nodes that
 //   are wired to the strategy that opened them.
 // - While a cycle is still loading candles (ACTIVE, before its analysis), the ring reads
@@ -49,12 +49,13 @@
     UNKNOWN: Object.freeze({ state: "UNKNOWN", label: "STATE UNKNOWN", color: "#75808d" })
   });
 
-  // The four active strategies, at fixed places around the core.
+  // The five active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -135, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -45, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 45, family: "-squeeze-breakout" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 135, family: "-trend-pullback" })
+    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -126, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -54, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 18, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, family: "-ai-trader" }),
+    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 162, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -67,6 +68,10 @@
     BLOCKED: "BLOCKED",
     INACTIVE: "INACTIVE",
     BUYING: "BUYING",
+    // AI Trader only: the model is configured and working, is being asked right now, or is off.
+    "AI ACTIVE": "AI ACTIVE",
+    THINKING: "THINKING",
+    OFF: "OFF",
     "NO DATA": "NO DATA",
     WATCHING: "WATCHING",
     ARMED: "ARMED",
@@ -109,15 +114,15 @@
   }
 
   // Circuit traces from the market ring to the core, drawn as PCB-style runs with one
-  // jog. They avoid the four lobes. Each route starts outside and ends at the core, so a
+  // jog. They avoid the five lobes. Each route starts outside and ends at the core, so a
   // signal moving along it reads as market data flowing into the brain.
   function createSignalRoutes() {
     const random = seededRandom(20261214);
     const routes = [];
-    const count = 44;
+    const count = 60;
     for (let index = 0; index < count; index += 1) {
       const angle = index * (360 / count) + (random() - 0.5) * 3;
-      if (strategyLobes.some((lobe) => angularDistance(angle, lobe.angle) < 25)) {
+      if (strategyLobes.some((lobe) => angularDistance(angle, lobe.angle) < 21)) {
         continue;
       }
       const outer = 372 - random() * 46;
@@ -385,7 +390,9 @@
     const cy = fixed(center.y);
     const inactive = strategy.inactive === true;
     const blocked = inactive || strategy.pill === "BLOCKED" || telemetry.emergency.state === "EMERGENCY_STOP";
-    const buying = !inactive && strategy.pill === "BUYING";
+    const off = !inactive && strategy.pill === "OFF";
+    const thinking = !inactive && !off && strategy.pill === "THINKING";
+    const buying = !inactive && (strategy.pill === "BUYING" || thinking);
     const paused = telemetry.emergency.state === "PAUSED";
     const progress = blocked ? 0 : strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
@@ -416,7 +423,11 @@
     const strike = inactive
       ? `<path d="M${fixed(center.x - LOBE_RADIUS * 0.72)} ${fixed(center.y - LOBE_RADIUS * 0.72)}L${fixed(center.x + LOBE_RADIUS * 0.72)} ${fixed(center.y + LOBE_RADIUS * 0.72)}" class="brain-lobe-strike"/>`
       : "";
-    const lobeState = inactive ? "inactive" : blocked ? "blocked" : buying ? "buying" : progress >= 70 ? "close" : "watching";
+    const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
+    // The AI Trader's arc is the share of its daily call budget used; its value reads "AI".
+    const valueText = lobe.key === "ai"
+      ? `AI`
+      : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
     return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}" style="--lobe-color: ${lobe.color}">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
         ${pulses}
@@ -425,7 +436,7 @@
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" fill="url(#brain-lobe-fill-${lobe.key})" class="brain-lobe-body"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-track"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
-        <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan></text>
+        <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
         <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(strategy.pill)}</text>
         ${strike}
         ${heldDots.join("")}

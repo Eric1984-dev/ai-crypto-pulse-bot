@@ -34,6 +34,7 @@ export function createAiAnalysisService({
   aiAnalysisRepository,
   refreshMarketSnapshots = null,
   readStrategySwitches = null,
+  readAiTraderSignals = null,
   activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   logger = console,
   now = () => new Date(),
@@ -49,6 +50,7 @@ export function createAiAnalysisService({
     || typeof aiAnalysisRepository.failAnalysisRun !== "function"
     || (refreshMarketSnapshots !== null && typeof refreshMarketSnapshots !== "function")
     || (readStrategySwitches !== null && typeof readStrategySwitches !== "function")
+    || (readAiTraderSignals !== null && typeof readAiTraderSignals !== "function")
     || typeof now !== "function"
     || typeof strategyFingerprint !== "function") {
     throw new TypeError("Watched-market and AI-analysis repositories are required.");
@@ -139,11 +141,26 @@ export function createAiAnalysisService({
             }));
           }
         }
+        // Stored AI Trader proposals. Unreadable signals mean "no proposals": no new entries,
+        // while held positions fall back to their default plan and the hard stop.
+        let aiTraderSignals = [];
+        if (readAiTraderSignals) {
+          try {
+            aiTraderSignals = await readAiTraderSignals(analysisTime);
+          } catch (error) {
+            logger?.error?.(JSON.stringify({
+              event: "ai_trader_signals_unavailable",
+              component: "ai-analysis-service",
+              code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+            }));
+          }
+        }
         const strategyResult = analyzePaperStrategies({
           markets,
           candlesBySymbol,
           snapshotsBySymbol,
           openPositions: strategyContext.openPositions,
+          aiTraderSignals,
           activeStrategyVersions: enabledStrategyVersions,
           now: analysisTime
         });

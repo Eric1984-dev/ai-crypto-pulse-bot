@@ -26,6 +26,14 @@ export const PAPER_STRATEGIES = Object.freeze([
     family: "squeeze-breakout",
     priority: 8,
     active: true
+  }),
+  // The AI Trader is inert unless the model service stores signals (AI_TRADER_ENABLED=true).
+  Object.freeze({
+    name: "CryptoPulse AI Trader",
+    version: "4.0.0-ai-trader",
+    family: "ai-trader",
+    priority: 9,
+    active: true
   })
 ]);
 
@@ -141,6 +149,29 @@ export const SQUEEZE_BREAKOUT_RULES = Object.freeze({
   maxOpenPositions: 5
 });
 
+export const AI_TRADER_STRATEGY_VERSION = "4.0.0-ai-trader";
+// A language model proposes trades (ENTRY), tightens or retargets them (ADJUST) and may call an
+// exit (EXIT); the model service stores those proposals as signals. This engine only turns
+// stored, validated signals into deterministic BUY / SELL decisions, so the Risk Manager and the
+// paper executor stay the only path to a trade. Without signals the strategy does nothing.
+export const AI_TRADER_RULES = Object.freeze({
+  maxSpreadPercent: 0.3,
+  // A BUY is only issued while the market is still close to the price the model analysed.
+  maxPriceBelowReferencePct: 2,
+  maxPriceAboveReferencePct: 1.5,
+  minTargetPct: 2,
+  maxTargetPct: 25,
+  minStopPct: 2,
+  maxStopPct: 10,
+  minHoldHours: 4,
+  maxHoldHours: 240,
+  // Plan used for a held position whose model plan cannot be found.
+  fallbackTargetPct: 8,
+  fallbackStopPct: 5,
+  fallbackHoldHours: 72,
+  maxOpenPositions: 3
+});
+
 const STABLECOIN_BASES = new Set([
   "AEUR",
   "DAI",
@@ -172,6 +203,7 @@ const CRASH_REBOUND_STRATEGY = strategyByVersion(CRASH_REBOUND_STRATEGY_VERSION)
 const DEEP_DIP_STRATEGY = strategyByVersion(DEEP_DIP_STRATEGY_VERSION);
 const TREND_PULLBACK_STRATEGY = strategyByVersion(TREND_PULLBACK_STRATEGY_VERSION);
 const SQUEEZE_BREAKOUT_STRATEGY = strategyByVersion(SQUEEZE_BREAKOUT_STRATEGY_VERSION);
+const AI_TRADER_STRATEGY = strategyByVersion(AI_TRADER_STRATEGY_VERSION);
 const CRASH_REBOUND_MARKETS = new Set(CRASH_REBOUND_RULES.markets);
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
@@ -186,6 +218,7 @@ export function analyzePaperStrategies({
   candlesBySymbol,
   snapshotsBySymbol,
   openPositions = [],
+  aiTraderSignals = [],
   activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   now = new Date()
 }) {
@@ -242,6 +275,12 @@ export function analyzePaperStrategies({
           squeezeBreakout: assessSqueezeBreakout(contexts, marketContexts, analysisTime)
         });
       }
+      if (strategy.version === AI_TRADER_STRATEGY.version) {
+        strategyState = Object.freeze({
+          marketContexts,
+          aiTrader: assessAiTrader(aiTraderSignals, openPositions, analysisTime)
+        });
+      }
       for (const context of contexts) {
         const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
         if (!heldPosition && (!activeVersions.has(strategy.version)
@@ -260,7 +299,10 @@ export function analyzePaperStrategies({
           // markets it buys.
           || (strategy.version === SQUEEZE_BREAKOUT_STRATEGY.version
             && !strategyState.squeezeBreakout.ranks.has(context.symbol)
-            && context.symbol !== SQUEEZE_BREAKOUT_RULES.regimeSymbol))) {
+            && context.symbol !== SQUEEZE_BREAKOUT_RULES.regimeSymbol)
+          // The AI Trader records only the markets the model currently has an open proposal for.
+          || (strategy.version === AI_TRADER_STRATEGY.version
+            && !strategyState.aiTrader.entries.has(context.symbol)))) {
           continue;
         }
         strategyDecisions.push(createStrategyDecision(
@@ -352,6 +394,9 @@ function createStrategyDecision(strategy, context, heldPosition, strategyState) 
   }
   if (strategy.version === SQUEEZE_BREAKOUT_STRATEGY.version) {
     return analyzeSqueezeBreakoutStrategy(context, heldPosition, strategyState.squeezeBreakout);
+  }
+  if (strategy.version === AI_TRADER_STRATEGY.version) {
+    return analyzeAiTraderStrategy(context, heldPosition, strategyState.aiTrader);
   }
   throw new TypeError("The paper strategy version is not supported.");
 }
@@ -1093,6 +1138,180 @@ function assessSqueezeBreakoutExit(context, heldPosition, indicators) {
     "SQUEEZE_BREAKOUT_POSITION_HELD", exitIndicators);
 }
 
+function readSignalTime(value) {
+  const time = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+function normalizeAiTraderSignals(signals) {
+  const normalized = [];
+  for (const signal of Array.isArray(signals) ? signals : []) {
+    const createdAt = readSignalTime(signal?.created_at);
+    const kind = signal?.kind;
+    if (!signal || typeof signal.symbol !== "string" || createdAt === null
+      || !["ENTRY", "ADJUST", "EXIT"].includes(kind)) {
+      continue;
+    }
+    normalized.push(Object.freeze({
+      id: signal.id ?? null,
+      symbol: signal.symbol,
+      kind,
+      createdAt,
+      validUntil: readSignalTime(signal.valid_until),
+      referencePrice: finiteNumber(signal.reference_price),
+      targetPct: finiteNumber(signal.target_pct),
+      stopPct: finiteNumber(signal.stop_pct),
+      maxHoldHours: finiteNumber(signal.max_hold_hours),
+      confidence: finiteNumber(signal.confidence),
+      thesis: typeof signal.thesis === "string" ? signal.thesis.slice(0, 240) : null
+    }));
+  }
+  return normalized.sort((left, right) => left.createdAt - right.createdAt);
+}
+
+// entries: symbol -> newest unexpired ENTRY signal not followed by an EXIT for that market,
+//          ranked by model confidence (rank 1 = most confident).
+// plans:   symbol -> { entry, target, stop, hold } of every symbol a held position needs.
+function assessAiTrader(rawSignals, openPositions, now) {
+  const signals = normalizeAiTraderSignals(rawSignals);
+  const nowMs = now.getTime();
+  const newestEntry = new Map();
+  for (const signal of signals) {
+    if (signal.kind === "ENTRY"
+      && signal.referencePrice !== null && signal.referencePrice > 0
+      && signal.validUntil !== null && signal.validUntil > nowMs && signal.createdAt <= nowMs) {
+      newestEntry.set(signal.symbol, signal);
+    } else if (signal.kind === "EXIT" && newestEntry.get(signal.symbol)?.createdAt < signal.createdAt) {
+      newestEntry.delete(signal.symbol);
+    }
+  }
+  const ranked = [...newestEntry.values()]
+    .sort((left, right) => (right.confidence ?? 0) - (left.confidence ?? 0)
+      || left.symbol.localeCompare(right.symbol));
+  const entries = new Map(ranked.map((signal, index) => [signal.symbol, { ...signal, rank: index + 1 }]));
+
+  const plans = new Map();
+  for (const position of openPositions) {
+    if (position.strategy_version !== AI_TRADER_STRATEGY_VERSION) {
+      continue;
+    }
+    const openedAt = readSignalTime(position.created_at);
+    const entryPrice = finiteNumber(position.entry_price);
+    if (openedAt === null || entryPrice === null || entryPrice <= 0) {
+      continue;
+    }
+    const symbolSignals = signals.filter(({ symbol }) => symbol === position.symbol);
+    const entry = symbolSignals.filter(({ kind, createdAt }) => kind === "ENTRY" && createdAt <= openedAt).at(-1);
+    const rules = AI_TRADER_RULES;
+    let targetPct = entry?.targetPct ?? rules.fallbackTargetPct;
+    let stopPrice = entryPrice * (1 - (entry?.stopPct ?? rules.fallbackStopPct) / 100);
+    let holdHours = entry?.maxHoldHours ?? rules.fallbackHoldHours;
+    let exitRequested = null;
+    for (const signal of symbolSignals.filter(({ createdAt }) => createdAt > openedAt)) {
+      if (signal.kind === "EXIT") {
+        exitRequested = signal;
+      } else if (signal.kind === "ADJUST") {
+        if (signal.targetPct !== null) {
+          targetPct = signal.targetPct;
+        }
+        // A stop can only be tightened: the highest stop ever set wins. A negative stop
+        // distance places the stop above the entry price to lock in profit.
+        if (signal.stopPct !== null) {
+          stopPrice = Math.max(stopPrice, entryPrice * (1 - signal.stopPct / 100));
+        }
+      }
+    }
+    plans.set(position.symbol, Object.freeze({
+      planFound: Boolean(entry),
+      targetPrice: entryPrice * (1 + targetPct / 100),
+      targetPct,
+      stopPrice,
+      holdHours,
+      exitRequested
+    }));
+  }
+  return Object.freeze({ entries, plans });
+}
+
+function analyzeAiTraderStrategy(context, heldPosition, state) {
+  const spreadPercent = deepDipSpreadPercent(context.marketData);
+  if (heldPosition) {
+    return assessAiTraderExit(context, heldPosition, state, spreadPercent);
+  }
+  const signal = state.entries.get(context.symbol);
+  const rules = AI_TRADER_RULES;
+  const indicators = {
+    rank: signal?.rank ?? null,
+    signalId: signal?.id ?? null,
+    modelConfidence: signal?.confidence ?? null,
+    referencePrice: signal?.referencePrice ?? null,
+    targetPct: signal?.targetPct ?? null,
+    stopPct: signal?.stopPct ?? null,
+    maxHoldHours: signal?.maxHoldHours ?? null,
+    validUntil: signal ? new Date(signal.validUntil).toISOString() : null,
+    thesis: signal?.thesis ?? null,
+    spreadPercent: spreadPercent === null ? null : round(spreadPercent)
+  };
+  if (!context.eligible) {
+    return createDecision(AI_TRADER_STRATEGY, context, "WAIT", context.exclusionReason, indicators);
+  }
+  const price = finiteNumber(context.marketData.ask) ?? context.marketData.price;
+  const moved = (price / signal.referencePrice - 1) * 100;
+  indicators.priceVsReferencePct = round(moved);
+  if (moved < -rules.maxPriceBelowReferencePct || moved > rules.maxPriceAboveReferencePct) {
+    return createDecision(AI_TRADER_STRATEGY, context, "HOLD", "AI_TRADER_PRICE_MOVED", indicators);
+  }
+  if (spreadPercent === null || spreadPercent > rules.maxSpreadPercent) {
+    return createDecision(AI_TRADER_STRATEGY, context, "HOLD", "AI_TRADER_WIDE_SPREAD", indicators);
+  }
+  return createDecision(AI_TRADER_STRATEGY, context, "BUY", "AI_TRADER_TRIGGERED", indicators);
+}
+
+function assessAiTraderExit(context, heldPosition, state, spreadPercent) {
+  const plan = state.plans.get(context.symbol);
+  const openedAt = readSignalTime(heldPosition.created_at);
+  const baseIndicators = {
+    spreadPercent: spreadPercent === null ? null : round(spreadPercent),
+    planFound: plan?.planFound ?? false
+  };
+  if (!plan || openedAt === null) {
+    return createDecision(AI_TRADER_STRATEGY, context, "HOLD",
+      "AI_TRADER_POSITION_DATA_UNAVAILABLE", baseIndicators);
+  }
+  const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const indicators = {
+    ...baseIndicators,
+    heldHours: round(heldHours),
+    targetPrice: round(plan.targetPrice),
+    targetPct: round(plan.targetPct),
+    stopPrice: round(plan.stopPrice),
+    maxHoldHours: plan.holdHours
+  };
+  if (plan.exitRequested) {
+    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_MODEL_EXIT", {
+      ...indicators,
+      thesis: plan.exitRequested.thesis
+    });
+  }
+  if (heldHours >= plan.holdHours) {
+    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_TIME_STOP", indicators);
+  }
+  if (!context.marketData.available) {
+    return createDecision(AI_TRADER_STRATEGY, context, "HOLD",
+      "AI_TRADER_MARKET_DATA_UNAVAILABLE", indicators);
+  }
+  // Sell orders fill on the bid; use the quote the position would really sell into.
+  const bid = finiteNumber(context.marketData.bid) ?? context.marketData.price;
+  indicators.bid = round(bid);
+  if (bid >= plan.targetPrice) {
+    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_TARGET_REACHED", indicators);
+  }
+  if (bid <= plan.stopPrice) {
+    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_STOP_REACHED", indicators);
+  }
+  return createDecision(AI_TRADER_STRATEGY, context, "HOLD", "AI_TRADER_POSITION_HELD", indicators);
+}
+
 function deepDipSpreadPercent(marketData) {
   const bid = finiteNumber(marketData?.bid);
   const ask = finiteNumber(marketData?.ask);
@@ -1285,4 +1504,10 @@ function readTime(value) {
     throw new TypeError("The paper-strategy clock returned an invalid timestamp.");
   }
   return date;
+}
+
+// Used by the AI Trader model service (brief and cadence) and the dashboard.
+export { assessAiTrader as resolveAiTraderSignals };
+export function isStablecoinSymbol(symbol) {
+  return typeof symbol === "string" && STABLECOIN_BASES.has(symbol.split("-")[0]);
 }

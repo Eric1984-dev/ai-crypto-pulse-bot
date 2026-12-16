@@ -1284,6 +1284,24 @@ a:focus-visible {
   fill: #ff9aab;
 }
 
+/* AI Trader not configured (no model calls, no tokens): dim, but not crossed out. */
+.brain-lobe--off {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+
+.brain-lobe--off .brain-lobe-aura {
+  opacity: 0;
+}
+
+.brain-lobe--thinking .brain-lobe-aura {
+  opacity: 0.5;
+}
+
+.brain-lobe--thinking .brain-lobe-pill {
+  fill: #f2c14e;
+}
+
 .brain-lobe-strike {
   stroke: #ff6478;
   stroke-width: 6;
@@ -1540,6 +1558,7 @@ a:focus-visible {
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--close .brain-lobe-aura,
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--thinking .brain-lobe-aura,
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--buying .brain-lobe-aura {
   animation: brain-breathe 1.8s ease-in-out infinite;
 }
@@ -2055,6 +2074,18 @@ a:focus-visible {
 
 .strategy-item-squeeze {
   --strategy-color: #6fd6b0;
+}
+
+.strategy-item-ai {
+  --strategy-color: #f2c14e;
+}
+
+.ai-trader-run-ok {
+  color: var(--positive);
+}
+
+.ai-trader-run-rejected {
+  color: var(--warning);
 }
 
 .strategy-switch-list {

@@ -215,7 +215,7 @@ test("Crash Rebound positions use a 10% hard stop in the exit policy", () => {
 
 test("Crash Rebound, Deep Dip, Trend Pullback and Squeeze Breakout are the only strategies; a retired-version position gets no strategy decision", () => {
   assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip", "3.5.1-trend-pullback",
-    "3.6.0-squeeze-breakout"]);
+    "3.6.0-squeeze-breakout", "4.0.0-ai-trader"]);
   const flat = Array(150).fill(100);
   const rows = [marketRow("BTC-EUR", flat), marketRow("ETH-EUR", flat), marketRow("PEPE-EUR", flat)];
   const result = analyze(rows, [{

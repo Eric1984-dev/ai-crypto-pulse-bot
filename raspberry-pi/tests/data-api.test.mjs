@@ -1200,3 +1200,24 @@ test("strategy switches: readers see them, only a signed-in operator with a CSRF
     }]);
   });
 });
+
+test("the dashboard reports the AI Trader status, and survives an unreadable one", async () => {
+  const status = { enabled: true, provider: "anthropic", model: "claude-sonnet-5-5", thinking: false,
+    today: { calls: 2, inputTokens: 5000, outputTokens: 900, costUsd: 0.02 }, lastRun: null, recentRuns: [] };
+  for (const [aiTrader, expected] of [
+    [{ async status() { return status; } }, status],
+    [{ async status() { throw Object.assign(new Error("db down"), { code: "ECONNREFUSED" }); } },
+      { enabled: false, reason: "STATUS_UNAVAILABLE", unavailable: true }],
+    [undefined, { enabled: false, reason: "NOT_CONFIGURED" }]
+  ]) {
+    await withServer({
+      dataRepositories: { ...createRepositories(createPool()), ...(aiTrader ? { aiTrader } : {}) }
+    }, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/v1/dashboard-data`);
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.deepEqual(body.data.aiTrader, expected);
+      assert.deepEqual(body.data.strategySwitches.map(({ key }) => key).includes("ai-trader"), true);
+    });
+  }
+});

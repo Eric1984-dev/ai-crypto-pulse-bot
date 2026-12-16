@@ -884,7 +884,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 4);
+  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 5);
   assert.match(strategyOverview[1], /strategy-item-crash/);
   assert.match(strategyOverview[1], /strategy-item-dip/);
   assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
@@ -896,7 +896,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /Crash Rebound, Deep Dip, Trend Pullback and Squeeze Breakout are the only strategies that open new paper positions/);
+  assert.match(strategyOverview[1], /Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions/);
   assert.match(styles, /\.strategy-item-dip\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-pullback\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-crash\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
@@ -1948,7 +1948,7 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
   const bullets = elements.get("[data-glance-trading-items]")[0];
   assert.equal(bullets.hidden, false);
   assert.deepEqual(bullets.children.map((item) => item.children[0].textContent),
-    ["Trend Pullback", "Deep Dip", "Crash Rebound", "Squeeze Breakout"]);
+    ["Trend Pullback", "Deep Dip", "Crash Rebound", "Squeeze Breakout", "AI Trader"]);
   assert.match(bullets.children[0].textContent,
     /^Trend Pullback buys a short dip .* only while Bitcoin trends up\. On hold now: Bitcoin is below its 6-day average\.$/);
   assert.match(bullets.children[1].textContent, /^Deep Dip buys a coin that falls at least 18% within 12 hours\.$/);
@@ -1972,7 +1972,7 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
   assert.match(text("glanceTradingStatus"), /^Yes, active\./);
-  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 4);
+  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 5);
   assert.doesNotMatch(elements.get("[data-glance-trading-items]")[0].textContent, /On hold now/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
@@ -2282,7 +2282,8 @@ test("brain telemetry uses buy-watch rows, open positions and the newest analysi
     crash: { progress: 12, pill: "WAITING" },
     dip: { progress: 80, pill: "CLOSE" },
     pullback: { progress: 0, pill: "NO DATA" },
-    squeeze: { progress: 0, pill: "NO DATA" }
+    squeeze: { progress: 0, pill: "NO DATA" },
+    ai: { progress: 0, pill: "NO DATA" }
   });
   assert.equal(telemetry.positions[0].strategyVersion, "3.5.1-trend-pullback");
   assert.ok(Math.abs(telemetry.positions[0].pnlPercent - 10) < 1e-9);
@@ -2328,4 +2329,63 @@ test("applyStrategySwitches marks a switched-off strategy INACTIVE and the brain
   const telemetry = dashboard.buildBrainTelemetry({ strategySwitches: switches }, documentRef);
   assert.deepEqual(telemetry.strategies.dip, { progress: 0, pill: "INACTIVE", inactive: true });
   assert.equal(telemetry.strategies.crash.inactive, undefined);
+});
+
+function createAiWatchDocument() {
+  const nodes = new Map();
+  const makeElement = () => ({
+    textContent: "", dataset: {}, style: {}, hidden: false, children: [],
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {}, append(...items) { this.children.push(...items); },
+    replaceChildren() { this.children = []; }
+  });
+  return {
+    nodes,
+    querySelector(selector) {
+      if (!nodes.has(selector)) {
+        nodes.set(selector, makeElement());
+      }
+      return nodes.get(selector);
+    },
+    querySelectorAll() { return []; },
+    createElement: makeElement
+  };
+}
+
+test("the AI Trader row shows OFF, THINKING and AI ACTIVE with calls, tokens and proposals", () => {
+  const off = createAiWatchDocument();
+  dashboard.renderAiTraderWatch(off, { enabled: false, reason: "AI_TRADER_ENABLED is not true" }, { items: [] });
+  assert.equal(off.nodes.get('[data-buy-watch-status="ai"]').textContent, "OFF");
+  assert.match(off.nodes.get('[data-buy-watch-summary="ai"]').textContent, /No model calls, no tokens/);
+
+  const status = {
+    enabled: true, provider: "anthropic", model: "claude-sonnet-5-5", maxCallsPerDay: 30, thinking: false,
+    today: { calls: 6, inputTokens: 12000, outputTokens: 2400, costUsd: 0.05 },
+    lastRun: { startedAt: new Date(Date.now() - 12 * 60000).toISOString(), status: "COMPLETED", marketView: "Range-bound.", errorCode: null },
+    recentRuns: [{ startedAt: new Date().toISOString(), actions: [
+      { type: "BUY", symbol: "HYPE-EUR", status: "ACCEPTED", detail: null },
+      { type: "BUY", symbol: "LTC-EUR", status: "REJECTED", detail: "LOW_CONFIDENCE" }
+    ] }]
+  };
+  const active = createAiWatchDocument();
+  dashboard.renderAiTraderWatch(active, status, { items: [{ opened_by_strategy_version: "4.0.0-ai-trader" }] });
+  assert.equal(active.nodes.get('[data-buy-watch-status="ai"]').textContent, "AI ACTIVE");
+  const summary = active.nodes.get('[data-buy-watch-summary="ai"]').textContent;
+  assert.match(summary, /12 min ago/);
+  assert.match(summary, /6 calls and 14\.4k tokens today/);
+  assert.match(summary, /Holding 1 AI position/);
+  assert.equal(active.nodes.get('[data-buy-watch-candidates="ai"]').children.length, 2);
+
+  const thinking = createAiWatchDocument();
+  dashboard.renderAiTraderWatch(thinking, { ...status, thinking: true }, { items: [] });
+  assert.equal(thinking.nodes.get('[data-buy-watch-status="ai"]').textContent, "THINKING");
+});
+
+test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
+  const documentRef = createAiWatchDocument();
+  dashboard.applyStrategySwitches(documentRef, [{ key: "ai-trader", name: "AI Trader", enabled: false }]);
+  assert.equal(documentRef.nodes.get('[data-buy-watch-status="ai"]').textContent, "INACTIVE");
+  assert.match(documentRef.nodes.get('[data-buy-watch-summary="ai"]').textContent, /no model calls and uses no tokens/);
+  const telemetry = dashboard.buildBrainTelemetry({ strategySwitches: [{ key: "ai-trader", enabled: false }] }, documentRef);
+  assert.deepEqual(telemetry.strategies.ai, { progress: 0, pill: "INACTIVE", inactive: true });
 });

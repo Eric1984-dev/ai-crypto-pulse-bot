@@ -82,6 +82,20 @@ prospectively evaluated paper experiment only. The verified trades establish
 runtime execution, not profitability. See the
 [implementation report](reports/new_strategy_2026-12-02.md).
 
+### AI Trader (LLM) path
+
+```
+timer (60 s, own single-flight loop, never inside the 5-minute cycle)
+  -> cadence check (switch, agent status, emergency state, daily call/token/cost caps)   [no model call when it says no]
+  -> brief from stored market data (deterministic shortlist of about 20 markets + open AI positions)
+  -> provider (Anthropic Messages API or `claude -p`) -> JSON
+  -> validation against live prices and limits -> AI_Crypto_Bot_AI_Trader_Runs / _Signals
+analysis cycle (5 min) -> engine strategy 4.0.0-ai-trader: unexpired ENTRY signal -> BUY, held position: target/stop/time/EXIT -> SELL
+  -> AI decisions -> Risk Manager -> paper executor
+```
+
+The model only ever returns text that is parsed, bounded and checked; it has no database, exchange or shell access. Provider code lives in `src/services/ai-trader-providers.mjs`, the brief and validation in `ai-trader-brief.mjs`, cadence and orchestration in `ai-trader-service.mjs`, market reads in `src/repositories/ai-trader-repository.mjs` and storage through the paper repository. The platform stays fully functional without it (AGENTS.md section 44).
+
 > **Historical material:** Sections below retain the pre-migration Supabase/Vercel design and phase history. Supabase is not part of the current project. These sections are not current deployment instructions or descriptions of the active runtime.
 
 ## Historical Supabase/Vercel implementation: Phase 11 (superseded)

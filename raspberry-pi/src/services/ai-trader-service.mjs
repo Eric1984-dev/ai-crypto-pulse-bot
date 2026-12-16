@@ -1,0 +1,319 @@
+import {
+  AI_TRADER_RULES,
+  AI_TRADER_STRATEGY_VERSION,
+  resolveAiTraderSignals
+} from "./paper-strategy-engine.mjs";
+import {
+  AI_TRADER_SYSTEM_PROMPT,
+  buildBrief,
+  computeFeatures,
+  selectCandidates,
+  validateModelOutput
+} from "./ai-trader-brief.mjs";
+import {
+  computeCostUsd,
+  createAnthropicProvider,
+  createClaudeCliProvider
+} from "./ai-trader-providers.mjs";
+import { buildStrategySwitchView } from "./strategy-switches.mjs";
+
+const MINUTE_MS = 60_000;
+const SIGNAL_VALID_MS = 45 * MINUTE_MS;
+// Signals older than this are no longer needed by the engine (plans are rebuilt from them).
+export const AI_TRADER_SIGNAL_LOOKBACK_MS = 21 * 24 * 60 * MINUTE_MS;
+const PROVIDERS = new Set(["off", "anthropic", "claude-cli"]);
+
+function readNumber(raw, fallback, { min, max }) {
+  if (raw === undefined || raw === "") {
+    return fallback;
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+// Reads AI_TRADER_* settings. Anything invalid or missing leaves the AI Trader disabled with a
+// reason; the rest of the bot never depends on it. The API key is returned only to the provider.
+export function readAiTraderConfig(env = process.env) {
+  const disabled = (reason) => Object.freeze({ enabled: false, reason, provider: "off" });
+  if (String(env.AI_TRADER_ENABLED ?? "").toLowerCase() !== "true") {
+    return disabled("AI_TRADER_ENABLED is not true");
+  }
+  const provider = String(env.AI_TRADER_PROVIDER ?? "off").toLowerCase();
+  if (!PROVIDERS.has(provider) || provider === "off") {
+    return disabled("AI_TRADER_PROVIDER must be anthropic or claude-cli");
+  }
+  const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
+  if (provider === "anthropic" && apiKey === "") {
+    return disabled("ANTHROPIC_API_KEY is missing");
+  }
+  const model = (env.AI_TRADER_MODEL ?? "claude-sonnet-5-5").trim();
+  const numbers = {
+    maxCallsPerDay: readNumber(env.AI_TRADER_MAX_CALLS_PER_DAY, 30, { min: 1, max: 500 }),
+    maxTokensPerDay: readNumber(env.AI_TRADER_MAX_TOKENS_PER_DAY, 400_000, { min: 1000, max: 20_000_000 }),
+    maxCostUsdPerDay: readNumber(env.AI_TRADER_MAX_COST_USD_PER_DAY, 0, { min: 0, max: 1000 }),
+    priceInputPerMtok: readNumber(env.AI_TRADER_PRICE_INPUT_PER_MTOK, 0, { min: 0, max: 1000 }),
+    priceOutputPerMtok: readNumber(env.AI_TRADER_PRICE_OUTPUT_PER_MTOK, 0, { min: 0, max: 1000 }),
+    scanIntervalMinutes: readNumber(env.AI_TRADER_SCAN_INTERVAL_MINUTES, 60, { min: 15, max: 720 }),
+    reviewIntervalMinutes: readNumber(env.AI_TRADER_REVIEW_INTERVAL_MINUTES, 45, { min: 15, max: 720 }),
+    timeoutMs: readNumber(env.AI_TRADER_TIMEOUT_SECONDS, 120, { min: 10, max: 600 })
+  };
+  if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
+    return disabled("An AI_TRADER_* setting is invalid");
+  }
+  return Object.freeze({
+    enabled: true,
+    reason: null,
+    provider,
+    model,
+    apiKey: provider === "anthropic" ? apiKey : "",
+    ...numbers,
+    timeoutMs: numbers.timeoutMs * 1000,
+    cliCommand: (env.AI_TRADER_CLI_COMMAND ?? "claude").trim() || "claude"
+  });
+}
+
+export function describeAiTraderConfig(config) {
+  return Object.freeze({
+    enabled: config.enabled,
+    reason: config.reason,
+    provider: config.provider,
+    model: config.model ?? null,
+    maxCallsPerDay: config.maxCallsPerDay ?? null,
+    maxTokensPerDay: config.maxTokensPerDay ?? null,
+    maxCostUsdPerDay: config.maxCostUsdPerDay ?? null
+  });
+}
+
+const startOfUtcDay = (now) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+// Decides whether a model call is due. Pure; every skip has a code so it can be shown and logged.
+export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, agentStatus, emergencyStatus,
+  openAiPositions, slotsFree, btcMove1hPercent }) {
+  if (!config.enabled) {
+    return { run: false, reason: "DISABLED_BY_CONFIG" };
+  }
+  if (!switchEnabled) {
+    return { run: false, reason: "SWITCHED_OFF" };
+  }
+  if (agentStatus === "STOPPED") {
+    return { run: false, reason: "AGENT_STOPPED" };
+  }
+  const entriesAllowed = emergencyStatus === "NORMAL" && agentStatus !== "ERROR" && slotsFree > 0;
+  if (!entriesAllowed && openAiPositions === 0) {
+    return { run: false, reason: emergencyStatus === "NORMAL" ? "NOTHING_TO_DO" : "TRADING_NOT_NORMAL" };
+  }
+  if (usage.calls >= config.maxCallsPerDay) {
+    return { run: false, reason: "DAILY_CALL_LIMIT" };
+  }
+  if (usage.inputTokens + usage.outputTokens >= config.maxTokensPerDay) {
+    return { run: false, reason: "DAILY_TOKEN_LIMIT" };
+  }
+  if (config.maxCostUsdPerDay > 0 && usage.costUsd >= config.maxCostUsdPerDay) {
+    return { run: false, reason: "DAILY_COST_LIMIT" };
+  }
+  if (!lastRun) {
+    return { run: true, trigger: "FIRST", entriesAllowed };
+  }
+  const sinceMin = (now.getTime() - new Date(lastRun.started_at).getTime()) / MINUTE_MS;
+  if (lastRun.status === "FAILED" && sinceMin < 30) {
+    return { run: false, reason: "FAILURE_BACKOFF" };
+  }
+  if (sinceMin < 15) {
+    return { run: false, reason: "TOO_SOON" };
+  }
+  if (entriesAllowed && Number.isFinite(btcMove1hPercent) && Math.abs(btcMove1hPercent) >= 1.5 && sinceMin >= 20) {
+    return { run: true, trigger: "VOLATILITY", entriesAllowed };
+  }
+  const base = openAiPositions > 0 ? config.reviewIntervalMinutes : config.scanIntervalMinutes;
+  const wanted = Number.isFinite(lastRun.next_review_minutes) && lastRun.status === "COMPLETED"
+    ? Math.min(Math.max(lastRun.next_review_minutes, 15), openAiPositions > 0 ? 90 : 180) : base;
+  if (sinceMin >= wanted) {
+    return { run: true, trigger: openAiPositions > 0 ? "REVIEW" : "SCAN", entriesAllowed };
+  }
+  return { run: false, reason: "NOT_DUE" };
+}
+
+export function createAiTraderService({
+  config, market, paper, logger = console, now = () => new Date(), providerFactory = null
+}) {
+  if (!market || !paper) {
+    throw new TypeError("Market and paper data sources are required.");
+  }
+  const provider = !config.enabled ? null
+    : providerFactory ? providerFactory(config)
+      : config.provider === "anthropic"
+        ? createAnthropicProvider({ apiKey: config.apiKey, model: config.model, timeoutMs: config.timeoutMs })
+        : createClaudeCliProvider({ command: config.cliCommand, model: config.model, timeoutMs: config.timeoutMs });
+  const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
+  const state = { thinking: false, lastSkipReason: null, lastCheckAt: null };
+  let inFlight = false;
+  const log = (level, event, extra = {}) => logger?.[level]?.(JSON.stringify({
+    event, component: "ai-trader", ...extra
+  }));
+
+  async function gather(entriesAllowedHint) {
+    const [quotes, hourly, daily, positions, signals] = await Promise.all([
+      market.readQuotes(), market.readCandles("1h", 50), market.readCandles("1d", 14),
+      market.readOpenPositions(),
+      paper.readAiTraderSignals({ since: new Date(now().getTime() - AI_TRADER_SIGNAL_LOOKBACK_MS) })
+    ]);
+    const current = now();
+    const fresh = quotes.filter((quote) =>
+      current.getTime() - new Date(quote.capturedAt).getTime() <= 15 * MINUTE_MS);
+    const features = fresh.map((quote) => computeFeatures(
+      quote.symbol, quote, hourly.get(quote.symbol) ?? [], daily.get(quote.symbol) ?? []));
+    const plans = resolveAiTraderSignals(signals, positions, current).plans;
+    const heldAi = new Set(positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION)
+      .map(({ symbol }) => symbol));
+    const candidates = selectCandidates(features, { heldSymbols: heldAi, now: current });
+    return { features, candidates, positions, plans, heldAi, current, entriesAllowedHint };
+  }
+
+  async function tick({ force = false } = {}) {
+    if (!config.enabled || inFlight) {
+      return { ran: false, reason: inFlight ? "IN_FLIGHT" : "DISABLED_BY_CONFIG" };
+    }
+    inFlight = true;
+    try {
+      const current = now();
+      state.lastCheckAt = current.toISOString();
+      const [switches, status, emergency, runs, usage, positions] = await Promise.all([
+        paper.readStrategySwitches(), paper.readAgentStatus(), paper.readEmergencyStatus(),
+        paper.readAiTraderRuns({ limit: 1 }), paper.readAiTraderUsage({ since: startOfUtcDay(current) }),
+        market.readOpenPositions()
+      ]);
+      const switchEnabled = buildStrategySwitchView(switches).find(({ key }) => key === "ai-trader")?.enabled !== false;
+      const aiPositions = positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
+      const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
+      // The cheap pre-check (no model call, no tokens) runs before any market data is read.
+      let btcMove = null;
+      if (!force && switchEnabled) {
+        const hourlyBtc = (await market.readCandles("1h", 2)).get("BTC-EUR");
+        const quote = (await market.readQuotes()).find(({ symbol }) => symbol === "BTC-EUR");
+        if (hourlyBtc?.length && quote) {
+          btcMove = (quote.price / hourlyBtc.at(-1).close - 1) * 100;
+        }
+      }
+      const decision = force && switchEnabled
+        ? { run: true, trigger: "MANUAL", entriesAllowed: emergency === "NORMAL" && slotsFree > 0 }
+        : decideAiTraderRun({
+          config, now: current, lastRun: runs[0] ?? null, usage, switchEnabled,
+          agentStatus: status?.status, emergencyStatus: emergency,
+          openAiPositions: aiPositions.length, slotsFree, btcMove1hPercent: btcMove
+        });
+      if (!decision.run) {
+        state.lastSkipReason = decision.reason;
+        return { ran: false, reason: decision.reason };
+      }
+      state.lastSkipReason = null;
+      return await runOnce(decision);
+    } catch (error) {
+      log("error", "ai_trader_tick_failed", { code: typeof error?.code === "string" ? error.code : "UNKNOWN" });
+      return { ran: false, reason: "TICK_FAILED" };
+    } finally {
+      inFlight = false;
+      state.thinking = false;
+    }
+  }
+
+  async function runOnce({ trigger, entriesAllowed }) {
+    const startedAt = now();
+    const data = await gather(entriesAllowed);
+    const aiPositions = data.positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
+    const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
+    const investedEur = aiPositions.reduce((sum, p) => sum + p.amount * p.entry_price, 0);
+    const budgetRemainingEur = Math.max(0, 400 - investedEur);
+    const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
+    const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
+    const brief = buildBrief({
+      now: data.current, btc, candidates: data.candidates, positions: data.positions,
+      plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur
+    });
+    const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
+    const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));
+    const run = {
+      startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
+      status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
+      candidates: data.candidates.length, marketView: null, actions: [], errorCode: null, nextReviewMinutes: null
+    };
+    let signals = [];
+    state.thinking = true;
+    const began = Date.now();
+    try {
+      const reply = await provider.complete({ system: AI_TRADER_SYSTEM_PROMPT, user: brief });
+      run.inputTokens = reply.inputTokens;
+      run.outputTokens = reply.outputTokens;
+      run.costUsd = computeCostUsd(reply, prices);
+      const checked = validateModelOutput(reply.text, {
+        prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
+        plans: data.plans, entryPrices, entriesAllowed: allowEntries, slotsFree, now: data.current,
+        validForMs: SIGNAL_VALID_MS
+      });
+      run.actions = checked.actions;
+      run.marketView = checked.marketView || null;
+      run.nextReviewMinutes = checked.nextReviewMinutes;
+      if (checked.ok) {
+        run.status = "COMPLETED";
+        signals = checked.signals;
+      } else {
+        run.errorCode = checked.errorCode;
+      }
+    } catch (error) {
+      run.errorCode = typeof error?.code === "string" ? error.code.slice(0, 64) : "AI_TRADER_PROVIDER_FAILED";
+    }
+    run.latencyMs = Date.now() - began;
+    run.finishedAt = now();
+    await paper.recordAiTraderRun(run, signals);
+    log(run.status === "COMPLETED" ? "info" : "warn", "ai_trader_run", {
+      status: run.status, trigger, provider: run.provider, model: run.model,
+      inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd,
+      signals: signals.length, errorCode: run.errorCode
+    });
+    return { ran: true, status: run.status, signals: signals.length };
+  }
+
+  // Compact status for the dashboard and the Agent Brain. No secrets, no prompt text.
+  async function readStatus() {
+    const current = now();
+    const [runs, usage] = await Promise.all([
+      paper.readAiTraderRuns({ limit: 8 }),
+      paper.readAiTraderUsage({ since: startOfUtcDay(current) })
+    ]);
+    const compact = (run) => ({
+      startedAt: new Date(run.started_at).toISOString(),
+      status: run.status,
+      trigger: run.trigger,
+      model: run.model,
+      inputTokens: Number(run.input_tokens) || 0,
+      outputTokens: Number(run.output_tokens) || 0,
+      costUsd: Number(run.cost_usd) || 0,
+      latencyMs: Number(run.latency_ms) || 0,
+      marketView: run.market_view ?? null,
+      errorCode: run.error_code ?? null,
+      actions: (Array.isArray(run.actions) ? run.actions : []).slice(0, 10).map((action) => ({
+        type: String(action.type ?? "?").slice(0, 10),
+        symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
+        status: action.status === "ACCEPTED" ? "ACCEPTED" : "REJECTED",
+        detail: typeof action.detail === "string" ? action.detail.slice(0, 40) : null
+      }))
+    });
+    const lastRun = runs[0] ? compact(runs[0]) : null;
+    return Object.freeze({
+      ...describeAiTraderConfig(config),
+      thinking: state.thinking,
+      lastSkipReason: state.lastSkipReason,
+      lastCheckAt: state.lastCheckAt,
+      today: usage,
+      lastRun,
+      nextReviewMinutes: runs[0]?.next_review_minutes ?? null,
+      recentRuns: runs.map(compact)
+    });
+  }
+
+  return Object.freeze({
+    tick,
+    readStatus,
+    isThinking: () => state.thinking,
+    snapshot: () => Object.freeze({ ...state })
+  });
+}

@@ -10,7 +10,7 @@ import {
 test("every strategy is enabled until a switch row says otherwise", () => {
   const view = buildStrategySwitchView([]);
   assert.deepEqual(view.map(({ key }) => key),
-    ["crash-rebound", "deep-dip", "trend-pullback", "squeeze-breakout"]);
+    ["crash-rebound", "deep-dip", "trend-pullback", "squeeze-breakout", "ai-trader"]);
   assert.ok(view.every(({ enabled }) => enabled === true));
   assert.equal(disabledVersionsFrom(view).size, 0);
 });

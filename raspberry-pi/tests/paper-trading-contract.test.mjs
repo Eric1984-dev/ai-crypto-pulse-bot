@@ -243,6 +243,24 @@ test("paper trading contract preserves the database identity and elevated-role c
   assert.ok(result.errors.includes("DATABASE_ROLE_TOO_PRIVILEGED"));
 });
 
+test("paper trading contract accepts the optional AI Trader tables but nothing else new", () => {
+  const snapshot = createSnapshot();
+  const table = (name, extra = {}) => ({
+    relation_name: name, is_owner: false, can_select: true, can_insert: true,
+    can_update: false, can_delete: false, can_truncate: false, ...extra
+  });
+  const withTables = {
+    ...snapshot,
+    tablePrivileges: [...snapshot.tablePrivileges,
+      table("AI_Crypto_Bot_AI_Trader_Runs"), table("AI_Crypto_Bot_AI_Trader_Signals")]
+  };
+  assert.equal(evaluatePaperTradingDatabaseContract(withTables, "ai_crypto_bot_store").valid, true);
+  withTables.tablePrivileges.push(table("AI_Crypto_Bot_Something_Else"));
+  assert.ok(evaluatePaperTradingDatabaseContract(withTables, "ai_crypto_bot_store").errors.includes(
+    "PAPER_TRADING_DATABASE_ROLE_UNSAFE_INSERT_PRIVILEGE:AI_Crypto_Bot_Something_Else"
+  ));
+});
+
 test("paper trading contract accepts the optional strategy-switch table with or without it", () => {
   const snapshot = createSnapshot();
   assert.equal(evaluatePaperTradingDatabaseContract(snapshot, "ai_crypto_bot_store").valid, true,

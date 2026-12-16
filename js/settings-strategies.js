@@ -47,7 +47,9 @@
       pill.textContent = item.enabled ? "ACTIVE" : "INACTIVE";
       const note = documentRef.createElement("span");
       note.className = "strategy-switch-note";
-      note.textContent = formatChange(item);
+      note.textContent = item.key === "ai-trader"
+        ? `${formatChange(item)} While off, the AI makes no model calls and uses no tokens.`
+        : formatChange(item);
       const button = documentRef.createElement("button");
       button.type = "button";
       button.className = "button-link";

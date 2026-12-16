@@ -96,13 +96,14 @@ function decisionFor(result, strategyVersion, symbol) {
   );
 }
 
-test("the registry holds exactly the four active strategies in priority order", () => {
+test("the registry holds exactly the five active strategies in priority order", () => {
   assert.deepEqual(PAPER_STRATEGIES.map(({ version, family, priority, active }) =>
     [version, family, priority, active]), [
     ["3.3.0-crash-rebound", "crash-rebound", 5, true],
     ["3.4.0-deep-dip", "deep-dip", 6, true],
     ["3.5.1-trend-pullback", "trend-pullback", 7, true],
-    ["3.6.0-squeeze-breakout", "squeeze-breakout", 8, true]
+    ["3.6.0-squeeze-breakout", "squeeze-breakout", 8, true],
+    ["4.0.0-ai-trader", "ai-trader", 9, true]
   ]);
   assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, PAPER_STRATEGIES.map(({ version }) => version));
   assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["15m", "1h", "1d"]);

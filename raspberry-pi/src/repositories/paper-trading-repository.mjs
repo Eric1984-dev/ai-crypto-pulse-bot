@@ -57,6 +57,44 @@ const INSERT_STRATEGY_SWITCH_SQL = `
   VALUES ($1, $2, $3, $4)
   RETURNING strategy_key, enabled, reason, changed_by, created_at
 `;
+const AI_TRADER_SIGNALS_SQL = `
+  SELECT id, run_id, symbol, kind, reference_price, target_pct, stop_pct, max_hold_hours,
+         confidence, thesis, valid_until, created_at
+  FROM public."AI_Crypto_Bot_AI_Trader_Signals"
+  WHERE created_at >= $1::timestamptz
+  ORDER BY created_at ASC, id ASC
+  LIMIT 500
+`;
+const AI_TRADER_RUNS_SQL = `
+  SELECT id, started_at, finished_at, provider, model, status, trigger, input_tokens,
+         output_tokens, cost_usd, latency_ms, candidates, market_view, actions, error_code,
+         next_review_minutes
+  FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  ORDER BY started_at DESC, id DESC
+  LIMIT $1
+`;
+const AI_TRADER_USAGE_SQL = `
+  SELECT pg_catalog.count(*)::integer AS calls,
+         COALESCE(pg_catalog.sum(input_tokens), 0)::bigint AS input_tokens,
+         COALESCE(pg_catalog.sum(output_tokens), 0)::bigint AS output_tokens,
+         COALESCE(pg_catalog.sum(cost_usd), 0)::numeric AS cost_usd
+  FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  WHERE started_at >= $1::timestamptz
+    AND status IN ('COMPLETED', 'FAILED')
+`;
+const INSERT_AI_TRADER_RUN_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_AI_Trader_Runs"
+    (started_at, finished_at, provider, model, status, trigger, input_tokens, output_tokens,
+     cost_usd, latency_ms, candidates, market_view, actions, error_code, next_review_minutes)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15)
+  RETURNING id
+`;
+const INSERT_AI_TRADER_SIGNAL_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_AI_Trader_Signals"
+    (run_id, symbol, kind, reference_price, target_pct, stop_pct, max_hold_hours, confidence,
+     thesis, valid_until)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`;
 const SHADOW_EXIT_EVALUATION_SQL = `
   SELECT public."AI_Crypto_Bot_Evaluate_Shadow_Exit_Scenarios"() AS evaluation
 `;
@@ -127,7 +165,8 @@ const LATEST_DECISIONS_SQL = `
       ('3.3.0-crash-rebound'::text, 0),
       ('3.4.0-deep-dip'::text, 1),
       ('3.5.1-trend-pullback'::text, 2),
-      ('3.6.0-squeeze-breakout'::text, 3)
+      ('3.6.0-squeeze-breakout'::text, 3),
+      ('4.0.0-ai-trader'::text, 4)
   ) AS strategy(strategy_version, priority)
   CROSS JOIN LATERAL (
     SELECT decision.id,
@@ -155,7 +194,8 @@ const LATEST_DECISIONS_SQL = `
            CASE
              WHEN latest_decision.strategy_version IN ('3.3.0-crash-rebound', '3.4.0-deep-dip',
                                                   '3.5.1-trend-pullback',
-                                                  '3.6.0-squeeze-breakout')
+                                                  '3.6.0-squeeze-breakout',
+                                                  '4.0.0-ai-trader')
                AND latest_decision.decision = 'BUY'
              THEN (latest_decision.indicators->>'rank')::integer
            END ASC NULLS LAST,
@@ -1320,6 +1360,78 @@ export class PaperTradingRepository {
         );
       }
       return true;
+    });
+  }
+
+  // AI Trader storage. A database without these tables (migration not applied) behaves as
+  // "no signals, no runs".
+  async readAiTraderSignals({ since }) {
+    return this.#readAiTraderTable(AI_TRADER_SIGNALS_SQL, [since], "paper_ai_trader_signals");
+  }
+
+  async readEmergencyStatus() {
+    const result = await queryReadOnly(this.pool, LATEST_EMERGENCY_SQL, [], {
+      logger: this.logger,
+      operationName: "paper_emergency_status"
+    });
+    const status = result.rows[0]?.status || "NORMAL";
+    return EMERGENCY_VALUES.has(status) ? status : "EMERGENCY_STOP";
+  }
+
+  async readAiTraderRuns({ limit = 20 } = {}) {
+    return this.#readAiTraderTable(AI_TRADER_RUNS_SQL, [limit], "paper_ai_trader_runs");
+  }
+
+  async readAiTraderUsage({ since }) {
+    const rows = await this.#readAiTraderTable(AI_TRADER_USAGE_SQL, [since], "paper_ai_trader_usage");
+    const row = rows[0] || {};
+    return Object.freeze({
+      calls: Number(row.calls) || 0,
+      inputTokens: Number(row.input_tokens) || 0,
+      outputTokens: Number(row.output_tokens) || 0,
+      costUsd: Number(row.cost_usd) || 0
+    });
+  }
+
+  async #readAiTraderTable(sql, params, operationName) {
+    try {
+      const result = await queryReadOnly(this.pool, sql, params, {
+        logger: this.logger,
+        operationName
+      });
+      return Object.freeze(result.rows);
+    } catch (error) {
+      if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+        return Object.freeze([]);
+      }
+      throw error;
+    }
+  }
+
+  // One model call: the run row and the signals it produced are stored together.
+  async recordAiTraderRun(run, signals = []) {
+    return this.withTransaction(async (client) => {
+      const inserted = await client.query(INSERT_AI_TRADER_RUN_SQL, [
+        run.startedAt, run.finishedAt, run.provider, run.model, run.status, run.trigger,
+        run.inputTokens, run.outputTokens, run.costUsd, run.latencyMs, run.candidates,
+        run.marketView, JSON.stringify(run.actions ?? []), run.errorCode,
+        run.nextReviewMinutes ?? null
+      ]);
+      const runId = inserted.rows[0]?.id;
+      if (runId === undefined) {
+        throw new PaperTradingRepositoryError(
+          "The AI Trader run could not be persisted.",
+          "PAPER_TRADING_AI_TRADER_WRITE_FAILED"
+        );
+      }
+      for (const signal of signals) {
+        await client.query(INSERT_AI_TRADER_SIGNAL_SQL, [
+          runId, signal.symbol, signal.kind, signal.referencePrice, signal.targetPct,
+          signal.stopPct, signal.maxHoldHours, signal.confidence, signal.thesis,
+          signal.validUntil
+        ]);
+      }
+      return runId;
     });
   }
 

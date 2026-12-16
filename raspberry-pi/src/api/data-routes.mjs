@@ -548,6 +548,7 @@ export function registerDataRoutes(router, repositories, {
         trendPullbackWatch,
         squeezeBreakoutWatch,
         strategySwitches: await readStrategySwitchView(repositories, logger, context.requestId),
+        aiTrader: await readAiTraderStatus(repositories, logger, context.requestId),
         recentTrades: accountData.recentTrades,
         latestRejectedTrade: accountData.latestRejectedTrade ?? null,
         tradingRegime: accountData.tradingRegime ?? null,
@@ -835,6 +836,11 @@ function getPaperTradingRiskSettings() {
         maxOpenPositions: PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions,
         portfolioReserveEuro: PAPER_TRADING_RULES.squeezeBreakoutReserve,
         positionSizeFraction: PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
+      },
+      aiTrader: {
+        maxOpenPositions: PAPER_TRADING_RULES.aiTraderMaxOpenPositions,
+        portfolioReserveEuro: PAPER_TRADING_RULES.aiTraderReserve,
+        positionSizeFraction: PAPER_TRADING_RULES.aiTraderPositionFraction
       }
     },
     dailyDrawdownFraction: PAPER_TRADING_RULES.dailyDrawdownFraction,
@@ -887,6 +893,23 @@ async function readStrategySwitchView(repositories, logger, requestId) {
     }));
   }
   return buildStrategySwitchView([]);
+}
+
+// Always answers. An unreadable status is reported as UNAVAILABLE instead of failing the dashboard.
+async function readAiTraderStatus(repositories, logger, requestId) {
+  try {
+    if (typeof repositories.aiTrader?.status === "function") {
+      return await repositories.aiTrader.status();
+    }
+  } catch (error) {
+    logger?.warn?.(JSON.stringify({
+      event: "ai_trader_status_unavailable",
+      requestId,
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+    }));
+    return { enabled: false, reason: "STATUS_UNAVAILABLE", unavailable: true };
+  }
+  return { enabled: false, reason: "NOT_CONFIGURED" };
 }
 
 async function readSmallJsonBody(request) {
