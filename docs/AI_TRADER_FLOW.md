@@ -1,0 +1,85 @@
+# AI Trader: component flow
+
+Which component does what when the AI Trader (strategy `4.0.0-ai-trader`) buys and sells. Paper trading only.
+Details of the stored data are in [DATABASE.md](DATABASE.md), the wider picture in [ARCHITECTURE.md](ARCHITECTURE.md),
+the limits in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
+
+```
+ Bitvavo API ──► Raspberry Pi runtime (Node.js) ──► PostgreSQL (candles, signals, decisions, positions, trades)
+                          │
+          ┌───────────────┴────────────────┐
+          ▼                                ▼
+    AI service (Node)                Strategy engine (Node)
+    own timer, every 15-45 min       analysis cycle about every 5 min, no AI
+          │                                │
+    reads market data from PostgreSQL      │
+    builds the brief (shortlist,           │
+    open positions, previous review)       │
+          │                                │
+          ▼                                │
+    Claude CLI (`claude -p`, Pro plan)     │
+    -> analysis + BUY / EXIT / ADJUST      │
+          │                                │
+          ▼                                │
+    Validator (Node, strict rules)         │
+          │                                │
+          ▼                                ▼
+    PostgreSQL: AI signals ──────► Engine reads the signals + the live price
+    (AI_Trader_Signals / _Runs)            │
+                                    writes a DECISION (BUY / SELL / HOLD)
+                                    -> PostgreSQL: AI_Decisions
+                                           │
+                                           ▼
+                                    Risk Manager (Node, can refuse)
+                                           │
+                                           ▼
+                                    Paper executor (Node)
+                                           │
+                          ┌────────────────┴────────────────┐
+                          ▼                                 ▼
+                  PostgreSQL: trade + position       OneSignal: push to the phone
+
+ Dashboard (Vercel) ◄── Cloudflare Tunnel ◄── Pi API ◄── PostgreSQL
+```
+
+## Signals versus decisions
+
+| Record | Table | Written by | Meaning |
+| --- | --- | --- | --- |
+| Signal (ENTRY, EXIT, ADJUST) | `AI_Crypto_Bot_AI_Trader_Signals` | AI service, after the validator accepted the model answer | A proposal with target, stop, holding time, thesis and validity. |
+| Decision (BUY, SELL, HOLD) | `AI_Crypto_Bot_AI_Decisions` | Strategy engine | The actual decision, taken against the live price. It is what the Risk Manager sees. |
+
+## Who may do what
+
+- **Claude CLI:** thinks and proposes. No database, exchange or shell access, and it cannot reach the Risk Manager.
+- **Validator, engine, Risk Manager, executor:** plain code. Limits, price band, spread, target, stop and time are
+  checked when the signal is stored and again just before execution.
+- **Risk Manager:** the last word before every trade, sells included.
+- **PostgreSQL:** the memory between all steps.
+- **Dashboard (Vercel):** display only; it reads everything through the Pi.
+
+## Buy
+
+1. The AI service gate decides whether a request is due (switches, agent status, emergency state, daily limits,
+   plan usage, minimum spacing; triggers are first run, a strong Bitcoin move, the interval, or a review of an open position).
+2. The brief is built by code; Claude answers with JSON; the validator rejects unknown or occupied markets, a missing
+   slot, too low confidence, target or stop out of range and a too low reward/risk.
+3. An accepted ENTRY signal is valid for a limited time. The engine turns it into a BUY only while the live price is
+   still inside the allowed band around the reference price and the spread is small enough.
+4. Risk Manager, then the paper executor (fee and slippage), then the push notification.
+
+After several completed reviews without a buy the brief asks for the best moderate-conviction pick; those signals carry
+`[experiment pick]` in the thesis so they can be compared later.
+
+## Sell
+
+The engine checks every open AI position each analysis cycle, without a model call:
+
+1. The AI asked for EXIT at a review.
+2. The holding time of the plan has passed.
+3. The bid reached the target.
+4. The bid fell to the stop (the stop can only be tightened, never loosened).
+5. The hard stop of the exit policy (safety net).
+
+Otherwise the position is held. A SELL goes through the Risk Manager and the paper executor like a BUY.
+At a review the AI may also ADJUST target or stop, or request EXIT.

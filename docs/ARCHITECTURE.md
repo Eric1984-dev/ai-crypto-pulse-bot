@@ -84,6 +84,8 @@ runtime execution, not profitability. See the
 
 ### AI Trader (LLM) path
 
+A component-level diagram with buy and sell rules: [AI_TRADER_FLOW.md](AI_TRADER_FLOW.md).
+
 ```
 timer (60 s, own single-flight loop, never inside the 5-minute cycle)
   -> cadence check (switch, agent status, emergency state, daily call/token/cost caps)   [no model call when it says no]
