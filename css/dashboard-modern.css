@@ -840,9 +840,9 @@ body.dashboard-modern .site-footer {
     mask-image: radial-gradient(circle at center, #000 84%, rgb(0 0 0 / 0%) 100%);
   }
 
-  /* Phones: draw the brain 7% larger inside the card; only its empty margin is cropped. */
+  /* Phones: draw the brain 12% larger inside the card; only its empty margin is cropped. */
   body.dashboard-modern .agent-brain-stage .agent-circuit-art {
-    transform: scale(1.07);
+    transform: scale(1.12);
   }
 
   /* The whole brain is drawn in a 1000-unit box, so on a phone (about 0.37 px per unit) the

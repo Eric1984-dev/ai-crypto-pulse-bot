@@ -257,7 +257,7 @@
       // (straight up) are skipped.
       const offsets = POSITION_OFFSETS.filter((offset) => {
         const radians = (lobe.angle + offset) * Math.PI / 180;
-        return Math.abs(Math.cos(radians)) <= 0.95 && Math.abs(angularDistance(lobe.angle + offset, -90)) >= 20;
+        return Math.abs(Math.cos(radians)) <= 0.9 && Math.abs(angularDistance(lobe.angle + offset, -90)) >= 20;
       });
       const used = perLobe.get(lobe.key) ?? 0;
       perLobe.set(lobe.key, used + 1);
@@ -386,7 +386,7 @@
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
         ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
-        <text x="${CENTER}" y="64" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
+        <text x="${CENTER}" y="80" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
   }
 
@@ -504,15 +504,27 @@
           return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(end.x)} ${fixed(end.y)}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/>`;
         })()
         : "";
-      const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);
+      // Low on the ring (near the bottom of the picture) the text goes beside the node, outwards,
+      // instead of under it, so it is never cropped.
+      const low = node.y - CENTER > MARKET_RING_RADIUS * 0.7;
+      const labelPoint = low
+        ? { x: node.x + (node.x >= CENTER ? 26 : -26), y: node.y - 2 }
+        : polar(MARKET_RING_RADIUS + 34, position.angle);
       // Near the left and right edge the text is centred under (or over) the node so it never leaves the picture.
-      const sideways = Math.abs(labelPoint.x - CENTER) > 360;
-      const anchor = sideways ? "middle" : labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
+      const sideways = !low && Math.abs(labelPoint.x - CENTER) > 360;
+      const anchor = low ? (node.x >= CENTER ? "start" : "end")
+        : sideways ? "middle" : labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
+      // Text that grows outwards stays inside the part of the picture that is always visible.
+      if (anchor === "end") {
+        labelPoint.x = Math.max(labelPoint.x, 170);
+      } else if (anchor === "start") {
+        labelPoint.x = Math.min(labelPoint.x, 830);
+      }
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
         ? ""
         : `${position.pnlPercent >= 0 ? "+" : "−"}${Math.abs(position.pnlPercent).toFixed(1)}%`;
-      const verticalShift = labelPoint.y < CENTER - 300 ? -14 : labelPoint.y > CENTER + 300 ? 18 : sideways ? (labelPoint.y < CENTER ? -28 : 30) : 0;
+      const verticalShift = low ? 0 : labelPoint.y < CENTER - 300 ? -14 : labelPoint.y > CENTER + 300 ? 18 : sideways ? (labelPoint.y < CENTER ? -28 : 30) : 0;
       return `<g class="brain-position" style="--node-color: ${color}">
           ${wire}
           <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="20" class="brain-position-halo" filter="url(#brain-soft-glow)"/>
