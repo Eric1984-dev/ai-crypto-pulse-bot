@@ -1844,7 +1844,6 @@
     const today = data.today && typeof data.today === "object" ? data.today : {};
     const calls = Number(today.calls) || 0;
     const maxCalls = Number(data.maxCallsPerDay) || 0;
-    const progress = maxCalls > 0 ? (calls / maxCalls) * 100 : 0;
     const run = data.lastRun && typeof data.lastRun === "object" ? data.lastRun : null;
     let pill = "UNAVAILABLE";
     let summary;
@@ -1860,7 +1859,16 @@
       pill = "AI_ACTIVE";
       summary = `AI active (${data.model || "model"}). Last review ${run ? describeAge(run.startedAt) : "pending"}; ${calls} ${calls === 1 ? "call" : "calls"} and ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))} tokens today.${heldText}`;
     }
-    setBuyWatchRow(documentRef, "ai", { progress, summary, pill });
+    // Like the other strategies, the bar shows how close the AI is to a buy: the closest market it
+    // follows (or 100 when it just accepted a BUY), not how many requests are used.
+    const latestActions = ((Array.isArray(data.recentRuns) ? data.recentRuns : []).find((item) => item.status === "COMPLETED")?.actions) || [];
+    const closeness = latestActions.some((action) => action.type === "BUY" && action.status === "ACCEPTED")
+      ? 100
+      : Math.max(0, ...latestActions.filter((action) => action.type === "WATCH").map((action) => Number(action.progressPct) || 0));
+    if (data.enabled === true && !data.unavailable && closeness > 0) {
+      summary += ` Closest to a buy: ${closeness}%.`;
+    }
+    setBuyWatchRow(documentRef, "ai", { progress: closeness, summary, pill });
     const known = data.enabled === true && !data.unavailable;
     renderBuyWatchSteps(documentRef, "ai", [
       [data.enabled === true, `Configured on the Raspberry Pi (${data.provider || "off"}${data.model ? ", " + data.model : ""})`],
@@ -1872,18 +1880,33 @@
     setBuyWatchText(documentRef, "data-buy-watch-rules", "ai",
       `${run && run.marketView ? "Model's market view: " + run.marketView + " " : ""}Every proposal is checked against live prices and the Risk Manager. Targets, stops and holding times are set by the model per trade and are checked every analysis cycle (about 5 minutes); an 8% hard stop runs behind them.`);
     const proposals = [];
-    for (const item of Array.isArray(data.recentRuns) ? data.recentRuns : []) {
+    const runs = Array.isArray(data.recentRuns) ? data.recentRuns : [];
+    for (const item of runs) {
       for (const action of Array.isArray(item.actions) ? item.actions : []) {
-        proposals.push({ symbol: action.symbol || "—", type: action.type, ok: action.status === "ACCEPTED", detail: action.detail, at: item.startedAt });
+        if (action.type !== "WATCH") {
+          proposals.push({ symbol: action.symbol || "—", type: action.type, ok: action.status === "ACCEPTED", detail: action.detail, at: item.startedAt });
+        }
       }
     }
-    renderBuyWatchCandidates(documentRef, "ai", proposals.slice(0, 8).map((item) => ({
-      symbol: item.symbol,
-      progressPct: item.ok ? 100 : 0,
-      text: `${item.type} ${item.ok ? "accepted" : "rejected" + (item.detail ? " (" + item.detail + ")" : "")} · ${describeAge(item.at)}`
-    })), (item) => item.text);
-    setBuyWatchText(documentRef, "data-buy-watch-empty", "ai", known && proposals.length === 0
-      ? "The AI has made no proposals yet; waiting is a valid answer." : "");
+    // What the AI is following right now (latest completed run): how close each market is to a BUY.
+    const latest = runs.find((item) => item.status === "COMPLETED");
+    const watching = (latest && Array.isArray(latest.actions) ? latest.actions : [])
+      .filter((action) => action.type === "WATCH")
+      .map((action) => ({
+        symbol: action.symbol || "—",
+        progressPct: Number(action.progressPct) || 0,
+        text: `${Number(action.progressPct) || 0}% to a buy · waiting for: ${action.detail || "a clearer setup"}`
+      }));
+    renderBuyWatchCandidates(documentRef, "ai", [
+      ...watching,
+      ...proposals.slice(0, 6).map((item) => ({
+        symbol: item.symbol,
+        progressPct: item.ok ? 100 : 0,
+        text: `${item.type} ${item.ok ? "accepted" : "rejected" + (item.detail ? " (" + item.detail + ")" : "")} · ${describeAge(item.at)}`
+      }))
+    ], (item) => item.text);
+    setBuyWatchText(documentRef, "data-buy-watch-empty", "ai", known && watching.length === 0 && proposals.length === 0
+      ? "The AI is following no market closely yet; waiting is a valid answer." : "");
     setWatchUpdated(documentRef, "ai", run ? run.startedAt : null);
   }
 

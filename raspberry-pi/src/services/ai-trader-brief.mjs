@@ -130,8 +130,10 @@ export const AI_TRADER_SYSTEM_PROMPT = [
   '{"type":"BUY","symbol":"XXX-EUR","confidence":0-100,"target_pct":2-25,"stop_pct":2-10,"max_hold_hours":4-240,"thesis":"<=400 chars"},',
   '{"type":"EXIT","symbol":"XXX-EUR","reason":"<=200 chars"},',
   '{"type":"ADJUST","symbol":"XXX-EUR","target_pct":2-25,"stop_pct":-10..10,"reason":"<=200 chars"}],',
+  '"watchlist":[{"symbol":"XXX-EUR","waiting_for":"<=140 chars: what must happen before you would buy","closeness":0-100}],',
   '"next_review_minutes":15-120}',
-  "Use only symbols listed in the brief. A BUY needs confidence of at least 70, otherwise leave it out. At most 3 BUY actions."
+  "Use only symbols listed in the brief. A BUY needs confidence of at least 70, otherwise leave it out. At most 3 BUY actions.",
+  "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close."
 ].join("\n");
 
 export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur }) {
@@ -269,6 +271,18 @@ export function validateModelOutput(text, context) {
     } else {
       record(action, "REJECTED", "UNKNOWN_TYPE");
     }
+  }
+  const bought = new Set(signals.filter(({ kind }) => kind === "ENTRY").map(({ symbol }) => symbol));
+  for (const item of (Array.isArray(parsed.watchlist) ? parsed.watchlist : []).slice(0, 3)) {
+    if (!item || typeof item.symbol !== "string" || !context.prices.has(item.symbol) || bought.has(item.symbol)
+      || context.occupied.has(item.symbol)) {
+      continue;
+    }
+    const closeness = inRange(item.closeness, 0, 100) ? Math.round(item.closeness) : 0;
+    actions.push({
+      type: "WATCH", symbol: item.symbol, status: "WATCHING",
+      detail: cleanText(item.waiting_for, 140) || null, progressPct: Math.min(95, closeness)
+    });
   }
   const review = Number.isFinite(parsed.next_review_minutes)
     ? Math.min(limits.maxReviewMinutes, Math.max(limits.minReviewMinutes, Math.round(parsed.next_review_minutes)))

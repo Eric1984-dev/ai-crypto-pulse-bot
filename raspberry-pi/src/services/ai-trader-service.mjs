@@ -308,11 +308,13 @@ export function createAiTraderService({
       latencyMs: Number(run.latency_ms) || 0,
       marketView: run.market_view ?? null,
       errorCode: run.error_code ?? null,
-      actions: (Array.isArray(run.actions) ? run.actions : []).slice(0, 10).map((action) => ({
+      actions: (Array.isArray(run.actions) ? run.actions : []).slice(0, 14).map((action) => ({
         type: String(action.type ?? "?").slice(0, 10),
         symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
-        status: action.status === "ACCEPTED" ? "ACCEPTED" : "REJECTED",
-        detail: typeof action.detail === "string" ? action.detail.slice(0, 40) : null
+        status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING" : "REJECTED",
+        detail: typeof action.detail === "string" ? action.detail.slice(0, action.status === "WATCHING" ? 140 : 40) : null,
+        progressPct: action.status === "WATCHING" && Number.isFinite(action.progressPct)
+          ? Math.min(95, Math.max(0, Math.round(action.progressPct))) : null
       }))
     });
     const lastRun = runs[0] ? compact(runs[0]) : null;

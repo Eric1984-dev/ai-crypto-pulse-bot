@@ -243,6 +243,17 @@ test("entries are limited to the free slots and tightening a stop is accepted", 
 });
 
 test("unreadable model text is an invalid response and parses safely", () => {
+  const watched = validateModelOutput(JSON.stringify({
+    market_view: "x", actions: [],
+    watchlist: [
+      { symbol: "AAA-EUR", waiting_for: "a pullback", closeness: 70 },
+      { symbol: "NOPE-EUR", waiting_for: "unknown market", closeness: 90 },
+      { symbol: "BBB-EUR", waiting_for: "volume", closeness: 250 }
+    ]
+  }), ctx());
+  assert.deepEqual(watched.actions.map((a) => [a.type, a.symbol, a.status, a.progressPct]),
+    [["WATCH", "AAA-EUR", "WATCHING", 70], ["WATCH", "BBB-EUR", "WATCHING", 0]]);
+  assert.equal(watched.signals.length, 0);
   assert.equal(validateModelOutput("no json here", ctx()).errorCode, "AI_TRADER_RESPONSE_INVALID");
   assert.equal(validateModelOutput("{broken", ctx()).ok, false);
   assert.equal(extractJsonObject("[1,2]"), null);

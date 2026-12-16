@@ -2381,6 +2381,24 @@ test("the AI Trader row shows OFF, THINKING and AI ACTIVE with calls, tokens and
   assert.equal(thinking.nodes.get('[data-buy-watch-status="ai"]').textContent, "THINKING");
 });
 
+test("the AI row shows how close the followed markets are to a buy, like the other strategies", () => {
+  const documentRef = createAiWatchDocument();
+  dashboard.renderAiTraderWatch(documentRef, {
+    enabled: true, provider: "claude-cli", model: "m", maxCallsPerDay: 12, thinking: false,
+    today: { calls: 1, inputTokens: 10000, outputTokens: 500 },
+    lastRun: { startedAt: new Date().toISOString(), status: "COMPLETED", marketView: "Quiet.", errorCode: null },
+    recentRuns: [{ startedAt: new Date().toISOString(), status: "COMPLETED", actions: [
+      { type: "WATCH", symbol: "HYPE-EUR", status: "WATCHING", detail: "a pullback to the 4h EMA", progressPct: 60 },
+      { type: "WATCH", symbol: "LTC-EUR", status: "WATCHING", detail: "volume confirmation", progressPct: 25 }
+    ] }]
+  }, { items: [] });
+  assert.equal(documentRef.nodes.get('[data-buy-watch-row="ai"]').dataset.progress, "60");
+  assert.match(documentRef.nodes.get('[data-buy-watch-summary="ai"]').textContent, /Closest to a buy: 60%/);
+  const list = documentRef.nodes.get('[data-buy-watch-candidates="ai"]');
+  assert.equal(list.children.length, 2);
+  assert.match(list.children[0].children[1].textContent, /60% to a buy · waiting for: a pullback to the 4h EMA/);
+});
+
 test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
   const documentRef = createAiWatchDocument();
   dashboard.applyStrategySwitches(documentRef, [{ key: "ai-trader", name: "AI Trader", enabled: false }]);
