@@ -111,6 +111,35 @@ export function createOneSignalBackendErrorNotifier(config, {
   };
 }
 
+// A push when the Claude subscription's 5-hour or 7-day window passes the configured percentage.
+export function createOneSignalPlanUsageNotifier(config, {
+  fetchImpl = globalThis.fetch,
+  logger = console
+} = {}) {
+  const send = createOneSignalSender(config, fetchImpl, logger);
+  if (!send) {
+    return null;
+  }
+
+  return async function notifyPlanUsage({ window, percent, resetsAt }) {
+    if (!["fiveHour", "sevenDay"].includes(window)
+      || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+      throw new TypeError("The plan usage is invalid for a OneSignal notification.");
+    }
+    const label = window === "fiveHour" ? "5-hour" : "7-day";
+    const resets = typeof resetsAt === "string" && Number.isFinite(Date.parse(resetsAt))
+      ? ` It resets at ${new Date(resetsAt).toISOString().slice(0, 16).replace("T", " ")} UTC.` : "";
+    await send({
+      headings: { en: "AI Trader: Claude plan usage" },
+      contents: { en: `Your Claude plan ${label} window is ${Math.round(percent)}% used.${resets}` },
+      data: { type: "plan_usage", window, percent: Math.round(percent), resetsAt: resetsAt ?? null },
+      event: "onesignal_plan_usage_notification_sent",
+      logFields: { window, percent: Math.round(percent) },
+      description: "plan usage"
+    });
+  };
+}
+
 function createOneSignalSender(config, fetchImpl, logger) {
   if (!config || config.enabled !== true) {
     return null;

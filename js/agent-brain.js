@@ -36,12 +36,12 @@
   const INGESTION_MAX_AGE_MS = 20 * 60 * 1000;
 
   const statusMap = Object.freeze({
-    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#5b9cff", signalCount: 12, signalDuration: 3.2, animated: true }),
-    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7fe3ff", signalCount: 24, signalDuration: 2.2, animated: true }),
-    IDLE: Object.freeze({ status: "IDLE", color: "#7188a6", signalCount: 3, signalDuration: 7.5, animated: true }),
-    STOPPED: Object.freeze({ status: "STOPPED", color: "#75808d", signalCount: 0, signalDuration: 0, animated: false }),
-    ERROR: Object.freeze({ status: "ERROR", color: "#ff6478", signalCount: 6, signalDuration: 2.4, animated: true }),
-    UNKNOWN: Object.freeze({ status: "UNKNOWN", color: "#75808d", signalCount: 0, signalDuration: 0, animated: false })
+    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#5b9cff", tint: "#7fe3ff", signalCount: 12, signalDuration: 3.2, animated: true }),
+    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7fe3ff", tint: "#5b9cff", signalCount: 24, signalDuration: 2.2, animated: true }),
+    IDLE: Object.freeze({ status: "IDLE", color: "#7188a6", tint: "#93a0b8", signalCount: 3, signalDuration: 7.5, animated: true }),
+    STOPPED: Object.freeze({ status: "STOPPED", color: "#75808d", tint: "#75808d", signalCount: 0, signalDuration: 0, animated: false }),
+    ERROR: Object.freeze({ status: "ERROR", color: "#ff6478", tint: "#ffb547", signalCount: 6, signalDuration: 2.4, animated: true }),
+    UNKNOWN: Object.freeze({ status: "UNKNOWN", color: "#75808d", tint: "#75808d", signalCount: 0, signalDuration: 0, animated: false })
   });
 
   const emergencyMap = Object.freeze({
@@ -139,26 +139,90 @@
     return `M${points.join("L")}Z`;
   }
 
-  // Creases (sulci) along the rim: short wavy strokes from the cortex edge inwards.
-  function createSulci() {
-    const random = seededRandom(91);
-    const strokes = [];
-    for (let angle = 0; angle < 360; angle += 11) {
-      if (angularDistance(angle, 270) < 14) {
+  // One hemisphere's outline: the cortex edge from the top of the fissure to the bottom, closed
+  // along the fissure. A small gap keeps the two halves apart.
+  function hemispherePath(side) {
+    const points = [];
+    for (let step = 0; step <= 90; step += 1) {
+      const angle = side < 0 ? 270 - step * 2 : 270 + step * 2;
+      const { x, y } = polar(ringRadius(angle) + 14, angle);
+      points.push(`${fixed(side < 0 ? Math.min(x, CENTER - 5) : Math.max(x, CENTER + 5))} ${fixed(y)}`);
+    }
+    return `M${points.join("L")}Z`;
+  }
+
+  // The folds (gyri) of the left hemisphere: meandering strokes found by a seeded random walk that
+  // stays inside the cortex. The right hemisphere is the mirror image, as in a real brain.
+  function createGyri() {
+    const random = seededRandom(1234);
+    const curves = [];
+    for (let attempt = 0; attempt < 90 && curves.length < 34; attempt += 1) {
+      const startAngle = 95 + random() * 170;
+      const startRadius = CORE_RADIUS + 30 + random() * 230;
+      let { x, y } = polar(startRadius, startAngle);
+      const inside = (px, py) => {
+        const dx = px - CENTER;
+        const dy = py - CENTER;
+        const radius = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        return px < CENTER - 14 && radius > CORE_RADIUS + 26 && radius < ringRadius(angle) - 22;
+      };
+      if (!inside(x, y)) {
         continue;
       }
-      const start = ringRadius(angle) - 14;
-      const length = 38 + random() * 34;
-      const phase = random() * Math.PI * 2;
-      const points = [];
-      for (let step = 0; step <= 8; step += 1) {
-        const radius = start - (length * step) / 8;
-        const sway = 7 * Math.sin(step * 0.95 + phase) * Math.min(1, step / 2);
-        points.push(point(radius, angle + sway / 4));
+      let heading = random() * Math.PI * 2;
+      const points = [[x, y]];
+      for (let step = 0; step < 6; step += 1) {
+        heading += (random() - 0.5) * 2.4;
+        const length = 22 + random() * 12;
+        const nextX = x + Math.cos(heading) * length;
+        const nextY = y + Math.sin(heading) * length;
+        if (!inside(nextX, nextY)) {
+          break;
+        }
+        x = nextX;
+        y = nextY;
+        points.push([x, y]);
       }
-      strokes.push(`<path d="M${points.join("L")}" class="brain-sulcus"/>`);
+      if (points.length >= 3) {
+        curves.push(points);
+      }
     }
-    return strokes.join("");
+    const draw = (points, mirror) => {
+      const map = ([px, py]) => [mirror ? SIZE - px : px, py];
+      const pts = points.map(map);
+      let d = `M${fixed(pts[0][0])} ${fixed(pts[0][1])}`;
+      for (let index = 1; index < pts.length - 1; index += 1) {
+        const midX = (pts[index][0] + pts[index + 1][0]) / 2;
+        const midY = (pts[index][1] + pts[index + 1][1]) / 2;
+        d += `Q${fixed(pts[index][0])} ${fixed(pts[index][1])} ${fixed(midX)} ${fixed(midY)}`;
+      }
+      const last = pts[pts.length - 1];
+      return `${d}L${fixed(last[0])} ${fixed(last[1])}`;
+    };
+    const build = (mirror) => curves.map((points, index) => {
+      const end = points[points.length - 1];
+      const node = index % 2 === 0
+        ? `<circle cx="${fixed(mirror ? SIZE - end[0] : end[0])}" cy="${fixed(end[1])}" r="2.8" class="brain-gyrus-node"/>`
+        : "";
+      return `<path d="${draw(points, mirror)}" class="brain-gyrus"/>${node}`;
+    }).join("");
+    return `<g class="brain-gyri brain-gyri--left">${build(false)}</g><g class="brain-gyri brain-gyri--right">${build(true)}</g>`;
+  }
+
+  // The brain itself: two glowing hemispheres in two tones of the dashboard palette, their folds
+  // and the fissure between them. It stays behind the lobes, so strategies remain readable.
+  function createBrainBody() {
+    const top = polar(ringRadius(270) + 4, 270);
+    const bottom = polar(ringRadius(90) + 14, 90);
+    return `<g class="brain-body">
+        <path d="${hemispherePath(-1)}" class="brain-half-glow brain-half-glow--left" filter="url(#brain-soft-glow)"/>
+        <path d="${hemispherePath(1)}" class="brain-half-glow brain-half-glow--right" filter="url(#brain-soft-glow)"/>
+        <path d="${hemispherePath(-1)}" class="brain-half brain-half--left"/>
+        <path d="${hemispherePath(1)}" class="brain-half brain-half--right"/>
+        ${createGyri()}
+        <path d="M${CENTER} ${fixed(top.y)}L${CENTER} ${fixed(bottom.y)}" class="brain-fissure"/>
+      </g>`;
   }
 
   // Circuit traces from the market ring to the core, drawn as PCB-style runs with one
@@ -341,10 +405,6 @@
     const rings = [170, 240, 330]
       .map((radius) => `<circle cx="${CENTER}" cy="${CENTER}" r="${radius}" class="brain-grid-ring"/>`)
       .join("");
-    // The brain itself: a glowing hull, an inner contour and the fissure between the hemispheres.
-    const hull = `<path d="${ringPath(16)}" class="brain-hull"/>
-        <path d="${ringPath(-30)}" class="brain-hull-inner"/>
-        <path d="M${point(ringRadius(-90) - 4, -90)}L${point(CORE_RADIUS + 36, -90)}" class="brain-fissure"/>`;
     const spokes = [];
     for (let angle = 0; angle < 360; angle += 15) {
       spokes.push(`<path d="M${point(150, angle)}L${point(ringRadius(angle) - 14, angle)}" class="brain-grid-spoke"/>`);
@@ -359,7 +419,7 @@
     }
     return `<g class="brain-backdrop" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${CENTER}" fill="url(#brain-backdrop)"/>
-        ${hull}${createSulci()}${rings}${spokes.join("")}${dust.join("")}
+        ${createBrainBody()}${rings}${spokes.join("")}${dust.join("")}
       </g>`;
   }
 
@@ -667,7 +727,7 @@
       telemetry,
       telemetry.positions.filter((position) => position.strategy === lobe.key).length
     )).join("");
-    return `<svg class="agent-circuit-art brain-cortex brain-cortex--${config.status.toLowerCase()} brain-emergency--${telemetry.emergency.state.toLowerCase()}${ingesting ? " brain-cortex--ingesting" : ""}" viewBox="0 0 ${SIZE} ${SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--status-color: ${config.color}">
+    return `<svg class="agent-circuit-art brain-cortex brain-cortex--${config.status.toLowerCase()} brain-emergency--${telemetry.emergency.state.toLowerCase()}${ingesting ? " brain-cortex--ingesting" : ""}" viewBox="0 0 ${SIZE} ${SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--status-color: ${config.color}; --tint-color: ${config.tint}">
       ${createDefs(config)}
       ${createBackdrop()}
       ${createSweep(config)}

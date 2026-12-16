@@ -60,7 +60,9 @@ export function readAiTraderConfig(env = process.env) {
     reviewIntervalMinutes: readNumber(env.AI_TRADER_REVIEW_INTERVAL_MINUTES, 45, { min: 15, max: 720 }),
     timeoutMs: readNumber(env.AI_TRADER_TIMEOUT_SECONDS, 120, { min: 10, max: 600 }),
     // claude-cli only: stop asking when the plan's 5-hour or 7-day window is this full (0 = never).
-    planStopPercent: readNumber(env.AI_TRADER_PLAN_STOP_PERCENT, 90, { min: 0, max: 100 })
+    planStopPercent: readNumber(env.AI_TRADER_PLAN_STOP_PERCENT, 90, { min: 0, max: 100 }),
+    // Push notification (OneSignal) once a plan window reaches this percent (0 = never).
+    planNotifyPercent: readNumber(env.AI_TRADER_PLAN_NOTIFY_PERCENT, 75, { min: 0, max: 100 })
   };
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
     return disabled("An AI_TRADER_* setting is invalid");
@@ -88,7 +90,8 @@ export function describeAiTraderConfig(config) {
     maxCostUsdPerDay: config.maxCostUsdPerDay ?? null,
     scanIntervalMinutes: config.scanIntervalMinutes ?? null,
     reviewIntervalMinutes: config.reviewIntervalMinutes ?? null,
-    planStopPercent: config.planStopPercent ?? null
+    planStopPercent: config.planStopPercent ?? null,
+    planNotifyPercent: config.planNotifyPercent ?? null
   });
 }
 
@@ -154,7 +157,7 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
 }
 
 export function createAiTraderService({
-  config, market, paper, logger = console, now = () => new Date(), providerFactory = null
+  config, market, paper, logger = console, now = () => new Date(), providerFactory = null, notifyPlanUsage = null
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -167,6 +170,31 @@ export function createAiTraderService({
   const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
   const state = { thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
+  // One push per window and reset period (kept in memory: a restart may repeat one).
+  const notifiedWindows = new Set();
+  async function maybeNotifyPlanUsage(planUsage) {
+    if (typeof notifyPlanUsage !== "function" || !(config.planNotifyPercent > 0)) {
+      return;
+    }
+    for (const field of ["fiveHour", "sevenDay"]) {
+      const window = planUsage?.[field];
+      const key = `${field}:${window?.resetsAtMs ?? "none"}`;
+      if (!window || window.utilization * 100 < config.planNotifyPercent || notifiedWindows.has(key)
+        || (window.resetsAtMs !== null && window.resetsAtMs <= now().getTime())) {
+        continue;
+      }
+      notifiedWindows.add(key);
+      try {
+        await notifyPlanUsage({
+          window: field,
+          percent: window.utilization * 100,
+          resetsAt: window.resetsAtMs === null ? null : new Date(window.resetsAtMs).toISOString()
+        });
+      } catch (error) {
+        log("warn", "ai_trader_plan_notification_failed", { code: typeof error?.code === "string" ? error.code : "UNKNOWN" });
+      }
+    }
+  }
   const log = (level, event, extra = {}) => logger?.[level]?.(JSON.stringify({
     event, component: "ai-trader", ...extra
   }));
@@ -270,6 +298,7 @@ export function createAiTraderService({
       if (reply.planUsage) {
         state.planUsage = reply.planUsage;
         state.planObservedAt = now().toISOString();
+        await maybeNotifyPlanUsage(reply.planUsage);
       }
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),

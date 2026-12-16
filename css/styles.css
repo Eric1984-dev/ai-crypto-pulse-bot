@@ -1183,40 +1183,60 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px var(--status-color));
 }
 
-/* The brain silhouette: a soft glowing hull with an inner contour and a fissure. */
-.brain-hull {
-  fill: var(--status-color);
+/* The brain: two glowing hemispheres in two tones of the dashboard palette, with folds and a
+   bright fissure. It sits behind the lobes, so the strategies stay readable on top. */
+.brain-half-glow {
+  opacity: 0.26;
+}
+
+.brain-half-glow--left,
+.brain-half--left,
+.brain-gyri--left {
+  --half-color: var(--status-color);
+}
+
+.brain-half-glow--right,
+.brain-half--right,
+.brain-gyri--right {
+  --half-color: var(--tint-color);
+}
+
+.brain-half-glow {
+  fill: var(--half-color);
+}
+
+.brain-half {
+  fill: var(--half-color);
   fill-opacity: 0.04;
-  stroke: var(--status-color);
-  stroke-opacity: 0.16;
-  stroke-width: 10;
+  stroke: var(--half-color);
+  stroke-opacity: 0.9;
+  stroke-width: 3;
   stroke-linejoin: round;
+  filter: drop-shadow(0 0 9px var(--half-color)) drop-shadow(0 0 22px var(--half-color));
 }
 
-.brain-hull-inner {
+.brain-gyrus {
   fill: none;
-  stroke: var(--status-color);
-  stroke-opacity: 0.14;
-  stroke-width: 1.6;
-  stroke-dasharray: 2 9;
-  stroke-linejoin: round;
-}
-
-.brain-sulcus {
-  fill: none;
-  stroke: var(--status-color);
-  stroke-opacity: 0.22;
-  stroke-width: 2.2;
+  stroke: var(--half-color);
+  stroke-opacity: 0.85;
+  stroke-width: 2.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px var(--half-color));
+}
+
+.brain-gyrus-node {
+  fill: #ffffff;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 6px var(--half-color));
 }
 
 .brain-fissure {
-  stroke: var(--status-color);
-  stroke-opacity: 0.35;
-  stroke-width: 2.2;
-  stroke-dasharray: 8 7;
+  stroke: #ffffff;
+  stroke-opacity: 0.7;
+  stroke-width: 3;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 8px var(--status-color)) drop-shadow(0 0 8px var(--tint-color));
 }
 
 .brain-market-tick {
@@ -1389,6 +1409,10 @@ a:focus-visible {
 
 /* Strategy names use the same color as their buy-watch description. */
 .brain-lobe-label {
+  paint-order: stroke;
+  stroke: #0a0e17;
+  stroke-width: 5px;
+  stroke-linejoin: round;
   fill: var(--lobe-color);
   font-size: 21px;
   font-weight: 800;
@@ -1436,6 +1460,10 @@ a:focus-visible {
 }
 
 .brain-cortex .brain-position-label {
+  paint-order: stroke;
+  stroke: #0a0e17;
+  stroke-width: 5px;
+  stroke-linejoin: round;
   fill: #eef4ff;
   font-size: 24px;
   font-weight: 800;
@@ -1620,7 +1648,7 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px #ff6478);
 }
 
-.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-hull, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
+.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-body, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
   filter: saturate(0.3) brightness(0.85);
 }
 
@@ -1654,6 +1682,19 @@ a:focus-visible {
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe-junction {
   animation: brain-twinkle 2.6s ease-in-out infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-gyrus {
+  stroke-dasharray: 16 9;
+  animation: brain-wire-flow 3s linear infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-gyrus-node {
+  animation: brain-twinkle 2.8s ease-in-out infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-half-glow {
+  animation: brain-breathe-glow 4s ease-in-out infinite;
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-position-wire {
@@ -1869,6 +1910,17 @@ a:focus-visible {
 
   50% {
     opacity: 0.42;
+  }
+}
+
+@keyframes brain-breathe-glow {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+
+  50% {
+    opacity: 0.38;
   }
 }
 

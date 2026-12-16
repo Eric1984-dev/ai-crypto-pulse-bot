@@ -389,7 +389,7 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
@@ -400,6 +400,7 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
     high24h: 101, low24h: 99, capturedAt: new Date(NOW.getTime() - 60_000).toISOString() });
   const service = createAiTraderService({
     config: { ...CONFIG, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    notifyPlanUsage: notify,
     providerFactory: () => ({ name: "fake", model: "fake-model", complete: async () => {
       calls += 1;
       if (failProvider) {
@@ -536,6 +537,20 @@ test("the status reports the subscription usage measured at the last request", a
   // A window whose reset time has passed is shown as 0% and flagged stale.
   assert.deepEqual([status.planUsage.sevenDay.percent, status.planUsage.sevenDay.stale], [0, true]);
   assert.equal(status.planStopPercent, 90);
+});
+
+test("one push per plan window when it passes the notify percentage", async () => {
+  const nowMs = NOW.getTime();
+  const plan = { fiveHour: { utilization: 0.78, resetsAtMs: nowMs + 3600_000 }, sevenDay: { utilization: 0.4, resetsAtMs: nowMs + 86_400_000 } };
+  const sent = [];
+  const fixture = serviceFixture({ plan, notify: async (message) => { sent.push(message); } });
+  await fixture.service.tick();
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].window, Math.round(sent[0].percent)], ["fiveHour", 78]);
+  await fixture.service.tick({ force: true });
+  assert.equal(sent.length, 1, "the same window is not announced twice");
+  const failing = serviceFixture({ plan, notify: async () => { throw new Error("push down"); } });
+  assert.equal((await failing.service.tick()).ran, true, "a failed push never blocks the run");
 });
 
 test("saving limits merges with the current ones and stores who changed them", async () => {

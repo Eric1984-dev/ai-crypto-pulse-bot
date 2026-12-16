@@ -8,6 +8,14 @@ hard-stop (`MAX_POSITION_LOSS_EXIT`) SELL exits are included. The notifier still
 accepts the historical ATR, partial-profit and Mean Reversion exit reasons. Skipped decisions
 do not produce notifications.
 
+The AI Trader adds one more notification: when it runs on the `claude-cli`
+provider and the Claude plan's 5-hour or 7-day window reaches
+`AI_TRADER_PLAN_NOTIFY_PERCENT` (default 75, `0` switches it off), the runtime
+sends "Your Claude plan 5-hour window is 78% used" once per window and reset
+period. The figure is the plan usage the Claude CLI reports and covers all use of
+the plan. The already-sent windows are remembered in memory, so a runtime
+restart can repeat one notification.
+
 ## OneSignal setup
 
 1. In OneSignal, create or select a **Web Push** app and configure its exact

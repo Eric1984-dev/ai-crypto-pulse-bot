@@ -11,6 +11,7 @@ import { MarketDataRepository } from "../repositories/market-data-repository.mjs
 import { PaperTradingRepository } from "../repositories/paper-trading-repository.mjs";
 import {
   createOneSignalBackendErrorNotifier,
+  createOneSignalPlanUsageNotifier,
   createOneSignalTradeNotifier
 } from "../services/onesignal-trade-notifier.mjs";
 import { RuntimeStatusRepository } from "../repositories/runtime-status-repository.mjs";
@@ -243,6 +244,11 @@ export async function startRuntime(config, {
       config: readAiTraderConfig(env),
       market: new AiTraderRepository(pool, { logger }),
       paper: paperRepository,
+      notifyPlanUsage: createOneSignalPlanUsageNotifier({
+        enabled: config.pushNotifications.enabled,
+        appId: config.pushNotifications.oneSignalAppId,
+        restApiKey: config.pushNotifications.oneSignalRestApiKey
+      }, { fetchImpl, logger }),
       logger
     });
     const runtimeHealth = {
