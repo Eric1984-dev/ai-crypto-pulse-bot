@@ -729,3 +729,22 @@ high-water/stop values. Focused policy tests pass. At the time of this entry no
 database write, migration, or runtime deployment was performed. A later
 read-only Pi query recorded an automatic XSMOM ATR exit, but did not identify
 the exact runtime build or establish overall profitability.
+
+---
+
+### Date
+
+2026-12-16
+
+### Event Type
+
+Code change committed and pushed, not yet deployed
+
+### Summary
+
+Squeeze Breakout 1d (`3.6.0-squeeze-breakout`) was added as a fourth paper strategy
+after a research round on the Raspberry Pi data and the downloaded candle archive. It
+has its own €650 reserve, 6% positions and five slots. No database migration is needed.
+The change is in git only: the operator must pull it on the Raspberry Pi and restart the
+runtime. No deployment, production write or tunnel action was performed. The research,
+including the rejected ideas, is in docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md.

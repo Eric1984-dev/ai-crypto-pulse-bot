@@ -1,7 +1,7 @@
 // Agent Brain: a status-driven vector "neural cortex".
 //
 // - The core shows the Agent Status (from AI_Crypto_Bot_Status) and the Emergency State.
-// - Three lobes are the active strategies; each arc shows how close that strategy is to a buy.
+// - Four lobes are the active strategies; each arc shows how close that strategy is to a buy.
 // - The outer ring has one tick per tracked market; open positions light up as nodes that
 //   are wired to the strategy that opened them.
 // - While a cycle is still loading candles (ACTIVE, before its analysis), the ring reads
@@ -49,11 +49,12 @@
     UNKNOWN: Object.freeze({ state: "UNKNOWN", label: "STATE UNKNOWN", color: "#75808d" })
   });
 
-  // The three active strategies, at fixed places around the core.
+  // The four active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -150, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -30, family: "-deep-dip" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 90, family: "-trend-pullback" })
+    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -135, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -45, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 45, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 135, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -107,7 +108,7 @@
   }
 
   // Circuit traces from the market ring to the core, drawn as PCB-style runs with one
-  // jog. They avoid the three lobes. Each route starts outside and ends at the core, so a
+  // jog. They avoid the four lobes. Each route starts outside and ends at the core, so a
   // signal moving along it reads as market data flowing into the brain.
   function createSignalRoutes() {
     const random = seededRandom(20261214);

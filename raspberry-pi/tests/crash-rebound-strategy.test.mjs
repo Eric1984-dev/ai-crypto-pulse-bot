@@ -213,8 +213,9 @@ test("Crash Rebound positions use a 10% hard stop in the exit policy", () => {
   assert.ok(Number(stopped.exitPrice) > 90 && Number(stopped.exitPrice) < 90.4);
 });
 
-test("Crash Rebound, Deep Dip and Trend Pullback are the only strategies; a retired-version position gets no strategy decision", () => {
-  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip", "3.5.1-trend-pullback"]);
+test("Crash Rebound, Deep Dip, Trend Pullback and Squeeze Breakout are the only strategies; a retired-version position gets no strategy decision", () => {
+  assert.deepEqual(ACTIVE_PAPER_STRATEGY_VERSIONS, [CR, "3.4.0-deep-dip", "3.5.1-trend-pullback",
+    "3.6.0-squeeze-breakout"]);
   const flat = Array(150).fill(100);
   const rows = [marketRow("BTC-EUR", flat), marketRow("ETH-EUR", flat), marketRow("PEPE-EUR", flat)];
   const result = analyze(rows, [{
@@ -224,9 +225,11 @@ test("Crash Rebound, Deep Dip and Trend Pullback are the only strategies; a reti
     entry_price: 100
   }]);
   assert.deepEqual(result.strategyErrors, []);
-  // Trend Pullback always records its BTC-EUR regime reference row; it never trades from it.
+  // Trend Pullback and Squeeze Breakout always record a BTC-EUR reference row; they never
+  // trade from it on a flat market.
   const nonCrashRebound = result.decisions.filter(({ strategy_version: version, symbol }) => version !== CR
-    && !(version === "3.5.1-trend-pullback" && symbol === "BTC-EUR"));
+    && !(["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"].includes(version)
+      && symbol === "BTC-EUR"));
   // Retired strategies have no analyzer any more; such a position is left to the exit
   // policy's 5% fallback hard stop.
   assert.deepEqual(nonCrashRebound, []);

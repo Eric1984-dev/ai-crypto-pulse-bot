@@ -1,6 +1,8 @@
 import {
   DEEP_DIP_RULES,
   DEEP_DIP_STRATEGY_VERSION,
+  SQUEEZE_BREAKOUT_RULES,
+  SQUEEZE_BREAKOUT_STRATEGY_VERSION,
   TREND_PULLBACK_RULES,
   TREND_PULLBACK_STRATEGY_VERSION
 } from "./paper-strategy-engine.mjs";
@@ -21,6 +23,12 @@ const TREND_PULLBACK_POSITION_REASONS = new Set([
   "TREND_PULLBACK_STALE_1H_CANDLES",
   "TREND_PULLBACK_TRAILING_STOP",
   "TREND_PULLBACK_TIME_STOP"
+]);
+
+const SQUEEZE_BREAKOUT_POSITION_REASONS = new Set([
+  "SQUEEZE_BREAKOUT_POSITION_HELD",
+  "SQUEEZE_BREAKOUT_POSITION_DATA_UNAVAILABLE",
+  "SQUEEZE_BREAKOUT_TIME_STOP"
 ]);
 
 /**
@@ -166,6 +174,79 @@ export function buildTrendPullbackWatch(decisions, nowMs) {
     evaluatedAt: cycle.evaluatedAt,
     regime,
     risingCount,
+    candidates: Object.freeze(candidates),
+    heldCount: held.length
+  });
+}
+
+/**
+ * "How close is a buy?" for Squeeze Breakout, from its latest analysis cycle: Bitcoin's
+ * seven-day range against the 6% limit and whether a breakout event is under way.
+ * Presentation only; trading decisions are made by the strategy engine.
+ */
+export function buildSqueezeBreakoutWatch(decisions, nowMs) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const base = {
+    strategyVersion: SQUEEZE_BREAKOUT_STRATEGY_VERSION,
+    rangeDays: rules.rangeDays,
+    maxRangePct: rules.maxRangePct,
+    breakoutLookbackDays: rules.breakoutLookbackDays,
+    topMarkets: rules.topMarkets,
+    maxOpenPositions: rules.maxOpenPositions,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
+  };
+  const cycle = latestCycle(decisions, SQUEEZE_BREAKOUT_STRATEGY_VERSION, nowMs);
+  if (cycle.status) {
+    return Object.freeze({
+      ...base,
+      ...cycle,
+      btc: null,
+      candidates: [],
+      heldCount: 0
+    });
+  }
+  const rows = cycle.rows;
+  const reference = rows.find(({ indicators }) => typeof indicators.squeezeActive === "boolean")
+    || null;
+  const btc = reference
+    ? Object.freeze({
+      available: reference.indicators.regimeAvailable !== false,
+      rangePct: finite(reference.indicators.btcRangePct),
+      close: finite(reference.indicators.btcClose),
+      priorHigh: finite(reference.indicators.btcPriorHigh),
+      squeezeActive: reference.indicators.squeezeActive === true,
+      eventToday: reference.indicators.eventToday === true,
+      windowOpen: reference.indicators.windowOpen === true,
+      daysSinceEvent: Number.isSafeInteger(reference.indicators.daysSinceEvent)
+        ? reference.indicators.daysSinceEvent
+        : null
+    })
+    : null;
+  const held = rows.filter(({ reasonCode }) => SQUEEZE_BREAKOUT_POSITION_REASONS.has(reasonCode));
+  const candidates = rows
+    .filter((row) => !held.includes(row) && Number.isSafeInteger(row.indicators.rank))
+    .map((row) => Object.freeze({
+      symbol: row.symbol,
+      rank: row.indicators.rank,
+      turnover24hEur: finite(row.indicators.turnover24hEur),
+      decision: row.decision,
+      reasonCode: row.reasonCode
+    }))
+    .sort((left, right) => left.rank - right.rank)
+    .slice(0, MAX_CANDIDATES);
+  let status = "WAITING";
+  if (candidates.some(({ decision }) => decision === "BUY")) {
+    status = "BUYING";
+  } else if (btc && btc.available && btc.squeezeActive) {
+    status = "CLOSE";
+  }
+  return Object.freeze({
+    ...base,
+    status,
+    reason: null,
+    evaluatedAt: cycle.evaluatedAt,
+    btc,
     candidates: Object.freeze(candidates),
     heldCount: held.length
   });

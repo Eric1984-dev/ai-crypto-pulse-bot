@@ -79,6 +79,15 @@
     TREND_PULLBACK_WIDE_SPREAD: "The gap between buy and sell price is too wide to buy safely.",
     TREND_PULLBACK_NO_SIGNAL: "Reference check of the Bitcoin trend for Trend Pullback; nothing to buy here.",
     TREND_PULLBACK_POSITION_HELD: "Trend Pullback position held; its 4% trailing stop is being followed.",
+    SQUEEZE_BREAKOUT_TRIGGERED: "Bought after Bitcoin broke out of a tight multi-day range; this coin is among the most-traded.",
+    SQUEEZE_BREAKOUT_TIME_STOP: "Squeeze Breakout position closed after its 10-day holding time.",
+    SQUEEZE_BREAKOUT_NO_SIGNAL: "Reference check of Bitcoin's daily range for Squeeze Breakout; no breakout today.",
+    SQUEEZE_BREAKOUT_SQUEEZE_ACTIVE: "Bitcoin is moving in a tight range; waiting for it to close above its five-day high.",
+    SQUEEZE_BREAKOUT_WINDOW_CLOSED: "Bitcoin broke out, but the one-hour buying window after the daily close has passed.",
+    SQUEEZE_BREAKOUT_NOT_TOP_MARKET: "Not among the five most-traded coins, so Squeeze Breakout skips it.",
+    SQUEEZE_BREAKOUT_REGIME_UNAVAILABLE: "Bitcoin's daily candles are unavailable, so Squeeze Breakout does not buy.",
+    SQUEEZE_BREAKOUT_POSITION_HELD: "Squeeze Breakout position held until its 10-day limit or 6% hard stop.",
+    SQUEEZE_BREAKOUT_POSITION_DATA_UNAVAILABLE: "Squeeze Breakout position held; its price data is temporarily unavailable.",
     DEEP_DIP_NOT_CLOSE: "The coin falling most right now, but still far from the 18% drop Deep Dip needs.",
     DEEP_DIP_POSITION_HELD: "Deep Dip position held until its 6% target or 48-hour limit."
   });
@@ -93,13 +102,15 @@
     "3.3.0-crash-rebound": "Crash Rebound 1h",
     "3.4.0-deep-dip": "Deep Dip 15m",
     "3.5.0-trend-pullback": "Trend Pullback 1h",
-    "3.5.1-trend-pullback": "Trend Pullback 1h"
+    "3.5.1-trend-pullback": "Trend Pullback 1h",
+    "3.6.0-squeeze-breakout": "Squeeze Breakout 1d"
   });
 
   const ACTIVE_STRATEGIES = Object.freeze([
     "Crash Rebound 1h",
     "Deep Dip 15m",
-    "Trend Pullback 1h"
+    "Trend Pullback 1h",
+    "Squeeze Breakout 1d"
   ]);
 
   function describeReason(code) {
@@ -155,6 +166,11 @@
       {
         name: "Crash Rebound",
         text: "buys after Bitcoin falls at least 20% within 72 hours and then bounces.",
+        note: null
+      },
+      {
+        name: "Squeeze Breakout",
+        text: "buys the most-traded coins right after Bitcoin breaks out of a tight multi-day range.",
         note: null
       }
     ];

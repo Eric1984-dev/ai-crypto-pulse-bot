@@ -19,6 +19,13 @@ export const PAPER_STRATEGIES = Object.freeze([
     family: "trend-pullback",
     priority: 7,
     active: true
+  }),
+  Object.freeze({
+    name: "CryptoPulse Squeeze Breakout 1d",
+    version: "3.6.0-squeeze-breakout",
+    family: "squeeze-breakout",
+    priority: 8,
+    active: true
   })
 ]);
 
@@ -111,6 +118,29 @@ export const TREND_PULLBACK_RULES = Object.freeze({
   maxOpenPositions: 5
 });
 
+export const SQUEEZE_BREAKOUT_STRATEGY_VERSION = "3.6.0-squeeze-breakout";
+// Research basis: docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md
+export const SQUEEZE_BREAKOUT_RULES = Object.freeze({
+  // Bitcoin sets the market state: a quiet week (the daily high-to-low range of the previous
+  // seven closed days is at most maxRangePct) followed by a daily close above the previous
+  // five-day high is one breakout event.
+  regimeSymbol: "BTC-EUR",
+  rangeDays: 7,
+  maxRangePct: 6,
+  breakoutLookbackDays: 5,
+  // A new event needs at least this many days since the previous event.
+  eventCooldownDays: 7,
+  // On an event day the most liquid markets are bought, within an hour of the daily close.
+  topMarkets: 5,
+  entryWindowMs: 60 * 60 * 1000,
+  turnoverCandles: 24,
+  minTurnover24hEur: 200_000,
+  maxSpreadPercent: 0.25,
+  hardStopPct: 6,
+  maxHoldHours: 240,
+  maxOpenPositions: 5
+});
+
 const STABLECOIN_BASES = new Set([
   "AEUR",
   "DAI",
@@ -141,6 +171,7 @@ const strategyByVersion = (version) => PAPER_STRATEGIES.find((strategy) => strat
 const CRASH_REBOUND_STRATEGY = strategyByVersion(CRASH_REBOUND_STRATEGY_VERSION);
 const DEEP_DIP_STRATEGY = strategyByVersion(DEEP_DIP_STRATEGY_VERSION);
 const TREND_PULLBACK_STRATEGY = strategyByVersion(TREND_PULLBACK_STRATEGY_VERSION);
+const SQUEEZE_BREAKOUT_STRATEGY = strategyByVersion(SQUEEZE_BREAKOUT_STRATEGY_VERSION);
 const CRASH_REBOUND_MARKETS = new Set(CRASH_REBOUND_RULES.markets);
 const STRATEGY_FAMILY_BY_VERSION = new Map(
   ALL_PAPER_STRATEGIES.map(({ version, family }) => [version, family])
@@ -205,6 +236,12 @@ export function analyzePaperStrategies({
           trendPullback: assessTrendPullback(contexts, marketContexts, analysisTime)
         });
       }
+      if (strategy.version === SQUEEZE_BREAKOUT_STRATEGY.version) {
+        strategyState = Object.freeze({
+          marketContexts,
+          squeezeBreakout: assessSqueezeBreakout(contexts, marketContexts, analysisTime)
+        });
+      }
       for (const context of contexts) {
         const heldPosition = openPositionByStrategy.get(`${strategy.version}:${context.symbol}`);
         if (!heldPosition && (!activeVersions.has(strategy.version)
@@ -218,7 +255,12 @@ export function analyzePaperStrategies({
             && strategyState.deepDip.closest?.symbol !== context.symbol)
           || (strategy.version === TREND_PULLBACK_STRATEGY.version
             && !strategyState.trendPullback.signals.has(context.symbol)
-            && context.symbol !== TREND_PULLBACK_RULES.regimeSymbol))) {
+            && context.symbol !== TREND_PULLBACK_RULES.regimeSymbol)
+          // Squeeze Breakout records the Bitcoin reference row and, on an event day, the
+          // markets it buys.
+          || (strategy.version === SQUEEZE_BREAKOUT_STRATEGY.version
+            && !strategyState.squeezeBreakout.ranks.has(context.symbol)
+            && context.symbol !== SQUEEZE_BREAKOUT_RULES.regimeSymbol))) {
           continue;
         }
         strategyDecisions.push(createStrategyDecision(
@@ -307,6 +349,9 @@ function createStrategyDecision(strategy, context, heldPosition, strategyState) 
   }
   if (strategy.version === TREND_PULLBACK_STRATEGY.version) {
     return analyzeTrendPullbackStrategy(context, heldPosition, strategyState.trendPullback);
+  }
+  if (strategy.version === SQUEEZE_BREAKOUT_STRATEGY.version) {
+    return analyzeSqueezeBreakoutStrategy(context, heldPosition, strategyState.squeezeBreakout);
   }
   throw new TypeError("The paper strategy version is not supported.");
 }
@@ -873,6 +918,179 @@ function assessTrendPullbackExit(context, heldPosition, indicators) {
   }
   return createDecision(TREND_PULLBACK_STRATEGY, context, "HOLD",
     "TREND_PULLBACK_POSITION_HELD", exitIndicators);
+}
+
+// Squeeze Breakout: after a quiet week in Bitcoin (daily range of the previous seven closed
+// days at most 6%), a daily close above the previous five-day high starts a breakout event.
+// The five most liquid markets are bought within an hour of that daily close and held for
+// ten days; the exits are a 6% hard stop (exit policy) and a time stop (strategy SELL).
+// Events are at least seven days apart and are derived from the daily history, so the
+// analysis needs no stored state.
+export function measureSqueezeBreakout(regimeContext, now) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const unavailable = Object.freeze({
+    available: false,
+    eventToday: false,
+    windowOpen: false,
+    squeezeActive: false,
+    rangePct: null,
+    close: null,
+    priorHigh: null,
+    daysSinceEvent: null,
+    closedAt: null
+  });
+  const daily = regimeContext
+    ? contiguousTail(regimeContext.candles.get("1d").candles, DAILY_MS)
+    : [];
+  if (daily.length < rules.rangeDays + rules.eventCooldownDays + 2
+    || !isFresh(daily.at(-1), DAILY_MS, DAILY_MS, now)) {
+    return unavailable;
+  }
+  const measureAt = (index) => {
+    const prior = daily.slice(index - rules.rangeDays, index);
+    const high = Math.max(...prior.map((candle) => candle.high));
+    const low = Math.min(...prior.map((candle) => candle.low));
+    const priorHigh = Math.max(...daily.slice(index - rules.breakoutLookbackDays, index)
+      .map((candle) => candle.high));
+    const rangePct = low > 0 ? (high / low - 1) * 100 : Number.POSITIVE_INFINITY;
+    return {
+      rangePct,
+      priorHigh,
+      squeezed: rangePct <= rules.maxRangePct,
+      breakout: daily[index].close > priorHigh
+    };
+  };
+  let lastEventIndex = -Infinity;
+  for (let index = rules.rangeDays; index < daily.length; index += 1) {
+    const measure = measureAt(index);
+    if (measure.squeezed && measure.breakout
+      && index - lastEventIndex >= rules.eventCooldownDays) {
+      lastEventIndex = index;
+    }
+  }
+  const lastIndex = daily.length - 1;
+  const latest = measureAt(lastIndex);
+  const closedAt = Date.parse(daily[lastIndex].timestamp) + DAILY_MS;
+  const eventToday = lastEventIndex === lastIndex;
+  return Object.freeze({
+    available: true,
+    eventToday,
+    windowOpen: eventToday && now.getTime() - closedAt <= rules.entryWindowMs,
+    squeezeActive: latest.squeezed,
+    rangePct: latest.rangePct,
+    close: daily[lastIndex].close,
+    priorHigh: latest.priorHigh,
+    daysSinceEvent: Number.isFinite(lastEventIndex) ? lastIndex - lastEventIndex : null,
+    closedAt: new Date(closedAt).toISOString()
+  });
+}
+
+function measureSqueezeBreakoutTurnover(context, now) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const hourly = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
+  if (hourly.length < rules.turnoverCandles
+    || !isFresh(hourly.at(-1), ONE_HOUR_MS, ONE_HOUR_MAX_AGE_MS, now)) {
+    return null;
+  }
+  const turnover = hourly.slice(-rules.turnoverCandles)
+    .reduce((sum, { close, volume }) => sum + close * volume, 0);
+  return Number.isFinite(turnover) ? turnover : null;
+}
+
+function assessSqueezeBreakout(contexts, marketContexts, now) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const regime = measureSqueezeBreakout(marketContexts.get(rules.regimeSymbol), now);
+  const turnovers = new Map();
+  const ranks = new Map();
+  if (regime.available && regime.eventToday) {
+    const ranked = [];
+    for (const context of contexts) {
+      const spread = deepDipSpreadPercent(context.marketData);
+      const turnover = context.eligible ? measureSqueezeBreakoutTurnover(context, now) : null;
+      if (turnover !== null) {
+        turnovers.set(context.symbol, turnover);
+      }
+      if (turnover !== null && turnover >= rules.minTurnover24hEur
+        && spread !== null && spread <= rules.maxSpreadPercent) {
+        ranked.push([context.symbol, turnover]);
+      }
+    }
+    ranked.sort(([leftSymbol, left], [rightSymbol, right]) => right - left
+      || leftSymbol.localeCompare(rightSymbol));
+    ranked.slice(0, rules.topMarkets)
+      .forEach(([symbol], index) => ranks.set(symbol, index + 1));
+  }
+  return Object.freeze({ regime, ranks, turnovers });
+}
+
+function analyzeSqueezeBreakoutStrategy(context, heldPosition, state) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const spreadPercent = deepDipSpreadPercent(context.marketData);
+  const regime = state.regime;
+  const indicators = {
+    btcRangePct: regime.available ? round(regime.rangePct) : null,
+    maxRangePct: rules.maxRangePct,
+    btcClose: round(regime.close),
+    btcPriorHigh: round(regime.priorHigh),
+    squeezeActive: regime.squeezeActive,
+    eventToday: regime.eventToday,
+    windowOpen: regime.windowOpen,
+    daysSinceEvent: regime.daysSinceEvent,
+    regimeAvailable: regime.available,
+    dailyClosedAt: regime.closedAt,
+    rank: state.ranks.get(context.symbol) ?? null,
+    turnover24hEur: state.turnovers.has(context.symbol)
+      ? Math.round(state.turnovers.get(context.symbol)) : null,
+    spreadPercent: spreadPercent === null ? null : round(spreadPercent),
+    topMarkets: rules.topMarkets,
+    hardStopPct: rules.hardStopPct,
+    maxHoldHours: rules.maxHoldHours
+  };
+  if (heldPosition) {
+    return assessSqueezeBreakoutExit(context, heldPosition, indicators);
+  }
+  if (!context.eligible) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "WAIT", context.exclusionReason,
+      indicators);
+  }
+  if (!regime.available) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "WAIT",
+      "SQUEEZE_BREAKOUT_REGIME_UNAVAILABLE", indicators);
+  }
+  if (!regime.eventToday) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "HOLD",
+      regime.squeezeActive ? "SQUEEZE_BREAKOUT_SQUEEZE_ACTIVE" : "SQUEEZE_BREAKOUT_NO_SIGNAL",
+      indicators);
+  }
+  if (!regime.windowOpen) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "HOLD",
+      "SQUEEZE_BREAKOUT_WINDOW_CLOSED", indicators);
+  }
+  if (!state.ranks.has(context.symbol)) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "HOLD",
+      "SQUEEZE_BREAKOUT_NOT_TOP_MARKET", indicators);
+  }
+  return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "BUY",
+    "SQUEEZE_BREAKOUT_TRIGGERED", indicators);
+}
+
+function assessSqueezeBreakoutExit(context, heldPosition, indicators) {
+  const rules = SQUEEZE_BREAKOUT_RULES;
+  const openedAt = heldPosition.created_at instanceof Date
+    ? heldPosition.created_at.getTime()
+    : Date.parse(heldPosition.created_at);
+  if (!Number.isFinite(openedAt)) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "HOLD",
+      "SQUEEZE_BREAKOUT_POSITION_DATA_UNAVAILABLE", indicators);
+  }
+  const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const exitIndicators = { ...indicators, heldHours: round(heldHours) };
+  if (heldHours >= rules.maxHoldHours) {
+    return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "SELL",
+      "SQUEEZE_BREAKOUT_TIME_STOP", exitIndicators);
+  }
+  return createDecision(SQUEEZE_BREAKOUT_STRATEGY, context, "HOLD",
+    "SQUEEZE_BREAKOUT_POSITION_HELD", exitIndicators);
 }
 
 function deepDipSpreadPercent(marketData) {

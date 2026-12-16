@@ -21,12 +21,13 @@ The operator reports that the Pi runtime, PostgreSQL, ingestion, AI analysis, sc
 
 ### Current paper strategies (2026-12-14)
 
-Three paper strategies are active. They share one paper portfolio, a €1,500 entry budget, at most 7 strategy positions, and the global Risk Manager limits:
+Four paper strategies are active. Three of them share one paper portfolio, a €1,500 entry budget, at most 7 strategy positions, and the global Risk Manager limits:
 
 | Strategy | Version | Buys when | Exits |
 |---|---|---|---|
 | Crash Rebound 1h | `3.3.0-crash-rebound` | BTC is at least 20% below its 72-hour high and the market starts to rebound; it buys the five strongest of 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop |
 | Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier, unless many coins crash at once | 6% target, 48-hour time stop, 15% hard stop |
+| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC trades in a tight 7-day range (≤6%) and closes above its 5-day high; it buys the five most-traded coins in the first hour (6% positions, own €650 reserve) | 6% hard stop, 10-day time stop |
 | Trend Pullback 1h | `3.5.1-trend-pullback` | A coin in an uptrend (at least 8% up in 7 days, above its daily EMA20) dips to hourly RSI 38 or lower, while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop |
 
 The rules and limits are in [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md). Every retired strategy and every rejected idea, with the numbers that ruled it out, is in the [strategy research register](docs/STRATEGY_RESEARCH_REGISTER.md). Check the register before starting new strategy research.

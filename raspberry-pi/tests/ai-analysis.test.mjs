@@ -153,14 +153,14 @@ function createFixture({
     }
   };
 }
-
+
 // Deep Dip and Trend Pullback record decisions only for markets near their trigger; the flat fixture markets
 // are quiet, so every other strategy decides once per market.
 const DECIDING_STRATEGIES = PAPER_STRATEGIES.filter(({ version }) =>
-  !["3.4.0-deep-dip", "3.5.1-trend-pullback"].includes(version));
-// Trend Pullback always records one BTC-EUR row with its Bitcoin regime for the dashboard.
+  !["3.4.0-deep-dip", "3.5.1-trend-pullback", "3.6.0-squeeze-breakout"].includes(version));
+// Trend Pullback and Squeeze Breakout each always record one BTC-EUR reference row for the dashboard.
 // (Deep Dip's deepest-drop row needs 97 contiguous 15m candles, which the fixture lacks.)
-const REFERENCE_ROWS = 1;
+const REFERENCE_ROWS = 2;
 
 test("AI service analyzes enabled markets in bounded strategy-interval batches", async () => {
   const fixture = createFixture({ marketSymbols: MARKET_SYMBOLS });
@@ -188,7 +188,7 @@ test("AI service analyzes enabled markets in bounded strategy-interval batches",
   assert.equal(context.analysisRunId, result.analysisRunId);
   assert.deepEqual(
     [...new Set(decisions.map(({ strategy_version }) => strategy_version))].sort(),
-    [...DECIDING_STRATEGIES.map(({ version }) => version), "3.5.1-trend-pullback"].sort()
+    [...DECIDING_STRATEGIES.map(({ version }) => version), "3.5.1-trend-pullback", "3.6.0-squeeze-breakout"].sort()
   );
   assert.deepEqual(
     decisions.filter(({ strategy_version }) => strategy_version === "3.5.1-trend-pullback")

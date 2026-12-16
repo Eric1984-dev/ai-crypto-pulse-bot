@@ -13,6 +13,8 @@ import {
   DEEP_DIP_RULES,
   DEEP_DIP_STRATEGY_VERSION,
   getPaperStrategyFamily,
+  SQUEEZE_BREAKOUT_RULES,
+  SQUEEZE_BREAKOUT_STRATEGY_VERSION,
   TREND_PULLBACK_RULES,
   TREND_PULLBACK_STRATEGY_VERSION
 } from "./paper-strategy-engine.mjs";
@@ -27,7 +29,14 @@ export const PAPER_TRADING_RULES = Object.freeze({
   crashReboundMaxOpenPositions: CRASH_REBOUND_RULES.basketSize,
   deepDipMaxOpenPositions: DEEP_DIP_RULES.maxOpenPositions,
   trendPullbackMaxOpenPositions: TREND_PULLBACK_RULES.maxOpenPositions,
-  // Total euro budget all strategies may have invested at once (entry value).
+  // Squeeze Breakout trades small positions from its own budget, outside the shared reserve
+  // and the regular slot limit, so it cannot take budget or slots from the other strategies
+  // (replay: docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md). It still counts
+  // toward the portfolio-wide maximum of open positions.
+  squeezeBreakoutMaxOpenPositions: SQUEEZE_BREAKOUT_RULES.maxOpenPositions,
+  squeezeBreakoutPositionFraction: 0.06,
+  squeezeBreakoutReserve: 650,
+  // Total euro budget the other strategies may have invested at once (entry value).
   regularPortfolioReserve: 1500,
   regularMaxOpenPositions: 7,
   marketDataFreshnessMs: 15 * 60 * 1000,
@@ -538,9 +547,13 @@ export function createPaperTradingService({
                 }
 
                 const budget = getStrategyBudget(openPositions, state);
+                const isSqueezeBuy = decision.strategy_version === SQUEEZE_BREAKOUT_STRATEGY_VERSION;
                 const maximumNotional = Math.min(
-                  Number(state.portfolioValue) * PAPER_TRADING_RULES.maxPositionSizeFraction,
-                  budget.regularRemaining / (1 + PAPER_TRADING_RULES.feeRate)
+                  Number(state.portfolioValue) * (isSqueezeBuy
+                    ? PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
+                    : PAPER_TRADING_RULES.maxPositionSizeFraction),
+                  (isSqueezeBuy ? budget.squeezeRemaining : budget.regularRemaining)
+                    / (1 + PAPER_TRADING_RULES.feeRate)
                 );
                 const quote = await repository.quoteBuy(client, {
                   marketPrice: market.price,
@@ -837,6 +850,7 @@ function getBuySkipReason({
   const isCrashRebound = decision.strategy_version === CRASH_REBOUND_STRATEGY_VERSION;
   const isDeepDip = decision.strategy_version === DEEP_DIP_STRATEGY_VERSION;
   const isTrendPullback = decision.strategy_version === TREND_PULLBACK_STRATEGY_VERSION;
+  const isSqueezeBreakout = decision.strategy_version === SQUEEZE_BREAKOUT_STRATEGY_VERSION;
   const strategyFamily = getPaperStrategyFamily(decision.strategy_version);
   if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
     getPaperStrategyFamily(version) === strategyFamily
@@ -846,13 +860,19 @@ function getBuySkipReason({
       ? PAPER_TRADING_RULES.deepDipMaxOpenPositions
       : isTrendPullback
         ? PAPER_TRADING_RULES.trendPullbackMaxOpenPositions
-        : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
+        : isSqueezeBreakout
+          ? PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions
+          : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
-  if (openPositions.length >= PAPER_TRADING_RULES.regularMaxOpenPositions) {
+  // Squeeze Breakout has its own budget and is outside the regular slot limit.
+  if (!isSqueezeBreakout
+    && openPositions.filter(isRegularPosition).length
+      >= PAPER_TRADING_RULES.regularMaxOpenPositions) {
     return "REGULAR_STRATEGY_POSITION_LIMIT";
   }
-  if (getStrategyBudget(openPositions, state).regularRemaining <= 0) {
+  const strategyBudget = getStrategyBudget(openPositions, state);
+  if ((isSqueezeBreakout ? strategyBudget.squeezeRemaining : strategyBudget.regularRemaining) <= 0) {
     return "REGULAR_STRATEGY_BUDGET_EXHAUSTED";
   }
   if (isInCooldown(cooldownAt, currentTime, PAPER_TRADING_RULES.cooldownMs)) {
@@ -883,8 +903,13 @@ function getBuySkipReason({
 
 // All strategies share one entry budget (regularPortfolioReserve). The name is kept from
 // when Mean Reversion had a separate reserve, so logs and the export manifest stay stable.
+function isRegularPosition(position) {
+  return position.strategy_version !== SQUEEZE_BREAKOUT_STRATEGY_VERSION;
+}
+
 function getStrategyBudget(openPositions, state) {
   let invested = 0;
+  let squeezeInvested = 0;
   for (const position of openPositions) {
     const amount = Number(position.amount);
     const entryPrice = Number(position.entry_price ?? position.current_price);
@@ -895,7 +920,11 @@ function getStrategyBudget(openPositions, state) {
         "An open position has invalid exposure data."
       );
     }
-    invested += amount * entryPrice;
+    if (isRegularPosition(position)) {
+      invested += amount * entryPrice;
+    } else {
+      squeezeInvested += amount * entryPrice;
+    }
   }
   const availableBalance = Number(state.availableBalance);
   if (!Number.isFinite(availableBalance) || availableBalance < 0) {
@@ -906,6 +935,7 @@ function getStrategyBudget(openPositions, state) {
   }
   return {
     regularRemaining: Math.max(0, PAPER_TRADING_RULES.regularPortfolioReserve - invested),
+    squeezeRemaining: Math.max(0, PAPER_TRADING_RULES.squeezeBreakoutReserve - squeezeInvested),
     regularAvailableBalance: availableBalance
   };
 }

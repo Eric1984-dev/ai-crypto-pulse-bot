@@ -1,6 +1,6 @@
 # Strategy Research Register
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-16.
 
 This register lists every paper strategy that is active and every strategy idea that
 was tested and rejected. Check it before starting new strategy research. Do not re-test
@@ -26,8 +26,9 @@ A candidate is only implemented when it meets all of these criteria:
 
 ## Active strategies
 
-All three run in paper mode on the Raspberry Pi through the Risk Manager. They share the
-€1,500 entry budget (`PAPER_TRADING_RULES.regularPortfolioReserve`) and the global limits
+All four run in paper mode on the Raspberry Pi through the Risk Manager. The first three share the
+€1,500 entry budget (`PAPER_TRADING_RULES.regularPortfolioReserve`); Squeeze Breakout has its own
+€650 reserve, 6% positions and five slots. All follow the global limits
 in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 
 | Strategy | Version | Idea | Exits | Evidence (real-engine replay) | Report |
@@ -35,6 +36,7 @@ in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 | Crash Rebound 1h | `3.3.0-crash-rebound` | BTC at least 20% below its 72-hour high, then a green hourly close at least 3% above the crash low; buys the five strongest rebounders among 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop | 5 years: 35 trades, +€253.52, PF 2.43; 144 neighbouring variants all positive. Last 10 days: +€66.69 | [Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md) |
 | Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier; stands aside when more than four coins trigger at once | 6% target on a closed 15m candle, 48-hour time stop, 15% hard stop | 2026: 13 trades, +€123.53. 2025 (not used to choose rules): 27 trades, +€146.24 | [Deep Dip](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md) |
 | Trend Pullback 1h | `3.5.1-trend-pullback` | A coin that rose at least 8% in 7 days and trades above its daily EMA20 dips to hourly RSI ≤38; only while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop | 2026: 63 trades, +€176, PF 1.73. 2025: 66 trades, +€133, PF 1.48 | [Trend Pullback](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md), [3.5.1](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md) |
+| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC's last 7 daily candles within 6% and a daily close above the 5-day high; in the first hour it buys the 5 most-traded coins | 6% hard stop, 240-hour time stop | Added 2026-12-16 on a small, separate budget. Real-engine replay of all four: Y1 €675 (+€221 vs the three alone), Y2 €486 (+€57); research harness neighbours all positive both years. **Fails the top-trade rule in 2026** (without the best event −€62), so it stays small. | [Squeeze Breakout](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md) |
 
 The Deep Dip report file name carries the date 2026-12-15, but the strategy was added on
 2026-12-14.
@@ -170,7 +172,49 @@ qualified. Source:
 Re-test only if new data (another market regime) changes the picture. Lower costs alone
 do not help.
 
+### Last attempt: indicators and other ideas (2026-12-15)
+
+The operator asked for one last open-minded search, including the indicators traders use.
+Nothing qualified. Source:
+[last attempt research](reports/LAST_ATTEMPT_STRATEGY_RESEARCH_2026-12-15.md).
+
+| Idea | Result |
+|---|---|
+| RSI, MACD, Bollinger, Stochastic, Supertrend, DMI, EMA crosses on 1h and 4h bars | 0 settings positive in both years; typically −€300 to −€850 a year |
+| The same oscillators on 1d bars | 0 settings positive in both years |
+| EMA 50/200 golden cross, 1d | 1 of 6 positive in both years, about 3 trades a year |
+| Daily EMA cross (8/21, 9/21, 10/30, 12/26), standalone | positive in both years in a block of settings, but negative without the top 3 trades |
+| Daily EMA 9/21 as a fourth strategy, real engine, 2–3 slots | takes slots from Trend Pullback; 2026 delta −€550 to +€126 |
+| Daily EMA 9/21 as a fourth strategy, real engine, 1 slot | +€104 / +€215, neighbours mostly positive; fails the top-trade rule, drawdown 11–14%, about 1.5 trades a month |
+| Ridge-regression ranking model, trained on one year, tested on the other | −0.87% and −1.16% per trade out of sample |
+| Daily reversal / momentum baskets | 0 of 96 positive in both years |
+| BTC or ETH 50/50 rebalancing | follows the coin; −€13 to −€159 a year |
+| 1-minute pump signals, entry 1–5 minutes later | 0 of 105 positive after costs; +0.1% to +0.27% before costs |
+| USDC/EUR triangle on 9 coins | all 36 combinations lose |
+| LYNX / Interactive Brokers | about €6 minimum fee per order |
+
+Re-test the daily EMA 9/21 one-slot variant only with a new year of data, and only if the
+top-trade rule is still met there. Do not re-test the other rows unless fees fall below
+about 0.10% per side.
+
+### Extra strategy round (2026-12-16)
+
+Reports: [pattern families](reports/EXTRA_STRATEGY_PATTERN_RESEARCH_2026-12-16.md),
+[regime strategy](reports/REGIME_STRATEGY_RESEARCH_2026-12-16.md),
+[Squeeze Breakout](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md).
+
+| Idea | Result | Report |
+|---|---|---|
+| 17 pattern families F1–F17 (480+ configurations, costs included) | all rejected except F13 (BTC squeeze breakout, now active) | Pattern families |
+| Regime-gated Relief-Rally Laggard (BTC 6h ≥ +2%, coin 24h ≤ −6%, only in a crash regime like the last 30 days) | alone +€141 / +€140 in regime days, −€140 outside; real-engine portfolio: Y1 +€88, Y2 −€81, drawdown 14.6% | Regime strategy |
+| Squeeze Breakout sharing the €1,500 budget (3 or 5 slots) | crowds out Trend Pullback (€238 → €92 in Y1) | Squeeze Breakout |
+
 ## Lessons for the next research round
+
+- Research only on the **watched markets** (`AI_Crypto_Bot_Watched_Markets`, 144 with data).
+  Using all 388 EUR markets gave a wrong baseline (Y1 +€270 / Y2 −€121 against +€446 / +€574).
+- Judge a candidate by the portfolio delta of a combined real-engine replay, not by its own
+  per-signal mean: the laggard looked good alone and lost in the portfolio.
 
 - Validate with a replay of the real engine. The simplified model was too optimistic at
   lower Deep Dip thresholds and differed on Trend Pullback.
@@ -186,5 +230,8 @@ do not help.
 - A new strategy on the same crash moments as Deep Dip and Crash Rebound adds no
   trading days; it competes with them for slots and budget. Measure the portfolio delta,
   not the strategy's own P&L.
+- Classic indicators lose on intraday bars. On daily bars only trend-following (EMA cross)
+  makes money, and that money comes from a few big trends a year. Check the top-trade rule
+  before anything else.
 - Research scripts that reproduce the active strategies live in `research-engine/scripts/`
   (`crash-rebound/`, `deep-dip/`, `trend-pullback/`, `market-uptrend/`, `daytrade/`).

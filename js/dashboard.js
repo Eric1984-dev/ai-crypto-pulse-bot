@@ -502,6 +502,7 @@
     renderCrashReboundWatch(documentRef, view.crashReboundWatch);
     renderDeepDipWatch(documentRef, view.deepDipWatch);
     renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
+    renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
     const chart = renderPortfolioChart(
       documentRef,
       view.portfolioSnapshots || [],
@@ -1743,13 +1744,79 @@
     setWatchUpdated(documentRef, "pullback", data.evaluatedAt);
   }
 
+  // "How close is a buy?" for Squeeze Breakout: Bitcoin's 7-day range, whether it just broke
+  // above its 5-day high, and the most-traded coins that would be bought in that hour.
+  function renderSqueezeBreakoutWatch(documentRef, watch) {
+    const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE" };
+    const btc = data.btc && typeof data.btc === "object" ? data.btc : null;
+    const maxRange = Number.isFinite(data.maxRangePct) ? data.maxRangePct : 6;
+    const rangeDays = Number.isSafeInteger(data.rangeDays) ? data.rangeDays : 7;
+    const lookback = Number.isSafeInteger(data.breakoutLookbackDays) ? data.breakoutLookbackDays : 5;
+    const topMarkets = Number.isSafeInteger(data.topMarkets) ? data.topMarkets : 5;
+    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 5;
+    const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 6;
+    const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 240;
+    const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const btcKnown = Boolean(btc && btc.available);
+    const held = heldCount > 0
+      ? ` Holding ${heldCount} Squeeze Breakout ${heldCount === 1 ? "position" : "positions"}.`
+      : "";
+    let pill;
+    let progress = 0;
+    let summary;
+    if (!["WAITING", "CLOSE", "BUYING"].includes(data.status)) {
+      pill = "UNAVAILABLE";
+      summary = "No recent Squeeze Breakout analysis, so the distance to a buy is unknown.";
+    } else if (data.status === "BUYING") {
+      pill = "BUYING";
+      progress = 100;
+      summary = `Buying now: Bitcoin broke out of a ${rangeDays}-day range of ${formatWatchNumber(btc?.rangePct)}%.${held}`;
+    } else if (!btcKnown) {
+      pill = "UNAVAILABLE";
+      summary = "Bitcoin's daily candles are unavailable, so Squeeze Breakout does not buy.";
+    } else if (btc.squeezeActive) {
+      pill = "CLOSE";
+      progress = 60;
+      summary = `Bitcoin is squeezed: its ${rangeDays}-day range is ${formatWatchNumber(btc.rangePct)}% (limit ${formatWatchNumber(maxRange)}%). A daily close above ${formatWatchPrice(btc.priorHigh)} triggers a buy.${held}`;
+    } else {
+      pill = btc.rangePct !== null && btc.rangePct <= maxRange * 1.5 ? "WAITING" : "FAR";
+      progress = btc.rangePct > 0 ? Math.min(45, Math.round((45 * maxRange) / btc.rangePct)) : 0;
+      summary = `Bitcoin is not squeezed: its ${rangeDays}-day range is ${formatWatchNumber(btc.rangePct)}%, a breakout needs it within ${formatWatchNumber(maxRange)}%.${held}`;
+    }
+    setBuyWatchRow(documentRef, "squeeze", { progress, summary, pill });
+    const known = pill !== "UNAVAILABLE";
+    renderBuyWatchSteps(documentRef, "squeeze", [
+      [btcKnown ? btc.rangePct <= maxRange : null, btcKnown
+        ? `Tight range: Bitcoin's ${rangeDays}-day range is ${formatWatchNumber(btc.rangePct)}% (needs ${formatWatchNumber(maxRange)}% or less).`
+        : "Tight range: unknown."],
+      [btcKnown ? btc.eventToday === true : null, btcKnown
+        ? `Breakout: Bitcoin ${btc.eventToday ? "closed" : "has not closed"} above its ${lookback}-day high of ${formatWatchPrice(btc.priorHigh)}.`
+        : "Breakout: unknown."],
+      [btcKnown ? btc.windowOpen === true : null, btcKnown
+        ? `Buying window: only the first hour after the daily close${btc.windowOpen ? " (open now)." : "."}`
+        : "Buying window: unknown."],
+      [known ? heldCount < maxPositions : null, known
+        ? `A free Squeeze Breakout slot: ${heldCount} of ${maxPositions} positions in use.`
+        : `A free Squeeze Breakout slot (at most ${maxPositions} positions): unknown.`]
+    ]);
+    setBuyWatchText(documentRef, "data-buy-watch-rules", "squeeze",
+      `It buys the ${topMarkets} most-traded coins with a tight spread, using small positions from its own reserve. Exits: a time stop after ${Math.round(maxHold / 24)} days or the ${formatWatchNumber(hardStop)}% hard stop. A breakout is followed by a 7-day pause.${btc && btc.daysSinceEvent !== null ? ` Last breakout: ${btc.daysSinceEvent} days ago.` : ""}`);
+    renderBuyWatchCandidates(documentRef, "squeeze", candidates, (item) =>
+      `#${item.rank} · turnover €${formatWatchNumber((item.turnover24hEur || 0) / 1000000, 1)}M`);
+    setBuyWatchText(documentRef, "data-buy-watch-empty", "squeeze", !known
+      ? "No recent analysis."
+      : candidates.length > 0 ? "" : "No ranked coins in the latest analysis.");
+    setWatchUpdated(documentRef, "squeeze", data.evaluatedAt);
+  }
+
   // Shown only while the agent status is ERROR; it disappears as soon as a run succeeds.
   // Live data for the Agent Brain: each strategy's buy-watch progress and pill (as just
   // rendered in the buy watch), open positions, tracked markets and the emergency state.
   function buildBrainTelemetry(data, documentRef) {
     const view = data && typeof data === "object" ? data : {};
     const strategies = {};
-    for (const key of ["crash", "dip", "pullback"]) {
+    for (const key of ["crash", "dip", "pullback", "squeeze"]) {
       const row = documentRef.querySelector?.(`[data-buy-watch-row="${key}"]`);
       const pill = documentRef.querySelector?.(key === "crash"
         ? "[data-crash-watch-status]"
@@ -1769,7 +1836,7 @@
       })),
       trackedMarkets: view.watchedMarkets?.count ?? 0,
       emergencyState: view.emergencyState?.status ?? null,
-      lastAnalysisAt: [view.crashReboundWatch, view.deepDipWatch, view.trendPullbackWatch]
+      lastAnalysisAt: [view.crashReboundWatch, view.deepDipWatch, view.trendPullbackWatch, view.squeezeBreakoutWatch]
         .map((watch) => watch?.evaluatedAt)
         .filter((value) => typeof value === "string" && Number.isFinite(Date.parse(value)))
         .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
@@ -2613,6 +2680,7 @@
     renderCrashReboundWatch,
     renderDeepDipWatch,
     renderTrendPullbackWatch,
+    renderSqueezeBreakoutWatch,
     requestAgentStatus,
     requestArchiveHealth,
     renderArchiveHealth,

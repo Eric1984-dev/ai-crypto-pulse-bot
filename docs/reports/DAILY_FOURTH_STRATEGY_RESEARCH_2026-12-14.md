@@ -287,3 +287,8 @@ The operator adopted 15% and €1,500 on 2026-12-14.
 
 Lower costs, maker fills and a separate slot pool were tested and do not change the
 verdict.
+
+## Follow-up
+
+The last research round (indicators, ranking model, minute data, USDC triangle) is in
+[last attempt research](LAST_ATTEMPT_STRATEGY_RESEARCH_2026-12-15.md).

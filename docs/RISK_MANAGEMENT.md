@@ -2,7 +2,7 @@
 
 ## Current strategies
 
-Three paper strategies are active. All of them pass through the same Risk Manager in
+Four paper strategies are active. All of them pass through the same Risk Manager in
 `raspberry-pi/src/services/paper-trading-service.mjs`:
 
 | Strategy | Version | Hard stop (exit policy) | Max positions |
@@ -10,6 +10,9 @@ Three paper strategies are active. All of them pass through the same Risk Manage
 | Crash Rebound 1h | `3.3.0-crash-rebound` | 10% of cost basis | 5 |
 | Deep Dip 15m | `3.4.0-deep-dip` | 15% of cost basis | 4 |
 | Trend Pullback 1h | `3.5.1-trend-pullback` | 6% of cost basis | 5 |
+| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | 6% of cost basis | 5 (outside the regular 7) |
+
+Squeeze Breakout is the only strategy outside the shared €1,500 budget: positions are 6% of portfolio value (`squeezeBreakoutPositionFraction`), paid from its own €650 reserve (`squeezeBreakoutReserve`), at most 5 (`squeezeBreakoutMaxOpenPositions`) and they do not use the regular 7 slots. The global limit of 9 open positions, the cooldowns and the drawdown blocks still apply. Entry is allowed only in the first hour after the daily close of a BTC squeeze breakout, for the five markets with the highest 24-hour turnover. See [the research report](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md).
 
 Browser clients cannot write trades, positions, balances, or snapshots. The executor uses
 stored AI decisions and stored market data only.
@@ -180,7 +183,7 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
 - A portfolio cannot exceed nine open positions, seven strategy positions in total, or hold multiple open positions for the same market. A market already owned by another strategy is rejected with `MARKET_OCCUPIED_BY_OTHER_STRATEGY`.
-- Simultaneous signals are evaluated in strategy priority order: Crash Rebound, Deep Dip, Trend Pullback. Within a strategy, SELL comes before BUY and ranked BUYs by rank.
+- Simultaneous signals are evaluated in strategy priority order: Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout. Within a strategy, SELL comes before BUY and ranked BUYs by rank.
 - Buys are rejected when any open position lacks a fresh market snapshot, when the available balance cannot cover notional plus fees, or when an emergency/pause is active.
 - Trades are linked to the source AI decision and use a unique deterministic idempotency key. A retried decision cannot create another trade.
 - HOLD and WAIT decisions never create trades. SELL closes existing positions only; it cannot open a short position.

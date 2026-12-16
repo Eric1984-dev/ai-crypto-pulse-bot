@@ -1,5 +1,5 @@
 // Automatic position exits that run every runtime cycle, independent of strategy decisions.
-// Every active strategy (Crash Rebound, Deep Dip, Trend Pullback) keeps only a wide hard
+// Every active strategy (Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout) keeps only a wide hard
 // stop here; its trailing stop, target and time stop are strategy SELL decisions on closed
 // candles (paper-strategy-engine). The ATR trailing stop, partial profit take and the
 // Mean Reversion / Inventory Scalper exits belonged to retired strategies and were removed
@@ -17,10 +17,14 @@ export const DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS = 1500;
 const TREND_PULLBACK_STRATEGY_VERSION = "3.5.1-trend-pullback";
 // Trend Pullback: 4% trailing stop on closed hourly closes and a 144-hour time stop.
 export const TREND_PULLBACK_MAXIMUM_LOSS_BASIS_POINTS = 600;
+const SQUEEZE_BREAKOUT_STRATEGY_VERSION = "3.6.0-squeeze-breakout";
+// Squeeze Breakout: ten-day time stop on the strategy side; only the hard stop lives here.
+export const SQUEEZE_BREAKOUT_MAXIMUM_LOSS_BASIS_POINTS = 600;
 const HARD_STOP_BASIS_POINTS = new Map([
   [CRASH_REBOUND_STRATEGY_VERSION, CRASH_REBOUND_MAXIMUM_LOSS_BASIS_POINTS],
   [DEEP_DIP_STRATEGY_VERSION, DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS],
-  [TREND_PULLBACK_STRATEGY_VERSION, TREND_PULLBACK_MAXIMUM_LOSS_BASIS_POINTS]
+  [TREND_PULLBACK_STRATEGY_VERSION, TREND_PULLBACK_MAXIMUM_LOSS_BASIS_POINTS],
+  [SQUEEZE_BREAKOUT_STRATEGY_VERSION, SQUEEZE_BREAKOUT_MAXIMUM_LOSS_BASIS_POINTS]
 ]);
 
 export const POSITION_EXIT_POLICY = Object.freeze({

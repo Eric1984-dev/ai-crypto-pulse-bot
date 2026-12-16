@@ -1398,3 +1398,118 @@ test("Trend Pullback may hold five positions next to other strategies", async (t
     assert.equal(repository.auditAttempts[0].reasonCode, "STALE_DECISION");
   });
 });
+
+test("Squeeze Breakout trades small positions from its own budget and slots", async (t) => {
+  const SQ = "3.6.0-squeeze-breakout";
+  const squeezeDecision = (symbol) => makeDecision({
+    symbol,
+    strategy_name: "CryptoPulse Squeeze Breakout 1d",
+    strategy_version: SQ,
+    indicators: { rank: 1 }
+  });
+  const position = (symbol, index, version, amount = "1", entry = "10") => ({
+    id: `00000000-0000-4000-8000-${String(index + 120).padStart(12, "0")}`,
+    symbol,
+    amount,
+    entry_price: entry,
+    entry_cost_basis: String(Number(amount) * Number(entry)),
+    current_price: entry,
+    unrealized_pnl: "0",
+    high_water_price: entry,
+    trailing_stop_price: null,
+    strategy_version: version
+  });
+  // Seven regular positions: the regular slot limit is reached.
+  const regular = ["A1", "A2", "A3"].map((s, i) => position(`${s}-EUR`, i, "3.4.0-deep-dip"))
+    .concat(["B1", "B2", "B3"].map((s, i) => position(`${s}-EUR`, i + 4, "3.5.1-trend-pullback")))
+    .concat([position("C1-EUR", 8, "3.3.0-crash-rebound")]);
+  const allMarkets = async (_client, symbols) =>
+    symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+
+  await t.test("the regular strategies stop at seven open positions", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({
+        symbol: "ZZZ-EUR",
+        strategy_name: "CryptoPulse Crash Rebound 1h",
+        strategy_version: "3.3.0-crash-rebound",
+        indicators: { rank: 1 }
+      })],
+      listOpenPositions: async () => regular,
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_POSITION_LIMIT");
+  });
+
+  await t.test("a Squeeze Breakout buy still goes through, at 6% of the portfolio", async () => {
+    let quoteInput = null;
+    const repository = makeRepository({
+      listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
+      listOpenPositions: async () => regular,
+      listMarketData: allMarkets,
+      quoteBuy: async (_client, input) => {
+        quoteInput = input;
+        return { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
+      }
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+    assert.equal(quoteInput.maxNotional, "600.000000000000");
+  });
+
+  await t.test("its positions do not use the shared budget of the other strategies", async () => {
+    // 2 x 300 invested by Squeeze Breakout; the shared 1500 budget is still untouched.
+    const squeezeHeld = [position("S1-EUR", 20, SQ, "30", "10"), position("S2-EUR", 21, SQ, "30", "10")];
+    let quoteInput = null;
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({ symbol: "ZZZ-EUR", indicators: { rank: 1 } })],
+      listOpenPositions: async () => squeezeHeld,
+      listMarketData: allMarkets,
+      quoteBuy: async (_client, input) => {
+        quoteInput = input;
+        return { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
+      }
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+    // 15% of the portfolio is 1500; the untouched shared budget caps it at 1500 / 1.0025.
+    assert.equal(quoteInput.maxNotional, "1496.259351620948");
+  });
+
+  await t.test("it stops at its own 650 euro budget", async () => {
+    const squeezeHeld = [position("S1-EUR", 30, SQ, "65", "10")];
+    const repository = makeRepository({
+      listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
+      listOpenPositions: async () => squeezeHeld,
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
+  });
+
+  await t.test("it holds at most five positions", async () => {
+    const five = ["S1", "S2", "S3", "S4", "S5"].map((s, i) => position(`${s}-EUR`, i + 40, SQ, "1", "10"));
+    const repository = makeRepository({
+      listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
+      listOpenPositions: async () => five,
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+  });
+
+  await t.test("the portfolio-wide maximum of nine open positions still applies", async () => {
+    const nine = regular.concat(["S1", "S2"].map((s, i) => position(`${s}-EUR`, i + 50, SQ, "1", "10")));
+    const repository = makeRepository({
+      listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
+      listOpenPositions: async () => nine,
+      listMarketData: allMarkets
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "MAX_OPEN_POSITIONS");
+  });
+});

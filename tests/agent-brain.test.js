@@ -62,7 +62,7 @@ test("Agent Status maps known and unknown states; only running states animate", 
   assert.equal(agentBrain.mapEmergencyState("bogus").state, "UNKNOWN");
 });
 
-test("the cortex is a self-contained vector SVG with core, three strategy lobes and a market ring", () => {
+test("the cortex is a self-contained vector SVG with core, four strategy lobes and a market ring", () => {
   const { html } = render("ANALYZING");
   assert.match(html, /<svg class="agent-circuit-art brain-cortex brain-cortex--analyzing brain-emergency--normal" viewBox="0 0 1000 1000"/);
   assert.doesNotMatch(html, /<image\b|\.png/);
@@ -72,7 +72,7 @@ test("the cortex is a self-contained vector SVG with core, three strategy lobes 
     assert.match(html, new RegExp(`brain-lobe--${lobe.key} `));
     assert.ok(html.includes(lobe.label));
   }
-  assert.equal(agentBrain.strategyLobes.length, 3);
+  assert.equal(agentBrain.strategyLobes.length, 4);
   assert.equal((html.match(/class="brain-market-tick/g) || []).length, 156);
   assert.match(html, />156 MARKETS</);
   assert.ok(agentBrain.signalRoutes.length >= 20);

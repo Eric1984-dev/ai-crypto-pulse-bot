@@ -884,7 +884,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.doesNotMatch(html, /Mean Reversion 15m/);
   assert.match(html, /<script src="\/js\/plain-language\.js" defer><\/script>/);
   assert.match(strategyOverview[1], /class="dashboard-list strategy-list"/);
-  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 3);
+  assert.equal([...strategyOverview[1].matchAll(/class="strategy-item /g)].length, 4);
   assert.match(strategyOverview[1], /strategy-item-crash/);
   assert.match(strategyOverview[1], /strategy-item-dip/);
   assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
@@ -896,7 +896,7 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
-  assert.match(strategyOverview[1], /Crash Rebound, Deep Dip and Trend Pullback are the only strategies that open new paper positions/);
+  assert.match(strategyOverview[1], /Crash Rebound, Deep Dip, Trend Pullback and Squeeze Breakout are the only strategies that open new paper positions/);
   assert.match(styles, /\.strategy-item-dip\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-pullback\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
   assert.match(styles, /\.strategy-item-crash\s*\{\s*--strategy-color:\s*#[0-9a-f]{6};\s*\}/i);
@@ -1948,7 +1948,7 @@ test("dashboard summarizes trading status, results, and refusals in plain langua
   const bullets = elements.get("[data-glance-trading-items]")[0];
   assert.equal(bullets.hidden, false);
   assert.deepEqual(bullets.children.map((item) => item.children[0].textContent),
-    ["Trend Pullback", "Deep Dip", "Crash Rebound"]);
+    ["Trend Pullback", "Deep Dip", "Crash Rebound", "Squeeze Breakout"]);
   assert.match(bullets.children[0].textContent,
     /^Trend Pullback buys a short dip .* only while Bitcoin trends up\. On hold now: Bitcoin is below its 6-day average\.$/);
   assert.match(bullets.children[1].textContent, /^Deep Dip buys a coin that falls at least 18% within 12 hours\.$/);
@@ -1972,7 +1972,7 @@ test("dashboard glance reports emergency, stopped, unknown, and empty states hon
 
   dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
   assert.match(text("glanceTradingStatus"), /^Yes, active\./);
-  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 3);
+  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 4);
   assert.doesNotMatch(elements.get("[data-glance-trading-items]")[0].textContent, /On hold now/);
   assert.equal(text("glanceMarketTrend"), "Not available yet");
   assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
@@ -2281,7 +2281,8 @@ test("brain telemetry uses buy-watch rows, open positions and the newest analysi
   assert.deepEqual(telemetry.strategies, {
     crash: { progress: 12, pill: "WAITING" },
     dip: { progress: 80, pill: "CLOSE" },
-    pullback: { progress: 0, pill: "NO DATA" }
+    pullback: { progress: 0, pill: "NO DATA" },
+    squeeze: { progress: 0, pill: "NO DATA" }
   });
   assert.equal(telemetry.positions[0].strategyVersion, "3.5.1-trend-pullback");
   assert.ok(Math.abs(telemetry.positions[0].pnlPercent - 10) < 1e-9);

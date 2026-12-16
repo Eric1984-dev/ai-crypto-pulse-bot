@@ -2,12 +2,18 @@
 
 ## Unreleased
 
+- Squeeze Breakout 1d (`3.6.0-squeeze-breakout`) is the fourth paper strategy. After 17 pattern families and a regime-gated candidate were tested and rejected, one idea survived: when Bitcoin trades in a tight 7-day range (at most 6%) and closes above its 5-day high, it buys the five most-traded coins in the first hour.
+  - Small and separate: 6% positions, its own €650 reserve, five slots outside the regular seven, 6% hard stop, 10-day time stop. The global limit of nine open positions and the drawdown blocks still apply.
+  - Replay with the real engine for all four strategies: €675 (2025, +€221 against €454 without it) and €486 (2026, +€57 against €429), positive in every neighbouring setting of the research harness. It fails the "not dependent on top trades" rule in 2026 (one breakout earned +€174), which is why it stays small. See `docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md`.
+  - Dashboard: buy-watch row and details, strategy list, a fourth Agent Brain lobe and plain-language texts. New API fields `squeezeBreakoutWatch` and `strategyAllocations.squeezeBreakout`. No migration. The Raspberry Pi needs a pull and a runtime restart.
+- Research documented without code change: the 17 pattern families and the regime-gated "Relief-Rally Laggard" were rejected (`EXTRA_STRATEGY_PATTERN_RESEARCH_2026-12-16.md`, `REGIME_STRATEGY_RESEARCH_2026-12-16.md`).
 - Risk Manager: positions are 15% of portfolio value (was 10%), and all strategies together may hold €1,500 of open entry value (was €1,100). The operator decided this on 2026-12-14.
   - In the real-engine replay the trades are the same (93 in 2025, 81 in 2026).
   - Profit rises from +€295.90 to +€446.37 (2025) and from +€424.13 to +€574.48 (2026).
   - The largest drawdown rises from 4.3% to 6.4% (2025) and from 6.3% to 9.0% (2026).
   - A 20% position size was rejected: only +€15 more in 2026, for a 10.9% drawdown.
   - The daily (5%) and portfolio (15%) drawdown stops are unchanged.
+- Last research round for an extra strategy: none qualifies, so nothing is added and no migration is needed. It tested 14 classic indicators (RSI, MACD, Bollinger, Stochastic, Supertrend, DMI, EMA crosses) on 1h, 4h and 1d bars, a machine-learning ranking model, daily reversal and momentum baskets, BTC/ETH rebalancing, 1-minute pump signals and a USDC/EUR triangle. The closest candidate is a daily EMA 9/21 crossover with one slot. In the real-engine replay it added +€104 (2025) and +€215 (2026), but without its three best trades it loses, it raises the largest drawdown to 11–14%, and it trades about 1.5 times a month. See `docs/reports/LAST_ATTEMPT_STRATEGY_RESEARCH_2026-12-15.md`.
 - Research for a fourth strategy that trades nearly every day found none that qualifies. It tested oversold rebounds, limit-order execution, lower costs, the listing effect, top gainers and early pump signals. See `docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md`.
 
 - Agent Brain: while candles load, the rim label "LOADING CANDLES" is larger, in the status color with a glow and a slow pulse, on a wider arc. The strategy names in the brain use the same colors as their buy-watch descriptions (Crash Rebound orange, Deep Dip blue, Trend Pullback purple).

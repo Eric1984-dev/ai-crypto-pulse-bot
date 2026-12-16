@@ -35,7 +35,7 @@ The Pi runtime is the sole application API and validates the session, request, a
 The analysis-export manifest's `riskSettings.strategyAllocations` reports the
 shared €1,500/seven-position budget of the active strategies as
 `regularStrategies` {`portfolioReserveEuro`, `maxOpenPositions`}, plus the
-per-strategy position caps `crashRebound`, `deepDip` and `trendPullback`
+per-strategy position caps `crashRebound`, `deepDip` and `trendPullback`, plus `squeezeBreakout` {`maxOpenPositions`, `portfolioReserveEuro`, `positionSizeFraction`} (its own €650 reserve, outside the shared budget). `GET /api/v1/dashboard-data` also returns `squeezeBreakoutWatch` (BTC range, breakout state, ranked markets, held count) next to `trendPullbackWatch`
 {`maxOpenPositions`}. The `meanReversion` block was removed with the retired
 strategy code on 2026-12-14. All entries and automatic exits use the 0.25%
 fee and 0.10% slippage model.

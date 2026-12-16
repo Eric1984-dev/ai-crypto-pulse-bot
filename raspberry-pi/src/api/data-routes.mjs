@@ -36,10 +36,12 @@ import {
   CRASH_REBOUND_RULES,
   CRASH_REBOUND_STRATEGY_VERSION,
   DEEP_DIP_STRATEGY_VERSION,
+  SQUEEZE_BREAKOUT_STRATEGY_VERSION,
   TREND_PULLBACK_STRATEGY_VERSION
 } from "../services/paper-strategy-engine.mjs";
 import {
   buildDeepDipWatch,
+  buildSqueezeBreakoutWatch,
   buildTrendPullbackWatch,
   STRATEGY_WATCH_MAX_AGE_MS
 } from "../services/strategy-watch.mjs";
@@ -499,11 +501,13 @@ export function registerDataRoutes(router, repositories, {
       logger,
       context.requestId
     );
-    const [deepDipWatch, trendPullbackWatch] = await Promise.all([
+    const [deepDipWatch, trendPullbackWatch, squeezeBreakoutWatch] = await Promise.all([
       readStrategyWatch(repositories.aiDecisions, DEEP_DIP_STRATEGY_VERSION,
         buildDeepDipWatch, Date.parse(generatedAt), logger, context.requestId),
       readStrategyWatch(repositories.aiDecisions, TREND_PULLBACK_STRATEGY_VERSION,
-        buildTrendPullbackWatch, Date.parse(generatedAt), logger, context.requestId)
+        buildTrendPullbackWatch, Date.parse(generatedAt), logger, context.requestId),
+      readStrategyWatch(repositories.aiDecisions, SQUEEZE_BREAKOUT_STRATEGY_VERSION,
+        buildSqueezeBreakoutWatch, Date.parse(generatedAt), logger, context.requestId)
     ]);
     let shadowExitScenarios = { status: "UNAVAILABLE", positions: [] };
     try {
@@ -532,6 +536,7 @@ export function registerDataRoutes(router, repositories, {
         crashReboundWatch,
         deepDipWatch,
         trendPullbackWatch,
+        squeezeBreakoutWatch,
         recentTrades: accountData.recentTrades,
         latestRejectedTrade: accountData.latestRejectedTrade ?? null,
         tradingRegime: accountData.tradingRegime ?? null,
@@ -763,7 +768,12 @@ function getPaperTradingRiskSettings() {
       },
       crashRebound: { maxOpenPositions: PAPER_TRADING_RULES.crashReboundMaxOpenPositions },
       deepDip: { maxOpenPositions: PAPER_TRADING_RULES.deepDipMaxOpenPositions },
-      trendPullback: { maxOpenPositions: PAPER_TRADING_RULES.trendPullbackMaxOpenPositions }
+      trendPullback: { maxOpenPositions: PAPER_TRADING_RULES.trendPullbackMaxOpenPositions },
+      squeezeBreakout: {
+        maxOpenPositions: PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions,
+        portfolioReserveEuro: PAPER_TRADING_RULES.squeezeBreakoutReserve,
+        positionSizeFraction: PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
+      }
     },
     dailyDrawdownFraction: PAPER_TRADING_RULES.dailyDrawdownFraction,
     maxPortfolioDrawdownFraction: PAPER_TRADING_RULES.maxPortfolioDrawdownFraction,
