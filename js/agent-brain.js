@@ -386,7 +386,7 @@
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
         ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
-        <text x="${CENTER}" y="80" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
+        <text x="${CENTER}" y="72" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
   }
 
