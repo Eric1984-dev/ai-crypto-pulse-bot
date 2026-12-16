@@ -497,7 +497,7 @@
     return path.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (match, x, y) => `${-Number(x)},${y}`);
   }
 
-  // The two hemispheres in the middle of the cortex: the left in the status colour, the right in
+  // The two hemispheres inside the core ring (they stay within CORE_RADIUS): the left in the status colour, the right in
   // its tint (both from the dashboard palette), each with its folds.
   function createMind() {
     const half = (side, mirror) => {
@@ -506,7 +506,7 @@
         .map((path) => `<path d="${path}" class="brain-mind-fold"/>`).join("");
       return `<g class="brain-mind-half brain-mind-half--${side}"><path d="${outline}" class="brain-mind-outline"/>${folds}</g>`;
     };
-    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER}) scale(1.72)" aria-hidden="true">${half("left", false)}${half("right", true)}</g>`;
+    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER}) scale(1.12)" aria-hidden="true">${half("left", false)}${half("right", true)}</g>`;
   }
 
   // A ring that links the five lobes to each other, with a junction between each pair.
