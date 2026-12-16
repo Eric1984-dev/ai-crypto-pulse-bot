@@ -70,6 +70,41 @@ export function createAnthropicProvider({ apiKey, model, timeoutMs, maxOutputTok
   });
 }
 
+// Reads the CLI's stream-json output: one JSON object per line. The "result" line holds the answer
+// and token usage; "rate_limit_event" lines report how much of the subscription's 5-hour and
+// 7-day windows is used (utilization 0..1). Unknown lines are ignored.
+export function parseCliStream(text) {
+  let body = null;
+  let planUsage = null;
+  for (const line of String(text).split("\n")) {
+    if (!line.trim().startsWith("{")) {
+      continue;
+    }
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event?.type === "result") {
+      body = event;
+    } else if (event?.type === "rate_limit_event") {
+      const windows = event.rate_limit_info?.unifiedWindows;
+      const pick = (window) => Number.isFinite(window?.utilization) && window.utilization >= 0
+        ? Object.freeze({
+          utilization: Math.min(1, window.utilization),
+          resetsAtMs: Number.isFinite(window.resetsAt) ? window.resetsAt * 1000 : null
+        }) : null;
+      const fiveHour = pick(windows?.five_hour);
+      const sevenDay = pick(windows?.seven_day);
+      if (fiveHour || sevenDay) {
+        planUsage = Object.freeze({ fiveHour, sevenDay });
+      }
+    }
+  }
+  return { body, planUsage };
+}
+
 // Uses the locally installed, already logged-in Claude Code CLI (`claude -p`). It draws on the
 // operator's own Claude plan instead of API credits. Not exercised against a real CLI in tests.
 export function createClaudeCliProvider({ command = "claude", model, timeoutMs, spawnImpl = spawn, env = process.env }) {
@@ -85,7 +120,7 @@ export function createClaudeCliProvider({ command = "claude", model, timeoutMs, 
           const childEnv = { ...env };
           delete childEnv.ANTHROPIC_API_KEY;
           child = spawnImpl(command, [
-            "-p", "--output-format", "json", "--model", model,
+            "-p", "--output-format", "stream-json", "--verbose", "--model", model,
             "--tools", "", "--no-session-persistence", "--disable-slash-commands",
             "--strict-mcp-config", "--append-system-prompt", system
           ], { env: childEnv, stdio: ["pipe", "pipe", "ignore"] });
@@ -121,8 +156,8 @@ export function createClaudeCliProvider({ command = "claude", model, timeoutMs, 
             return;
           }
           try {
-            const body = JSON.parse(out);
-            if (typeof body.result !== "string" || body.is_error === true) {
+            const { body, planUsage } = parseCliStream(out);
+            if (!body || typeof body.result !== "string" || body.is_error === true) {
               throw new Error("bad");
             }
             const usage = body.usage ?? {};
@@ -131,7 +166,8 @@ export function createClaudeCliProvider({ command = "claude", model, timeoutMs, 
               inputTokens: (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
                 + (usage.cache_read_input_tokens ?? 0),
               outputTokens: usage.output_tokens ?? 0,
-              reportedCostUsd: Number.isFinite(body.total_cost_usd) ? body.total_cost_usd : null
+              reportedCostUsd: Number.isFinite(body.total_cost_usd) ? body.total_cost_usd : null,
+              planUsage
             }));
           } catch {
             finish(reject, new AiTraderProviderError("AI_TRADER_PROVIDER_RESPONSE_INVALID",

@@ -1982,6 +1982,24 @@
     set('[data-ai-kpi="tokens"]', known ? `${formatTokens(tokens)} / ${maxTokens ? formatTokens(maxTokens) : "?"}` : "—");
     setAiMeter(documentRef, "calls", calls, maxCalls);
     setAiMeter(documentRef, "tokens", tokens, maxTokens);
+    // The real subscription usage, as the Claude CLI reports it at each request (all use of the plan).
+    const plan = data.planUsage && typeof data.planUsage === "object" ? data.planUsage : null;
+    for (const [key, field] of [["plan5", "fiveHour"], ["plan7", "sevenDay"]]) {
+      const window = plan && plan[field] && typeof plan[field] === "object" ? plan[field] : null;
+      const percent = window ? Math.max(0, Math.min(100, Number(window.percent) || 0)) : 0;
+      set(`[data-ai-kpi="${key}"]`, window ? `${percent}%` : "—");
+      set(`[data-ai-kpi-note="${key}"]`, window
+        ? (window.stale ? "window has reset; measured again at the next request"
+          : `all plan use, incl. chat · resets ${describeFuture(window.resetsAt)}`)
+        : data.provider === "claude-cli" ? "measured at the next request" : "only with the claude-cli provider");
+      setAiMeter(documentRef, key, percent, 100);
+    }
+    if (plan && Number(data.planStopPercent) > 0) {
+      const near = ["fiveHour", "sevenDay"].some((field) => plan[field] && !plan[field].stale && plan[field].percent >= data.planStopPercent);
+      if (near) {
+        set("[data-ai-panel-summary]", `Paused: your subscription is at least ${data.planStopPercent}% used, so the AI asks nothing until the window resets.`);
+      }
+    }
     const cost = Number(today.costUsd) || 0;
     set('[data-ai-kpi="cost"]', known ? (cost > 0 ? `≈ $${cost.toFixed(2)}` : "—") : "—");
     set('[data-ai-kpi-note="cost"]', data.provider === "claude-cli"

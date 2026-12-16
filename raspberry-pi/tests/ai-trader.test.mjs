@@ -307,6 +307,13 @@ test("cadence: scan hourly, review sooner with open positions, volatility trigge
   assert.equal(decide({ usage: { ...idle, inputTokens: 390_000, outputTokens: 20_000 } }).reason, "DAILY_TOKEN_LIMIT");
   const priced = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_MAX_COST_USD_PER_DAY: "1" });
   assert.equal(decide({ config: priced, usage: { ...idle, costUsd: 1.2 } }).reason, "DAILY_COST_LIMIT");
+  // The subscription guard: a nearly full 5-hour or 7-day window stops new requests until it resets.
+  const nowMs = NOW.getTime();
+  const full = { fiveHour: { utilization: 0.93, resetsAtMs: nowMs + 3600_000 }, sevenDay: { utilization: 0.2, resetsAtMs: nowMs + 86_400_000 } };
+  assert.equal(decide({ planUsage: full }).reason, "PLAN_LIMIT_NEAR");
+  assert.equal(decide({ planUsage: { ...full, fiveHour: { utilization: 0.93, resetsAtMs: nowMs - 1000 } } }).trigger, "FIRST");
+  assert.equal(decide({ planUsage: { ...full, fiveHour: { utilization: 0.5, resetsAtMs: nowMs + 3600_000 } } }).trigger, "FIRST");
+  assert.equal(decide({ config: { ...CONFIG, planStopPercent: 0 }, planUsage: full }).trigger, "FIRST");
 });
 
 test("no new entries while paused or full, but open positions are still reviewed", () => {
@@ -355,7 +362,13 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
     child.stdin = { end: () => setImmediate(() => {
-      child.stdout.emit("data", JSON.stringify({ result: "{}", usage: { input_tokens: 10, output_tokens: 4 }, total_cost_usd: 0.01 }));
+      child.stdout.emit("data", [
+        JSON.stringify({ type: "system", subtype: "init" }),
+        JSON.stringify({ type: "rate_limit_event", rate_limit_info: { unifiedWindows: {
+          five_hour: { utilization: 0.44, resetsAt: 1797422400 }, seven_day: { utilization: 0.6, resetsAt: 1797584400 } } } }),
+        "not json at all",
+        JSON.stringify({ type: "result", result: "{}", usage: { input_tokens: 10, output_tokens: 4 }, total_cost_usd: 0.01 })
+      ].join("\n"));
       child.emit("close", 0);
     }) };
     return child;
@@ -367,13 +380,16 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
   const result = await provider.complete({ system: "s", user: "u" });
   assert.deepEqual([result.text, result.inputTokens, result.outputTokens, result.reportedCostUsd], ["{}", 10, 4, 0.01]);
   assert.ok(spawned.args.includes("--tools") && spawned.args.includes("--no-session-persistence"));
+  assert.ok(spawned.args.includes("stream-json") && spawned.args.includes("--verbose"));
+  assert.deepEqual([result.planUsage.fiveHour.utilization, result.planUsage.sevenDay.utilization], [0.44, 0.6]);
+  assert.equal(result.planUsage.fiveHour.resetsAtMs, 1797422400000);
   assert.equal(spawned.options.env.ANTHROPIC_API_KEY, undefined);
   assert.equal(spawned.options.env.HOME, "/home/x");
 });
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
@@ -390,7 +406,7 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
         throw Object.assign(new Error("x"), { code: "AI_TRADER_PROVIDER_TIMEOUT" });
       }
       return { text: text ?? JSON.stringify({ market_view: "calm", actions: [buy()], next_review_minutes: 60 }),
-        inputTokens: 2000, outputTokens: 400, reportedCostUsd: null };
+        inputTokens: 2000, outputTokens: 400, reportedCostUsd: null, planUsage: plan };
     } }),
     market: {
       readQuotes: async () => [quote("BTC-EUR"), quote("AAA-EUR")],
@@ -506,6 +522,20 @@ test("the service honours a lower dashboard call limit and reports usage, histor
   assert.equal(status.settings.source, "dashboard");
   assert.deepEqual(status.daily, [{ day: "2026-12-16", calls: 8, tokens: 90000, costUsd: 0 }]);
   assert.equal(fixture.calls(), 0);
+});
+
+test("the status reports the subscription usage measured at the last request", async () => {
+  const nowMs = NOW.getTime();
+  const plan = { fiveHour: { utilization: 0.44, resetsAtMs: nowMs + 3600_000 }, sevenDay: { utilization: 0.6, resetsAtMs: nowMs - 1000 } };
+  const fixture = serviceFixture({ plan });
+  assert.equal((await fixture.service.readStatus()).planUsage, null);
+  await fixture.service.tick();
+  const status = await fixture.service.readStatus();
+  assert.equal(status.planUsage.fiveHour.percent, 44);
+  assert.equal(status.planUsage.fiveHour.stale, false);
+  // A window whose reset time has passed is shown as 0% and flagged stale.
+  assert.deepEqual([status.planUsage.sevenDay.percent, status.planUsage.sevenDay.stale], [0, true]);
+  assert.equal(status.planStopPercent, 90);
 });
 
 test("saving limits merges with the current ones and stores who changed them", async () => {

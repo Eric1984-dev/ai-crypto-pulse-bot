@@ -58,7 +58,9 @@ export function readAiTraderConfig(env = process.env) {
     priceOutputPerMtok: readNumber(env.AI_TRADER_PRICE_OUTPUT_PER_MTOK, 0, { min: 0, max: 1000 }),
     scanIntervalMinutes: readNumber(env.AI_TRADER_SCAN_INTERVAL_MINUTES, 60, { min: 15, max: 720 }),
     reviewIntervalMinutes: readNumber(env.AI_TRADER_REVIEW_INTERVAL_MINUTES, 45, { min: 15, max: 720 }),
-    timeoutMs: readNumber(env.AI_TRADER_TIMEOUT_SECONDS, 120, { min: 10, max: 600 })
+    timeoutMs: readNumber(env.AI_TRADER_TIMEOUT_SECONDS, 120, { min: 10, max: 600 }),
+    // claude-cli only: stop asking when the plan's 5-hour or 7-day window is this full (0 = never).
+    planStopPercent: readNumber(env.AI_TRADER_PLAN_STOP_PERCENT, 90, { min: 0, max: 100 })
   };
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
     return disabled("An AI_TRADER_* setting is invalid");
@@ -85,15 +87,25 @@ export function describeAiTraderConfig(config) {
     maxTokensPerDay: config.maxTokensPerDay ?? null,
     maxCostUsdPerDay: config.maxCostUsdPerDay ?? null,
     scanIntervalMinutes: config.scanIntervalMinutes ?? null,
-    reviewIntervalMinutes: config.reviewIntervalMinutes ?? null
+    reviewIntervalMinutes: config.reviewIntervalMinutes ?? null,
+    planStopPercent: config.planStopPercent ?? null
   });
 }
 
 const startOfUtcDay = (now) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
+// True when a subscription window that has not reset yet is at least stopPercent full.
+export function planIsNearLimit(planUsage, now, stopPercent) {
+  return ["fiveHour", "sevenDay"].some((key) => {
+    const window = planUsage?.[key];
+    return window && window.utilization * 100 >= stopPercent
+      && (window.resetsAtMs === null || window.resetsAtMs > now.getTime());
+  });
+}
+
 // Decides whether a model call is due. Pure; every skip has a code so it can be shown and logged.
 export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, agentStatus, emergencyStatus,
-  openAiPositions, slotsFree, btcMove1hPercent }) {
+  openAiPositions, slotsFree, btcMove1hPercent, planUsage = null }) {
   if (!config.enabled) {
     return { run: false, reason: "DISABLED_BY_CONFIG" };
   }
@@ -115,6 +127,9 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
   }
   if (config.maxCostUsdPerDay > 0 && usage.costUsd >= config.maxCostUsdPerDay) {
     return { run: false, reason: "DAILY_COST_LIMIT" };
+  }
+  if (config.planStopPercent > 0 && planIsNearLimit(planUsage, now, config.planStopPercent)) {
+    return { run: false, reason: "PLAN_LIMIT_NEAR" };
   }
   if (!lastRun) {
     return { run: true, trigger: "FIRST", entriesAllowed };
@@ -150,7 +165,7 @@ export function createAiTraderService({
         ? createAnthropicProvider({ apiKey: config.apiKey, model: config.model, timeoutMs: config.timeoutMs })
         : createClaudeCliProvider({ command: config.cliCommand, model: config.model, timeoutMs: config.timeoutMs });
   const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
-  const state = { thinking: false, lastSkipReason: null, lastCheckAt: null };
+  const state = { thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   const log = (level, event, extra = {}) => logger?.[level]?.(JSON.stringify({
     event, component: "ai-trader", ...extra
@@ -207,7 +222,7 @@ export function createAiTraderService({
         : decideAiTraderRun({
           config: effective, now: current, lastRun: runs[0] ?? null, usage, switchEnabled,
           agentStatus: status?.status, emergencyStatus: emergency,
-          openAiPositions: aiPositions.length, slotsFree, btcMove1hPercent: btcMove
+          openAiPositions: aiPositions.length, slotsFree, btcMove1hPercent: btcMove, planUsage: state.planUsage
         });
       if (!decision.run) {
         state.lastSkipReason = decision.reason;
@@ -252,6 +267,10 @@ export function createAiTraderService({
       run.inputTokens = reply.inputTokens;
       run.outputTokens = reply.outputTokens;
       run.costUsd = computeCostUsd(reply, prices);
+      if (reply.planUsage) {
+        state.planUsage = reply.planUsage;
+        state.planObservedAt = now().toISOString();
+      }
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
         plans: data.plans, entryPrices, entriesAllowed: allowEntries, slotsFree, now: data.current,
@@ -279,6 +298,19 @@ export function createAiTraderService({
     });
     return { ran: true, status: run.status, signals: signals.length };
   }
+
+  // A window whose reset time has passed is shown as 0%: the real figure is unknown until the next request.
+  const planWindow = (window, current) => {
+    if (!window) {
+      return null;
+    }
+    const expired = window.resetsAtMs !== null && window.resetsAtMs <= current.getTime();
+    return {
+      percent: expired ? 0 : Math.round(window.utilization * 100),
+      resetsAt: window.resetsAtMs === null ? null : new Date(window.resetsAtMs).toISOString(),
+      stale: expired
+    };
+  };
 
   // Compact status for the dashboard and the Agent Brain. No secrets, no prompt text.
   async function readStatus() {
@@ -328,6 +360,13 @@ export function createAiTraderService({
       nextDueAt,
       thinking: state.thinking,
       lastSkipReason: state.lastSkipReason,
+      // Measured by the CLI at the last request (claude-cli only); null until the first request
+      // after a restart and always null for the API provider.
+      planUsage: state.planUsage ? {
+        fiveHour: planWindow(state.planUsage.fiveHour, current),
+        sevenDay: planWindow(state.planUsage.sevenDay, current),
+        observedAt: state.planObservedAt
+      } : null,
       lastCheckAt: state.lastCheckAt,
       today: usage,
       lastRun,

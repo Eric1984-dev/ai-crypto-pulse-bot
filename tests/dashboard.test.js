@@ -2399,6 +2399,27 @@ test("the AI row shows how close the followed markets are to a buy, like the oth
   assert.match(list.children[0].children[1].textContent, /60% to a buy · waiting for: a pullback to the 4h EMA/);
 });
 
+test("the AI panel shows the real subscription usage reported by the CLI", () => {
+  const documentRef = createAiWatchDocument();
+  dashboard.renderAiTraderPanel(documentRef, {
+    enabled: true, provider: "claude-cli", model: "m", maxCallsPerDay: 12, scanIntervalMinutes: 60, reviewIntervalMinutes: 45,
+    planStopPercent: 90,
+    planUsage: {
+      fiveHour: { percent: 93, resetsAt: new Date(Date.now() + 2 * 3600_000).toISOString(), stale: false },
+      sevenDay: { percent: 60, resetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), stale: false }
+    }
+  }, []);
+  assert.equal(documentRef.nodes.get('[data-ai-kpi="plan5"]').textContent, "93%");
+  assert.equal(documentRef.nodes.get('[data-ai-kpi="plan7"]').textContent, "60%");
+  assert.equal(documentRef.nodes.get('[data-ai-meter="plan5"]').dataset.level, "high");
+  assert.match(documentRef.nodes.get('[data-ai-kpi-note="plan5"]').textContent, /resets in ~2 h/);
+  assert.match(documentRef.nodes.get("[data-ai-panel-summary]").textContent, /Paused: your subscription is at least 90% used/);
+  const none = createAiWatchDocument();
+  dashboard.renderAiTraderPanel(none, { enabled: true, provider: "claude-cli", model: "m" }, []);
+  assert.equal(none.nodes.get('[data-ai-kpi="plan5"]').textContent, "—");
+  assert.match(none.nodes.get('[data-ai-kpi-note="plan5"]').textContent, /measured at the next request/);
+});
+
 test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
   const documentRef = createAiWatchDocument();
   dashboard.applyStrategySwitches(documentRef, [{ key: "ai-trader", name: "AI Trader", enabled: false }]);
