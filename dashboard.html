@@ -195,13 +195,13 @@
         </details>
       </section>
 
-      <section class="dashboard-section dashboard-glance" aria-labelledby="glance-heading">
-        <div class="section-heading">
+      <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
+        <summary class="panel-heading">
           <div>
             <p class="eyebrow">Right now</p>
             <h2 id="glance-heading">At a glance</h2>
           </div>
-        </div>
+        </summary>
         <dl class="glance-list">
           <div class="glance-wide">
             <dt>Is the bot trading?</dt>
@@ -236,7 +236,7 @@
           </div>
         </dl>
         <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
-      </section>
+      </details>
 
       <section class="dashboard-section dashboard-activity" aria-label="Recent system activity">
         <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">

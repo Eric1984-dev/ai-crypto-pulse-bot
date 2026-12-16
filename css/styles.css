@@ -1462,13 +1462,65 @@ a:focus-visible {
 
 .brain-core-axon {
   stroke: var(--status-color);
-  stroke-opacity: 0.22;
-  stroke-width: 1.5;
+  stroke-opacity: 0.3;
+  stroke-width: 1.2;
 }
 
 .brain-core-neuron {
+  fill: #ffffff;
+  opacity: 0.8;
+  filter: drop-shadow(0 0 4px var(--status-color));
+}
+
+/* Modern "glass" look: a soft highlight over the core and a brain drawn in light. */
+.brain-core-gloss {
+  pointer-events: none;
+}
+
+.brain-mind-outline {
   fill: var(--status-color);
-  opacity: 0.7;
+  fill-opacity: 0.06;
+  stroke: var(--status-color);
+  stroke-opacity: 0.75;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 7px var(--status-color));
+}
+
+.brain-mind-fold {
+  fill: none;
+  stroke: var(--status-color);
+  stroke-opacity: 0.5;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+}
+
+.brain-lobe-ring {
+  fill: none;
+  stroke: var(--status-color);
+  stroke-opacity: 0.3;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 9;
+}
+
+.brain-lobe-ring--outer {
+  stroke-opacity: 0.14;
+  stroke-dasharray: 1 7;
+}
+
+.brain-lobe-junction {
+  fill: #ffffff;
+  opacity: 0.85;
+  filter: drop-shadow(0 0 5px var(--status-color));
+}
+
+.brain-lobe-rim {
+  fill: none;
+  stroke: var(--lobe-color);
+  stroke-opacity: 0.45;
+  stroke-width: 1.4;
+  stroke-dasharray: 2 6;
 }
 
 .brain-core-caption {
@@ -1529,7 +1581,7 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px #ff6478);
 }
 
-.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network) {
+.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
   filter: saturate(0.3) brightness(0.85);
 }
 
@@ -1551,6 +1603,18 @@ a:focus-visible {
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"], [data-state="error"]) .brain-core-neuron {
   animation: brain-twinkle 3s ease-in-out infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) :is(.brain-mind-fold, .brain-lobe-ring, .brain-lobe-rim) {
+  animation: brain-wire-flow 2.4s linear infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-mind-outline {
+  animation: brain-mind-glow 3.2s ease-in-out infinite;
+}
+
+.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe-junction {
+  animation: brain-twinkle 2.6s ease-in-out infinite;
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-position-wire {
@@ -1766,6 +1830,17 @@ a:focus-visible {
 
   50% {
     opacity: 0.42;
+  }
+}
+
+@keyframes brain-mind-glow {
+  0%,
+  100% {
+    stroke-opacity: 0.5;
+  }
+
+  50% {
+    stroke-opacity: 1;
   }
 }
 

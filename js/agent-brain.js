@@ -23,6 +23,7 @@
   const CORE_RADIUS = 122;
   const LOBE_DISTANCE = 266;
   const LOBE_RADIUS = 84;
+  const LOBE_RING_RADIUS = 196;
   const MARKET_RING_RADIUS = 392;
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
@@ -268,6 +269,10 @@
           <stop offset="55%" stop-color="#0c1526" stop-opacity="0.96"/>
           <stop offset="100%" stop-color="#05080f" stop-opacity="1"/>
         </radialGradient>
+        <linearGradient id="brain-gloss" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.2"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
         <radialGradient id="brain-backdrop" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="${config.color}" stop-opacity="0.16"/>
           <stop offset="60%" stop-color="#0a1020" stop-opacity="0.05"/>
@@ -434,6 +439,7 @@
         ${flare}
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 10}" class="brain-lobe-aura" filter="url(#brain-soft-glow)"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" fill="url(#brain-lobe-fill-${lobe.key})" class="brain-lobe-body"/>
+        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 6}" class="brain-lobe-rim"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-track"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
@@ -474,22 +480,72 @@
     }).join("");
   }
 
+  // A stylised brain: two hemispheres with a central fissure and folds (gyri), drawn in
+  // coordinates relative to the core centre. The right half mirrors the left.
+  const BRAIN_OUTLINE = "M-3,-64 C-26,-78 -66,-72 -84,-44 C-100,-30 -100,-4 -90,8 C-98,24 -88,44 -70,50 C-62,66 -34,70 -18,58 C-12,62 -6,60 -3,54 Z";
+  const BRAIN_FOLDS = Object.freeze([
+    "M-72,-40 C-56,-52 -36,-46 -40,-30 C-44,-16 -22,-14 -18,-30",
+    "M-86,-6 C-68,-14 -56,0 -66,12 C-74,22 -52,28 -44,14",
+    "M-62,36 C-48,26 -34,38 -44,48",
+    "M-24,-52 C-14,-40 -26,-30 -16,-18",
+    "M-20,20 C-8,14 -8,34 -18,40"
+  ]);
+
+  function mirrorPath(path) {
+    return path.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (match, x, y) => `${-Number(x)},${y}`);
+  }
+
+  function createMind() {
+    const paths = [BRAIN_OUTLINE, mirrorPath(BRAIN_OUTLINE)]
+      .map((path) => `<path d="${path}" class="brain-mind-outline"/>`)
+      .concat(BRAIN_FOLDS.flatMap((path) => [path, mirrorPath(path)])
+        .map((path) => `<path d="${path}" class="brain-mind-fold"/>`));
+    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER})" aria-hidden="true">${paths.join("")}</g>`;
+  }
+
+  // A ring that links the five lobes to each other, with a junction between each pair.
+  function createLobeRing() {
+    const junctions = strategyLobes.map((lobe, index) => {
+      const next = strategyLobes[(index + 1) % strategyLobes.length];
+      const mid = lobe.angle + (((next.angle - lobe.angle) % 360 + 360) % 360) / 2;
+      const { x, y } = polar(LOBE_RING_RADIUS, mid);
+      return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="5" class="brain-lobe-junction"/>`;
+    }).join("");
+    return `<g class="brain-lobe-network" aria-hidden="true">
+        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS}" class="brain-lobe-ring"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS + 14}" class="brain-lobe-ring brain-lobe-ring--outer"/>
+        ${junctions}
+      </g>`;
+  }
+
   function createCore(config, telemetry, ingesting) {
     const neurons = [];
     const random = seededRandom(42);
     const nodes = [];
-    for (let index = 0; index < 14; index += 1) {
-      const radius = 30 + random() * 70;
+    for (let index = 0; index < 30; index += 1) {
+      const radius = 24 + random() * 82;
       const angle = random() * 360;
       nodes.push(polar(radius, angle));
     }
-    for (let index = 0; index < nodes.length; index += 1) {
-      const a = nodes[index];
-      const b = nodes[(index * 5 + 3) % nodes.length];
-      neurons.push(`<path d="M${fixed(a.x)} ${fixed(a.y)}L${fixed(b.x)} ${fixed(b.y)}" class="brain-core-axon"/>`);
-    }
+    // Every neuron connects to its two nearest neighbours: a dense but readable network.
+    const linked = new Set();
+    nodes.forEach((a, index) => {
+      nodes
+        .map((b, other) => ({ other, distance: Math.hypot(a.x - b.x, a.y - b.y) }))
+        .filter(({ other }) => other !== index)
+        .sort((left, right) => left.distance - right.distance)
+        .slice(0, 2)
+        .forEach(({ other }) => {
+          const key = index < other ? `${index}-${other}` : `${other}-${index}`;
+          if (!linked.has(key)) {
+            linked.add(key);
+            const b = nodes[other];
+            neurons.push(`<path d="M${fixed(a.x)} ${fixed(a.y)}L${fixed(b.x)} ${fixed(b.y)}" class="brain-core-axon"/>`);
+          }
+        });
+    });
     nodes.forEach((node, index) => {
-      neurons.push(`<circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="${index % 3 === 0 ? 4.5 : 3}" class="brain-core-neuron" style="animation-delay: -${(index * 0.37).toFixed(2)}s"/>`);
+      neurons.push(`<circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="${index % 4 === 0 ? 4.5 : 2.8}" class="brain-core-neuron" style="animation-delay: -${(index * 0.37).toFixed(2)}s"/>`);
     });
     const arcs = [0, 120, 240].map((start) => {
       const from = polar(CORE_RADIUS + 18, start);
@@ -503,7 +559,9 @@
         <g class="brain-core-ticks"><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 30}" class="brain-core-tickring"/></g>
         <g class="brain-core-arcs">${arcs}</g>
         <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#brain-core-fill)" class="brain-core-body"/>
+        <ellipse cx="${CENTER}" cy="${CENTER - 64}" rx="${CORE_RADIUS - 30}" ry="${Math.round(CORE_RADIUS * 0.42)}" fill="url(#brain-gloss)" class="brain-core-gloss"/>
         <g class="brain-core-network">${neurons.join("")}</g>
+        ${createMind()}
         ${ingesting
           ? `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--ingest">CANDLES IN</text>`
           : `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption">AGENT</text>`}
@@ -566,6 +624,7 @@
       ${createDataSignals(config)}
       ${createMarketRing(telemetry, placedPositions, ingesting)}
       ${createPositions(placedPositions)}
+      ${createLobeRing()}
       ${lobes}
       ${createEmergencyShield(telemetry)}
       ${createCore(config, telemetry, ingesting)}
