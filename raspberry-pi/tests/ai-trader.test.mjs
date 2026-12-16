@@ -263,7 +263,11 @@ test("the AI Trader is off unless explicitly enabled and fully configured", () =
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).enabled, true);
 });
 
-const CONFIG = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" });
+const CONFIG = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_MAX_TOKENS_PER_DAY: "400000" });
+test("the CLI provider defaults to a higher daily token cap than the API provider", () => {
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).maxTokensPerDay, 1_500_000);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "k" }).maxTokensPerDay, 400_000);
+});
 const idle = { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
 const decide = (overrides = {}) => decideAiTraderRun({
   config: CONFIG, now: NOW, lastRun: null, usage: idle, switchEnabled: true, agentStatus: "ACTIVE",
@@ -345,9 +349,15 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
     }) };
     return child;
   };
-  const provider = createClaudeCliProvider({ model: "claude-sonnet-5-5", timeoutMs: 1000, spawnImpl: fake });
+  let spawned;
+  const provider = createClaudeCliProvider({ model: "claude-sonnet-5-5", timeoutMs: 1000,
+    env: { ANTHROPIC_API_KEY: "must-not-pass", HOME: "/home/x" },
+    spawnImpl: (command, args, options) => { spawned = { args, options }; return fake(); } });
   const result = await provider.complete({ system: "s", user: "u" });
   assert.deepEqual([result.text, result.inputTokens, result.outputTokens, result.reportedCostUsd], ["{}", 10, 4, 0.01]);
+  assert.ok(spawned.args.includes("--tools") && spawned.args.includes("--no-session-persistence"));
+  assert.equal(spawned.options.env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(spawned.options.env.HOME, "/home/x");
 });
 
 // ---- service ---------------------------------------------------------------------------------

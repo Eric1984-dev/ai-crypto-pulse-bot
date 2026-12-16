@@ -80,10 +80,15 @@ export function createClaudeCliProvider({ command = "claude", model, timeoutMs, 
       return new Promise((resolve, reject) => {
         let child;
         try {
+          // No tools, no skills, no MCP servers, nothing saved to disk: the CLI is used purely as a
+          // text model. The API key is removed so the CLI uses the subscription login.
+          const childEnv = { ...env };
+          delete childEnv.ANTHROPIC_API_KEY;
           child = spawnImpl(command, [
             "-p", "--output-format", "json", "--model", model,
-            "--append-system-prompt", system
-          ], { env: { ...env, ANTHROPIC_API_KEY: undefined }, stdio: ["pipe", "pipe", "ignore"] });
+            "--tools", "", "--no-session-persistence", "--disable-slash-commands",
+            "--strict-mcp-config", "--append-system-prompt", system
+          ], { env: childEnv, stdio: ["pipe", "pipe", "ignore"] });
         } catch {
           reject(new AiTraderProviderError("AI_TRADER_CLI_UNAVAILABLE", "The Claude CLI could not be started."));
           return;

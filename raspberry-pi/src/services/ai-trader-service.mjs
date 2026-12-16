@@ -49,7 +49,9 @@ export function readAiTraderConfig(env = process.env) {
   const model = (env.AI_TRADER_MODEL ?? "claude-sonnet-5-5").trim();
   const numbers = {
     maxCallsPerDay: readNumber(env.AI_TRADER_MAX_CALLS_PER_DAY, 30, { min: 1, max: 500 }),
-    maxTokensPerDay: readNumber(env.AI_TRADER_MAX_TOKENS_PER_DAY, 400_000, { min: 1000, max: 20_000_000 }),
+    // The CLI adds about 10-15k tokens of fixed overhead to every call, so its default is higher.
+    maxTokensPerDay: readNumber(env.AI_TRADER_MAX_TOKENS_PER_DAY,
+      provider === "claude-cli" ? 1_500_000 : 400_000, { min: 1000, max: 20_000_000 }),
     maxCostUsdPerDay: readNumber(env.AI_TRADER_MAX_COST_USD_PER_DAY, 0, { min: 0, max: 1000 }),
     priceInputPerMtok: readNumber(env.AI_TRADER_PRICE_INPUT_PER_MTOK, 0, { min: 0, max: 1000 }),
     priceOutputPerMtok: readNumber(env.AI_TRADER_PRICE_OUTPUT_PER_MTOK, 0, { min: 0, max: 1000 }),

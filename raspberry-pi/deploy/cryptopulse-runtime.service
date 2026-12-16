@@ -21,6 +21,9 @@ KillMode=mixed
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=false
+# The optional AI Trader provider "claude-cli" keeps its login and settings here; "-" ignores a
+# missing path. Everything else stays read-only.
+ReadWritePaths=-/home/eric/.claude -/home/eric/.claude.json -/home/eric/.cache -/home/eric/.local/state
 StateDirectory=cryptopulse
 StateDirectoryMode=0700
 PrivateTmp=true

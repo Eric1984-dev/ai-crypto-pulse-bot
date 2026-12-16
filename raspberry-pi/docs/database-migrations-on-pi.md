@@ -1374,6 +1374,14 @@ SELECT pg_catalog.has_table_privilege('ai_crypto_bot_paper_writer', 'public."AI_
 
 Then enable the AI Trader in the Pi `.env` (see `.env.example`: `AI_TRADER_ENABLED=true`, `AI_TRADER_PROVIDER`, `ANTHROPIC_API_KEY` for the API provider) and restart the runtime. Skipping the migration is safe: the AI Trader then finds no tables and stays inert.
 
+### AI Trader with the Claude CLI (Claude Pro subscription)
+
+1. Install the CLI on the Pi as user `eric` (see the Claude Code installation page) and log in once: run `claude`, choose the subscription login and finish the browser/code step. Check with `claude -p "say ok"`.
+2. Find the absolute path with `which claude` (often `/home/eric/.local/bin/claude`).
+3. In `.env`: `AI_TRADER_ENABLED=true`, `AI_TRADER_PROVIDER=claude-cli`, `AI_TRADER_CLI_COMMAND=/home/eric/.local/bin/claude` (the service has a short PATH), no `ANTHROPIC_API_KEY`.
+4. The systemd unit now lists the CLI's config folders as writable (`ReadWritePaths`). Copy it and reload: `sudo cp deploy/cryptopulse-runtime.service /etc/systemd/system/ && sudo systemctl daemon-reload`, then restart the runtime.
+5. Each call costs about 10-15k tokens of fixed CLI overhead on top of the brief; the default daily cap for this provider is 1,500,000 tokens. Calls count against your Pro usage limits.
+
 ## Phase 8.31 strategy switches
 
 Phase 8.31 adds `AI_Crypto_Bot_Strategy_Switches` (append-only, newest row per strategy wins), allows the audit reason `STRATEGY_DISABLED`, and grants the paper role SELECT and INSERT on the new table. It changes no rows. Apply it once, with the runtime stopped, after pulling the matching code:
