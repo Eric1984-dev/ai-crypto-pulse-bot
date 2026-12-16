@@ -52,11 +52,11 @@
 
   // The five active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -135.8, distance: 244, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -44.2, distance: 244, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 29.8, distance: 251, family: "-squeeze-breakout" }),
-    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 222, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 150.2, distance: 251, family: "-trend-pullback" })
+    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -126, distance: 266, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -54, distance: 266, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 18, distance: 266, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 266, family: "-ai-trader" }),
+    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 162, distance: 266, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -112,188 +112,10 @@
     return difference;
   }
 
-  // ---- Brain geometry ---------------------------------------------------------------------
-  // The brain seen from above: an oval that is wider than tall, narrower at the back (bottom),
-  // with a small notch where the fissure meets the edge at the front and at the back. The left
-  // hemisphere is generated; the right one mirrors it.
-  const BRAIN_HALF_WIDTH = 380;
-  const BRAIN_HALF_HEIGHT = 312;
-  const FISSURE_GAP = 8;
-  const HEMISPHERE_CENTER_X = -190;
-  let brainGeometryCache = null;
-
-  function getBrainGeometry() {
-    if (brainGeometryCache) {
-      return brainGeometryCache;
-    }
-    const left = [];
-    const steps = 120;
-    for (let index = 0; index <= steps; index += 1) {
-      const degrees = 270 - (180 * index) / steps;
-      const radians = degrees * Math.PI / 180;
-      const back = Math.max(0, Math.sin(radians)) ** 2;
-      const notch = 1 - 0.075 * Math.exp(-((degrees - 270) ** 2) / 72) - 0.06 * Math.exp(-((degrees - 90) ** 2) / 72);
-      let x = BRAIN_HALF_WIDTH * Math.cos(radians) * (1 - 0.14 * back) * notch;
-      let y = BRAIN_HALF_HEIGHT * Math.sin(radians) * notch;
-      // Small bumps along the edge: the outer ends of the folds (gyri) show on the outline.
-      const fade = Math.min(1, index / 5, (steps - index) / 5);
-      const ripple = fade * (4.5 * Math.sin(index * 0.55) + 2.2 * Math.sin(index * 1.35 + 1));
-      const length = Math.hypot(x / BRAIN_HALF_WIDTH, y / BRAIN_HALF_HEIGHT) || 1;
-      x += (x / BRAIN_HALF_WIDTH / length) * ripple;
-      y += (y / BRAIN_HALF_HEIGHT / length) * ripple;
-      left.push([CENTER + Math.min(x, -FISSURE_GAP), CENTER + y]);
-    }
-    const right = left.map(([x, y]) => [SIZE - x, y]);
-    const outline = left.concat([...right].reverse());
-    // Distance from the centre to the outline for every whole degree (ray casting).
-    const table = new Array(360).fill(330);
-    for (let degrees = 0; degrees < 360; degrees += 1) {
-      const radians = degrees * Math.PI / 180;
-      const dx = Math.cos(radians);
-      const dy = Math.sin(radians);
-      let best = 0;
-      for (let index = 0; index < outline.length; index += 1) {
-        const a = outline[index];
-        const b = outline[(index + 1) % outline.length];
-        const ex = b[0] - a[0];
-        const ey = b[1] - a[1];
-        const denominator = dx * ey - dy * ex;
-        if (Math.abs(denominator) < 1e-9) {
-          continue;
-        }
-        const ax = a[0] - CENTER;
-        const ay = a[1] - CENTER;
-        const t = (ax * ey - ay * ex) / denominator;
-        const u = (dy * ax - dx * ay) / denominator;
-        if (t > 0 && u >= 0 && u <= 1 && t > best) {
-          best = t;
-        }
-      }
-      if (best > 0) {
-        table[degrees] = best;
-      }
-    }
-    brainGeometryCache = Object.freeze({ left, right, table });
-    return brainGeometryCache;
-  }
-
-  // Distance from the centre to the edge of the brain at an angle (0 = east, -90 = top). Market
-  // ticks, open-position nodes and the signal routes all follow this edge.
-  function ringRadius(angle) {
-    const { table } = getBrainGeometry();
-    const degrees = ((angle % 360) + 360) % 360;
-    const low = Math.floor(degrees);
-    const fraction = degrees - low;
-    return table[low % 360] * (1 - fraction) + table[(low + 1) % 360] * fraction;
-  }
-
-  function ringPath(offset) {
-    const points = [];
-    for (let angle = 0; angle < 360; angle += 2) {
-      points.push(point(ringRadius(angle) + offset, angle));
-    }
-    return `M${points.join("L")}Z`;
-  }
-
-  function hemispherePath(side) {
-    const { left, right } = getBrainGeometry();
-    return `M${(side < 0 ? left : right).map(([x, y]) => `${fixed(x)} ${fixed(y)}`).join("L")}Z`;
-  }
-
-  function insidePolygon(x, y, polygon) {
-    let inside = false;
-    for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
-      const [xi, yi] = polygon[index];
-      const [xj, yj] = polygon[previous];
-      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
-        inside = !inside;
-      }
-    }
-    return inside;
-  }
-
-  // The folds (gyri) of the left hemisphere: meandering strokes found by a seeded random walk that
-  // stays inside the brain and clear of the core and the strategy lobes, which sit on top. The
-  // right hemisphere is the mirror image, as in a real brain.
-  function createGyri() {
-    const { left } = getBrainGeometry();
-    const random = seededRandom(1234);
-    const hemisphereCenter = [CENTER + HEMISPHERE_CENTER_X, CENTER];
-    const lobeCenters = strategyLobes.map(lobeCenter);
-    const inside = (x, y) => {
-      if (x > CENTER - 12 || Math.hypot(x - CENTER, y - CENTER) < CORE_RADIUS + 28) {
-        return false;
-      }
-      if (lobeCenters.some((center) => Math.hypot(x - center.x, y - center.y) < LOBE_RADIUS + 8)) {
-        return false;
-      }
-      // Stay a little inside the edge: test the same point scaled outwards from the middle.
-      return insidePolygon(
-        hemisphereCenter[0] + (x - hemisphereCenter[0]) / 0.93,
-        hemisphereCenter[1] + (y - hemisphereCenter[1]) / 0.93,
-        left
-      );
-    };
-    const curves = [];
-    for (let attempt = 0; attempt < 900 && curves.length < 80; attempt += 1) {
-      let x = CENTER - 372 + random() * 360;
-      let y = CENTER - 340 + random() * 680;
-      if (!inside(x, y)) {
-        continue;
-      }
-      let heading = random() * Math.PI * 2;
-      const points = [[x, y]];
-      for (let step = 0; step < 9; step += 1) {
-        heading += (random() - 0.5) * 2.2;
-        const length = 16 + random() * 10;
-        const nextX = x + Math.cos(heading) * length;
-        const nextY = y + Math.sin(heading) * length;
-        if (!inside(nextX, nextY)) {
-          break;
-        }
-        x = nextX;
-        y = nextY;
-        points.push([x, y]);
-      }
-      if (points.length >= 3) {
-        curves.push(points);
-      }
-    }
-    const draw = (points, mirror) => {
-      const pts = points.map(([px, py]) => [mirror ? SIZE - px : px, py]);
-      let d = `M${fixed(pts[0][0])} ${fixed(pts[0][1])}`;
-      for (let index = 1; index < pts.length - 1; index += 1) {
-        const midX = (pts[index][0] + pts[index + 1][0]) / 2;
-        const midY = (pts[index][1] + pts[index + 1][1]) / 2;
-        d += `Q${fixed(pts[index][0])} ${fixed(pts[index][1])} ${fixed(midX)} ${fixed(midY)}`;
-      }
-      const last = pts[pts.length - 1];
-      return `${d}L${fixed(last[0])} ${fixed(last[1])}`;
-    };
-    const build = (mirror) => curves.map((points, index) => {
-      const end = points[points.length - 1];
-      const node = index % 3 === 0
-        ? `<circle cx="${fixed(mirror ? SIZE - end[0] : end[0])}" cy="${fixed(end[1])}" r="2.8" class="brain-gyrus-node"/>`
-        : "";
-      return `<path d="${draw(points, mirror)}" class="brain-gyrus"/>${node}`;
-    }).join("");
-    return `<g class="brain-gyri brain-gyri--left">${build(false)}</g><g class="brain-gyri brain-gyri--right">${build(true)}</g>`;
-  }
-
-  // The brain itself: two glowing hemispheres in two tones of the dashboard palette, their folds
-  // and the fissure between them. It stays behind the lobes, so strategies remain readable.
-  function createBrainBody() {
-    const { left } = getBrainGeometry();
-    const topY = left[0][1];
-    const bottomY = left[left.length - 1][1];
-    return `<g class="brain-body">
-        <path d="${hemispherePath(-1)}" class="brain-half-glow brain-half-glow--left" filter="url(#brain-soft-glow)"/>
-        <path d="${hemispherePath(1)}" class="brain-half-glow brain-half-glow--right" filter="url(#brain-soft-glow)"/>
-        <path d="${hemispherePath(-1)}" class="brain-half brain-half--left"/>
-        <path d="${hemispherePath(1)}" class="brain-half brain-half--right"/>
-        ${createGyri()}
-        <path d="M${CENTER} ${fixed(topY + 4)}L${CENTER} ${fixed(bottomY - 4)}" class="brain-fissure"/>
-      </g>`;
+  // The market ring is a circle. It stays a function so the ticks, the position nodes and the
+  // signal routes all read the same radius.
+  function ringRadius() {
+    return MARKET_RING_RADIUS;
   }
 
   const signalRoutes = createSignalRoutes();
@@ -475,7 +297,7 @@
   }
 
   function createBackdrop() {
-    const rings = [170, 240, 330]
+    const rings = [170, 240, 330, MARKET_RING_RADIUS + 34]
       .map((radius) => `<circle cx="${CENTER}" cy="${CENTER}" r="${radius}" class="brain-grid-ring"/>`)
       .join("");
     const spokes = [];
@@ -492,7 +314,7 @@
     }
     return `<g class="brain-backdrop" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${CENTER}" fill="url(#brain-backdrop)"/>
-        ${createBrainBody()}${rings}${spokes.join("")}${dust.join("")}
+        ${rings}${spokes.join("")}${dust.join("")}
       </g>`;
   }
 
@@ -527,7 +349,7 @@
       for (let index = 0; index < count; index += 1) {
         const angle = index * step;
         const held = placedPositions.some((position) => angularDistance(position.angle, angle) <= step / 2);
-        ticks.push(`<path d="M${point(ringRadius(angle) + 14, angle)}L${point(ringRadius(angle) + 24, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
+        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 8, angle)}L${point(MARKET_RING_RADIUS + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
       }
     }
     const scan = telemetry.lastAnalysisAt === null
@@ -537,8 +359,8 @@
       ? `LOADING CANDLES${scan}`
       : `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
     return `<g class="brain-market-ring" aria-hidden="true">
-        <path d="${ringPath(10)}" class="brain-market-orbit"/>
-        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="330" class="brain-ingest-ring"/>` : ""}
+        <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
+        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
         <text x="${CENTER}" y="52" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
@@ -550,7 +372,7 @@
     if (!config.animated) {
       return "";
     }
-    const radius = 340;
+    const radius = MARKET_RING_RADIUS;
     return `<circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 20}" class="brain-shockwave" aria-hidden="true"/>
       <g class="brain-sweep" aria-hidden="true">
         <path d="M${CENTER} ${CENTER}L${point(radius, -38)}A${radius} ${radius} 0 0 1 ${point(radius, 0)}Z" fill="url(#brain-sweep)"/>
@@ -635,7 +457,7 @@
     return placedPositions.map((position) => {
       const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
       const color = lobe ? lobe.color : "#c9d4e3";
-      const node = polar(ringRadius(position.angle), position.angle);
+      const node = polar(MARKET_RING_RADIUS, position.angle);
       const wire = lobe
         ? (() => {
           const target = polar(lobe.distance + LOBE_RADIUS * 0.2, lobe.angle);
@@ -643,7 +465,7 @@
           return `<path d="M${fixed(node.x)} ${fixed(node.y)}Q${fixed(control.x)} ${fixed(control.y)} ${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
-      const labelPoint = polar(ringRadius(position.angle) + 40, position.angle);
+      const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);
       const anchor = labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
@@ -675,12 +497,16 @@
     return path.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (match, x, y) => `${-Number(x)},${y}`);
   }
 
+  // The two hemispheres in the middle of the cortex: the left in the status colour, the right in
+  // its tint (both from the dashboard palette), each with its folds.
   function createMind() {
-    const paths = [BRAIN_OUTLINE, mirrorPath(BRAIN_OUTLINE)]
-      .map((path) => `<path d="${path}" class="brain-mind-outline"/>`)
-      .concat(BRAIN_FOLDS.flatMap((path) => [path, mirrorPath(path)])
-        .map((path) => `<path d="${path}" class="brain-mind-fold"/>`));
-    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER})" aria-hidden="true">${paths.join("")}</g>`;
+    const half = (side, mirror) => {
+      const outline = mirror ? mirrorPath(BRAIN_OUTLINE) : BRAIN_OUTLINE;
+      const folds = BRAIN_FOLDS.map((path) => (mirror ? mirrorPath(path) : path))
+        .map((path) => `<path d="${path}" class="brain-mind-fold"/>`).join("");
+      return `<g class="brain-mind-half brain-mind-half--${side}"><path d="${outline}" class="brain-mind-outline"/>${folds}</g>`;
+    };
+    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER}) scale(1.72)" aria-hidden="true">${half("left", false)}${half("right", true)}</g>`;
   }
 
   // A ring that links the five lobes to each other, with a junction between each pair.

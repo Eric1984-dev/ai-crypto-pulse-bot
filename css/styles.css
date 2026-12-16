@@ -1183,65 +1183,6 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px var(--status-color));
 }
 
-/* The brain: two glowing hemispheres in two tones of the dashboard palette, with folds and a
-   bright fissure. It sits behind the lobes, so the strategies stay readable on top. */
-.brain-half-glow {
-  opacity: 0.26;
-}
-
-.brain-half-glow--left,
-.brain-half--left,
-.brain-gyri--left {
-  --half-color: var(--status-color);
-}
-
-.brain-half-glow--right,
-.brain-half--right,
-.brain-gyri--right {
-  --half-color: var(--tint-color);
-}
-
-.brain-half-glow {
-  fill: var(--half-color);
-}
-
-.brain-half {
-  fill: var(--half-color);
-  fill-opacity: 0.04;
-  stroke: var(--half-color);
-  stroke-opacity: 0.9;
-  stroke-width: 3;
-  stroke-linejoin: round;
-  filter: drop-shadow(0 0 9px var(--half-color)) drop-shadow(0 0 22px var(--half-color));
-}
-
-/* One glow filter per hemisphere's folds (not per stroke): there are many of them. */
-.brain-gyri {
-  filter: drop-shadow(0 0 5px var(--half-color));
-}
-
-.brain-gyrus {
-  fill: none;
-  stroke: var(--half-color);
-  stroke-opacity: 0.85;
-  stroke-width: 2.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.brain-gyrus-node {
-  fill: #ffffff;
-  opacity: 0.9;
-}
-
-.brain-fissure {
-  stroke: #ffffff;
-  stroke-opacity: 0.7;
-  stroke-width: 3;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 8px var(--status-color)) drop-shadow(0 0 8px var(--tint-color));
-}
-
 .brain-market-tick {
   stroke: rgb(140 180 240 / 38%);
   stroke-width: 2.5;
@@ -1547,23 +1488,33 @@ a:focus-visible {
   pointer-events: none;
 }
 
+.brain-mind-half--left {
+  --half-color: var(--status-color);
+}
+
+.brain-mind-half--right {
+  --half-color: var(--tint-color);
+}
+
 .brain-mind-outline {
-  fill: var(--status-color);
-  fill-opacity: 0.06;
-  stroke: var(--status-color);
-  stroke-opacity: 0.75;
-  stroke-width: 2.4;
+  fill: var(--half-color);
+  fill-opacity: 0.1;
+  stroke: var(--half-color);
+  stroke-opacity: 1;
+  stroke-width: 3.6;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 7px var(--status-color));
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 6px var(--half-color)) drop-shadow(0 0 16px var(--half-color));
 }
 
 .brain-mind-fold {
   fill: none;
-  stroke: var(--status-color);
-  stroke-opacity: 0.5;
-  stroke-width: 1.8;
+  stroke: var(--half-color);
+  stroke-opacity: 0.7;
+  stroke-width: 2;
   stroke-linecap: round;
-  stroke-dasharray: 6 5;
+  stroke-dasharray: 8 6;
+  vector-effect: non-scaling-stroke;
 }
 
 .brain-lobe-ring {
@@ -1601,6 +1552,10 @@ a:focus-visible {
 }
 
 .brain-core-status {
+  paint-order: stroke;
+  stroke: #05080f;
+  stroke-width: 6px;
+  stroke-linejoin: round;
   fill: #ffffff;
   font-size: 34px;
   font-weight: 900;
@@ -1651,7 +1606,7 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px #ff6478);
 }
 
-.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-body, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
+.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
   filter: saturate(0.3) brightness(0.85);
 }
 
@@ -1685,19 +1640,6 @@ a:focus-visible {
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe-junction {
   animation: brain-twinkle 2.6s ease-in-out infinite;
-}
-
-.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-gyrus {
-  stroke-dasharray: 16 9;
-  animation: brain-wire-flow 3s linear infinite;
-}
-
-.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-gyrus-node {
-  animation: brain-twinkle 2.8s ease-in-out infinite;
-}
-
-.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-half-glow {
-  animation: brain-breathe-glow 4s ease-in-out infinite;
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-position-wire {
@@ -1913,17 +1855,6 @@ a:focus-visible {
 
   50% {
     opacity: 0.42;
-  }
-}
-
-@keyframes brain-breathe-glow {
-  0%,
-  100% {
-    opacity: 0.18;
-  }
-
-  50% {
-    opacity: 0.38;
   }
 }
 

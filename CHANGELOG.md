@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Agent Brain shape (2): the outline is an oval that is wider than tall and narrows at the back, with a small notch at the front and the back of the fissure; the market ticks now sit outside the edge instead of crossing it.
+- Agent Brain layout reverted to a circle: the market ring and the five lobes are circular again, and the two hemispheres sit large in the middle (left in the status colour, right in its tint), over the core, with the glow and the horizontal market label kept.
+- Agent Brain shape (2) (superseded by the circular layout above): the outline is an oval that is wider than tall and narrows at the back, with a small notch at the front and the back of the fissure; the market ticks now sit outside the edge instead of crossing it.
 - Agent Brain shape: the outline is now drawn as two symmetrical, oval hemispheres seen from above (Bézier outline, rippled edge, fissure with shallow notches); the market ticks, open positions and signal routes follow that edge, and the strategy lobes sit inside the hemispheres.
 - Agent Brain: the market label ("48 MARKETS · SCAN", "LOADING CANDLES") is now horizontal above the brain; the hemispheres are narrower and oval with a denser web of folds, and the lobes moved slightly inwards to fit.
 - Agent Brain redesign: the cortex is drawn as a brain seen from above, two glowing hemispheres (dashboard blue and cyan; amber with red on ERROR; grey when STOPPED or UNKNOWN) with folds, a bright fissure and a folded rim along which the market ticks and open positions sit. The strategy lobes, core, signals and all status-gated motion are unchanged and drawn on top.
