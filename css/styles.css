@@ -1176,8 +1176,47 @@ a:focus-visible {
 
 .brain-market-orbit {
   fill: none;
-  stroke: rgb(140 180 240 / 18%);
-  stroke-width: 2;
+  stroke: var(--status-color);
+  stroke-opacity: 0.4;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px var(--status-color));
+}
+
+/* The brain silhouette: a soft glowing hull with an inner contour and a fissure. */
+.brain-hull {
+  fill: var(--status-color);
+  fill-opacity: 0.04;
+  stroke: var(--status-color);
+  stroke-opacity: 0.16;
+  stroke-width: 10;
+  stroke-linejoin: round;
+}
+
+.brain-hull-inner {
+  fill: none;
+  stroke: var(--status-color);
+  stroke-opacity: 0.14;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 9;
+  stroke-linejoin: round;
+}
+
+.brain-sulcus {
+  fill: none;
+  stroke: var(--status-color);
+  stroke-opacity: 0.22;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brain-fissure {
+  stroke: var(--status-color);
+  stroke-opacity: 0.35;
+  stroke-width: 2.2;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
 }
 
 .brain-market-tick {
@@ -1581,7 +1620,7 @@ a:focus-visible {
   filter: drop-shadow(0 0 6px #ff6478);
 }
 
-.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
+.agent-brain:is([data-state="stopped"], [data-state="unknown"]) :is(.brain-backdrop, .brain-hull, .brain-traces, .brain-market-ring, .brain-position, .brain-lobe, .brain-lobe-network, .brain-core-aura, .brain-core-ticks, .brain-core-arcs, .brain-core-body, .brain-core-network, .brain-core-mind) {
   filter: saturate(0.3) brightness(0.85);
 }
 

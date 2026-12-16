@@ -1,4 +1,5 @@
-// Agent Brain: a status-driven vector "neural cortex".
+// Agent Brain: a status-driven vector "neural cortex", drawn as a brain: two hemispheres with a
+// fissure and a folded rim (see ringRadius).
 //
 // - The core shows the Agent Status (from AI_Crypto_Bot_Status) and the Emergency State.
 // - Five lobes are the active strategies (the fifth is the AI Trader, a language model); each arc shows how close that strategy is to a buy.
@@ -114,6 +115,52 @@
     return difference;
   }
 
+  // The outer edge of the brain (the "cortex"), as a radius per angle (0 = east, -90 = top): the
+  // two hemispheres are wider than tall, a deep fissure splits the top, and small folds wave the
+  // rim. Market ticks, open-position nodes and the hull all follow this edge.
+  function ringRadius(angle) {
+    const degrees = ((angle % 360) + 360) % 360;
+    const radians = degrees * Math.PI / 180;
+    const fissureDistance = angularDistance(degrees, 270);
+    const fissure = 84 * Math.exp(-(fissureDistance * fissureDistance) / (2 * 13 * 13));
+    // Each hemisphere bulges at the top, so the two halves read as separate rounded lobes.
+    const bulge = [-38, 38].reduce((sum, offset) => {
+      const distance = angularDistance(degrees, 270 + offset);
+      return sum + 22 * Math.exp(-(distance * distance) / (2 * 20 * 20));
+    }, 0);
+    return MARKET_RING_RADIUS + 30 * Math.cos(radians) ** 2 - fissure + bulge + 9 * Math.sin(radians * 14);
+  }
+
+  function ringPath(offset) {
+    const points = [];
+    for (let angle = 0; angle < 360; angle += 2) {
+      points.push(point(ringRadius(angle) + offset, angle));
+    }
+    return `M${points.join("L")}Z`;
+  }
+
+  // Creases (sulci) along the rim: short wavy strokes from the cortex edge inwards.
+  function createSulci() {
+    const random = seededRandom(91);
+    const strokes = [];
+    for (let angle = 0; angle < 360; angle += 11) {
+      if (angularDistance(angle, 270) < 14) {
+        continue;
+      }
+      const start = ringRadius(angle) - 14;
+      const length = 38 + random() * 34;
+      const phase = random() * Math.PI * 2;
+      const points = [];
+      for (let step = 0; step <= 8; step += 1) {
+        const radius = start - (length * step) / 8;
+        const sway = 7 * Math.sin(step * 0.95 + phase) * Math.min(1, step / 2);
+        points.push(point(radius, angle + sway / 4));
+      }
+      strokes.push(`<path d="M${points.join("L")}" class="brain-sulcus"/>`);
+    }
+    return strokes.join("");
+  }
+
   // Circuit traces from the market ring to the core, drawn as PCB-style runs with one
   // jog. They avoid the five lobes. Each route starts outside and ends at the core, so a
   // signal moving along it reads as market data flowing into the brain.
@@ -126,8 +173,8 @@
       if (strategyLobes.some((lobe) => angularDistance(angle, lobe.angle) < 21)) {
         continue;
       }
-      const outer = 372 - random() * 46;
       const jogAt = 212 + random() * 70;
+      const outer = Math.max(ringRadius(angle) - 20 - random() * 46, jogAt + 50);
       const jog = (random() < 0.5 ? -1 : 1) * (5 + random() * 7);
       const inner = CORE_RADIUS + 34;
       routes.push(`M${point(outer, angle + jog)}L${point(jogAt + 34, angle + jog)}L${point(jogAt, angle)}L${point(inner, angle)}`);
@@ -291,12 +338,16 @@
   }
 
   function createBackdrop() {
-    const rings = [170, 240, 330, MARKET_RING_RADIUS + 34]
+    const rings = [170, 240, 330]
       .map((radius) => `<circle cx="${CENTER}" cy="${CENTER}" r="${radius}" class="brain-grid-ring"/>`)
       .join("");
+    // The brain itself: a glowing hull, an inner contour and the fissure between the hemispheres.
+    const hull = `<path d="${ringPath(16)}" class="brain-hull"/>
+        <path d="${ringPath(-30)}" class="brain-hull-inner"/>
+        <path d="M${point(ringRadius(-90) - 4, -90)}L${point(CORE_RADIUS + 36, -90)}" class="brain-fissure"/>`;
     const spokes = [];
     for (let angle = 0; angle < 360; angle += 15) {
-      spokes.push(`<path d="M${point(150, angle)}L${point(MARKET_RING_RADIUS - 14, angle)}" class="brain-grid-spoke"/>`);
+      spokes.push(`<path d="M${point(150, angle)}L${point(ringRadius(angle) - 14, angle)}" class="brain-grid-spoke"/>`);
     }
     const random = seededRandom(7);
     const dust = [];
@@ -308,7 +359,7 @@
     }
     return `<g class="brain-backdrop" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${CENTER}" fill="url(#brain-backdrop)"/>
-        ${rings}${spokes.join("")}${dust.join("")}
+        ${hull}${createSulci()}${rings}${spokes.join("")}${dust.join("")}
       </g>`;
   }
 
@@ -343,7 +394,7 @@
       for (let index = 0; index < count; index += 1) {
         const angle = index * step;
         const held = placedPositions.some((position) => angularDistance(position.angle, angle) <= step / 2);
-        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 8, angle)}L${point(MARKET_RING_RADIUS + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
+        ticks.push(`<path d="M${point(ringRadius(angle) - 8, angle)}L${point(ringRadius(angle) + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
       }
     }
     const scan = telemetry.lastAnalysisAt === null
@@ -356,8 +407,8 @@
     const [arcFrom, arcTo] = ingesting ? [-150, -30] : [-128, -52];
     const labelPath = `M${point(MARKET_RING_RADIUS + 26, arcFrom)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, arcTo)}`;
     return `<g class="brain-market-ring" aria-hidden="true">
-        <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
-        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
+        <path d="${ringPath(0)}" class="brain-market-orbit"/>
+        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="330" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
         <path id="brain-market-label-path" d="${labelPath}" fill="none"/>
         <text class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}"><textPath href="#brain-market-label-path" startOffset="50%" text-anchor="middle">${label}</textPath></text>
@@ -370,7 +421,7 @@
     if (!config.animated) {
       return "";
     }
-    const radius = MARKET_RING_RADIUS;
+    const radius = 340;
     return `<circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 20}" class="brain-shockwave" aria-hidden="true"/>
       <g class="brain-sweep" aria-hidden="true">
         <path d="M${CENTER} ${CENTER}L${point(radius, -38)}A${radius} ${radius} 0 0 1 ${point(radius, 0)}Z" fill="url(#brain-sweep)"/>
@@ -455,7 +506,7 @@
     return placedPositions.map((position) => {
       const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
       const color = lobe ? lobe.color : "#c9d4e3";
-      const node = polar(MARKET_RING_RADIUS, position.angle);
+      const node = polar(ringRadius(position.angle), position.angle);
       const wire = lobe
         ? (() => {
           const target = polar(LOBE_DISTANCE + LOBE_RADIUS * 0.2, lobe.angle);
@@ -463,7 +514,7 @@
           return `<path d="M${fixed(node.x)} ${fixed(node.y)}Q${fixed(control.x)} ${fixed(control.y)} ${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
-      const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);
+      const labelPoint = polar(ringRadius(position.angle) + 34, position.angle);
       const anchor = labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
