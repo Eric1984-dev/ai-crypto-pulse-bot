@@ -39,7 +39,8 @@ function createFixture({
   snapshotAgeMs = 5_000,
   nowValues = null,
   refreshMarketSnapshots = null,
-  staleCandles = false
+  staleCandles = false,
+  readStrategySwitches = null
 } = {}) {
   const markets = marketSymbols.map((symbol, index) => ({
     id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
@@ -121,6 +122,7 @@ function createFixture({
       watchedMarketsRepository,
       aiAnalysisRepository,
       refreshMarketSnapshots,
+      readStrategySwitches,
       activeStrategyVersions: PAPER_STRATEGIES.map(({ version }) => version),
       logger: {
         info(message) {
@@ -372,4 +374,24 @@ test("strategy context errors fail closed before signal generation", async () =>
   assert.equal(fixture.persistCalls, 0);
   assert.equal(fixture.failedRuns.length, 1);
   assert.deepEqual(PAPER_STRATEGY_INTERVALS, ["15m", "1h", "1d"]);
+});
+
+test("a switched-off strategy makes no decisions; unreadable switches switch everything off", async () => {
+  const versionsOf = (fixture) => new Set(fixture.persisted[0].decisions.map(({ strategy_version }) => strategy_version));
+
+  const off = createFixture({
+    marketSymbols: MARKET_SYMBOLS,
+    readStrategySwitches: async () => [{ strategy_key: "crash-rebound", enabled: false }]
+  });
+  await off.service.run();
+  assert.equal(versionsOf(off).has("3.3.0-crash-rebound"), false);
+  assert.equal(versionsOf(off).has("3.5.1-trend-pullback"), true);
+
+  const unreadable = createFixture({
+    marketSymbols: MARKET_SYMBOLS,
+    readStrategySwitches: async () => { throw Object.assign(new Error("down"), { code: "ECONNRESET" }); }
+  });
+  await unreadable.service.run();
+  assert.equal(unreadable.persisted[0].decisions.length, 0);
+  assert.ok(unreadable.logs.some(({ event }) => event === "ai_strategy_switches_unavailable"));
 });

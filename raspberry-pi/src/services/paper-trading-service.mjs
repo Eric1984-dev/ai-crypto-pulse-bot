@@ -18,6 +18,10 @@ import {
   TREND_PULLBACK_RULES,
   TREND_PULLBACK_STRATEGY_VERSION
 } from "./paper-strategy-engine.mjs";
+import {
+  buildStrategySwitchView,
+  disabledVersionsFrom
+} from "./strategy-switches.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
@@ -162,6 +166,24 @@ export function createPaperTradingService({
       }
       const evaluationRunId = randomUUID();
       const executedTrades = [];
+      // Switched-off strategies open nothing. If the switches cannot be read, no strategy may
+      // open a position either (fail safe); exits continue.
+      let disabledStrategyVersions = new Set();
+      let strategySwitchesUnavailable = false;
+      if (!exitOnly && typeof repository.readStrategySwitches === "function") {
+        try {
+          disabledStrategyVersions = disabledVersionsFrom(
+            buildStrategySwitchView(await repository.readStrategySwitches())
+          );
+        } catch (error) {
+          strategySwitchesUnavailable = true;
+          logger.error(JSON.stringify({
+            event: "paper_strategy_switches_unavailable",
+            code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+            component: "paper-trading-service"
+          }));
+        }
+      }
       try {
         const tradingResult = await repository.withTransaction(async (client) => {
           if (!await repository.tryAcquireRunLock(client)) {
@@ -531,7 +553,9 @@ export function createPaperTradingService({
                   currentTime,
                   cooldownAt: cooldowns.get(decision.symbol),
                   lossExitAt: lossExitCooldowns.get(decision.symbol),
-                  state
+                  state,
+                  strategyDisabled: strategySwitchesUnavailable
+                    || disabledStrategyVersions.has(decision.strategy_version)
                 });
                 if (skipReason) {
                   result.skipped += 1;
@@ -762,6 +786,23 @@ export function createPaperTradingService({
     readAgentStatus() {
       return repository.readAgentStatus();
     },
+    async readStrategySwitches() {
+      if (typeof repository.readStrategySwitches !== "function") {
+        return buildStrategySwitchView([]);
+      }
+      return buildStrategySwitchView(await repository.readStrategySwitches());
+    },
+    async setStrategySwitch({ strategyKey, enabled, reason = null, changedBy }) {
+      const changed = await repository.setStrategySwitch({ strategyKey, enabled, reason, changedBy });
+      logger.info(JSON.stringify({
+        event: "paper_strategy_switch_changed",
+        strategy: strategyKey,
+        enabled,
+        changed,
+        component: "paper-trading-service"
+      }));
+      return changed;
+    },
     updateAgentStatus({ status, lastRunAt = null, errorMessage = null, updatedAt = now() }) {
       return repository.updateAgentStatus({
         status,
@@ -814,11 +855,15 @@ function getBuySkipReason({
   currentTime,
   cooldownAt,
   lossExitAt,
-  state
+  state,
+  strategyDisabled = false
 }) {
   if (emergencyStatus !== "NORMAL") {
     return emergencyReasonCode
       || (emergencyStatus === "PAUSED" ? "TRADING_PAUSED" : "EMERGENCY_STOP_ACTIVE");
+  }
+  if (strategyDisabled) {
+    return "STRATEGY_DISABLED";
   }
   if (agentStatus === "STOPPED") {
     return "AGENT_STOPPED";

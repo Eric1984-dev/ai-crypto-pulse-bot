@@ -1266,6 +1266,31 @@ a:focus-visible {
   opacity: 0.55;
 }
 
+/* Switched off in Settings: grey, dashed, crossed out and without glow or motion. */
+.brain-lobe--inactive {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+
+.brain-lobe--inactive .brain-lobe-aura {
+  opacity: 0;
+}
+
+.brain-lobe--inactive .brain-lobe-body {
+  stroke-dasharray: 8 8;
+}
+
+.brain-lobe--inactive .brain-lobe-pill {
+  fill: #ff9aab;
+}
+
+.brain-lobe-strike {
+  stroke: #ff6478;
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
 .brain-lobe-body {
   stroke: var(--lobe-color);
   stroke-opacity: 0.55;
@@ -2030,6 +2055,59 @@ a:focus-visible {
 
 .strategy-item-squeeze {
   --strategy-color: #6fd6b0;
+}
+
+.strategy-switch-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.strategy-switch-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #263230);
+  border-radius: 8px;
+}
+
+.strategy-switch-row .strategy-switch-note {
+  grid-column: 1 / 3;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.strategy-switch-row.is-inactive {
+  opacity: 0.8;
+  border-style: dashed;
+}
+
+.status-pill[data-state="inactive"] {
+  border-color: #8d3e51;
+  background: #351e29;
+  color: #ff9aab;
+}
+
+/* A switched-off strategy: muted and clearly marked INACTIVE */
+.buy-watch-row.is-inactive,
+.strategy-item.is-inactive {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+
+.buy-watch-row.is-inactive .buy-watch-bar-fill {
+  width: 0 !important;
+}
+
+.strategy-item.is-inactive > strong::after {
+  content: " · INACTIVE";
+  color: #e86d6d;
+  font-size: 11px;
+  letter-spacing: 0.06em;
 }
 
 .strategy-list > .strategy-item > strong {

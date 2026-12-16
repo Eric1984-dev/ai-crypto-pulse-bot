@@ -65,6 +65,7 @@
     "GETTING CLOSER": "CLOSER",
     CLOSE: "CLOSE",
     BLOCKED: "BLOCKED",
+    INACTIVE: "INACTIVE",
     BUYING: "BUYING",
     "NO DATA": "NO DATA",
     WATCHING: "WATCHING",
@@ -175,9 +176,12 @@
     for (const lobe of strategyLobes) {
       const entry = source.strategies && typeof source.strategies === "object" ? source.strategies[lobe.key] : null;
       const pill = entry && typeof entry.pill === "string" ? entry.pill.trim().toUpperCase() : "";
+      // A strategy the operator switched off in Settings: it shows INACTIVE and does nothing.
+      const inactive = Boolean(entry) && (entry.inactive === true || pill === "INACTIVE");
       strategies[lobe.key] = {
-        progress: entry ? clampProgress(entry.progress) : 0,
-        pill: Object.hasOwn(PILLS, pill) ? PILLS[pill] : "NO DATA"
+        progress: inactive ? 0 : entry ? clampProgress(entry.progress) : 0,
+        pill: inactive ? "INACTIVE" : Object.hasOwn(PILLS, pill) ? PILLS[pill] : "NO DATA",
+        ...(inactive ? { inactive: true } : {})
       };
     }
     const positions = Array.isArray(source.positions) ? source.positions : [];
@@ -379,8 +383,9 @@
     const center = lobeCenter(lobe);
     const cx = fixed(center.x);
     const cy = fixed(center.y);
-    const blocked = strategy.pill === "BLOCKED" || telemetry.emergency.state === "EMERGENCY_STOP";
-    const buying = strategy.pill === "BUYING";
+    const inactive = strategy.inactive === true;
+    const blocked = inactive || strategy.pill === "BLOCKED" || telemetry.emergency.state === "EMERGENCY_STOP";
+    const buying = !inactive && strategy.pill === "BUYING";
     const paused = telemetry.emergency.state === "PAUSED";
     const progress = blocked ? 0 : strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
@@ -407,7 +412,11 @@
     const flare = buying && config.animated
       ? `<circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" class="brain-lobe-flare"/>`
       : "";
-    const lobeState = blocked ? "blocked" : buying ? "buying" : progress >= 70 ? "close" : "watching";
+    // A switched-off strategy is crossed out by a diagonal strike through its lobe.
+    const strike = inactive
+      ? `<path d="M${fixed(center.x - LOBE_RADIUS * 0.72)} ${fixed(center.y - LOBE_RADIUS * 0.72)}L${fixed(center.x + LOBE_RADIUS * 0.72)} ${fixed(center.y + LOBE_RADIUS * 0.72)}" class="brain-lobe-strike"/>`
+      : "";
+    const lobeState = inactive ? "inactive" : blocked ? "blocked" : buying ? "buying" : progress >= 70 ? "close" : "watching";
     return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}" style="--lobe-color: ${lobe.color}">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
         ${pulses}
@@ -418,6 +427,7 @@
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan></text>
         <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(strategy.pill)}</text>
+        ${strike}
         ${heldDots.join("")}
         <path id="brain-lobe-label-${lobe.key}" d="${labelPath}" fill="none"/>
         <text class="brain-lobe-label"><textPath href="#brain-lobe-label-${lobe.key}" startOffset="50%" text-anchor="middle">${lobe.label}<tspan class="brain-lobe-sub" dx="8">${lobe.sub}</tspan></textPath></text>

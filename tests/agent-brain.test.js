@@ -298,3 +298,32 @@ test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never 
   assert.doesNotMatch(agentBrain.createBrainMarkup("ACTIVE", { ...loading, cycleStartedAt: null }, at(4)), /LOADING CANDLES/);
   assert.match(styles, /\[data-state="active"\]\[data-phase="ingesting"\] \.brain-market-tick/);
 });
+
+test("a strategy switched off in Settings shows INACTIVE, crossed out, without pulses or progress", () => {
+  const { html } = render("ACTIVE", {
+    ...telemetry,
+    strategies: {
+      ...telemetry.strategies,
+      dip: { progress: 78, pill: "INACTIVE", inactive: true }
+    }
+  });
+  assert.match(html, /brain-lobe--dip brain-lobe--inactive/);
+  assert.match(html, /class="brain-lobe-strike"/);
+  assert.equal((html.match(/class="brain-lobe-strike"/g) || []).length, 1);
+  assert.match(html, /class="brain-lobe-pill">INACTIVE</);
+  // the inactive lobe has no synapse pulses and shows 0%
+  const dipLobe = html.slice(html.indexOf("brain-lobe--dip"), html.indexOf("brain-lobe--squeeze"));
+  assert.doesNotMatch(dipLobe, /brain-synapse-pulse/);
+  assert.match(dipLobe, /class="brain-lobe-value">0</);
+  // the other strategies are unaffected
+  assert.match(html, /brain-lobe--crash brain-lobe--watching/);
+});
+
+test("telemetry marks a strategy inactive from the flag or the INACTIVE pill", () => {
+  const normalized = agentBrain.normalizeTelemetry({
+    strategies: { crash: { progress: 40, pill: "inactive" }, dip: { progress: 40, pill: "CLOSE", inactive: true } }
+  });
+  assert.deepEqual(normalized.strategies.crash, { progress: 0, pill: "INACTIVE", inactive: true });
+  assert.deepEqual(normalized.strategies.dip, { progress: 0, pill: "INACTIVE", inactive: true });
+  assert.deepEqual(normalized.strategies.pullback, { progress: 0, pill: "NO DATA" });
+});

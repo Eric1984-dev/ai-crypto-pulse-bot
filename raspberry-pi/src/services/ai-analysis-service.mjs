@@ -9,6 +9,7 @@ import {
   analyzePaperStrategies,
   PAPER_STRATEGY_INTERVALS
 } from "./paper-strategy-engine.mjs";
+import { buildStrategySwitchView, disabledVersionsFrom } from "./strategy-switches.mjs";
 import { createDeterministicDecisionId } from "./ai-decision-identity.mjs";
 import { createStrategyFingerprint } from "./strategy-fingerprint.mjs";
 import {
@@ -32,6 +33,7 @@ export function createAiAnalysisService({
   watchedMarketsRepository,
   aiAnalysisRepository,
   refreshMarketSnapshots = null,
+  readStrategySwitches = null,
   activeStrategyVersions = ACTIVE_PAPER_STRATEGY_VERSIONS,
   logger = console,
   now = () => new Date(),
@@ -46,6 +48,7 @@ export function createAiAnalysisService({
     || typeof aiAnalysisRepository.completeAnalysisRun !== "function"
     || typeof aiAnalysisRepository.failAnalysisRun !== "function"
     || (refreshMarketSnapshots !== null && typeof refreshMarketSnapshots !== "function")
+    || (readStrategySwitches !== null && typeof readStrategySwitches !== "function")
     || typeof now !== "function"
     || typeof strategyFingerprint !== "function") {
     throw new TypeError("Watched-market and AI-analysis repositories are required.");
@@ -120,12 +123,28 @@ export function createAiAnalysisService({
         const snapshotsBySymbol = indexSnapshots(snapshots, symbols);
         const analysisTime = readAnalysisTime(now());
         const snapshotAgeMs = summarizeSnapshotAge(snapshotsBySymbol, analysisTime);
+        // Switched-off strategies open nothing and make no entry decisions; positions they
+        // still hold are managed to their exit. Unreadable switches switch everything off.
+        let enabledStrategyVersions = activeStrategyVersions;
+        if (readStrategySwitches) {
+          try {
+            const disabled = disabledVersionsFrom(buildStrategySwitchView(await readStrategySwitches()));
+            enabledStrategyVersions = activeStrategyVersions.filter((version) => !disabled.has(version));
+          } catch (error) {
+            enabledStrategyVersions = [];
+            logger?.error?.(JSON.stringify({
+              event: "ai_strategy_switches_unavailable",
+              component: "ai-analysis-service",
+              code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+            }));
+          }
+        }
         const strategyResult = analyzePaperStrategies({
           markets,
           candlesBySymbol,
           snapshotsBySymbol,
           openPositions: strategyContext.openPositions,
-          activeStrategyVersions,
+          activeStrategyVersions: enabledStrategyVersions,
           now: analysisTime
         });
         for (const error of strategyResult.strategyErrors) {

@@ -195,3 +195,41 @@ test("runtime proxy fails closed when there is no session cookie", async () => {
   assert.equal(calls, 0);
   assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
 });
+
+test("dashboard data function forwards PUT only for the strategy switch", async () => {
+  const calls = [];
+  const handler = createDashboardDataHandler({
+    env,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: url.toString(), method: options.method, body: options.body,
+        csrf: options.headers.get("x-csrf-token") });
+      return Response.json({ data: { strategies: [] } });
+    }
+  });
+  const send = async (path, body, method = "PUT") => {
+    const response = createResponse();
+    await handler({
+      method,
+      url: `/api/dashboard-data?path=${encodeURIComponent(path)}`,
+      headers: { cookie, origin: "https://dashboard.example", "x-csrf-token": "csrf" },
+      body
+    }, response);
+    return response;
+  };
+
+  const ok = await send("/api/v1/strategy-switches", { strategy: "deep-dip", enabled: false });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(calls[0], {
+    url: "https://api.example.com/api/v1/strategy-switches",
+    method: "PUT",
+    body: JSON.stringify({ strategy: "deep-dip", enabled: false }),
+    csrf: "csrf"
+  });
+
+  assert.equal((await send("/api/v1/dashboard-data", { a: 1 })).statusCode, 400);
+  assert.equal((await send("/api/v1/strategy-switches", "not json")).statusCode, 400);
+  assert.equal((await send("/api/v1/strategy-switches", [1])).statusCode, 400);
+  assert.equal((await send("/api/v1/strategy-switches", {}, "POST")).statusCode, 405);
+  assert.equal((await send("/api/v1/strategy-switches", {}, "DELETE")).statusCode, 405);
+  assert.equal(calls.length, 1);
+});

@@ -503,6 +503,7 @@
     renderDeepDipWatch(documentRef, view.deepDipWatch);
     renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
+    applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
       documentRef,
       view.portfolioSnapshots || [],
@@ -1283,7 +1284,10 @@
     const tradingState = {
       agentStatus: view.agentStatus && view.agentStatus.status,
       emergencyStatus: view.emergencyState && view.emergencyState.status,
-      regime
+      regime,
+      inactiveStrategies: (Array.isArray(view.strategySwitches) ? view.strategySwitches : [])
+        .filter((item) => item && item.enabled === false)
+        .map((item) => item.name)
     };
     setText(documentRef, "glanceTradingStatus", plainLanguage.describeTradingStatus(tradingState));
     renderTradingStrategyBullets(documentRef, plainLanguage.describeTradingStrategies(tradingState));
@@ -1810,6 +1814,64 @@
     setWatchUpdated(documentRef, "squeeze", data.evaluatedAt);
   }
 
+  const SWITCH_ROW_KEYS = Object.freeze({
+    "crash-rebound": "crash",
+    "deep-dip": "dip",
+    "trend-pullback": "pullback",
+    "squeeze-breakout": "squeeze"
+  });
+
+  function inactiveStrategyKeys(switches) {
+    return (Array.isArray(switches) ? switches : [])
+      .filter((item) => item && item.enabled === false && SWITCH_ROW_KEYS[item.key])
+      .map((item) => SWITCH_ROW_KEYS[item.key]);
+  }
+
+  // A strategy the operator switched off in Settings: clearly INACTIVE in the buy watch and the
+  // strategy list; the brain reads the same state (buildBrainTelemetry).
+  function applyStrategySwitches(documentRef, switches) {
+    const list = Array.isArray(switches) ? switches : [];
+    for (const item of list) {
+      const rowKey = item && SWITCH_ROW_KEYS[item.key];
+      if (!rowKey) {
+        continue;
+      }
+      const inactive = item.enabled === false;
+      const row = documentRef.querySelector(`[data-buy-watch-row="${rowKey}"]`);
+      row?.classList?.toggle("is-inactive", inactive);
+      for (const element of documentRef.querySelectorAll?.(`.strategy-item-${rowKey}.strategy-item`) || []) {
+        element.classList?.toggle("is-inactive", inactive);
+      }
+      if (!inactive) {
+        continue;
+      }
+      const pill = documentRef.querySelector(rowKey === "crash"
+        ? "[data-crash-watch-status]"
+        : `[data-buy-watch-status="${rowKey}"]`);
+      if (pill) {
+        pill.textContent = "INACTIVE";
+        pill.dataset.state = "inactive";
+      }
+      const summary = documentRef.querySelector(`[data-buy-watch-summary="${rowKey}"]`);
+      if (summary) {
+        summary.textContent = "Switched off in Settings. This strategy opens no new positions.";
+      }
+      const fill = documentRef.querySelector(`[data-buy-watch-fill="${rowKey}"]`);
+      if (fill) {
+        fill.style.width = "0%";
+      }
+      if (row) {
+        row.dataset.progress = "0";
+      }
+      if (rowKey === "crash") {
+        const headline = documentRef.querySelector("[data-crash-watch-headline]");
+        if (headline) {
+          headline.textContent = "Switched off in Settings. Crash Rebound opens no new positions.";
+        }
+      }
+    }
+  }
+
   // Shown only while the agent status is ERROR; it disappears as soon as a run succeeds.
   // Live data for the Agent Brain: each strategy's buy-watch progress and pill (as just
   // rendered in the buy watch), open positions, tracked markets and the emergency state.
@@ -1821,9 +1883,11 @@
       const pill = documentRef.querySelector?.(key === "crash"
         ? "[data-crash-watch-status]"
         : `[data-buy-watch-status="${key}"]`);
+      const inactive = inactiveStrategyKeys(view.strategySwitches).includes(key);
       strategies[key] = {
-        progress: Number(row?.dataset?.progress ?? 0),
-        pill: typeof pill?.textContent === "string" ? pill.textContent : "NO DATA"
+        progress: inactive ? 0 : Number(row?.dataset?.progress ?? 0),
+        pill: inactive ? "INACTIVE" : typeof pill?.textContent === "string" ? pill.textContent : "NO DATA",
+        ...(inactive ? { inactive: true } : {})
       };
     }
     const items = Array.isArray(view.openPositions?.items) ? view.openPositions.items : [];
@@ -2681,6 +2745,7 @@
     renderDeepDipWatch,
     renderTrendPullbackWatch,
     renderSqueezeBreakoutWatch,
+    applyStrategySwitches,
     requestAgentStatus,
     requestArchiveHealth,
     renderArchiveHealth,

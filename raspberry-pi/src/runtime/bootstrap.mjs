@@ -221,7 +221,8 @@ export async function startRuntime(config, {
         env,
         Pool,
         logger,
-        refreshMarketSnapshots
+        refreshMarketSnapshots,
+        readStrategySwitches: () => paperRepository.readStrategySwitches()
       }),
       runPaperTrading: ({ analysisRunId }) => paperTrading.run({ analysisRunId }),
       updateAgentStatus: (status) => paperTrading.updateAgentStatus(status),
@@ -458,7 +459,11 @@ export async function startRuntime(config, {
       marketData: new MarketDataRepository(pool, { logger }),
       aiDecisions: new AiDecisionsRepository(pool, { logger }),
       dashboard: new DashboardRepository(pool, { logger }),
-      runtimeStatus: new RuntimeStatusRepository(pool, { logger })
+      runtimeStatus: new RuntimeStatusRepository(pool, { logger }),
+      strategySwitches: Object.freeze({
+        read: () => paperTrading.readStrategySwitches(),
+        set: (change) => paperTrading.setStrategySwitch(change)
+      })
     });
     server = createApiServer({
       readiness,

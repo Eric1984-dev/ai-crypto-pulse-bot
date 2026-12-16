@@ -1513,3 +1513,84 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     assert.equal(repository.auditAttempts[0].reasonCode, "MAX_OPEN_POSITIONS");
   });
 });
+
+test("a switched-off strategy opens nothing, the others keep trading, and exits are unaffected", async (t) => {
+  const DISABLED_ROW = {
+    strategy_key: "deep-dip",
+    enabled: false,
+    reason: null,
+    changed_by: "test",
+    created_at: new Date("2026-12-16T10:00:00Z")
+  };
+
+  await t.test("a BUY of a switched-off strategy is skipped as STRATEGY_DISABLED", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({
+        strategy_name: "CryptoPulse Deep Dip 15m",
+        strategy_version: "3.4.0-deep-dip"
+      })],
+      readStrategySwitches: async () => [DISABLED_ROW]
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_DISABLED");
+    assert.equal(result.blockedOrdersByReason.STRATEGY_DISABLED, 1);
+  });
+
+  await t.test("a BUY of another strategy still executes", async () => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({
+        strategy_name: "CryptoPulse Trend Pullback 1h",
+        strategy_version: "3.5.1-trend-pullback",
+        indicators: { candleAt: NOW.toISOString() }
+      })],
+      readStrategySwitches: async () => [DISABLED_ROW]
+    });
+    const result = await makeService(repository).run();
+    assert.equal(result.tradesExecuted, 1);
+  });
+
+  await t.test("unreadable switches stop every new position (fail safe)", async () => {
+    const logs = [];
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({
+        strategy_name: "CryptoPulse Trend Pullback 1h",
+        strategy_version: "3.5.1-trend-pullback",
+        indicators: { candleAt: NOW.toISOString() }
+      })],
+      readStrategySwitches: async () => {
+        throw Object.assign(new Error("down"), { code: "ECONNRESET" });
+      }
+    });
+    const result = await makeService(repository, logs).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_DISABLED");
+    assert.ok(logs.some(({ event }) => event === "paper_strategy_switches_unavailable"));
+  });
+
+  await t.test("the exit-only pass does not read the switches", async () => {
+    let reads = 0;
+    const repository = makeRepository({
+      readStrategySwitches: async () => { reads += 1; return []; }
+    });
+    await makeService(repository).run({ exitOnly: true });
+    assert.equal(reads, 0);
+  });
+
+  await t.test("the service exposes the switch view and writes changes", async () => {
+    const written = [];
+    const repository = makeRepository({
+      readStrategySwitches: async () => [DISABLED_ROW],
+      setStrategySwitch: async (change) => { written.push(change); return true; }
+    });
+    const service = makeService(repository);
+    const view = await service.readStrategySwitches();
+    assert.equal(view.length, 4);
+    assert.equal(view.find(({ key }) => key === "deep-dip").enabled, false);
+    assert.equal(view.find(({ key }) => key === "crash-rebound").enabled, true);
+    assert.equal(await service.setStrategySwitch({
+      strategyKey: "deep-dip", enabled: true, reason: null, changedBy: "tester"
+    }), true);
+    assert.equal(written[0].strategyKey, "deep-dip");
+  });
+});

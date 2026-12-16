@@ -1352,3 +1352,36 @@ a future installation, stop if any check differs; only then start the runtime
 and verify startup, Analytics access, and an AI cycle using the normal
 operator procedure. Compare observed Analytics/candle query durations and
 error logs before concluding that production latency improved.
+
+## Phase 8.31 strategy switches
+
+Phase 8.31 adds `AI_Crypto_Bot_Strategy_Switches` (append-only, newest row per strategy wins), allows the audit reason `STRATEGY_DISABLED`, and grants the paper role SELECT and INSERT on the new table. It changes no rows. Apply it once, with the runtime stopped, after pulling the matching code:
+
+```bash
+cd ~/ai-crypto-pulse-bot/raspberry-pi
+sudo systemctl stop cryptopulse-runtime.service
+grep '^PAPER_DATABASE_USER=' .env
+sudo -u postgres psql -X --set=ON_ERROR_STOP=1 --dbname=ai_crypto_bot_store
+```
+
+At the `psql` prompt (use the exact `PAPER_DATABASE_USER` value; do not submit the placeholder):
+
+```sql
+SELECT pg_catalog.set_config('cryptopulse.paper_database_user', 'REPLACE_WITH_PAPER_DATABASE_USER', false);
+\i migrations/phase-8.31-strategy-switches.sql
+```
+
+The migration must report `COMMIT`. Verify, then restart the runtime:
+
+```sql
+SELECT pg_catalog.has_table_privilege('REPLACE_WITH_PAPER_DATABASE_USER',
+  'public."AI_Crypto_Bot_Strategy_Switches"', 'SELECT, INSERT') AS paper_can_use_switches;
+SELECT pg_get_constraintdef(oid) LIKE '%STRATEGY_DISABLED%' AS audit_allows_reason
+FROM pg_constraint WHERE conname = 'AI_Crypto_Bot_Paper_Execution_Audit_reason_valid';
+```
+
+```bash
+sudo systemctl start cryptopulse-runtime.service
+```
+
+If the migration is skipped the bot keeps running with every strategy enabled, but a switch cannot be saved (the Settings page reports an error).

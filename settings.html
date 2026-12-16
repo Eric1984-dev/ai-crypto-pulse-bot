@@ -19,6 +19,7 @@
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
     <script src="/js/settings-notifications.js" defer></script>
+    <script src="/js/settings-strategies.js" defer></script>
   </head>
   <body data-auth-page="protected">
     <header class="site-header">
@@ -48,7 +49,13 @@
       <p data-auth-message role="status" aria-live="polite"></p>
       <p class="eyebrow">Configuration</p>
       <h1>Settings</h1>
-      <p class="page-description">Manage push notifications for this dashboard installation.</p>
+      <p class="page-description">Manage strategies and push notifications for this dashboard installation.</p>
+      <section class="placeholder-card settings-strategies-card" aria-labelledby="settings-strategies">
+        <h2 id="settings-strategies">Strategies</h2>
+        <p class="card-description">Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time.</p>
+        <ul class="strategy-switch-list" data-strategy-switch-list></ul>
+        <p class="card-description" data-strategy-switch-status role="status" aria-live="polite">Loading strategies…</p>
+      </section>
       <section class="placeholder-card settings-push-card" aria-labelledby="settings-placeholder">
         <h2 id="settings-placeholder">Paper-trade and backend alerts</h2>
         <p class="card-description">Receive notifications after a paper BUY or SELL is committed, including automatic ATR trailing exits, and when the backend enters ERROR. Notifications do not indicate real-money trades.</p>

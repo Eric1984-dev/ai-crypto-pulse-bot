@@ -14,6 +14,17 @@ Four paper strategies are active. All of them pass through the same Risk Manager
 
 Squeeze Breakout is the only strategy outside the shared €1,500 budget: positions are 6% of portfolio value (`squeezeBreakoutPositionFraction`), paid from its own €650 reserve (`squeezeBreakoutReserve`), at most 5 (`squeezeBreakoutMaxOpenPositions`) and they do not use the regular 7 slots. The global limit of 9 open positions, the cooldowns and the drawdown blocks still apply. Entry is allowed only in the first hour after the daily close of a BTC squeeze breakout, for the five markets with the highest 24-hour turnover. See [the research report](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md).
 
+## Strategy switches
+
+The operator can switch each strategy on or off on the Settings page. A switched-off strategy is INACTIVE:
+
+- the AI analysis makes no entry decisions for it (an unreadable switch table switches every strategy off for that cycle);
+- the Risk Manager refuses any BUY of it with the audit reason `STRATEGY_DISABLED` (also when the switches cannot be read);
+- positions it already holds stay open and are still closed by its normal exits and hard stop, because abandoning an open position would be the less safe choice;
+- the dashboard and the Agent Brain show it as INACTIVE.
+
+Every change is stored append-only in `AI_Crypto_Bot_Strategy_Switches` and logged. Switching a strategy on again needs no restart. The change takes effect with the next analysis cycle (at most one cycle).
+
 Browser clients cannot write trades, positions, balances, or snapshots. The executor uses
 stored AI decisions and stored market data only.
 

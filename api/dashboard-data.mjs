@@ -9,8 +9,8 @@ export function createHandler({
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
 
-    if (req.method !== "GET") {
-      res.setHeader("Allow", "GET");
+    if (req.method !== "GET" && req.method !== "PUT") {
+      res.setHeader("Allow", "GET, PUT");
       sendJson(res, 405, {
         error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed." }
       });
@@ -18,6 +18,17 @@ export function createHandler({
     }
 
     const path = readRuntimeProxyPath(req);
+    // The only write the dashboard may forward is the strategy on/off switch.
+    let body;
+    if (req.method === "PUT") {
+      body = path === STRATEGY_SWITCH_PATH ? serializeJsonBody(req.body) : null;
+      if (body === null || body === undefined) {
+        sendJson(res, 400, {
+          error: { code: "INVALID_RUNTIME_API_REQUEST", message: "The request is invalid." }
+        });
+        return;
+      }
+    }
     if (path === null) {
       sendJson(res, 400, {
         error: {
@@ -28,8 +39,31 @@ export function createHandler({
       return;
     }
 
-    await proxyRuntimeApiRequest(req, res, { env, fetchImpl, path });
+    await proxyRuntimeApiRequest(req, res, {
+      env,
+      fetchImpl,
+      path,
+      ...(body === undefined ? {} : { method: "PUT", body })
+    });
   };
+}
+
+const STRATEGY_SWITCH_PATH = "/api/v1/strategy-switches";
+
+function serializeJsonBody(raw) {
+  let value = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const text = JSON.stringify(value);
+  return text.length <= 1024 ? text : null;
 }
 
 function readRuntimeProxyPath(req) {

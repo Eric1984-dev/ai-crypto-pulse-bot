@@ -1,5 +1,13 @@
 import { ApiError } from "./api-error.mjs";
-import { requireDashboardReadAccess } from "../auth/authentication-middleware.mjs";
+import {
+  requireAuthenticated,
+  requireDashboardReadAccess
+} from "../auth/authentication-middleware.mjs";
+import {
+  buildStrategySwitchView,
+  StrategySwitchValidationError,
+  validateStrategySwitchRequest
+} from "../services/strategy-switches.mjs";
 import { buildMarketScannerSummary } from "../../../lib/market-scanner.mjs";
 import { createAnalyticsInsights } from "../services/analytics-insights.mjs";
 import { PAPER_TRADING_RULES } from "../services/paper-trading-service.mjs";
@@ -52,8 +60,10 @@ export const DATA_PATHS = Object.freeze({
   dashboard: "/api/v1/dashboard-data",
   agentStatus: "/api/v1/agent-status",
   marketSummary: "/api/v1/market-summary",
-  monitoring: "/api/v1/monitoring"
+  monitoring: "/api/v1/monitoring",
+  strategySwitches: "/api/v1/strategy-switches"
 });
+const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
 const STATUS_VALUES = new Set(["ACTIVE", "ANALYZING", "IDLE", "STOPPED", "ERROR"]);
 const NEAR_BUY_DECISION_MAX_AGE_MS = 10 * 60 * 1000;
@@ -537,6 +547,7 @@ export function registerDataRoutes(router, repositories, {
         deepDipWatch,
         trendPullbackWatch,
         squeezeBreakoutWatch,
+        strategySwitches: await readStrategySwitchView(repositories, logger, context.requestId),
         recentTrades: accountData.recentTrades,
         latestRejectedTrade: accountData.latestRejectedTrade ?? null,
         tradingRegime: accountData.tradingRegime ?? null,
@@ -604,6 +615,57 @@ export function registerDataRoutes(router, repositories, {
         stages: operational.lastCycle?.stages || null,
         agentStatus: agentStatus?.status || null
       }
+    });
+  });
+
+  // Strategy on/off switches (Settings page). Reads need dashboard access; changes need a
+  // signed-in operator and a valid CSRF token (checked by the CSRF middleware).
+  router.register("GET", DATA_PATHS.strategySwitches, async (context) => {
+    validateQuery(context.request);
+    requireDashboardReadAccess(context);
+    sendJson(context, 200, {
+      data: { strategies: await readStrategySwitchView(repositories, logger, context.requestId) }
+    });
+  });
+
+  router.register("PUT", DATA_PATHS.strategySwitches, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.strategySwitches?.set !== "function") {
+      throw new ApiError(503, "STRATEGY_SWITCHES_UNAVAILABLE", "Strategy switches are not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    let change;
+    try {
+      change = validateStrategySwitchRequest(body);
+    } catch (error) {
+      if (error instanceof StrategySwitchValidationError) {
+        throw new ApiError(400, error.code, error.message);
+      }
+      throw error;
+    }
+    try {
+      await repositories.strategySwitches.set({
+        ...change,
+        changedBy: String(context.auth.principal.subject).slice(0, 100)
+      });
+    } catch (error) {
+      logger?.error?.(JSON.stringify({
+        event: "strategy_switch_write_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(
+        503,
+        "STRATEGY_SWITCHES_UNAVAILABLE",
+        "The strategy switch could not be saved. Has the Phase 8.31 migration been applied?"
+      );
+    }
+    sendJson(context, 200, {
+      data: { strategies: await readStrategySwitchView(repositories, logger, context.requestId) }
     });
   });
 
@@ -807,6 +869,48 @@ function validateRepositories(repositories) {
   if (!repositories || Object.entries(requiredMethods).some(([name, methods]) =>
     !repositories[name] || methods.some((method) => typeof repositories[name][method] !== "function"))) {
     throw new TypeError("All read-only data repositories are required.");
+  }
+}
+
+// Always answers: when the switches cannot be read the dashboard shows every strategy as enabled
+// and the backend (which fails safe on its own) remains the authority.
+async function readStrategySwitchView(repositories, logger, requestId) {
+  try {
+    if (typeof repositories.strategySwitches?.read === "function") {
+      return await repositories.strategySwitches.read();
+    }
+  } catch (error) {
+    logger?.warn?.(JSON.stringify({
+      event: "strategy_switches_unavailable",
+      requestId,
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+    }));
+  }
+  return buildStrategySwitchView([]);
+}
+
+async function readSmallJsonBody(request) {
+  const contentLength = Number(request.headers["content-length"]);
+  if (Number.isFinite(contentLength) && contentLength > MAX_STRATEGY_SWITCH_BODY_BYTES) {
+    throw new ApiError(413, "REQUEST_TOO_LARGE", "The request is too large.");
+  }
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] || "")) {
+    throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "A JSON body is required.");
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buffer.length;
+    if (total > MAX_STRATEGY_SWITCH_BODY_BYTES) {
+      throw new ApiError(413, "REQUEST_TOO_LARGE", "The request is too large.");
+    }
+    chunks.push(buffer);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new ApiError(400, "INVALID_JSON", "The request body is not valid JSON.");
   }
 }
 

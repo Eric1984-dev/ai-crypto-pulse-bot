@@ -2290,3 +2290,42 @@ test("brain telemetry uses buy-watch rows, open positions and the newest analysi
   assert.equal(telemetry.emergencyState, "NORMAL");
   assert.equal(telemetry.lastAnalysisAt, "2026-12-14T12:32:50Z");
 });
+
+test("applyStrategySwitches marks a switched-off strategy INACTIVE and the brain follows", () => {
+  const makeElement = () => {
+    const classes = new Set();
+    return {
+      textContent: "", dataset: {}, style: {},
+      classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)), has: (name) => classes.has(name) }
+    };
+  };
+  const nodes = {
+    '[data-buy-watch-row="dip"]': makeElement(),
+    '[data-buy-watch-status="dip"]': makeElement(),
+    '[data-buy-watch-summary="dip"]': makeElement(),
+    '[data-buy-watch-fill="dip"]': makeElement(),
+    '[data-buy-watch-row="crash"]': makeElement(),
+    "[data-crash-watch-status]": Object.assign(makeElement(), { textContent: "WAITING" })
+  };
+  const item = makeElement();
+  const documentRef = {
+    querySelector: (selector) => nodes[selector] || null,
+    querySelectorAll: (selector) => (selector === ".strategy-item-dip.strategy-item" ? [item] : [])
+  };
+  const switches = [
+    { key: "deep-dip", name: "Deep Dip", enabled: false },
+    { key: "crash-rebound", name: "Crash Rebound", enabled: true }
+  ];
+  dashboard.applyStrategySwitches(documentRef, switches);
+  assert.equal(nodes['[data-buy-watch-status="dip"]'].textContent, "INACTIVE");
+  assert.equal(nodes['[data-buy-watch-status="dip"]'].dataset.state, "inactive");
+  assert.match(nodes['[data-buy-watch-summary="dip"]'].textContent, /Switched off in Settings/);
+  assert.equal(nodes['[data-buy-watch-row="dip"]'].classList.has("is-inactive"), true);
+  assert.equal(item.classList.has("is-inactive"), true);
+  assert.equal(nodes["[data-crash-watch-status]"].textContent, "WAITING");
+  assert.equal(nodes['[data-buy-watch-row="crash"]'].classList.has("is-inactive"), false);
+
+  const telemetry = dashboard.buildBrainTelemetry({ strategySwitches: switches }, documentRef);
+  assert.deepEqual(telemetry.strategies.dip, { progress: 0, pill: "INACTIVE", inactive: true });
+  assert.equal(telemetry.strategies.crash.inactive, undefined);
+});

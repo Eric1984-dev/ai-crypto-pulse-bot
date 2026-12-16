@@ -1521,3 +1521,63 @@ test("Phase 8.21 migration installs historical context tables, constraints, and 
     await database.close();
   }
 });
+
+test("strategy switches: append-only rows, newest per strategy wins, no-op changes are not stored", async () => {
+  const database = new PGlite();
+  try {
+    const migration = await readFile(
+      new URL("../migrations/phase-8.31-strategy-switches.sql", import.meta.url),
+      "utf8"
+    );
+    // Only the table and its index; the audit constraint and role grants need the full schema.
+    await database.exec(migration.slice(
+      migration.indexOf("CREATE TABLE"),
+      migration.indexOf("-- The paper-trading audit")
+    ));
+    const pool = {
+      connect: async () => ({ query: database.query.bind(database), release() {} })
+    };
+    const repository = new PaperTradingRepository(pool, { logger: { error() {}, warn() {}, info() {} } });
+
+    assert.deepEqual([...await repository.readStrategySwitches()], []);
+    assert.equal(await repository.setStrategySwitch({
+      strategyKey: "deep-dip", enabled: true, reason: null, changedBy: "tester"
+    }), false, "already enabled by default");
+    assert.equal(await repository.setStrategySwitch({
+      strategyKey: "deep-dip", enabled: false, reason: "loses money", changedBy: "tester"
+    }), true);
+    assert.equal(await repository.setStrategySwitch({
+      strategyKey: "deep-dip", enabled: false, reason: null, changedBy: "tester"
+    }), false, "already disabled");
+    let rows = await repository.readStrategySwitches();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].strategy_key, "deep-dip");
+    assert.equal(rows[0].enabled, false);
+    assert.equal(rows[0].reason, "loses money");
+
+    assert.equal(await repository.setStrategySwitch({
+      strategyKey: "deep-dip", enabled: true, reason: null, changedBy: "tester"
+    }), true);
+    rows = await repository.readStrategySwitches();
+    assert.equal(rows[0].enabled, true);
+    const history = await database.query('SELECT count(*)::int AS n FROM public."AI_Crypto_Bot_Strategy_Switches"');
+    assert.equal(history.rows[0].n, 2, "history is retained");
+    await assert.rejects(database.query(
+      `INSERT INTO public."AI_Crypto_Bot_Strategy_Switches" (strategy_key, enabled, changed_by) VALUES ('nope', true, 'x')`
+    ));
+  } finally {
+    await database.close();
+  }
+});
+
+test("strategy switches read as empty while the migration is not applied", async () => {
+  const database = new PGlite();
+  try {
+    const repository = new PaperTradingRepository({
+      connect: async () => ({ query: database.query.bind(database), release() {} })
+    }, { logger: { error() {}, warn() {}, info() {} } });
+    assert.deepEqual([...await repository.readStrategySwitches()], []);
+  } finally {
+    await database.close();
+  }
+});

@@ -1146,3 +1146,57 @@ test("agent status adds the sanitized error message only while the status is ERR
     });
   }
 });
+
+test("strategy switches: readers see them, only a signed-in operator with a CSRF token can change them", async () => {
+  const saved = [];
+  let view = [
+    { key: "deep-dip", name: "Deep Dip", interval: "15m", version: "3.4.0-deep-dip", enabled: true, changedAt: null, reason: null }
+  ];
+  const strategySwitches = {
+    async read() { return view; },
+    async set(change) {
+      saved.push(change);
+      view = view.map((item) => item.key === change.strategyKey ? { ...item, enabled: change.enabled } : item);
+      return true;
+    }
+  };
+  const operatorProvider = {
+    async authenticate(request) {
+      if (request.headers.cookie === "reader") {
+        return { principal: { subject: "reader-user", roles: ["reader"] }, session: { csrfToken: "csrf-token-value" } };
+      }
+      return { principal: { subject: "dashboard-admin", roles: ["admin"] }, session: { csrfToken: "csrf-token-value" } };
+    }
+  };
+  const origin = "https://dashboard.example";
+  await withServer({
+    dataRepositories: { ...createRepositories(createPool()), strategySwitches },
+    authenticationProvider: operatorProvider,
+    allowedOrigins: [origin]
+  }, async (baseUrl) => {
+    const url = `${baseUrl}/api/v1/strategy-switches`;
+    const put = (headers, body) => fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/json", origin, ...headers },
+      body: JSON.stringify(body)
+    });
+
+    const read = await fetch(url);
+    assert.equal(read.status, 200);
+    assert.equal((await read.json()).data.strategies[0].enabled, true);
+
+    assert.equal((await put({}, { strategy: "deep-dip", enabled: false })).status, 403, "CSRF token required");
+    assert.equal((await put({ cookie: "reader", "x-csrf-token": "csrf-token-value" },
+      { strategy: "deep-dip", enabled: false })).status, 403, "readers cannot write");
+    assert.equal((await put({ "x-csrf-token": "csrf-token-value" },
+      { strategy: "not-a-strategy", enabled: false })).status, 400);
+    assert.equal(saved.length, 0);
+
+    const response = await put({ "x-csrf-token": "csrf-token-value" }, { strategy: "deep-dip", enabled: false });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).data.strategies[0].enabled, false);
+    assert.deepEqual(saved, [{
+      strategyKey: "deep-dip", enabled: false, reason: null, changedBy: "dashboard-admin"
+    }]);
+  });
+});

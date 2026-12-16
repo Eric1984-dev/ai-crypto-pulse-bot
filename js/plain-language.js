@@ -144,12 +144,13 @@
   }
 
   // One bullet per active strategy for "Is the bot trading?". Returns [] when the bot cannot buy.
-  function describeTradingStrategies({ agentStatus, emergencyStatus, regime } = {}) {
+  function describeTradingStrategies({ agentStatus, emergencyStatus, regime, inactiveStrategies = [] } = {}) {
     if (emergencyStatus === "EMERGENCY_STOP" || emergencyStatus === "PAUSED"
       || agentStatus === "STOPPED" || agentStatus === "ERROR") {
       return [];
     }
     const bitcoinDown = Boolean(regime && regime.regimeAvailable === true && regime.regimeBullish === false);
+    const inactive = new Set(Array.isArray(inactiveStrategies) ? inactiveStrategies : []);
     return [
       {
         name: "Trend Pullback",
@@ -173,7 +174,9 @@
         text: "buys the most-traded coins right after Bitcoin breaks out of a tight multi-day range.",
         note: null
       }
-    ];
+    ].map((item) => inactive.has(item.name)
+      ? { ...item, note: "INACTIVE: switched off in Settings, so it buys nothing." }
+      : item);
   }
 
   function describeMarketTrend(regime) {

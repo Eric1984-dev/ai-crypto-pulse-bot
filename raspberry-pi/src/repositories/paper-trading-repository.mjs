@@ -42,8 +42,21 @@ const PAPER_EXECUTION_REASONS = new Set([
   "MAX_PORTFOLIO_DRAWDOWN",
   "INSUFFICIENT_FUNDS",
   "ZERO_POSITION_SIZE",
-  "NO_OPEN_POSITION"
+  "NO_OPEN_POSITION",
+  "STRATEGY_DISABLED"
 ]);
+const LATEST_STRATEGY_SWITCHES_SQL = `
+  SELECT DISTINCT ON (strategy_key)
+         strategy_key, enabled, reason, changed_by, created_at
+  FROM public."AI_Crypto_Bot_Strategy_Switches"
+  ORDER BY strategy_key, created_at DESC, id DESC
+`;
+const INSERT_STRATEGY_SWITCH_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Strategy_Switches"
+    (strategy_key, enabled, reason, changed_by)
+  VALUES ($1, $2, $3, $4)
+  RETURNING strategy_key, enabled, reason, changed_by, created_at
+`;
 const SHADOW_EXIT_EVALUATION_SQL = `
   SELECT public."AI_Crypto_Bot_Evaluate_Shadow_Exit_Scenarios"() AS evaluation
 `;
@@ -1267,6 +1280,47 @@ export class PaperTradingRepository {
       state.availableBalance,
       state.openPositions
     ]);
+  }
+
+  // The newest switch row per strategy. A database without the switch table (migration
+  // not applied yet) behaves as "every strategy enabled".
+  async readStrategySwitches() {
+    try {
+      const result = await queryReadOnly(
+        this.pool,
+        LATEST_STRATEGY_SWITCHES_SQL,
+        [],
+        { logger: this.logger, operationName: "paper_strategy_switches" }
+      );
+      return Object.freeze(result.rows);
+    } catch (error) {
+      if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+        return Object.freeze([]);
+      }
+      throw error;
+    }
+  }
+
+  // Appends a switch row unless the strategy already has that state. Returns true when changed.
+  async setStrategySwitch({ strategyKey, enabled, reason, changedBy }) {
+    return this.withTransaction(async (client) => {
+      const current = await client.query(LATEST_STRATEGY_SWITCHES_SQL);
+      const latest = current.rows.find((row) => row.strategy_key === strategyKey);
+      if ((latest ? latest.enabled : true) === enabled) {
+        return false;
+      }
+      const result = await client.query(
+        INSERT_STRATEGY_SWITCH_SQL,
+        [strategyKey, enabled, reason, changedBy]
+      );
+      if (result.rowCount !== 1) {
+        throw new PaperTradingRepositoryError(
+          "The strategy switch could not be persisted.",
+          "PAPER_TRADING_STRATEGY_SWITCH_WRITE_FAILED"
+        );
+      }
+      return true;
+    });
   }
 
   async readAgentStatus() {
