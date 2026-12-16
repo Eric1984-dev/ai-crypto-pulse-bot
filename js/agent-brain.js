@@ -55,7 +55,7 @@
     Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -135.8, distance: 244, family: "-crash-rebound" }),
     Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -44.2, distance: 244, family: "-deep-dip" }),
     Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 29.8, distance: 251, family: "-squeeze-breakout" }),
-    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 232, family: "-ai-trader" }),
+    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 222, family: "-ai-trader" }),
     Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 150.2, distance: 251, family: "-trend-pullback" })
   ]);
 
@@ -113,43 +113,36 @@
   }
 
   // ---- Brain geometry ---------------------------------------------------------------------
-  // The left hemisphere's outline as cubic Béziers, in pixels relative to the centre; the right
-  // one mirrors it. Modelled on a brain seen from above: a rounded front, widest behind the
-  // middle, narrowing towards the back, with a shallow notch where the fissure ends.
-  const HEMISPHERE_SEGMENTS = Object.freeze([
-    [[-8, -296], [-70, -322], [-205, -336], [-292, -288]],
-    [[-292, -288], [-352, -248], [-374, -150], [-370, -42]],
-    [[-370, -42], [-366, 70], [-346, 190], [-286, 258]],
-    [[-286, 258], [-236, 312], [-140, 338], [-62, 326]],
-    [[-62, 326], [-30, 320], [-12, 306], [-8, 288]]
-  ]);
-  const HEMISPHERE_CENTER_X = -185;
+  // The brain seen from above: an oval that is wider than tall, narrower at the back (bottom),
+  // with a small notch where the fissure meets the edge at the front and at the back. The left
+  // hemisphere is generated; the right one mirrors it.
+  const BRAIN_HALF_WIDTH = 380;
+  const BRAIN_HALF_HEIGHT = 312;
+  const FISSURE_GAP = 8;
+  const HEMISPHERE_CENTER_X = -190;
   let brainGeometryCache = null;
 
   function getBrainGeometry() {
     if (brainGeometryCache) {
       return brainGeometryCache;
     }
-    const raw = [];
-    HEMISPHERE_SEGMENTS.forEach(([p0, c1, c2, p1], segment) => {
-      for (let step = segment === 0 ? 0 : 1; step <= 16; step += 1) {
-        const t = step / 16;
-        const u = 1 - t;
-        raw.push([
-          u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p1[0],
-          u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p1[1]
-        ]);
-      }
-    });
-    // Small bumps along the edge: the outer ends of the folds (gyri) show on the outline.
-    const total = raw.length;
-    const left = raw.map(([x, y], index) => {
-      const fade = Math.min(1, index / 6, (total - 1 - index) / 6);
-      const dx = x - HEMISPHERE_CENTER_X;
-      const length = Math.hypot(dx, y) || 1;
-      const ripple = fade * (5.5 * Math.sin(index * 0.95) + 3 * Math.sin(index * 2.1 + 1));
-      return [CENTER + x + (dx / length) * ripple, CENTER + y + (y / length) * ripple];
-    });
+    const left = [];
+    const steps = 120;
+    for (let index = 0; index <= steps; index += 1) {
+      const degrees = 270 - (180 * index) / steps;
+      const radians = degrees * Math.PI / 180;
+      const back = Math.max(0, Math.sin(radians)) ** 2;
+      const notch = 1 - 0.075 * Math.exp(-((degrees - 270) ** 2) / 72) - 0.06 * Math.exp(-((degrees - 90) ** 2) / 72);
+      let x = BRAIN_HALF_WIDTH * Math.cos(radians) * (1 - 0.14 * back) * notch;
+      let y = BRAIN_HALF_HEIGHT * Math.sin(radians) * notch;
+      // Small bumps along the edge: the outer ends of the folds (gyri) show on the outline.
+      const fade = Math.min(1, index / 5, (steps - index) / 5);
+      const ripple = fade * (4.5 * Math.sin(index * 0.55) + 2.2 * Math.sin(index * 1.35 + 1));
+      const length = Math.hypot(x / BRAIN_HALF_WIDTH, y / BRAIN_HALF_HEIGHT) || 1;
+      x += (x / BRAIN_HALF_WIDTH / length) * ripple;
+      y += (y / BRAIN_HALF_HEIGHT / length) * ripple;
+      left.push([CENTER + Math.min(x, -FISSURE_GAP), CENTER + y]);
+    }
     const right = left.map(([x, y]) => [SIZE - x, y]);
     const outline = left.concat([...right].reverse());
     // Distance from the centre to the outline for every whole degree (ray casting).
@@ -290,15 +283,16 @@
   // The brain itself: two glowing hemispheres in two tones of the dashboard palette, their folds
   // and the fissure between them. It stays behind the lobes, so strategies remain readable.
   function createBrainBody() {
-    const [, topY] = [0, CENTER + HEMISPHERE_SEGMENTS[0][0][1]];
-    const bottomY = CENTER + HEMISPHERE_SEGMENTS[4][3][1];
+    const { left } = getBrainGeometry();
+    const topY = left[0][1];
+    const bottomY = left[left.length - 1][1];
     return `<g class="brain-body">
         <path d="${hemispherePath(-1)}" class="brain-half-glow brain-half-glow--left" filter="url(#brain-soft-glow)"/>
         <path d="${hemispherePath(1)}" class="brain-half-glow brain-half-glow--right" filter="url(#brain-soft-glow)"/>
         <path d="${hemispherePath(-1)}" class="brain-half brain-half--left"/>
         <path d="${hemispherePath(1)}" class="brain-half brain-half--right"/>
         ${createGyri()}
-        <path d="M${CENTER} ${fixed(topY - 6)}L${CENTER} ${fixed(bottomY + 6)}" class="brain-fissure"/>
+        <path d="M${CENTER} ${fixed(topY + 4)}L${CENTER} ${fixed(bottomY - 4)}" class="brain-fissure"/>
       </g>`;
   }
 
@@ -533,7 +527,7 @@
       for (let index = 0; index < count; index += 1) {
         const angle = index * step;
         const held = placedPositions.some((position) => angularDistance(position.angle, angle) <= step / 2);
-        ticks.push(`<path d="M${point(ringRadius(angle) - 8, angle)}L${point(ringRadius(angle) + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
+        ticks.push(`<path d="M${point(ringRadius(angle) + 14, angle)}L${point(ringRadius(angle) + 24, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
       }
     }
     const scan = telemetry.lastAnalysisAt === null
@@ -649,7 +643,7 @@
           return `<path d="M${fixed(node.x)} ${fixed(node.y)}Q${fixed(control.x)} ${fixed(control.y)} ${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
-      const labelPoint = polar(ringRadius(position.angle) + 34, position.angle);
+      const labelPoint = polar(ringRadius(position.angle) + 40, position.angle);
       const anchor = labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
