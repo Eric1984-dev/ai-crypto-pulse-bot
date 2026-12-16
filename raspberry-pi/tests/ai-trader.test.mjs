@@ -571,3 +571,44 @@ test("saving limits merges with the current ones and stores who changed them", a
   await service.saveSettings({ maxCallsPerDay: 10 }, "tester");
   assert.deepEqual(saved, [{ maxCallsPerDay: 10, scanIntervalMinutes: 60, reviewIntervalMinutes: 45, changedBy: "tester" }]);
 });
+
+// ---- analysis, memory, lower confidence and trade drive ---------------------------------------
+import { buildSystemPrompt } from "../src/services/ai-trader-brief.mjs";
+
+test("the analysis is kept as an ANALYSIS action and the minimum confidence is configurable", () => {
+  const answer = JSON.stringify({
+    analysis: "BTC is flat. AAA looks best because of volume.", market_view: "calm",
+    actions: [buy({ confidence: 62 })]
+  });
+  const strict = validateModelOutput(answer, ctx());
+  assert.equal(strict.actions[0].type, "ANALYSIS");
+  assert.equal(strict.actions[0].detail, "BTC is flat. AAA looks best because of volume.");
+  assert.equal(strict.signals.length, 0);
+  const loose = validateModelOutput(answer, ctx({ minConfidence: 60 }));
+  assert.equal(loose.signals.length, 1);
+  assert.equal(loose.signals[0].thesis, "x");
+  const experiment = validateModelOutput(answer, ctx({ minConfidence: 60, experiment: true }));
+  assert.equal(experiment.signals[0].thesis, "[experiment pick] x");
+  assert.match(buildSystemPrompt({ minConfidence: 60 }), /confidence of at least 60/);
+});
+
+test("the brief carries the previous review and the trade drive clause only when asked", () => {
+  const base = { now: NOW, btc: null, candidates: [], positions: [], plans: new Map(), entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 400 };
+  const plain = buildBrief(base);
+  assert.doesNotMatch(plain, /experiment|previous review/);
+  const text = buildBrief({
+    ...base,
+    previousRun: { at: new Date(NOW.getTime() - 40 * 60_000), marketView: "calm", watchlist: [{ symbol: "AAA-EUR", detail: "a pullback", progressPct: 60 }], analysis: "long text" },
+    tradeDrive: { scans: 3, minConfidence: 60 }
+  });
+  assert.match(text, /previous review \(40 min ago/);
+  assert.match(text, /watching AAA-EUR \(closeness 60\): a pullback/);
+  assert.match(text, /last 3 reviews bought nothing/);
+  assert.doesNotMatch(buildBrief({ ...base, entriesAllowed: false, tradeDrive: { scans: 3, minConfidence: 60 } }), /experiment/);
+});
+
+test("the new settings have defaults and bounds", () => {
+  const config = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" });
+  assert.equal(config.minConfidence, 60);
+  assert.equal(config.forceAfterScans, 3);
+});

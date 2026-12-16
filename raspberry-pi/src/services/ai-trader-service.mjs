@@ -4,8 +4,8 @@ import {
   resolveAiTraderSignals
 } from "./paper-strategy-engine.mjs";
 import {
-  AI_TRADER_SYSTEM_PROMPT,
   buildBrief,
+  buildSystemPrompt,
   computeFeatures,
   selectCandidates,
   validateModelOutput
@@ -62,7 +62,12 @@ export function readAiTraderConfig(env = process.env) {
     // claude-cli only: stop asking when the plan's 5-hour or 7-day window is this full (0 = never).
     planStopPercent: readNumber(env.AI_TRADER_PLAN_STOP_PERCENT, 90, { min: 0, max: 100 }),
     // Push notification (OneSignal) once a plan window reaches this percent (0 = never).
-    planNotifyPercent: readNumber(env.AI_TRADER_PLAN_NOTIFY_PERCENT, 75, { min: 0, max: 100 })
+    planNotifyPercent: readNumber(env.AI_TRADER_PLAN_NOTIFY_PERCENT, 75, { min: 0, max: 100 }),
+    // Lowest confidence (0-100) at which a BUY proposal is accepted.
+    minConfidence: readNumber(env.AI_TRADER_MIN_CONFIDENCE, 60, { min: 50, max: 90 }),
+    // After this many consecutive reviews without a bought position the brief asks for the best
+    // moderate-conviction pick (an experiment, marked as such). 0 = never.
+    forceAfterScans: readNumber(env.AI_TRADER_FORCE_AFTER_SCANS, 3, { min: 0, max: 20 })
   };
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
     return disabled("An AI_TRADER_* setting is invalid");
@@ -91,7 +96,9 @@ export function describeAiTraderConfig(config) {
     scanIntervalMinutes: config.scanIntervalMinutes ?? null,
     reviewIntervalMinutes: config.reviewIntervalMinutes ?? null,
     planStopPercent: config.planStopPercent ?? null,
-    planNotifyPercent: config.planNotifyPercent ?? null
+    planNotifyPercent: config.planNotifyPercent ?? null,
+    minConfidence: config.minConfidence ?? null,
+    forceAfterScans: config.forceAfterScans ?? null
   });
 }
 
@@ -284,9 +291,23 @@ export function createAiTraderService({
     const budgetRemainingEur = Math.max(0, 400 - investedEur);
     const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
     const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
+    const minConfidence = config.minConfidence ?? 60;
+    const recent = (await paper.readAiTraderRuns({ limit: 8 }).catch(() => [])) ?? [];
+    const completed = recent.filter(({ status }) => status === "COMPLETED");
+    const tradeDrive = allowEntries && config.forceAfterScans > 0 && completed.length >= config.forceAfterScans
+      && completed.slice(0, config.forceAfterScans).every((run) => !(Array.isArray(run.actions) ? run.actions : [])
+        .some((action) => action?.type === "BUY" && action?.status === "ACCEPTED"))
+      ? { scans: config.forceAfterScans, minConfidence } : null;
+    const previous = completed[0] ?? null;
+    const previousRun = previous ? {
+      at: new Date(previous.started_at),
+      marketView: previous.market_view ?? null,
+      watchlist: (Array.isArray(previous.actions) ? previous.actions : []).filter((a) => a?.type === "WATCH").slice(0, 3),
+      analysis: (Array.isArray(previous.actions) ? previous.actions : []).find((a) => a?.type === "ANALYSIS")?.detail ?? null
+    } : null;
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
-      plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur
+      plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive
     });
     const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
     const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));
@@ -299,7 +320,7 @@ export function createAiTraderService({
     state.thinking = true;
     const began = Date.now();
     try {
-      const reply = await provider.complete({ system: AI_TRADER_SYSTEM_PROMPT, user: brief });
+      const reply = await provider.complete({ system: buildSystemPrompt({ minConfidence }), user: brief });
       run.inputTokens = reply.inputTokens;
       run.outputTokens = reply.outputTokens;
       run.costUsd = computeCostUsd(reply, prices);
@@ -311,7 +332,7 @@ export function createAiTraderService({
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
         plans: data.plans, entryPrices, entriesAllowed: allowEntries, slotsFree, now: data.current,
-        validForMs: SIGNAL_VALID_MS
+        validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null
       });
       run.actions = checked.actions;
       run.marketView = checked.marketView || null;
@@ -383,8 +404,10 @@ export function createAiTraderService({
       actions: (Array.isArray(run.actions) ? run.actions : []).slice(0, 14).map((action) => ({
         type: String(action.type ?? "?").slice(0, 10),
         symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
-        status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING" : "REJECTED",
-        detail: typeof action.detail === "string" ? action.detail.slice(0, action.status === "WATCHING" ? 140 : 40) : null,
+        status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING"
+          : action.status === "INFO" ? "INFO" : "REJECTED",
+        detail: typeof action.detail === "string"
+          ? action.detail.slice(0, action.status === "INFO" ? 700 : action.status === "WATCHING" ? 140 : 40) : null,
         progressPct: action.status === "WATCHING" && Number.isFinite(action.progressPct)
           ? Math.min(95, Math.max(0, Math.round(action.progressPct))) : null
       }))

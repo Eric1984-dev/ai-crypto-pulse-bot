@@ -15,7 +15,8 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
   minReviewMinutes: 15,
   maxReviewMinutes: 120,
   maxThesisLength: 400,
-  maxMarketViewLength: 280
+  maxMarketViewLength: 280,
+  maxAnalysisLength: 700
 });
 
 const pct = (from, to) => (from > 0 ? (to / from - 1) * 100 : null);
@@ -119,25 +120,29 @@ function featureLine(item) {
     + ` rsi1h=${fixed(item.rsi1h, 0)} volRatio=${fixed(item.volumeRatio, 1)}`;
 }
 
-export const AI_TRADER_SYSTEM_PROMPT = [
+export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minConfidence } = {}) => [
   "You are the trading brain of CryptoPulse, a PAPER-trading bot (simulated money) on Bitvavo EUR spot markets.",
   "You may only go long. A deterministic Risk Manager executes your proposals and can refuse them.",
   `Each side costs about 0.35% (fee 0.25% + slippage 0.10%), so a round trip costs about 0.7%. Prefer trades whose target is at least ${AI_TRADER_BRIEF_LIMITS.minRewardRisk}x the stop distance after costs.`,
   "Doing nothing is a good answer. Propose an entry only with a concrete thesis and clear invalidation. Simple rule-based momentum and breakout chasing was not reliably profitable in our research, so be selective and do not chase moves that already happened.",
   "Manage held positions too: EXIT when the thesis is broken or the best part of the move is done, ADJUST to tighten a stop (a negative stop_pct puts the stop above entry to lock profit) or move a target. A stop can never be loosened.",
   "Answer with ONE JSON object and nothing else, in exactly this shape:",
-  '{"market_view":"<=280 chars","actions":[',
+  '{"analysis":"<=700 chars: think first, in plain sentences: what the market is doing, which 2-3 candidates are most interesting and why, what argues against each, then your decision","market_view":"<=280 chars","actions":[',
   '{"type":"BUY","symbol":"XXX-EUR","confidence":0-100,"target_pct":2-25,"stop_pct":2-10,"max_hold_hours":4-240,"thesis":"<=400 chars"},',
   '{"type":"EXIT","symbol":"XXX-EUR","reason":"<=200 chars"},',
   '{"type":"ADJUST","symbol":"XXX-EUR","target_pct":2-25,"stop_pct":-10..10,"reason":"<=200 chars"}],',
   '"watchlist":[{"symbol":"XXX-EUR","waiting_for":"<=140 chars: what must happen before you would buy","closeness":0-100}],',
   '"next_review_minutes":15-120}',
   "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
-  "Use only symbols listed in the brief. A BUY needs confidence of at least 70, otherwise leave it out. At most 3 BUY actions.",
+  `Use only symbols listed in the brief. A BUY needs confidence of at least ${minConfidence}, otherwise leave it out. At most 3 BUY actions.`,
   "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close."
 ].join("\n");
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur }) {
+export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
+
+const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
+
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null }) {
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
@@ -145,6 +150,21 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
   lines.push(entriesAllowed
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
     : "New entries are NOT allowed right now (paused, stopped or no free slot/budget): manage held positions only.");
+  if (entriesAllowed && tradeDrive) {
+    lines.push(`Paper-trading experiment: your last ${tradeDrive.scans} reviews bought nothing. Simulated money is at stake, and we need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Say honestly in the thesis that it is a moderate-conviction pick.`);
+  }
+  if (previousRun) {
+    lines.push("", `Your previous review (${ago(now.getTime() - previousRun.at.getTime())} ago; you have no other memory):`);
+    if (previousRun.marketView) {
+      lines.push(`market view: ${previousRun.marketView}`);
+    }
+    for (const item of previousRun.watchlist) {
+      lines.push(`watching ${item.symbol} (closeness ${item.progressPct ?? 0}): ${item.detail ?? ""}`);
+    }
+    if (previousRun.analysis) {
+      lines.push(`analysis: ${previousRun.analysis.slice(0, 300)}`);
+    }
+  }
   lines.push("", "Your open positions:");
   const held = positions.filter(({ strategy_version: version }) => version === "4.0.0-ai-trader");
   if (held.length === 0) {
@@ -219,7 +239,7 @@ export function validateModelOutput(text, context) {
         : !context.entriesAllowed ? "ENTRIES_NOT_ALLOWED"
           : context.occupied.has(action.symbol) ? "MARKET_OCCUPIED"
             : entries >= Math.min(limits.maxEntriesPerCall, context.slotsFree) ? "NO_FREE_SLOT"
-              : !inRange(action.confidence, limits.minConfidence, 100) ? "LOW_CONFIDENCE"
+              : !inRange(action.confidence, context.minConfidence ?? limits.minConfidence, 100) ? "LOW_CONFIDENCE"
                 : !inRange(target, AI_TRADER_RULES.minTargetPct, AI_TRADER_RULES.maxTargetPct) ? "TARGET_OUT_OF_RANGE"
                   : !inRange(stop, AI_TRADER_RULES.minStopPct, AI_TRADER_RULES.maxStopPct) ? "STOP_OUT_OF_RANGE"
                     : !inRange(action.max_hold_hours, AI_TRADER_RULES.minHoldHours, AI_TRADER_RULES.maxHoldHours) ? "HOLD_OUT_OF_RANGE"
@@ -233,7 +253,7 @@ export function validateModelOutput(text, context) {
       signals.push({
         kind: "ENTRY", symbol: action.symbol, referencePrice: price, targetPct: target, stopPct: stop,
         maxHoldHours: action.max_hold_hours, confidence: action.confidence,
-        thesis: cleanText(action.thesis, limits.maxThesisLength) || null,
+        thesis: ((context.experiment ? "[experiment pick] " : "") + cleanText(action.thesis, limits.maxThesisLength)).trim() || null,
         validUntil: new Date(context.now.getTime() + context.validForMs)
       });
       record(action, "ACCEPTED", null);
@@ -284,6 +304,10 @@ export function validateModelOutput(text, context) {
       type: "WATCH", symbol: item.symbol, status: "WATCHING",
       detail: cleanText(item.waiting_for, 140) || null, progressPct: Math.min(95, closeness)
     });
+  }
+  const analysis = cleanText(parsed.analysis, limits.maxAnalysisLength);
+  if (analysis) {
+    actions.unshift({ type: "ANALYSIS", symbol: null, status: "INFO", detail: analysis });
   }
   const review = Number.isFinite(parsed.next_review_minutes)
     ? Math.min(limits.maxReviewMinutes, Math.max(limits.minReviewMinutes, Math.round(parsed.next_review_minutes)))

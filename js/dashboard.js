@@ -1883,7 +1883,7 @@
     const runs = Array.isArray(data.recentRuns) ? data.recentRuns : [];
     for (const item of runs) {
       for (const action of Array.isArray(item.actions) ? item.actions : []) {
-        if (action.type !== "WATCH") {
+        if (action.type !== "WATCH" && action.type !== "ANALYSIS") {
           proposals.push({ symbol: action.symbol || "—", type: action.type, ok: action.status === "ACCEPTED", detail: action.detail, at: item.startedAt });
         }
       }
@@ -2017,6 +2017,8 @@
     const skip = data.lastSkipReason ? (skipText[data.lastSkipReason] || String(data.lastSkipReason).toLowerCase().replaceAll("_", " ")) : "";
     set('[data-ai-kpi-note="next"]', skip ? `last check: ${skip}` : "");
     set("[data-ai-panel-view]", run && run.marketView ? `Latest market view of the AI: ${run.marketView}` : "");
+    const analysis = run && Array.isArray(run.actions) ? run.actions.find((action) => action.type === "ANALYSIS") : null;
+    set("[data-ai-panel-analysis]", analysis && analysis.detail ? `Latest analysis: ${analysis.detail}` : "");
     const list = documentRef.querySelector("[data-ai-daily]");
     if (list) {
       list.replaceChildren();
