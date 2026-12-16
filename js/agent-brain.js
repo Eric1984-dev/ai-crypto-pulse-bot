@@ -22,7 +22,7 @@
   const SIZE = 1000;
   const CENTER = SIZE / 2;
   const CORE_RADIUS = 122;
-  const LOBE_DISTANCE = 266;
+  const LOBE_DISTANCE = 252;
   const LOBE_RADIUS = 84;
   const LOBE_RING_RADIUS = 196;
   const MARKET_RING_RADIUS = 392;
@@ -55,9 +55,9 @@
   const strategyLobes = Object.freeze([
     Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "1h", color: "#f28b6b", angle: -126, family: "-crash-rebound" }),
     Object.freeze({ key: "dip", label: "DEEP DIP", sub: "15m", color: "#7fb8f0", angle: -54, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 18, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "1d", color: "#6fd6b0", angle: 24, family: "-squeeze-breakout" }),
     Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 162, family: "-trend-pullback" })
+    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "1h", color: "#c3a6f2", angle: 156, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -128,7 +128,9 @@
       const distance = angularDistance(degrees, 270 + offset);
       return sum + 22 * Math.exp(-(distance * distance) / (2 * 20 * 20));
     }, 0);
-    return MARKET_RING_RADIUS + 30 * Math.cos(radians) ** 2 - fissure + bulge + 9 * Math.sin(radians * 14);
+    // Narrower than tall, like a brain seen from above; the back (bottom) tapers a little.
+    const taper = 22 * Math.max(0, Math.sin(radians)) ** 3;
+    return MARKET_RING_RADIUS - 46 * Math.cos(radians) ** 2 - taper - fissure + bulge + 8 * Math.sin(radians * 14) + 4 * Math.sin(radians * 23 + 1);
   }
 
   function ringPath(offset) {
@@ -146,7 +148,7 @@
     for (let step = 0; step <= 90; step += 1) {
       const angle = side < 0 ? 270 - step * 2 : 270 + step * 2;
       const { x, y } = polar(ringRadius(angle) + 14, angle);
-      points.push(`${fixed(side < 0 ? Math.min(x, CENTER - 5) : Math.max(x, CENTER + 5))} ${fixed(y)}`);
+      points.push(`${fixed(side < 0 ? Math.min(x, CENTER - 8) : Math.max(x, CENTER + 8))} ${fixed(y)}`);
     }
     return `M${points.join("L")}Z`;
   }
@@ -156,7 +158,7 @@
   function createGyri() {
     const random = seededRandom(1234);
     const curves = [];
-    for (let attempt = 0; attempt < 90 && curves.length < 34; attempt += 1) {
+    for (let attempt = 0; attempt < 260 && curves.length < 70; attempt += 1) {
       const startAngle = 95 + random() * 170;
       const startRadius = CORE_RADIUS + 30 + random() * 230;
       let { x, y } = polar(startRadius, startAngle);
@@ -172,9 +174,9 @@
       }
       let heading = random() * Math.PI * 2;
       const points = [[x, y]];
-      for (let step = 0; step < 6; step += 1) {
-        heading += (random() - 0.5) * 2.4;
-        const length = 22 + random() * 12;
+      for (let step = 0; step < 9; step += 1) {
+        heading += (random() - 0.5) * 2.2;
+        const length = 16 + random() * 10;
         const nextX = x + Math.cos(heading) * length;
         const nextY = y + Math.sin(heading) * length;
         if (!inside(nextX, nextY)) {
@@ -202,7 +204,7 @@
     };
     const build = (mirror) => curves.map((points, index) => {
       const end = points[points.length - 1];
-      const node = index % 2 === 0
+      const node = index % 3 === 0
         ? `<circle cx="${fixed(mirror ? SIZE - end[0] : end[0])}" cy="${fixed(end[1])}" r="2.8" class="brain-gyrus-node"/>`
         : "";
       return `<path d="${draw(points, mirror)}" class="brain-gyrus"/>${node}`;
@@ -463,15 +465,11 @@
     const label = ingesting
       ? `LOADING CANDLES${scan}`
       : `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
-    // While candles load, the label is larger, so its arc spans more of the rim.
-    const [arcFrom, arcTo] = ingesting ? [-150, -30] : [-128, -52];
-    const labelPath = `M${point(MARKET_RING_RADIUS + 26, arcFrom)}A${MARKET_RING_RADIUS + 26} ${MARKET_RING_RADIUS + 26} 0 0 1 ${point(MARKET_RING_RADIUS + 26, arcTo)}`;
     return `<g class="brain-market-ring" aria-hidden="true">
         <path d="${ringPath(0)}" class="brain-market-orbit"/>
         ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="330" class="brain-ingest-ring"/>` : ""}
         ${ticks.join("")}
-        <path id="brain-market-label-path" d="${labelPath}" fill="none"/>
-        <text class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}"><textPath href="#brain-market-label-path" startOffset="50%" text-anchor="middle">${label}</textPath></text>
+        <text x="${CENTER}" y="52" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
   }
 

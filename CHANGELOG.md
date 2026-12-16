@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent Brain: the market label ("48 MARKETS · SCAN", "LOADING CANDLES") is now horizontal above the brain; the hemispheres are narrower and oval with a denser web of folds, and the lobes moved slightly inwards to fit.
 - Agent Brain redesign: the cortex is drawn as a brain seen from above, two glowing hemispheres (dashboard blue and cyan; amber with red on ERROR; grey when STOPPED or UNKNOWN) with folds, a bright fissure and a folded rim along which the market ticks and open positions sit. The strategy lobes, core, signals and all status-gated motion are unchanged and drawn on top.
 - AI Trader push notification: a OneSignal push (once per window and reset period) when the Claude plan's 5-hour or 7-day window reaches `AI_TRADER_PLAN_NOTIFY_PERCENT` (default 75, 0 = off). Trades of the AI Trader already notify through the existing trade notifier.
 - AI Trader subscription usage: the `claude-cli` provider now reads the CLI's `stream-json` output, which includes the real usage of the Claude plan's 5-hour and 7-day windows. The dashboard AI panel shows both as meters with their reset time, and the AI stops asking while either window is at least `AI_TRADER_PLAN_STOP_PERCENT` (default 90) used (`PLAN_LIMIT_NEAR`). The figure covers all use of the plan, also chat and Claude Code, is held in memory (blank after a restart until the next request) and is not available for the API provider.

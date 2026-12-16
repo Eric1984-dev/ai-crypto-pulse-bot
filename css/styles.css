@@ -1215,20 +1215,23 @@ a:focus-visible {
   filter: drop-shadow(0 0 9px var(--half-color)) drop-shadow(0 0 22px var(--half-color));
 }
 
+/* One glow filter per hemisphere's folds (not per stroke): there are many of them. */
+.brain-gyri {
+  filter: drop-shadow(0 0 5px var(--half-color));
+}
+
 .brain-gyrus {
   fill: none;
   stroke: var(--half-color);
   stroke-opacity: 0.85;
-  stroke-width: 2.8;
+  stroke-width: 2.1;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 6px var(--half-color));
 }
 
 .brain-gyrus-node {
   fill: #ffffff;
-  opacity: 0.85;
-  filter: drop-shadow(0 0 6px var(--half-color));
+  opacity: 0.9;
 }
 
 .brain-fissure {
