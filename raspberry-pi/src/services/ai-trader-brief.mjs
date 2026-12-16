@@ -132,6 +132,7 @@ export const AI_TRADER_SYSTEM_PROMPT = [
   '{"type":"ADJUST","symbol":"XXX-EUR","target_pct":2-25,"stop_pct":-10..10,"reason":"<=200 chars"}],',
   '"watchlist":[{"symbol":"XXX-EUR","waiting_for":"<=140 chars: what must happen before you would buy","closeness":0-100}],',
   '"next_review_minutes":15-120}',
+  "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
   "Use only symbols listed in the brief. A BUY needs confidence of at least 70, otherwise leave it out. At most 3 BUY actions.",
   "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close."
 ].join("\n");

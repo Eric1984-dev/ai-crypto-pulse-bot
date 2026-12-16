@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- AI Trader cadence fix: the interval set in Settings is now the maximum time between requests. Before, the model's own `next_review_minutes` (15–120, up to 180 accepted) replaced it, so the AI kept asking hourly although 45 minutes was set. The model can still ask to look sooner (never below 15 minutes). The dashboard's "Next request" estimate follows the same rule and uses the review interval while an AI position is open; skip reasons are shown in plain words ("at least 15 min between requests" instead of "too soon").
 - Agent Brain layout reverted to a circle: the market ring and the five lobes are circular again, and the two hemispheres sit large in the middle (left in the status colour, right in its tint), over the core, with the glow and the horizontal market label kept.
 - Agent Brain shape (2) (superseded by the circular layout above): the outline is an oval that is wider than tall and narrows at the back, with a small notch at the front and the back of the fissure; the market ticks now sit outside the edge instead of crossing it.
 - Agent Brain shape: the outline is now drawn as two symmetrical, oval hemispheres seen from above (Bézier outline, rippled edge, fissure with shallow notches); the market ticks, open positions and signal routes follow that edge, and the strategy lobes sit inside the hemispheres.

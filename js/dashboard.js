@@ -2009,7 +2009,13 @@
     set('[data-ai-kpi="last"]', run ? describeAge(run.startedAt) : "—");
     set('[data-ai-kpi-note="last"]', run ? `${run.status}${run.errorCode ? " · " + run.errorCode : ""}${run.latencyMs ? " · " + Math.round(run.latencyMs / 1000) + " s" : ""}` : "no request yet");
     set('[data-ai-kpi="next"]', switchedOff || data.enabled !== true ? "—" : describeFuture(data.nextDueAt));
-    set('[data-ai-kpi-note="next"]', data.lastSkipReason ? `last check: ${String(data.lastSkipReason).toLowerCase().replaceAll("_", " ")}` : "");
+    const skipText = {
+      TOO_SOON: "at least 15 min between requests", NOT_DUE: "not due yet", DAILY_CALL_LIMIT: "daily request limit reached",
+      DAILY_TOKEN_LIMIT: "daily token limit reached", DAILY_COST_LIMIT: "daily cost limit reached", PLAN_LIMIT_NEAR: "plan window nearly full",
+      FAILURE_BACKOFF: "waiting after a failed request", NOTHING_TO_DO: "no free AI slot and no open position"
+    };
+    const skip = data.lastSkipReason ? (skipText[data.lastSkipReason] || String(data.lastSkipReason).toLowerCase().replaceAll("_", " ")) : "";
+    set('[data-ai-kpi-note="next"]', skip ? `last check: ${skip}` : "");
     set("[data-ai-panel-view]", run && run.marketView ? `Latest market view of the AI: ${run.marketView}` : "");
     const list = documentRef.querySelector("[data-ai-daily]");
     if (list) {

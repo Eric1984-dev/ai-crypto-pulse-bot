@@ -97,6 +97,14 @@ export function describeAiTraderConfig(config) {
 
 const startOfUtcDay = (now) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
+// Minutes between two requests: the configured interval, or sooner when the model asked for it
+// in its last answer (never below 15 minutes, never above the configured interval).
+export function nextCheckMinutes(lastRun, baseMinutes) {
+  const asked = Number.isFinite(lastRun?.next_review_minutes) && lastRun.status === "COMPLETED"
+    ? Math.max(lastRun.next_review_minutes, 15) : baseMinutes;
+  return Math.min(baseMinutes, asked);
+}
+
 // True when a subscription window that has not reset yet is at least stopPercent full.
 export function planIsNearLimit(planUsage, now, stopPercent) {
   return ["fiveHour", "sevenDay"].some((key) => {
@@ -148,8 +156,8 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
     return { run: true, trigger: "VOLATILITY", entriesAllowed };
   }
   const base = openAiPositions > 0 ? config.reviewIntervalMinutes : config.scanIntervalMinutes;
-  const wanted = Number.isFinite(lastRun.next_review_minutes) && lastRun.status === "COMPLETED"
-    ? Math.min(Math.max(lastRun.next_review_minutes, 15), openAiPositions > 0 ? 90 : 180) : base;
+  // The operator's interval is the maximum: the model may ask to look sooner, never later.
+  const wanted = nextCheckMinutes(lastRun, base);
   if (sinceMin >= wanted) {
     return { run: true, trigger: openAiPositions > 0 ? "REVIEW" : "SCAN", entriesAllowed };
   }
@@ -353,9 +361,12 @@ export function createAiTraderService({
     ]);
     const settings = resolveAiTraderSettings(config, settingsRow);
     const lastStart = runs[0] ? new Date(runs[0].started_at).getTime() : null;
-    const intervalMinutes = Number.isFinite(runs[0]?.next_review_minutes)
-      ? runs[0].next_review_minutes : settings.scanIntervalMinutes;
-    // An estimate: the real decision also depends on open positions, Bitcoin's move and limits.
+    // The review interval applies while an AI position is open, the scan interval otherwise.
+    const openAi = await Promise.resolve(market.readOpenPositions?.())
+      .then((items) => (Array.isArray(items) ? items.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION).length : 0))
+      .catch(() => 0);
+    const intervalMinutes = nextCheckMinutes(runs[0], openAi > 0 ? settings.reviewIntervalMinutes : settings.scanIntervalMinutes);
+    // An estimate: the real decision also depends on Bitcoin's move and the limits.
     const nextDueAt = lastStart === null ? null
       : new Date(Math.max(current.getTime(), lastStart + intervalMinutes * MINUTE_MS)).toISOString();
     const compact = (run) => ({

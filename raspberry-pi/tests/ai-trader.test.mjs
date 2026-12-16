@@ -299,8 +299,12 @@ test("cadence: scan hourly, review sooner with open positions, volatility trigge
   assert.equal(decide({ lastRun: ranAgo(46), openAiPositions: 1 }).trigger, "REVIEW");
   assert.equal(decide({ lastRun: ranAgo(10), btcMove1hPercent: 3 }).reason, "TOO_SOON");
   assert.equal(decide({ lastRun: ranAgo(25), btcMove1hPercent: -2 }).trigger, "VOLATILITY");
-  assert.equal(decide({ lastRun: ranAgo(61, { next_review_minutes: 120 }) }).run, false);
-  assert.equal(decide({ lastRun: ranAgo(121, { next_review_minutes: 120 }) }).run, true);
+  // The configured interval (60 min here) is the maximum; the model can only ask for sooner.
+  assert.equal(decide({ lastRun: ranAgo(61, { next_review_minutes: 120 }) }).run, true, "a later request is ignored");
+  assert.equal(decide({ lastRun: ranAgo(31, { next_review_minutes: 30 }) }).run, true, "an earlier request is honoured");
+  assert.equal(decide({ lastRun: ranAgo(20, { next_review_minutes: 30 }) }).reason, "NOT_DUE");
+  assert.equal(decide({ lastRun: ranAgo(14, { next_review_minutes: 5 }) }).reason, "TOO_SOON", "never below 15 minutes");
+  assert.equal(decide({ lastRun: ranAgo(16, { next_review_minutes: 5 }) }).run, true, "5 is treated as 15");
   assert.equal(decide({ lastRun: ranAgo(65, { status: "FAILED" }) }).run, true);
   assert.equal(decide({ lastRun: ranAgo(20, { status: "FAILED" }) }).reason, "FAILURE_BACKOFF");
   assert.equal(decide({ usage: { ...idle, calls: 30 } }).reason, "DAILY_CALL_LIMIT");
