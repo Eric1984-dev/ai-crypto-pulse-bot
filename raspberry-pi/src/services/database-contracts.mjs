@@ -423,6 +423,12 @@ export const PAPER_TRADING_INSERT_TABLES = Object.freeze([
   "AI_Crypto_Bot_Paper_Exit_Evaluations"
 ]);
 
+// Tables the paper role may insert into when they exist (Phase 8.31 strategy switches). They are
+// not required: a database without the migration still passes the contract.
+export const PAPER_TRADING_OPTIONAL_INSERT_TABLES = Object.freeze([
+  "AI_Crypto_Bot_Strategy_Switches"
+]);
+
 export const PAPER_TRADING_UPDATE_TABLES = Object.freeze([
   "AI_Crypto_Bot_Portfolios",
   "AI_Crypto_Bot_Positions",
@@ -716,7 +722,9 @@ export function evaluatePaperTradingDatabaseContract(snapshot, expectedDatabaseN
     if (table.is_owner) {
       errors.push(`PAPER_TRADING_DATABASE_ROLE_TABLE_OWNER_NOT_ALLOWED:${table.relation_name}`);
     }
-    if (table.can_insert && !PAPER_TRADING_INSERT_TABLES.includes(table.relation_name)) {
+    if (table.can_insert
+      && !PAPER_TRADING_INSERT_TABLES.includes(table.relation_name)
+      && !PAPER_TRADING_OPTIONAL_INSERT_TABLES.includes(table.relation_name)) {
       errors.push(`PAPER_TRADING_DATABASE_ROLE_UNSAFE_INSERT_PRIVILEGE:${table.relation_name}`);
     }
     if (table.can_update && !PAPER_TRADING_UPDATE_TABLES.includes(table.relation_name)) {

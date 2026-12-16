@@ -242,3 +242,29 @@ test("paper trading contract preserves the database identity and elevated-role c
   assert.ok(result.errors.includes("DATABASE_IDENTITY_MISMATCH"));
   assert.ok(result.errors.includes("DATABASE_ROLE_TOO_PRIVILEGED"));
 });
+
+test("paper trading contract accepts the optional strategy-switch table with or without it", () => {
+  const snapshot = createSnapshot();
+  assert.equal(evaluatePaperTradingDatabaseContract(snapshot, "ai_crypto_bot_store").valid, true,
+    "migration not applied: no switch table");
+
+  const withSwitches = {
+    ...snapshot,
+    tablePrivileges: [...snapshot.tablePrivileges, {
+      relation_name: "AI_Crypto_Bot_Strategy_Switches",
+      is_owner: false,
+      can_select: true,
+      can_insert: true,
+      can_update: false,
+      can_delete: false,
+      can_truncate: false
+    }]
+  };
+  const result = evaluatePaperTradingDatabaseContract(withSwitches, "ai_crypto_bot_store");
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+
+  withSwitches.tablePrivileges.at(-1).can_update = true;
+  assert.ok(evaluatePaperTradingDatabaseContract(withSwitches, "ai_crypto_bot_store").errors.includes(
+    "PAPER_TRADING_DATABASE_ROLE_UNSAFE_UPDATE_PRIVILEGE:AI_Crypto_Bot_Strategy_Switches"
+  ));
+});
