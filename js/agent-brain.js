@@ -27,6 +27,10 @@
   const MARKET_RING_RADIUS = 392;
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
+  // The AI Trader may hold at most this many positions at once.
+  const AI_SLOTS = 3;
+  // Position wires run outside the lobes: along this circle, then straight in to their own lobe.
+  const WIRE_RADIUS = 378;
   // A new analysis plays a one-shot scan burst, but only when it is this recent.
   const BURST_MAX_AGE_MS = 3 * 60 * 1000;
   const BURST_DURATION_MS = 9000;
@@ -402,7 +406,11 @@
     const thinking = !inactive && !off && strategy.pill === "THINKING";
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
     const paused = telemetry.emergency.state === "PAUSED";
-    const progress = blocked ? 0 : strategy.progress;
+    // AI Trader: while it holds positions the ring shows how many of its slots are in use
+    // (1 of 3 = a third of the ring, 3 of 3 = the full ring) instead of the buy closeness.
+    const slotFill = lobe.key === "ai" && heldCount > 0 && !inactive && !off
+      ? Math.min(100, Math.round(heldCount / AI_SLOTS * 100)) : null;
+    const progress = blocked ? 0 : slotFill ?? strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
     const path = synapsePath(lobe);
     const pulses = config.animated && !blocked && !paused
@@ -469,9 +477,13 @@
       const node = polar(MARKET_RING_RADIUS, position.angle);
       const wire = lobe
         ? (() => {
-          const target = polar(lobe.distance + LOBE_RADIUS * 0.2, lobe.angle);
-          const control = polar(lobe.distance + 60, (position.angle + lobe.angle) / 2 + (Math.abs(position.angle - lobe.angle) > 180 ? 180 : 0));
-          return `<path d="M${fixed(node.x)} ${fixed(node.y)}Q${fixed(control.x)} ${fixed(control.y)} ${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
+          // Never across another lobe: in from the market ring to WIRE_RADIUS, along that
+          // circle (the short way round) to the lobe's angle, then in to the lobe's rim.
+          const outer = polar(WIRE_RADIUS, position.angle);
+          const turn = ((lobe.angle - position.angle + 540) % 360) - 180;
+          const along = Math.abs(turn) < 0.5 ? "" : `A${WIRE_RADIUS} ${WIRE_RADIUS} 0 0 ${turn > 0 ? 1 : 0} ${fixed(polar(WIRE_RADIUS, lobe.angle).x)} ${fixed(polar(WIRE_RADIUS, lobe.angle).y)}`;
+          const target = polar(lobe.distance + LOBE_RADIUS + 8, lobe.angle);
+          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(outer.x)} ${fixed(outer.y)}${along}L${fixed(target.x)} ${fixed(target.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
       const labelPoint = polar(MARKET_RING_RADIUS + 34, position.angle);

@@ -357,3 +357,22 @@ test("the AI lobe shows when the model last reviewed and keeps a steady afterglo
   assert.match(old, /reviewed 30 min ago/);
   assert.doesNotMatch(withAi({ progress: 20, pill: "WAITING" }), /brain-lobe-age/);
 });
+
+test("the AI ring shows used slots and position wires stay outside every lobe", () => {
+  const held = (count) => render("ACTIVE", {
+    ...telemetry,
+    strategies: { ...telemetry.strategies, ai: { progress: 20, pill: "HOLDING" } },
+    positions: Array.from({ length: count }, (_, index) => ({ symbol: `AA${index}-EUR`, strategyVersion: "4.0.0-ai-trader", pnlPercent: 1 }))
+  }).html;
+  const aiRing = (html) => html.match(/brain-lobe--ai[\s\S]*?class="brain-lobe-progress"[^>]*stroke-dasharray="(\d+) 100"/)[1];
+  assert.equal(aiRing(held(1)), "33");
+  assert.equal(aiRing(held(2)), "67");
+  assert.equal(aiRing(held(3)), "100");
+  assert.equal(aiRing(held(0)), "20");
+  // Every wire point is farther from the core than the outer edge of the lobes (266 + 84 + 6).
+  for (const wire of held(3).match(/<path d="[^"]*" class="brain-position-wire"/g) || []) {
+    const points = [...wire.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => Math.hypot(m[1] - 500, m[2] - 500));
+    assert.ok(points.every((radius) => radius >= 355), wire);
+    assert.doesNotMatch(wire, /Q/);
+  }
+});
