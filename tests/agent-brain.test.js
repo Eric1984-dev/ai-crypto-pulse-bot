@@ -346,3 +346,14 @@ test("the AI Trader lobe shows AI ACTIVE, THINKING with a flare, OFF dimmed, and
   const held = render("ACTIVE", { ...telemetry, positions: [{ symbol: "HYPE-EUR", strategyVersion: "4.0.0-ai-trader", pnlPercent: 1.2 }] }).html;
   assert.match(held, /class="brain-lobe-held"/);
 });
+
+test("the AI lobe shows when the model last reviewed and keeps a steady afterglow for a few minutes", () => {
+  const withAi = (ai) => render("IDLE", { ...telemetry, strategies: { ...telemetry.strategies, ai } }).html;
+  const recent = withAi({ progress: 20, pill: "WAITING", reviewedAt: new Date(Date.now() - 90_000).toISOString() });
+  assert.match(recent, /brain-lobe--ai brain-lobe--watching brain-lobe--fresh/);
+  assert.match(recent, /class="brain-lobe-age">reviewed 2 min ago</);
+  const old = withAi({ progress: 20, pill: "WAITING", reviewedAt: new Date(Date.now() - 30 * 60_000).toISOString() });
+  assert.doesNotMatch(old, /brain-lobe--fresh/);
+  assert.match(old, /reviewed 30 min ago/);
+  assert.doesNotMatch(withAi({ progress: 20, pill: "WAITING" }), /brain-lobe-age/);
+});

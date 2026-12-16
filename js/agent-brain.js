@@ -193,7 +193,8 @@
       strategies[lobe.key] = {
         progress: inactive ? 0 : entry ? clampProgress(entry.progress) : 0,
         pill: inactive ? "INACTIVE" : Object.hasOwn(PILLS, pill) ? PILLS[pill] : "NO DATA",
-        ...(inactive ? { inactive: true } : {})
+        ...(inactive ? { inactive: true } : {}),
+        ...(lobe.key === "ai" && !inactive && Number.isFinite(Date.parse(entry?.reviewedAt)) ? { reviewedAt: Date.parse(entry.reviewedAt) } : {})
       };
     }
     const positions = Array.isArray(source.positions) ? source.positions : [];
@@ -430,12 +431,19 @@
     const strike = inactive
       ? `<path d="M${fixed(center.x - LOBE_RADIUS * 0.72)} ${fixed(center.y - LOBE_RADIUS * 0.72)}L${fixed(center.x + LOBE_RADIUS * 0.72)} ${fixed(center.y + LOBE_RADIUS * 0.72)}" class="brain-lobe-strike"/>`
       : "";
+    // AI Trader only: how long ago the model last reviewed the market. A review in the last
+    // few minutes leaves a steady (not animated) afterglow so a short run is not missed.
+    const reviewAgeMs = lobe.key === "ai" && !inactive && !off && Number.isFinite(strategy.reviewedAt)
+      ? Math.max(0, Date.now() - strategy.reviewedAt) : null;
+    const fresh = reviewAgeMs !== null && !thinking && reviewAgeMs <= 3 * 60_000;
+    const ageText = reviewAgeMs === null ? ""
+      : `<text x="${cx}" y="${fixed(center.y - 26)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "reviewed just now" : reviewAgeMs < 90 * 60_000 ? `reviewed ${Math.round(reviewAgeMs / 60_000)} min ago` : `reviewed ${Math.round(reviewAgeMs / 3_600_000)} h ago`}</text>`;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
     // The AI Trader's arc is the share of its daily call budget used; its value reads "AI".
     const valueText = lobe.key === "ai"
       ? `AI`
       : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
-    return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}" style="--lobe-color: ${lobe.color}">
+    return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}${fresh ? " brain-lobe--fresh" : ""}" style="--lobe-color: ${lobe.color}">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
         ${pulses}
         ${flare}
@@ -446,6 +454,7 @@
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
         <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(strategy.pill)}</text>
+        ${ageText}
         ${strike}
         ${heldDots.join("")}
         <path id="brain-lobe-label-${lobe.key}" d="${labelPath}" fill="none"/>

@@ -2106,7 +2106,9 @@
       strategies[key] = {
         progress: inactive ? 0 : Number(row?.dataset?.progress ?? 0),
         pill: inactive ? "INACTIVE" : typeof pill?.textContent === "string" ? pill.textContent : "NO DATA",
-        ...(inactive ? { inactive: true } : {})
+        ...(inactive ? { inactive: true } : {}),
+        // The AI lobe also shows when the model last reviewed the market.
+        ...(key === "ai" && typeof view.aiTrader?.lastRun?.startedAt === "string" ? { reviewedAt: view.aiTrader.lastRun.startedAt } : {})
       };
     }
     const items = Array.isArray(view.openPositions?.items) ? view.openPositions.items : [];

@@ -1301,6 +1301,19 @@ a:focus-visible {
   opacity: 0.5;
 }
 
+.brain-lobe--fresh .brain-lobe-aura {
+  opacity: 0.45;
+}
+
+.brain-lobe-age {
+  fill: #c9d4e3;
+  font-size: 12px;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #0a1220;
+  stroke-width: 3px;
+}
+
 .brain-lobe--thinking .brain-lobe-pill {
   fill: #f2c14e;
 }
@@ -1647,12 +1660,12 @@ a:focus-visible {
 }
 
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--close .brain-lobe-aura,
-.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--thinking .brain-lobe-aura,
+.agent-brain:is([data-state="active"], [data-state="analyzing"], [data-state="idle"]) .brain-lobe--thinking .brain-lobe-aura,
 .agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe--buying .brain-lobe-aura {
   animation: brain-breathe 1.8s ease-in-out infinite;
 }
 
-.agent-brain:is([data-state="active"], [data-state="analyzing"]) .brain-lobe-flare {
+.agent-brain:is([data-state="active"], [data-state="analyzing"], [data-state="idle"]) .brain-lobe-flare {
   animation: brain-flare 1.6s ease-out infinite;
 }
 
