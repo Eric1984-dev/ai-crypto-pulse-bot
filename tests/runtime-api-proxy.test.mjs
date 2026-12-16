@@ -196,7 +196,7 @@ test("runtime proxy fails closed when there is no session cookie", async () => {
   assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
 });
 
-test("dashboard data function forwards PUT only for the strategy switch", async () => {
+test("dashboard data function forwards PUT only for the strategy switch and the AI Trader limits", async () => {
   const calls = [];
   const handler = createDashboardDataHandler({
     env,
@@ -226,10 +226,15 @@ test("dashboard data function forwards PUT only for the strategy switch", async 
     csrf: "csrf"
   });
 
+  const limits = await send("/api/v1/ai-trader-settings", { maxCallsPerDay: 8 });
+  assert.equal(limits.statusCode, 200);
+  assert.equal(calls.at(-1).url, "https://api.example.com/api/v1/ai-trader-settings");
+  assert.equal(calls.at(-1).body, JSON.stringify({ maxCallsPerDay: 8 }));
+
   assert.equal((await send("/api/v1/dashboard-data", { a: 1 })).statusCode, 400);
   assert.equal((await send("/api/v1/strategy-switches", "not json")).statusCode, 400);
   assert.equal((await send("/api/v1/strategy-switches", [1])).statusCode, 400);
   assert.equal((await send("/api/v1/strategy-switches", {}, "POST")).statusCode, 405);
   assert.equal((await send("/api/v1/strategy-switches", {}, "DELETE")).statusCode, 405);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });

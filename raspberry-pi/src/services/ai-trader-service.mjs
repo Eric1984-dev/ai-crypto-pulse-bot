@@ -16,6 +16,7 @@ import {
   createClaudeCliProvider
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
+import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
 const MINUTE_MS = 60_000;
 const SIGNAL_VALID_MS = 45 * MINUTE_MS;
@@ -82,7 +83,9 @@ export function describeAiTraderConfig(config) {
     model: config.model ?? null,
     maxCallsPerDay: config.maxCallsPerDay ?? null,
     maxTokensPerDay: config.maxTokensPerDay ?? null,
-    maxCostUsdPerDay: config.maxCostUsdPerDay ?? null
+    maxCostUsdPerDay: config.maxCostUsdPerDay ?? null,
+    scanIntervalMinutes: config.scanIntervalMinutes ?? null,
+    reviewIntervalMinutes: config.reviewIntervalMinutes ?? null
   });
 }
 
@@ -184,6 +187,9 @@ export function createAiTraderService({
         paper.readAiTraderRuns({ limit: 1 }), paper.readAiTraderUsage({ since: startOfUtcDay(current) }),
         market.readOpenPositions()
       ]);
+      // Limits saved from the dashboard override the .env defaults; an unreadable row keeps them.
+      const settingsRow = await paper.readAiTraderSettings?.().catch(() => null) ?? null;
+      const effective = { ...config, ...resolveAiTraderSettings(config, settingsRow) };
       const switchEnabled = buildStrategySwitchView(switches).find(({ key }) => key === "ai-trader")?.enabled !== false;
       const aiPositions = positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
       const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
@@ -199,7 +205,7 @@ export function createAiTraderService({
       const decision = force && switchEnabled
         ? { run: true, trigger: "MANUAL", entriesAllowed: emergency === "NORMAL" && slotsFree > 0 }
         : decideAiTraderRun({
-          config, now: current, lastRun: runs[0] ?? null, usage, switchEnabled,
+          config: effective, now: current, lastRun: runs[0] ?? null, usage, switchEnabled,
           agentStatus: status?.status, emergencyStatus: emergency,
           openAiPositions: aiPositions.length, slotsFree, btcMove1hPercent: btcMove
         });
@@ -277,10 +283,20 @@ export function createAiTraderService({
   // Compact status for the dashboard and the Agent Brain. No secrets, no prompt text.
   async function readStatus() {
     const current = now();
-    const [runs, usage] = await Promise.all([
+    const [runs, usage, settingsRow, daily] = await Promise.all([
       paper.readAiTraderRuns({ limit: 8 }),
-      paper.readAiTraderUsage({ since: startOfUtcDay(current) })
+      paper.readAiTraderUsage({ since: startOfUtcDay(current) }),
+      paper.readAiTraderSettings?.().catch(() => null) ?? null,
+      paper.readAiTraderDailyUsage?.({ since: new Date(startOfUtcDay(current).getTime() - 6 * 86_400_000) })
+        .catch(() => []) ?? []
     ]);
+    const settings = resolveAiTraderSettings(config, settingsRow);
+    const lastStart = runs[0] ? new Date(runs[0].started_at).getTime() : null;
+    const intervalMinutes = Number.isFinite(runs[0]?.next_review_minutes)
+      ? runs[0].next_review_minutes : settings.scanIntervalMinutes;
+    // An estimate: the real decision also depends on open positions, Bitcoin's move and limits.
+    const nextDueAt = lastStart === null ? null
+      : new Date(Math.max(current.getTime(), lastStart + intervalMinutes * MINUTE_MS)).toISOString();
     const compact = (run) => ({
       startedAt: new Date(run.started_at).toISOString(),
       status: run.status,
@@ -302,6 +318,12 @@ export function createAiTraderService({
     const lastRun = runs[0] ? compact(runs[0]) : null;
     return Object.freeze({
       ...describeAiTraderConfig(config),
+      maxCallsPerDay: settings.maxCallsPerDay,
+      scanIntervalMinutes: settings.scanIntervalMinutes,
+      reviewIntervalMinutes: settings.reviewIntervalMinutes,
+      settings: { ...settings, bounds: AI_TRADER_SETTING_BOUNDS },
+      daily: (daily ?? []).slice(0, 7),
+      nextDueAt,
       thinking: state.thinking,
       lastSkipReason: state.lastSkipReason,
       lastCheckAt: state.lastCheckAt,
@@ -312,9 +334,23 @@ export function createAiTraderService({
     });
   }
 
+  async function saveSettings(change, changedBy) {
+    const row = await paper.readAiTraderSettings?.() ?? null;
+    const current = resolveAiTraderSettings(config, row);
+    const merged = {
+      maxCallsPerDay: change.maxCallsPerDay ?? current.maxCallsPerDay,
+      scanIntervalMinutes: change.scanIntervalMinutes ?? current.scanIntervalMinutes,
+      reviewIntervalMinutes: change.reviewIntervalMinutes ?? current.reviewIntervalMinutes
+    };
+    await paper.setAiTraderSettings({ ...merged, changedBy });
+    log("info", "ai_trader_settings_changed", merged);
+    return readStatus();
+  }
+
   return Object.freeze({
     tick,
     readStatus,
+    saveSettings,
     isThinking: () => state.thinking,
     snapshot: () => Object.freeze({ ...state })
   });

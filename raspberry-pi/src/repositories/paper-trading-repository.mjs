@@ -82,6 +82,28 @@ const AI_TRADER_USAGE_SQL = `
   WHERE started_at >= $1::timestamptz
     AND status IN ('COMPLETED', 'FAILED')
 `;
+const AI_TRADER_SETTINGS_SQL = `
+  SELECT max_calls_per_day, scan_interval_minutes, review_interval_minutes, changed_by, created_at
+  FROM public."AI_Crypto_Bot_AI_Trader_Settings"
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1
+`;
+const INSERT_AI_TRADER_SETTINGS_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_AI_Trader_Settings"
+    (max_calls_per_day, scan_interval_minutes, review_interval_minutes, changed_by)
+  VALUES ($1, $2, $3, $4)
+`;
+const AI_TRADER_DAILY_USAGE_SQL = `
+  SELECT (started_at AT TIME ZONE 'UTC')::date::text AS day,
+         pg_catalog.count(*)::integer AS calls,
+         COALESCE(pg_catalog.sum(input_tokens + output_tokens), 0)::bigint AS tokens,
+         COALESCE(pg_catalog.sum(cost_usd), 0)::numeric AS cost_usd
+  FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  WHERE started_at >= $1::timestamptz
+    AND status IN ('COMPLETED', 'FAILED')
+  GROUP BY 1
+  ORDER BY 1 DESC
+`;
 const INSERT_AI_TRADER_RUN_SQL = `
   INSERT INTO public."AI_Crypto_Bot_AI_Trader_Runs"
     (started_at, finished_at, provider, model, status, trigger, input_tokens, output_tokens,
@@ -1367,6 +1389,26 @@ export class PaperTradingRepository {
   // "no signals, no runs".
   async readAiTraderSignals({ since }) {
     return this.#readAiTraderTable(AI_TRADER_SIGNALS_SQL, [since], "paper_ai_trader_signals");
+  }
+
+  async readAiTraderSettings() {
+    const rows = await this.#readAiTraderTable(AI_TRADER_SETTINGS_SQL, [], "paper_ai_trader_settings");
+    return rows[0] ?? null;
+  }
+
+  async readAiTraderDailyUsage({ since }) {
+    const rows = await this.#readAiTraderTable(AI_TRADER_DAILY_USAGE_SQL, [since], "paper_ai_trader_daily");
+    return rows.map((row) => ({
+      day: row.day, calls: Number(row.calls) || 0, tokens: Number(row.tokens) || 0,
+      costUsd: Number(row.cost_usd) || 0
+    }));
+  }
+
+  async setAiTraderSettings({ maxCallsPerDay, scanIntervalMinutes, reviewIntervalMinutes, changedBy }) {
+    await this.withTransaction(async (client) => {
+      await client.query(INSERT_AI_TRADER_SETTINGS_SQL,
+        [maxCallsPerDay, scanIntervalMinutes, reviewIntervalMinutes, changedBy]);
+    });
   }
 
   async readEmergencyStatus() {

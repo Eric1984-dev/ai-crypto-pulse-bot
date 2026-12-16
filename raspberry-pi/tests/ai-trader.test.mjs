@@ -446,3 +446,68 @@ test("a disabled configuration has no provider and never runs", async () => {
   });
   assert.deepEqual(await service.tick(), { ran: false, reason: "DISABLED_BY_CONFIG" });
 });
+
+// ---- dashboard-adjustable limits ---------------------------------------------------------------
+
+import {
+  AiTraderSettingsValidationError,
+  resolveAiTraderSettings,
+  validateAiTraderSettingsRequest
+} from "../src/services/ai-trader-settings.mjs";
+
+test("setting requests are validated strictly", () => {
+  assert.deepEqual(validateAiTraderSettingsRequest({ maxCallsPerDay: 12, reviewIntervalMinutes: 60 }),
+    { maxCallsPerDay: 12, reviewIntervalMinutes: 60 });
+  for (const body of [null, [], {}, { maxCallsPerDay: 0 }, { maxCallsPerDay: 101 }, { maxCallsPerDay: 5.5 },
+    { maxCallsPerDay: "5" }, { scanIntervalMinutes: 10 }, { reviewIntervalMinutes: 241 }, { enabled: true },
+    { maxCallsPerDay: 5, extra: 1 }]) {
+    assert.throws(() => validateAiTraderSettingsRequest(body), AiTraderSettingsValidationError);
+  }
+});
+
+test("saved limits override the .env defaults; invalid rows are ignored", () => {
+  const defaults = resolveAiTraderSettings(CONFIG, null);
+  assert.deepEqual([defaults.maxCallsPerDay, defaults.source], [30, "default"]);
+  const saved = resolveAiTraderSettings(CONFIG, { max_calls_per_day: 8, scan_interval_minutes: 120,
+    review_interval_minutes: 60, created_at: NOW });
+  assert.deepEqual([saved.maxCallsPerDay, saved.scanIntervalMinutes, saved.reviewIntervalMinutes, saved.source],
+    [8, 120, 60, "dashboard"]);
+  assert.equal(resolveAiTraderSettings(CONFIG, { max_calls_per_day: 9999 }).maxCallsPerDay, 30);
+});
+
+test("the service honours a lower dashboard call limit and reports usage, history and settings", async () => {
+  const fixture = serviceFixture({ usage: { ...idle, calls: 8 } });
+  const lowered = createAiTraderService({
+    config: CONFIG, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    providerFactory: () => ({ name: "fake", model: "m", complete: async () => { throw new Error("must not be called"); } }),
+    market: { readQuotes: async () => [], readCandles: async () => new Map(), readOpenPositions: async () => [] },
+    paper: {
+      readStrategySwitches: async () => [], readAgentStatus: async () => ({ status: "ACTIVE" }),
+      readEmergencyStatus: async () => "NORMAL", readAiTraderRuns: async () => [],
+      readAiTraderUsage: async () => ({ ...idle, calls: 8 }), readAiTraderSignals: async () => [],
+      readAiTraderSettings: async () => ({ max_calls_per_day: 8, scan_interval_minutes: 60, review_interval_minutes: 45, created_at: NOW }),
+      readAiTraderDailyUsage: async () => [{ day: "2026-12-16", calls: 8, tokens: 90000, costUsd: 0 }]
+    }
+  });
+  assert.deepEqual(await lowered.tick(), { ran: false, reason: "DAILY_CALL_LIMIT" });
+  const status = await lowered.readStatus();
+  assert.equal(status.maxCallsPerDay, 8);
+  assert.equal(status.settings.source, "dashboard");
+  assert.deepEqual(status.daily, [{ day: "2026-12-16", calls: 8, tokens: 90000, costUsd: 0 }]);
+  assert.equal(fixture.calls(), 0);
+});
+
+test("saving limits merges with the current ones and stores who changed them", async () => {
+  const saved = [];
+  const service = createAiTraderService({
+    config: CONFIG, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    market: {},
+    paper: {
+      readAiTraderRuns: async () => [], readAiTraderUsage: async () => idle,
+      readAiTraderSettings: async () => null,
+      setAiTraderSettings: async (row) => { saved.push(row); }
+    }
+  });
+  await service.saveSettings({ maxCallsPerDay: 10 }, "tester");
+  assert.deepEqual(saved, [{ maxCallsPerDay: 10, scanIntervalMinutes: 60, reviewIntervalMinutes: 45, changedBy: "tester" }]);
+});

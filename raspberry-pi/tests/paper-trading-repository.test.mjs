@@ -1612,6 +1612,13 @@ test("AI Trader tables: runs and signals are stored together and read back; miss
     assert.equal(runs[0].next_review_minutes, 60);
     const usage = await repository.readAiTraderUsage({ since: new Date("2026-12-16T00:00:00Z") });
     assert.deepEqual([usage.calls, usage.inputTokens, usage.outputTokens], [1, 2000, 400]);
+    assert.equal(await repository.readAiTraderSettings(), null);
+    await repository.setAiTraderSettings({ maxCallsPerDay: 12, scanIntervalMinutes: 90, reviewIntervalMinutes: 60, changedBy: "tester" });
+    await repository.setAiTraderSettings({ maxCallsPerDay: 8, scanIntervalMinutes: 90, reviewIntervalMinutes: 60, changedBy: "tester" });
+    assert.equal((await repository.readAiTraderSettings()).max_calls_per_day, 8, "newest row wins");
+    await assert.rejects(repository.setAiTraderSettings({ maxCallsPerDay: 500, scanIntervalMinutes: 90, reviewIntervalMinutes: 60, changedBy: "tester" }));
+    const daily = await repository.readAiTraderDailyUsage({ since: new Date("2026-12-10T00:00:00Z") });
+    assert.deepEqual(daily, [{ day: "2026-12-16", calls: 1, tokens: 2400, costUsd: 0.012 }]);
     // An entry must be complete, and a stop above the allowed range is refused.
     await assert.rejects(database.query(
       `INSERT INTO public."AI_Crypto_Bot_AI_Trader_Signals" (run_id, symbol, kind) VALUES (${runId}, 'AAA-EUR', 'ENTRY')`));

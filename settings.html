@@ -20,6 +20,7 @@
     <script src="/js/auth.js" defer></script>
     <script src="/js/settings-notifications.js" defer></script>
     <script src="/js/settings-strategies.js" defer></script>
+    <script src="/js/settings-ai-trader.js" defer></script>
   </head>
   <body data-auth-page="protected">
     <header class="site-header">
@@ -55,6 +56,24 @@
         <p class="card-description">Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time. Switching the AI Trader off also stops every model call, so it uses no tokens.</p>
         <ul class="strategy-switch-list" data-strategy-switch-list></ul>
         <p class="card-description" data-strategy-switch-status role="status" aria-live="polite">Loading strategies…</p>
+      </section>
+      <section class="placeholder-card settings-ai-card" id="settings-ai-trader" aria-labelledby="settings-ai-heading">
+        <h2 id="settings-ai-heading">AI Trader limits</h2>
+        <p class="card-description">Control how often the AI is asked. Every request uses tokens, so lower these numbers if usage runs high. The on/off switch is in the Strategies list above (off = no requests at all). The daily token cap and the API key stay in the Raspberry Pi configuration.</p>
+        <p class="card-description" data-ai-settings-usage>Loading…</p>
+        <form class="ai-settings-form" data-ai-settings-form>
+          <label>Maximum requests per day (1–100)
+            <input type="number" inputmode="numeric" step="1" min="1" max="100" data-ai-setting-calls required>
+          </label>
+          <label>Look for new trades every … minutes (15–360)
+            <input type="number" inputmode="numeric" step="1" min="15" max="360" data-ai-setting-scan required>
+          </label>
+          <label>Review open AI positions every … minutes (15–240)
+            <input type="number" inputmode="numeric" step="1" min="15" max="240" data-ai-setting-review required>
+          </label>
+          <button type="submit" class="button-link">Save limits</button>
+        </form>
+        <p class="card-description" data-ai-settings-status role="status" aria-live="polite"></p>
       </section>
       <section class="placeholder-card settings-push-card" aria-labelledby="settings-placeholder">
         <h2 id="settings-placeholder">Paper-trade and backend alerts</h2>

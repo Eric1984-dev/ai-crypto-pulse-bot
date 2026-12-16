@@ -2080,6 +2080,86 @@ a:focus-visible {
   --strategy-color: #f2c14e;
 }
 
+.ai-trader-panel .ai-kpis {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.ai-kpi {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #263230);
+  border-left: 3px solid #f2c14e;
+  border-radius: 8px;
+}
+
+.ai-kpi-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ai-kpi strong {
+  font-size: 1.15rem;
+}
+
+.ai-kpi small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ai-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: #1c2624;
+  overflow: hidden;
+}
+
+.ai-meter > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--positive);
+}
+
+.ai-meter[data-level="warn"] > span {
+  background: var(--warning);
+}
+
+.ai-meter[data-level="high"] > span {
+  background: #ff6478;
+}
+
+.ai-daily {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-daily li {
+  font-size: 13px;
+}
+
+.ai-settings-form {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin: 12px 0;
+}
+
+.ai-settings-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
 .ai-trader-run-ok {
   color: var(--positive);
 }

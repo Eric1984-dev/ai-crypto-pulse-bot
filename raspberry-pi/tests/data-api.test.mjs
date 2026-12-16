@@ -1201,6 +1201,38 @@ test("strategy switches: readers see them, only a signed-in operator with a CSRF
   });
 });
 
+test("AI Trader limits: readers see them, only a signed-in operator with a CSRF token can change them", async () => {
+  const saved = [];
+  const aiTrader = {
+    async status() { return { enabled: true, maxCallsPerDay: 30 }; },
+    async saveSettings(change, changedBy) { saved.push({ change, changedBy }); return { enabled: true, maxCallsPerDay: change.maxCallsPerDay }; }
+  };
+  const provider = {
+    async authenticate(request) {
+      return { principal: { subject: request.headers.cookie === "reader" ? "r" : "dashboard-admin",
+        roles: [request.headers.cookie === "reader" ? "reader" : "admin"] }, session: { csrfToken: "csrf-token-value" } };
+    }
+  };
+  const origin = "https://dashboard.example";
+  await withServer({
+    dataRepositories: { ...createRepositories(createPool()), aiTrader },
+    authenticationProvider: provider, allowedOrigins: [origin]
+  }, async (baseUrl) => {
+    const url = `${baseUrl}/api/v1/ai-trader-settings`;
+    const put = (headers, body) => fetch(url, { method: "PUT",
+      headers: { "content-type": "application/json", origin, ...headers }, body: JSON.stringify(body) });
+    assert.equal((await (await fetch(url)).json()).data.aiTrader.maxCallsPerDay, 30);
+    assert.equal((await put({}, { maxCallsPerDay: 10 })).status, 403, "CSRF token required");
+    assert.equal((await put({ cookie: "reader", "x-csrf-token": "csrf-token-value" }, { maxCallsPerDay: 10 })).status, 403);
+    assert.equal((await put({ "x-csrf-token": "csrf-token-value" }, { maxCallsPerDay: 1000 })).status, 400);
+    assert.equal((await put({ "x-csrf-token": "csrf-token-value" }, { enabled: true })).status, 400);
+    assert.equal(saved.length, 0);
+    const ok = await put({ "x-csrf-token": "csrf-token-value" }, { maxCallsPerDay: 10 });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(saved, [{ change: { maxCallsPerDay: 10 }, changedBy: "dashboard-admin" }]);
+  });
+});
+
 test("the dashboard reports the AI Trader status, and survives an unreadable one", async () => {
   const status = { enabled: true, provider: "anthropic", model: "claude-sonnet-5-5", thinking: false,
     today: { calls: 2, inputTokens: 5000, outputTokens: 900, costUsd: 0.02 }, lastRun: null, recentRuns: [] };

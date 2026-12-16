@@ -75,6 +75,25 @@ CREATE INDEX "AI_Crypto_Bot_AI_Trader_Signals_created_idx"
 CREATE INDEX "AI_Crypto_Bot_AI_Trader_Signals_run_idx"
   ON public."AI_Crypto_Bot_AI_Trader_Signals" (run_id);
 
+-- Limits the operator changes from the dashboard (append-only, newest row wins).
+CREATE TABLE public."AI_Crypto_Bot_AI_Trader_Settings" (
+  id bigint GENERATED ALWAYS AS IDENTITY,
+  max_calls_per_day integer NOT NULL,
+  scan_interval_minutes integer NOT NULL,
+  review_interval_minutes integer NOT NULL,
+  changed_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  CONSTRAINT "AI_Crypto_Bot_AI_Trader_Settings_pkey" PRIMARY KEY (id),
+  CONSTRAINT "AI_Crypto_Bot_AI_Trader_Settings_values_valid"
+    CHECK (max_calls_per_day BETWEEN 1 AND 100
+      AND scan_interval_minutes BETWEEN 15 AND 360
+      AND review_interval_minutes BETWEEN 15 AND 240
+      AND pg_catalog.btrim(changed_by) <> '' AND pg_catalog.length(changed_by) <= 100)
+);
+
+CREATE INDEX "AI_Crypto_Bot_AI_Trader_Settings_created_idx"
+  ON public."AI_Crypto_Bot_AI_Trader_Settings" (created_at DESC, id DESC);
+
 -- The strategy switch (Settings page) now also covers the AI Trader.
 ALTER TABLE public."AI_Crypto_Bot_Strategy_Switches"
   DROP CONSTRAINT "AI_Crypto_Bot_Strategy_Switches_key_valid",
@@ -113,6 +132,10 @@ BEGIN
   );
   EXECUTE pg_catalog.format(
     'GRANT SELECT, INSERT ON TABLE public."AI_Crypto_Bot_AI_Trader_Signals" TO %I',
+    v_paper_role_name
+  );
+  EXECUTE pg_catalog.format(
+    'GRANT SELECT, INSERT ON TABLE public."AI_Crypto_Bot_AI_Trader_Settings" TO %I',
     v_paper_role_name
   );
 END;

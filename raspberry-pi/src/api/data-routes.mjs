@@ -4,6 +4,10 @@ import {
   requireDashboardReadAccess
 } from "../auth/authentication-middleware.mjs";
 import {
+  AiTraderSettingsValidationError,
+  validateAiTraderSettingsRequest
+} from "../services/ai-trader-settings.mjs";
+import {
   buildStrategySwitchView,
   StrategySwitchValidationError,
   validateStrategySwitchRequest
@@ -61,7 +65,8 @@ export const DATA_PATHS = Object.freeze({
   agentStatus: "/api/v1/agent-status",
   marketSummary: "/api/v1/market-summary",
   monitoring: "/api/v1/monitoring",
-  strategySwitches: "/api/v1/strategy-switches"
+  strategySwitches: "/api/v1/strategy-switches",
+  aiTraderSettings: "/api/v1/ai-trader-settings"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -627,6 +632,46 @@ export function registerDataRoutes(router, repositories, {
     sendJson(context, 200, {
       data: { strategies: await readStrategySwitchView(repositories, logger, context.requestId) }
     });
+  });
+
+  router.register("GET", DATA_PATHS.aiTraderSettings, async (context) => {
+    validateQuery(context.request);
+    requireDashboardReadAccess(context);
+    sendJson(context, 200, { data: { aiTrader: await readAiTraderStatus(repositories, logger, context.requestId) } });
+  });
+
+  router.register("PUT", DATA_PATHS.aiTraderSettings, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.aiTrader?.saveSettings !== "function") {
+      throw new ApiError(503, "AI_TRADER_UNAVAILABLE", "The AI Trader settings are not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    let change;
+    try {
+      change = validateAiTraderSettingsRequest(body);
+    } catch (error) {
+      if (error instanceof AiTraderSettingsValidationError) {
+        throw new ApiError(400, error.code, error.message);
+      }
+      throw error;
+    }
+    try {
+      const aiTrader = await repositories.aiTrader.saveSettings(
+        change, String(context.auth.principal.subject).slice(0, 100));
+      sendJson(context, 200, { data: { aiTrader } });
+    } catch (error) {
+      logger?.error?.(JSON.stringify({
+        event: "ai_trader_settings_write_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "AI_TRADER_UNAVAILABLE",
+        "The AI Trader settings could not be saved. Has the Phase 8.32 migration been applied?");
+    }
   });
 
   router.register("PUT", DATA_PATHS.strategySwitches, async (context) => {

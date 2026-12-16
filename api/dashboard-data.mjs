@@ -18,10 +18,10 @@ export function createHandler({
     }
 
     const path = readRuntimeProxyPath(req);
-    // The only write the dashboard may forward is the strategy on/off switch.
+    // The only writes the dashboard may forward: the strategy on/off switch and the AI Trader limits.
     let body;
     if (req.method === "PUT") {
-      body = path === STRATEGY_SWITCH_PATH ? serializeJsonBody(req.body) : null;
+      body = ALLOWED_WRITE_PATHS.has(path) ? serializeJsonBody(req.body) : null;
       if (body === null || body === undefined) {
         sendJson(res, 400, {
           error: { code: "INVALID_RUNTIME_API_REQUEST", message: "The request is invalid." }
@@ -48,7 +48,7 @@ export function createHandler({
   };
 }
 
-const STRATEGY_SWITCH_PATH = "/api/v1/strategy-switches";
+const ALLOWED_WRITE_PATHS = new Set(["/api/v1/strategy-switches", "/api/v1/ai-trader-settings"]);
 
 function serializeJsonBody(raw) {
   let value = raw;

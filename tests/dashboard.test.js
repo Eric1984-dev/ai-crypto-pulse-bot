@@ -2389,3 +2389,37 @@ test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
   const telemetry = dashboard.buildBrainTelemetry({ strategySwitches: [{ key: "ai-trader", enabled: false }] }, documentRef);
   assert.deepEqual(telemetry.strategies.ai, { progress: 0, pill: "INACTIVE", inactive: true });
 });
+
+test("the AI panel shows requests and tokens against their limits, cost, timing and 7-day history", () => {
+  const documentRef = createAiWatchDocument();
+  const base = {
+    enabled: true, provider: "claude-cli", model: "claude-sonnet-5-5", maxCallsPerDay: 12, maxTokensPerDay: 1500000,
+    scanIntervalMinutes: 60, reviewIntervalMinutes: 45,
+    today: { calls: 11, inputTokens: 200000, outputTokens: 10000, costUsd: 0.8 },
+    lastRun: { startedAt: new Date(Date.now() - 5 * 60000).toISOString(), status: "COMPLETED", latencyMs: 12000, marketView: "Quiet." },
+    nextDueAt: new Date(Date.now() + 40 * 60000).toISOString(),
+    daily: [{ day: "2026-12-16", calls: 11, tokens: 210000, costUsd: 0.8 }]
+  };
+  dashboard.renderAiTraderPanel(documentRef, base, []);
+  const text = (selector) => documentRef.nodes.get(selector).textContent;
+  assert.equal(text("[data-ai-panel-status]"), "AI ACTIVE");
+  assert.equal(text('[data-ai-kpi="calls"]'), "11 / 12");
+  assert.equal(text('[data-ai-kpi="tokens"]'), "210.0k / 1500.0k");
+  assert.equal(documentRef.nodes.get('[data-ai-meter="calls"]').dataset.level, "high");
+  assert.equal(documentRef.nodes.get('[data-ai-meter="tokens"]').dataset.level, "ok");
+  assert.match(text('[data-ai-kpi="cost"]'), /0\.80/);
+  assert.match(text('[data-ai-kpi-note="cost"]'), /not a charge/);
+  assert.match(text('[data-ai-kpi="last"]'), /5 min ago/);
+  assert.match(text('[data-ai-kpi="next"]'), /~\d+ min/);
+  assert.match(text("[data-ai-panel-view]"), /Quiet\./);
+  assert.equal(documentRef.nodes.get("[data-ai-daily]").children.length, 1);
+
+  dashboard.renderAiTraderPanel(documentRef, base, [{ key: "ai-trader", enabled: false }]);
+  assert.equal(text("[data-ai-panel-status]"), "INACTIVE");
+  assert.match(text("[data-ai-panel-summary]"), /no requests and uses no tokens/);
+  assert.equal(text('[data-ai-kpi="next"]'), "—");
+  dashboard.renderAiTraderPanel(documentRef, { enabled: false, reason: "x" }, []);
+  assert.equal(text("[data-ai-panel-status]"), "OFF");
+  dashboard.renderAiTraderPanel(documentRef, { unavailable: true }, []);
+  assert.equal(text("[data-ai-panel-status]"), "NO DATA");
+});

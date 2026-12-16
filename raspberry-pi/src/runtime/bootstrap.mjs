@@ -473,7 +473,10 @@ export async function startRuntime(config, {
       aiDecisions: new AiDecisionsRepository(pool, { logger }),
       dashboard: new DashboardRepository(pool, { logger }),
       runtimeStatus: new RuntimeStatusRepository(pool, { logger }),
-      aiTrader: Object.freeze({ status: () => aiTrader.readStatus() }),
+      aiTrader: Object.freeze({
+        status: () => aiTrader.readStatus(),
+        saveSettings: (change, changedBy) => aiTrader.saveSettings(change, changedBy)
+      }),
       strategySwitches: Object.freeze({
         read: () => paperTrading.readStrategySwitches(),
         set: (change) => paperTrading.setStrategySwitch(change)

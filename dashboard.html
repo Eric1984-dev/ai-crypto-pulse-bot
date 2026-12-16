@@ -460,6 +460,30 @@
         </details>
       </section>
 
+      <section class="dashboard-panel ai-trader-panel" aria-labelledby="ai-trader-heading" data-ai-panel>
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">AI Trader</p>
+            <h2 id="ai-trader-heading">AI activity and usage</h2>
+          </div>
+          <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
+        </div>
+        <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
+        <ul class="ai-kpis" aria-label="AI usage today">
+          <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Cost today</span><strong data-ai-kpi="cost">—</strong><small data-ai-kpi-note="cost"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
+        </ul>
+        <p class="dashboard-muted" data-ai-panel-view></p>
+        <details class="buy-watch-detail">
+          <summary>Last 7 days</summary>
+          <ol class="ai-daily" data-ai-daily></ol>
+        </details>
+        <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
+      </section>
+
       <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
         <summary class="panel-heading">
           <div>

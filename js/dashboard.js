@@ -504,6 +504,7 @@
     renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
+    renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
     applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
       documentRef,
@@ -1886,6 +1887,100 @@
     setWatchUpdated(documentRef, "ai", run ? run.startedAt : null);
   }
 
+  function setAiMeter(documentRef, key, used, limit) {
+    const meter = documentRef.querySelector(`[data-ai-meter="${key}"]`);
+    if (!meter) {
+      return;
+    }
+    const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+    meter.setAttribute?.("aria-valuenow", String(percent));
+    meter.dataset.level = percent >= 90 ? "high" : percent >= 70 ? "warn" : "ok";
+    const fill = meter.querySelector?.("span");
+    if (fill) {
+      fill.style.width = `${percent}%`;
+    }
+  }
+
+  function describeFuture(iso, nowMs = Date.now()) {
+    const time = Date.parse(iso);
+    if (!Number.isFinite(time)) {
+      return "—";
+    }
+    const minutes = Math.round((time - nowMs) / 60000);
+    return minutes <= 1 ? "any minute" : minutes < 90 ? `in ~${minutes} min` : `in ~${Math.round(minutes / 60)} h`;
+  }
+
+  // Clear overview of what the AI costs: requests and tokens against their limits, cost, timing,
+  // a 7-day history, and a pointer to the Settings page where the limits can be changed.
+  function renderAiTraderPanel(documentRef, status, switches) {
+    const data = status && typeof status === "object" ? status : {};
+    const set = (selector, text) => {
+      const element = documentRef.querySelector(selector);
+      if (element) {
+        element.textContent = text;
+      }
+    };
+    const switchedOff = (Array.isArray(switches) ? switches : []).some((item) => item && item.key === "ai-trader" && item.enabled === false);
+    const pill = documentRef.querySelector("[data-ai-panel-status]");
+    let label = "NO DATA";
+    let state = "unknown";
+    let summary = "The AI status is temporarily unavailable.";
+    if (data.unavailable) {
+      // keep defaults
+    } else if (switchedOff) {
+      label = "INACTIVE";
+      state = "inactive";
+      summary = "Switched off in Settings: the AI makes no requests and uses no tokens.";
+    } else if (data.enabled !== true) {
+      label = "OFF";
+      state = "stopped";
+      summary = `Not configured on the Raspberry Pi (${data.reason || "unknown"}). No requests, no tokens.`;
+    } else if (data.thinking === true) {
+      label = "THINKING";
+      state = "analyzing";
+      summary = `The AI is working on a request now (${data.provider}, ${data.model}).`;
+    } else {
+      label = "AI ACTIVE";
+      state = "active";
+      summary = `${data.provider}, ${data.model}. Limits: ${data.maxCallsPerDay} requests per day, new trades every ${data.scanIntervalMinutes} min, reviews every ${data.reviewIntervalMinutes} min while a position is open.`;
+    }
+    if (pill) {
+      pill.textContent = label;
+      pill.dataset.state = state;
+    }
+    set("[data-ai-panel-summary]", summary);
+    const today = data.today && typeof data.today === "object" ? data.today : {};
+    const calls = Number(today.calls) || 0;
+    const tokens = (Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0);
+    const maxCalls = Number(data.maxCallsPerDay) || 0;
+    const maxTokens = Number(data.maxTokensPerDay) || 0;
+    const known = !data.unavailable;
+    set('[data-ai-kpi="calls"]', known ? `${calls} / ${maxCalls || "?"}` : "—");
+    set('[data-ai-kpi="tokens"]', known ? `${formatTokens(tokens)} / ${maxTokens ? formatTokens(maxTokens) : "?"}` : "—");
+    setAiMeter(documentRef, "calls", calls, maxCalls);
+    setAiMeter(documentRef, "tokens", tokens, maxTokens);
+    const cost = Number(today.costUsd) || 0;
+    set('[data-ai-kpi="cost"]', known ? (cost > 0 ? `≈ $${cost.toFixed(2)}` : "—") : "—");
+    set('[data-ai-kpi-note="cost"]', data.provider === "claude-cli"
+      ? "list-price equivalent; it counts against your plan limits, not a charge"
+      : cost > 0 ? "estimate from the provider's token counts" : "set token prices in .env to see a cost");
+    const run = data.lastRun && typeof data.lastRun === "object" ? data.lastRun : null;
+    set('[data-ai-kpi="last"]', run ? describeAge(run.startedAt) : "—");
+    set('[data-ai-kpi-note="last"]', run ? `${run.status}${run.errorCode ? " · " + run.errorCode : ""}${run.latencyMs ? " · " + Math.round(run.latencyMs / 1000) + " s" : ""}` : "no request yet");
+    set('[data-ai-kpi="next"]', switchedOff || data.enabled !== true ? "—" : describeFuture(data.nextDueAt));
+    set('[data-ai-kpi-note="next"]', data.lastSkipReason ? `last check: ${String(data.lastSkipReason).toLowerCase().replaceAll("_", " ")}` : "");
+    set("[data-ai-panel-view]", run && run.marketView ? `Latest market view of the AI: ${run.marketView}` : "");
+    const list = documentRef.querySelector("[data-ai-daily]");
+    if (list) {
+      list.replaceChildren();
+      for (const day of Array.isArray(data.daily) ? data.daily : []) {
+        const item = documentRef.createElement("li");
+        item.textContent = `${day.day} · ${day.calls} requests · ${formatTokens(day.tokens)} tokens${day.costUsd > 0 ? " · ≈ $" + Number(day.costUsd).toFixed(2) : ""}`;
+        list.append(item);
+      }
+    }
+  }
+
   const SWITCH_ROW_KEYS = Object.freeze({
     "crash-rebound": "crash",
     "deep-dip": "dip",
@@ -2821,6 +2916,7 @@
     renderTrendPullbackWatch,
     renderSqueezeBreakoutWatch,
     renderAiTraderWatch,
+    renderAiTraderPanel,
     applyStrategySwitches,
     requestAgentStatus,
     requestArchiveHealth,
