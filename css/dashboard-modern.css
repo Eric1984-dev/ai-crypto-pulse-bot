@@ -789,7 +789,7 @@ body.dashboard-modern .site-footer {
 
   /* Phones: draw the brain 12% larger inside the card; only its empty margin is cropped. */
   body.dashboard-modern .agent-brain-stage .agent-circuit-art {
-    transform: scale(1.12);
+    transform: translateY(3.5%) scale(1.12);
   }
 
   /* The whole brain is drawn in a 1000-unit box, so on a phone (about 0.37 px per unit) the
