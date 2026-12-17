@@ -339,7 +339,7 @@ body.dashboard-modern .agent-status-title {
 
 /* Lists, collapsible panels */
 body.dashboard-modern .dashboard-grid-lists {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -914,12 +914,10 @@ body.dashboard-modern .activity-note {
 }
 
 /* Collapsible panel headings respond to the pointer like the cards do. */
-body.dashboard-modern .dashboard-list-panel > .panel-heading,
 body.dashboard-modern .dashboard-extra-metrics > summary {
   transition: background-color 160ms ease;
 }
 
-body.dashboard-modern .dashboard-list-panel > .panel-heading:hover,
 body.dashboard-modern .dashboard-extra-metrics > summary:hover {
   background: rgb(255 255 255 / 3.5%);
 }
@@ -941,7 +939,6 @@ body.dashboard-modern .dashboard-extra-metrics > summary:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.dashboard-modern .dashboard-list-panel > .panel-heading,
   body.dashboard-modern .dashboard-extra-metrics > summary {
     transition: none;
   }
@@ -1216,4 +1213,71 @@ body.dashboard-modern .buy-watch-detail {
 
 body.dashboard-modern .buy-watch-detail {
   margin-top: 8px;
+}
+
+/* Card headings: the status pill sits next to the chevron (not in the middle), and hovering a
+   heading brightens its title instead of painting a flat band behind it. */
+body.dashboard-modern .dashboard-list-panel > .panel-heading > .status-pill {
+  margin-left: auto;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading h2 {
+  transition: color 160ms ease;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading:hover h2 {
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.dashboard-modern .dashboard-list-panel > .panel-heading h2 {
+    transition: none;
+  }
+}
+
+/* Bars: the unfilled part must read as an empty track. A lighter track with a hairline, and a
+   fill with a brighter end so it is obvious where the value stops. */
+body.dashboard-modern :is(.buy-watch-bar, .buy-watch-mini-bar, .crash-watch-meter, .ai-meter) {
+  border: 0;
+  background: rgb(255 255 255 / 12%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%);
+}
+
+body.dashboard-modern .ai-meter {
+  --meter: var(--positive, #5ad7ac);
+  height: 8px;
+  border-radius: 999px;
+}
+
+body.dashboard-modern .ai-meter[data-level="warn"] {
+  --meter: var(--warning, #f6bd5b);
+}
+
+body.dashboard-modern .ai-meter[data-level="high"] {
+  --meter: #ff6478;
+}
+
+body.dashboard-modern .ai-meter > span {
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--meter) 55%, transparent), var(--meter));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--meter) 55%, transparent);
+  transition: width 400ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.dashboard-modern .ai-meter > span {
+    transition: none;
+  }
+}
+
+/* Current strategies: a full soft tinted border (not a one-sided bar on a rounded box). */
+body.dashboard-modern .strategy-list > .strategy-item {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--strategy-color, #fff) 26%, var(--dm-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--strategy-color, #fff) 5%, var(--dm-card));
+}
+
+body.dashboard-modern .strategy-list {
+  gap: 10px;
 }
