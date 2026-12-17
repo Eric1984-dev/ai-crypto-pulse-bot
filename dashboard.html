@@ -326,90 +326,6 @@
         <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
       </details>
 
-      <details class="dashboard-section dashboard-activity dashboard-list-panel" aria-labelledby="activity-heading">
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">Runtime</p>
-            <h2 id="activity-heading">Recent system activity</h2>
-          </div>
-        </summary>
-        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
-          <div>
-            <dt>AI analysis</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
-              <time data-dashboard-activity="ai-analysis">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Paper-trading run</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
-              <time data-dashboard-activity="paper-trading-run">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Market data updated</dt>
-            <dd><time data-dashboard-activity="market-data">—</time></dd>
-          </div>
-          <div>
-            <dt>Last paper trade</dt>
-            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
-          </div>
-          <div>
-            <dt>Open-position check</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
-              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
-            </dd>
-          </div>
-        </dl>
-        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
-      </details>
-
-      <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">Right now</p>
-            <h2 id="glance-heading">At a glance</h2>
-          </div>
-        </summary>
-        <dl class="glance-list">
-          <div class="glance-wide">
-            <dt>Is the bot trading?</dt>
-            <dd class="glance-trading">
-              <span data-dashboard-value="glanceTradingStatus">—</span>
-              <ul class="glance-bullets" data-glance-trading-items hidden></ul>
-            </dd>
-          </div>
-          <div>
-            <dt>Market trend</dt>
-            <dd data-dashboard-value="glanceMarketTrend">—</dd>
-          </div>
-          <div>
-            <dt>Open positions</dt>
-            <dd data-dashboard-value="glanceOpenPositions">—</dd>
-          </div>
-          <div>
-            <dt>Result today</dt>
-            <dd data-dashboard-value="glanceDailyPnl">—</dd>
-          </div>
-          <div>
-            <dt>Result last 7 days</dt>
-            <dd data-dashboard-value="glanceWeeklyPnl">—</dd>
-          </div>
-          <div class="glance-wide">
-            <dt>Last trade</dt>
-            <dd data-dashboard-value="glanceLastTrade">—</dd>
-          </div>
-          <div class="glance-wide">
-            <dt>Last refused trade</dt>
-            <dd data-dashboard-value="glanceLastRefusedTrade">—</dd>
-          </div>
-        </dl>
-        <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
-      </details>
-
       <details class="dashboard-panel dashboard-list-panel crash-watch-panel buy-watch-panel" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
         <summary class="panel-heading">
           <div>
@@ -507,6 +423,90 @@
           <p class="dashboard-muted" data-buy-watch-empty="ai" hidden></p>
           <p class="dashboard-muted crash-watch-updated" data-buy-watch-updated="ai"></p>
         </details>
+      </details>
+
+      <details class="dashboard-section dashboard-activity dashboard-list-panel" aria-labelledby="activity-heading">
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Runtime</p>
+            <h2 id="activity-heading">Recent system activity</h2>
+          </div>
+        </summary>
+        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
+          <div>
+            <dt>AI analysis</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
+              <time data-dashboard-activity="ai-analysis">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Paper-trading run</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
+              <time data-dashboard-activity="paper-trading-run">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Market data updated</dt>
+            <dd><time data-dashboard-activity="market-data">—</time></dd>
+          </div>
+          <div>
+            <dt>Last paper trade</dt>
+            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
+          </div>
+          <div>
+            <dt>Open-position check</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
+              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
+            </dd>
+          </div>
+        </dl>
+        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
+      </details>
+
+      <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Right now</p>
+            <h2 id="glance-heading">At a glance</h2>
+          </div>
+        </summary>
+        <dl class="glance-list">
+          <div class="glance-wide">
+            <dt>Is the bot trading?</dt>
+            <dd class="glance-trading">
+              <span data-dashboard-value="glanceTradingStatus">—</span>
+              <ul class="glance-bullets" data-glance-trading-items hidden></ul>
+            </dd>
+          </div>
+          <div>
+            <dt>Market trend</dt>
+            <dd data-dashboard-value="glanceMarketTrend">—</dd>
+          </div>
+          <div>
+            <dt>Open positions</dt>
+            <dd data-dashboard-value="glanceOpenPositions">—</dd>
+          </div>
+          <div>
+            <dt>Result today</dt>
+            <dd data-dashboard-value="glanceDailyPnl">—</dd>
+          </div>
+          <div>
+            <dt>Result last 7 days</dt>
+            <dd data-dashboard-value="glanceWeeklyPnl">—</dd>
+          </div>
+          <div class="glance-wide">
+            <dt>Last trade</dt>
+            <dd data-dashboard-value="glanceLastTrade">—</dd>
+          </div>
+          <div class="glance-wide">
+            <dt>Last refused trade</dt>
+            <dd data-dashboard-value="glanceLastRefusedTrade">—</dd>
+          </div>
+        </dl>
+        <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
       </details>
 
       <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
