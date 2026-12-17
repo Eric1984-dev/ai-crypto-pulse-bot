@@ -1162,13 +1162,14 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
     "dailyPnl",
     "winRate",
     "openPositions",
-    "unrealizedPnl"
+    "unrealizedPnl",
+    "realizedPnl"
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
   }
   assert.doesNotMatch(
     primaryMetrics[1],
-    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="realizedPnl"|data-dashboard-value="paperTrades"/
+    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="paperTrades"/
   );
   assert.doesNotMatch(summarySection[1], /<span class="metric-label">AI Decisions<\/span>/);
   const trackedMarketsRow = summarySection[1].match(
@@ -1244,7 +1245,8 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Daily P&amp;L", "dailyPnl"],
     ["Win Rate", "winRate"],
     ["Open Positions", "openPositions"],
-    ["Open Positions Gain/Loss", "unrealizedPnl"]
+    ["Open Positions Gain/Loss", "unrealizedPnl"],
+    ["Realized P&amp;L", "realizedPnl"]
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
   }

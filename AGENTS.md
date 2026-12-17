@@ -115,6 +115,8 @@ Open Positions
 
 Open Positions Gain/Loss
 
+Realized P&L
+
 Available Balance, Paper Trades and the Tracked Markets count must appear inside the initially collapsed detailed P&L section.
 
 Do not display an AI Decisions KPI on the dashboard.
