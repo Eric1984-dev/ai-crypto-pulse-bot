@@ -950,3 +950,51 @@ body.dashboard-modern .dashboard-extra-metrics > summary:hover {
     transition: none;
   }
 }
+
+/* Agent Brain refinement (2026-12-17): same structure and status gating, finer and glassier.
+   Colours and sizes only; movement stays behind the data-state gates in styles.css. */
+body.dashboard-modern .agent-brain-stage{
+  background:
+    radial-gradient(circle at 50% 50%, rgb(91 156 255 / 14%) 0%, rgb(127 227 255 / 4%) 38%, transparent 70%),
+    radial-gradient(circle at 50% 50%, rgb(255 255 255 / 3.5%) 1px, transparent 1.5px) 0 0 / 22px 22px;
+}
+/* fine hairline grid instead of heavy rings and spokes */
+.brain-grid-ring{stroke-opacity:.5;stroke-width:1}
+.brain-grid-spoke{stroke-opacity:.35;stroke-width:1}
+.brain-dust{opacity:.35}
+/* traces: thinner, lighter, more precise */
+.brain-trace{stroke-width:2;stroke-opacity:.34}
+.brain-trace-pad{stroke-width:1.6;stroke-opacity:.8;fill:#0a1020}
+.brain-signal{filter:drop-shadow(0 0 4px var(--status-color)) drop-shadow(0 0 12px var(--status-color))}
+/* market ring: crisp hairline + finer ticks */
+.brain-market-orbit{stroke-width:1.4;stroke-opacity:.5;filter:drop-shadow(0 0 3px var(--status-color))}
+.brain-market-tick{stroke:rgb(160 200 255 / 42%);stroke-width:1.8}
+.brain-market-tick--held{stroke-width:3.2}
+/* lobes: frosted glass discs with a bright rim light */
+.brain-lobe-body{stroke-opacity:.9;stroke-width:1.6}
+.brain-lobe-aura{opacity:.5}
+.brain-lobe-track{stroke:rgb(255 255 255 / 7%);stroke-width:7}
+.brain-lobe-progress{stroke-width:7;filter:drop-shadow(0 0 3px var(--lobe-color)) drop-shadow(0 0 10px var(--lobe-color))}
+.brain-lobe-rim{stroke-opacity:.35;stroke-width:1;stroke-dasharray:1 5}
+.brain-lobe-value{font-weight:700;letter-spacing:-1px}
+.brain-lobe-unit{font-weight:600;opacity:.75}
+.brain-lobe-pill{font-weight:700;letter-spacing:3px;font-size:.9em}
+.brain-lobe-label{stroke:none;paint-order:normal;font-weight:700;letter-spacing:3.4px;filter:drop-shadow(0 0 8px var(--lobe-color))}
+.brain-lobe-sub{font-weight:600}
+.brain-synapse{stroke-width:2}
+.brain-synapse-pulse{filter:drop-shadow(0 0 4px var(--lobe-color)) drop-shadow(0 0 10px var(--lobe-color))}
+/* core: layered glow, thinner ticks, glass status pill */
+.brain-core-aura{opacity:.34}
+.brain-core-tickring{stroke-width:5;stroke-dasharray:1 7;stroke-opacity:.6}
+.brain-core-arc{stroke-width:4;filter:drop-shadow(0 0 6px var(--status-color)) drop-shadow(0 0 14px var(--status-color))}
+.brain-core-body{stroke-width:1.8;stroke-opacity:1}
+.brain-core-axon{stroke-opacity:.38;stroke-width:1}
+.brain-mind-outline{stroke-width:2.6;fill-opacity:.07}
+.brain-mind-fold{stroke-dasharray:3 6;stroke-opacity:.6}
+.brain-core-caption{font-weight:600;letter-spacing:10px;fill:rgb(200 215 240 / 62%)}
+.brain-core-status{stroke:none;paint-order:normal;font-weight:800;letter-spacing:6px;filter:drop-shadow(0 0 12px var(--status-color)) drop-shadow(0 2px 6px rgb(0 0 0 / 60%))}
+.brain-core-emergency-pill{fill:rgb(5 8 15 / 78%);stroke-width:1.4;stroke:var(--emergency-color);filter:drop-shadow(0 0 8px var(--emergency-color))}
+.brain-core-emergency-text{font-weight:700;letter-spacing:3.5px}
+/* position labels: lighter weight, quieter wires */
+.brain-position-wire{stroke-width:1.6}
+body.dashboard-modern .brain-ring-label{font-weight:600;letter-spacing:5px}

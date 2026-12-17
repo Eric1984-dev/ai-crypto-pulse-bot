@@ -28,7 +28,10 @@
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
   // The AI Trader may hold at most this many positions at once.
-  const AI_SLOTS = 3;
+  // Position slots per strategy (mirrors the runtime rules: Crash Rebound basket of 5, Deep Dip,
+  // Trend Pullback and Squeeze Breakout 8 each, AI Trader 10). While a strategy holds positions,
+  // its ring shows how many of its slots are in use.
+  const SLOT_CAPACITY = Object.freeze({ crash: 5, dip: 8, pullback: 8, squeeze: 8, ai: 10 });
   // A new analysis plays a one-shot scan burst, but only when it is this recent.
   const BURST_MAX_AGE_MS = 3 * 60 * 1000;
   const BURST_DURATION_MS = 9000;
@@ -425,10 +428,10 @@
     const thinking = !inactive && !off && strategy.pill === "THINKING";
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
     const paused = telemetry.emergency.state === "PAUSED";
-    // AI Trader: while it holds positions the ring shows how many of its slots are in use
-    // (1 of 3 = a third of the ring, 3 of 3 = the full ring) instead of the buy closeness.
-    const slotFill = lobe.key === "ai" && heldCount > 0 && !inactive && !off
-      ? Math.min(100, Math.round(heldCount / AI_SLOTS * 100)) : null;
+    // While a strategy holds positions the ring shows how many of its slots are in use (8 of 10
+    // = 80%) instead of the buy closeness; without positions it shows the buy closeness.
+    const slotFill = heldCount > 0 && !inactive && !off
+      ? Math.min(100, Math.round(heldCount / SLOT_CAPACITY[lobe.key] * 100)) : null;
     const progress = blocked ? 0 : slotFill ?? strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
     const path = synapsePath(lobe);
@@ -466,10 +469,12 @@
     const ageText = reviewAgeMs === null ? ""
       : `<text x="${cx}" y="${fixed(center.y - 42)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
-    // The AI Trader's arc is the share of its daily call budget used; its value reads "AI".
-    const valueText = lobe.key === "ai"
-      ? `AI`
-      : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
+    // Holding positions: the value reads used/total slots (8/10); the AI Trader otherwise reads "AI".
+    const valueText = slotFill !== null && !blocked
+      ? `${Math.min(heldCount, SLOT_CAPACITY[lobe.key])}<tspan class="brain-lobe-unit" dx="2">/${SLOT_CAPACITY[lobe.key]}</tspan>`
+      : lobe.key === "ai"
+        ? `AI`
+        : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
     return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}${fresh ? " brain-lobe--fresh" : ""}" style="--lobe-color: ${lobe.color}">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
         ${pulses}

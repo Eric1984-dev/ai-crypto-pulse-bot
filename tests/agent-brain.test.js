@@ -81,9 +81,11 @@ test("the cortex is a self-contained vector SVG with core, five strategy lobes a
 
 test("lobes show buy-watch progress, a short pill word and held positions", () => {
   const { html } = render("ACTIVE");
-  assert.match(html, /stroke-dasharray="78 100"/);
-  assert.match(html, /stroke-dasharray="52 100"/);
-  assert.match(html, /brain-lobe--dip brain-lobe--close/);
+  // Without positions a lobe ring shows the buy closeness; the fixture holds three positions.
+  const idle = render("ACTIVE", { ...telemetry, positions: [] }).html;
+  assert.match(idle, /stroke-dasharray="78 100"/);
+  assert.match(idle, /stroke-dasharray="52 100"/);
+  assert.match(idle, /brain-lobe--dip brain-lobe--close/);
   assert.match(html, /class="brain-lobe-pill">CLOSER</);
   assert.doesNotMatch(html, /GETTING CLOSER/);
   assert.equal((html.match(/class="brain-lobe-held"/g) || []).length, 3);
@@ -358,17 +360,31 @@ test("the AI lobe shows when the model last reviewed and keeps a steady afterglo
   assert.doesNotMatch(withAi({ progress: 20, pill: "WAITING" }), /brain-lobe-age/);
 });
 
-test("the AI ring shows used slots and position wires stay outside every lobe", () => {
+test("a ring shows used slots once its strategy holds positions, and position wires stay outside every lobe", () => {
   const held = (count) => render("ACTIVE", {
     ...telemetry,
     strategies: { ...telemetry.strategies, ai: { progress: 20, pill: "HOLDING" } },
     positions: Array.from({ length: count }, (_, index) => ({ symbol: `AA${index}-EUR`, strategyVersion: "4.0.0-ai-trader", pnlPercent: 1 }))
   }).html;
   const aiRing = (html) => html.match(/brain-lobe--ai[\s\S]*?class="brain-lobe-progress"[^>]*stroke-dasharray="(\d+) 100"/)[1];
-  assert.equal(aiRing(held(1)), "33");
-  assert.equal(aiRing(held(2)), "67");
-  assert.equal(aiRing(held(3)), "100");
+  // AI Trader has 10 slots: 8 open positions fill 80% of the ring and the value reads 8/10.
+  assert.equal(aiRing(held(1)), "10");
+  assert.equal(aiRing(held(3)), "30");
+  assert.equal(aiRing(held(8)), "80");
+  assert.equal(aiRing(held(10)), "100");
   assert.equal(aiRing(held(0)), "20");
+  assert.match(held(8), /class="brain-lobe-value">8<tspan class="brain-lobe-unit" dx="2">\/10</);
+  assert.doesNotMatch(held(0), /\/10</);
+  // The other strategies fill their own slot counts (Deep Dip 8) and show the buy closeness while empty.
+  const dipHeld = (count) => render("ACTIVE", {
+    ...telemetry,
+    strategies: { ...telemetry.strategies, dip: { progress: 40, pill: "CLOSER" } },
+    positions: Array.from({ length: count }, (_, index) => ({ symbol: `DD${index}-EUR`, strategyVersion: "3.4.0-deep-dip", pnlPercent: 1 }))
+  }).html;
+  const dipRing = (html) => html.match(/brain-lobe--dip[\s\S]*?class="brain-lobe-progress"[^>]*stroke-dasharray="(\d+) 100"/)[1];
+  assert.equal(dipRing(dipHeld(0)), "40");
+  assert.equal(dipRing(dipHeld(2)), "25");
+  assert.equal(dipRing(dipHeld(8)), "100");
   // Each wire is a straight line that stops short of its own lobe and never touches another one.
   const centers = [[-126, 266], [-54, 266], [18, 266], [90, 266], [162, 266]]
     .map(([deg, dist]) => [500 + dist * Math.cos(deg * Math.PI / 180), 500 + dist * Math.sin(deg * Math.PI / 180)]);
