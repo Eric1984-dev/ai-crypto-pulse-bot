@@ -2556,6 +2556,27 @@ a:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.entry-origin-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.entry-origin-badge[data-entry-origin="ai-choice"] {
+  color: var(--success, #3ddc97);
+  border-color: currentColor;
+}
+
+.entry-origin-badge[data-entry-origin="experiment-pick"] {
+  color: var(--warning, #f5b942);
+  border-color: currentColor;
+}
+
 .trade-value-breakdown {
   display: grid;
   gap: 3px;

@@ -75,6 +75,27 @@ const OPEN_POSITIONS_SQL = `
   LIMIT 50
 `;
 
+// Where an AI Trader position came from: a "[experiment pick]" thesis marks a buy the AI made
+// under the "buy something anyway" nudge; any other AI Trader buy is the AI's own choice.
+// Other strategies get NULL. The origin of the opening BUY also labels the matching SELL.
+const ENTRY_ORIGIN_SELECT = `
+         CASE WHEN COALESCE(position.strategy_version, trade.strategy_version) LIKE '%-ai-trader'
+           THEN CASE WHEN entry_decision.thesis LIKE '[experiment pick]%'
+             THEN 'EXPERIMENT_PICK' ELSE 'AI_CHOICE' END
+         END AS entry_origin`;
+const ENTRY_ORIGIN_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT decision.indicators ->> 'thesis' AS thesis
+    FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
+    WHERE decision.id = (
+      SELECT opening.ai_decision_id
+      FROM public."AI_Crypto_Bot_Trades" AS opening
+      WHERE opening.position_id = trade.position_id AND opening.side = 'BUY'
+      ORDER BY opening.created_at ASC
+      LIMIT 1
+    )
+  ) AS entry_decision ON TRUE`;
+
 const RECENT_TRADES_SQL = `
   SELECT trade.id, trade.position_id,
          COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
@@ -82,11 +103,11 @@ const RECENT_TRADES_SQL = `
          trade.side, trade.price, trade.quantity, trade.fees, trade.realized_pnl,
          trade.execution_reason, trade.created_at, position.entry_price,
          position.target_price, position.stop_price, position.expiry_timestamp,
-         position.target_net_profit_pct
+         position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}
   FROM public."AI_Crypto_Bot_Trades" AS trade
   LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
     ON position.id = trade.position_id
-   AND position.portfolio_id = trade.portfolio_id
+   AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}
   WHERE trade.portfolio_id = $1::uuid
   ORDER BY trade.created_at DESC, trade.id DESC
   LIMIT $2
@@ -975,11 +996,11 @@ export class DashboardRepository {
               trade.symbol, trade.side, trade.price, trade.quantity, trade.fees,
               trade.realized_pnl, trade.execution_reason, trade.created_at,
               position.entry_price, position.target_price, position.stop_price,
-              position.expiry_timestamp, position.target_net_profit_pct
+              position.expiry_timestamp, position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}
        FROM public."AI_Crypto_Bot_Trades" AS trade
        LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
          ON position.id = trade.position_id
-        AND position.portfolio_id = trade.portfolio_id
+        AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}
        LIMIT $5 OFFSET $6`,
@@ -1622,6 +1643,8 @@ function normalizeTrade(row) {
       "Inventory Scalper trade expiry"
     );
   }
+  row.entry_origin = ["AI_CHOICE", "EXPERIMENT_PICK"].includes(row.entry_origin)
+    ? row.entry_origin : null;
   row.created_at = readExportTimestamp(row.created_at, "trade timestamp");
   return row;
 }

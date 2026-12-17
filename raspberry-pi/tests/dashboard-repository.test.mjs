@@ -940,3 +940,60 @@ test("dashboard repository adds weekly P&L, the latest rejected trade, and the B
     await database.close();
   }
 });
+
+test("AI Trader trades carry the origin of the opening buy: experiment pick or AI choice", async () => {
+  const database = await createDatabase();
+  const portfolio = "00000000-0000-4000-8000-000000000200";
+  const origins = [
+    { n: 1, thesis: "[experiment pick] Moderate-conviction pick.", expected: "EXPERIMENT_PICK" },
+    { n: 2, thesis: "Clean breakout with volume.", expected: "AI_CHOICE" }
+  ];
+  try {
+    for (const { n, thesis } of origins) {
+      const decisionId = `00000000-0000-4000-8000-00000000160${n}`;
+      const positionId = `00000000-0000-4000-8000-00000000161${n}`;
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_AI_Decisions"
+          (id, symbol, decision, confidence, reason, indicators, strategy_name, strategy_version, created_at)
+        VALUES ($1, 'ETH-EUR', 'BUY', 70, 'ai entry', $2::jsonb, 'CryptoPulse AI Trader',
+          '4.0.0-ai-trader', NOW())
+      `, [decisionId, JSON.stringify({ thesis })]);
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_Positions"
+          (id, portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl,
+           status, strategy_version, created_at)
+        VALUES ($1, $2, 'ETH-EUR', 1, 100, 101, 0, 'CLOSED', '4.0.0-ai-trader', NOW())
+      `, [positionId, portfolio]);
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_Trades"
+          (id, portfolio_id, position_id, ai_decision_id, symbol, side, price, quantity, fees,
+           slippage, realized_pnl, execution_reason, strategy_version, created_at)
+        VALUES
+          ($3, $2, $1, $4, 'ETH-EUR', 'BUY', 100, 1, 0.25, 0.1, 0, 'AI_DECISION',
+           '4.0.0-ai-trader', NOW() - INTERVAL '1 minute'),
+          ($5, $2, $1, NULL, 'ETH-EUR', 'SELL', 102, 1, 0.25, 0.1, 1, 'AI_DECISION',
+           '4.0.0-ai-trader', NOW())
+      `, [positionId, portfolio, `00000000-0000-4000-8000-00000000162${n}`, decisionId,
+        `00000000-0000-4000-8000-00000000163${n}`]);
+    }
+    const repository = new DashboardRepository({
+      async connect() {
+        return { query: database.query.bind(database), release() {} };
+      }
+    }, { logger: { error() {} } });
+    const history = await repository.getTradeHistory({ side: "all", period: "all", now: new Date(Date.now() + 1000) });
+    const aiTrades = history.items.filter(({ strategy_version: v }) => v === "4.0.0-ai-trader");
+    assert.equal(aiTrades.length, 4);
+    for (const { n, expected } of origins) {
+      const forPosition = aiTrades.filter(({ position_id: id }) => id.endsWith(`161${n}`));
+      assert.equal(forPosition.length, 2);
+      // the SELL carries the origin of the opening BUY, and so does the BUY itself
+      assert.deepEqual(forPosition.map((trade) => trade.entry_origin), [expected, expected]);
+    }
+    // other strategies are not labelled
+    const other = history.items.find(({ strategy_version: v }) => v !== "4.0.0-ai-trader");
+    assert.ok(!other || other.entry_origin === null);
+  } finally {
+    await database.close();
+  }
+});

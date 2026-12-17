@@ -291,3 +291,35 @@ test("dashboard links its recent trades to the complete history", () => {
   const dashboardHtml = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   assert.match(dashboardHtml, /href="\/history\.html"[^>]*>View history<\/a>/);
 });
+
+test("trade history badges AI Trader entries as AI choice or experiment pick", () => {
+  const rows = { children: [], replaceChildren() { this.children = []; }, append(row) { this.children.push(row); } };
+  const documentRef = {
+    querySelector(selector) { return selector === "[data-history-rows]" ? rows : null; },
+    querySelectorAll() { return []; },
+    createElement() {
+      return {
+        textContent: "", dataset: {}, children: [], className: "",
+        append(...children) {
+          this.children.push(...children);
+          this.textContent += children.map((child) => (typeof child === "string" ? child : child && child.textContent || "")).join("");
+        }
+      };
+    }
+  };
+  history.renderTradeHistory({
+    page: 1, pageSize: 25, totalCount: 3, tradeCount: 3, totalPages: 1,
+    items: [
+      createTradeRow({ id: "a", side: "BUY", strategy_version: "4.0.0-ai-trader", entry_origin: "AI_CHOICE" }),
+      createTradeRow({ id: "b", side: "BUY", strategy_version: "4.0.0-ai-trader", entry_origin: "EXPERIMENT_PICK" }),
+      createTradeRow({ id: "c", side: "BUY", strategy_version: "3.0.0-xsmom-slow", entry_origin: null })
+    ],
+    stats: {}
+  }, documentRef);
+  const badge = (row) => row.children[2].children.find((child) => child.className === "entry-origin-badge");
+  assert.equal(badge(rows.children[0]).textContent, "AI choice");
+  assert.equal(badge(rows.children[0]).dataset.entryOrigin, "ai-choice");
+  assert.equal(badge(rows.children[1]).textContent, "Experiment pick");
+  assert.equal(badge(rows.children[1]).dataset.entryOrigin, "experiment-pick");
+  assert.equal(badge(rows.children[2]), undefined);
+});

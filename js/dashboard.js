@@ -2268,6 +2268,8 @@
     const side = typeof trade.side === "string" ? trade.side.toUpperCase() : "—";
     const details = [
       `Strategy: ${trade.strategy_version || "legacy-unknown"}`,
+      ...(trade.entry_origin === "AI_CHOICE" ? ["Origin: AI choice"]
+        : trade.entry_origin === "EXPERIMENT_PICK" ? ["Origin: Experiment pick (AI nudged to buy)"] : []),
       `${side} · Quantity: ${formatters.formatQuantity(trade.quantity)}`
     ];
     if (trade.strategy_version === "3.2.0-inventory-scalper") {

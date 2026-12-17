@@ -261,6 +261,10 @@
       } else if (index === 2) {
         cell.className = "strategy-version-cell";
         cell.textContent = value;
+        const originBadge = createEntryOriginBadge(documentRef, trade.entry_origin);
+        if (originBadge) {
+          cell.append(documentRef.createElement("br"), originBadge);
+        }
       } else if (index === 1) {
         cell.append(formatters.createMarketSymbol(documentRef, value));
       } else if (index === 3) {
@@ -285,6 +289,19 @@
       row.append(cell);
     }
     return row;
+  }
+
+  // AI Trader only: tells a buy the AI chose itself from one it made under the "buy anyway" nudge.
+  function createEntryOriginBadge(documentRef, origin) {
+    const labels = { AI_CHOICE: "AI choice", EXPERIMENT_PICK: "Experiment pick" };
+    if (!Object.hasOwn(labels, origin)) {
+      return null;
+    }
+    const badge = documentRef.createElement("span");
+    badge.className = "entry-origin-badge";
+    badge.dataset.entryOrigin = origin === "AI_CHOICE" ? "ai-choice" : "experiment-pick";
+    badge.textContent = labels[origin];
+    return badge;
   }
 
   function formatPnlSummary(amount, percentage) {
