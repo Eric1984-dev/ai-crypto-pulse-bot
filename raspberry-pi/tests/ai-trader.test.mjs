@@ -313,6 +313,10 @@ test("cadence: scan hourly, review sooner with open positions, volatility trigge
   assert.equal(decide({ lastRun: ranAgo(46), openAiPositions: 1 }).trigger, "REVIEW");
   assert.equal(decide({ lastRun: ranAgo(10), btcMove1hPercent: 3 }).reason, "TOO_SOON");
   assert.equal(decide({ lastRun: ranAgo(25), btcMove1hPercent: -2 }).trigger, "VOLATILITY");
+  // Full book (no free slot): only a Bitcoin drop wakes the review of held positions, a rise does not.
+  assert.equal(decide({ lastRun: ranAgo(25), btcMove1hPercent: -2, openAiPositions: 10, slotsFree: 0 }).trigger, "VOLATILITY");
+  assert.equal(decide({ lastRun: ranAgo(25), btcMove1hPercent: 2, openAiPositions: 10, slotsFree: 0 }).run, false);
+  assert.equal(decide({ lastRun: ranAgo(10), btcMove1hPercent: -2, openAiPositions: 10, slotsFree: 0 }).reason, "TOO_SOON");
   // The configured interval (60 min here) is the maximum; the model can only ask for sooner.
   assert.equal(decide({ lastRun: ranAgo(61, { next_review_minutes: 120 }) }).run, true, "a later request is ignored");
   assert.equal(decide({ lastRun: ranAgo(31, { next_review_minutes: 30 }) }).run, true, "an earlier request is honoured");

@@ -159,7 +159,11 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
   if (sinceMin < 15) {
     return { run: false, reason: "TOO_SOON" };
   }
-  if (entriesAllowed && Number.isFinite(btcMove1hPercent) && Math.abs(btcMove1hPercent) >= 1.5 && sinceMin >= 20) {
+  // A strong Bitcoin move triggers an early look for new entries. A Bitcoin DROP also triggers one while
+  // positions are held, even with no free slot, so the model can call an exit before the next scheduled review.
+  const btcMoved = Number.isFinite(btcMove1hPercent) && sinceMin >= 20;
+  if (btcMoved && ((entriesAllowed && Math.abs(btcMove1hPercent) >= 1.5)
+    || (openAiPositions > 0 && btcMove1hPercent <= -1.5))) {
     return { run: true, trigger: "VOLATILITY", entriesAllowed };
   }
   const base = openAiPositions > 0 ? config.reviewIntervalMinutes : config.scanIntervalMinutes;

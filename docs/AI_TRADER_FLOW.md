@@ -61,7 +61,7 @@ the limits in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 ## Buy
 
 1. The AI service gate decides whether a request is due (switches, agent status, emergency state, daily limits,
-   plan usage, minimum spacing; triggers are first run, a strong Bitcoin move, the interval, or a review of an open position).
+   plan usage, minimum spacing; triggers are first run, a strong Bitcoin move, the interval, or a review of an open position; a Bitcoin drop of 1.5% or more in an hour also triggers a review while positions are held, even with no free slot).
 2. The brief is built by code; Claude answers with JSON; the validator rejects unknown or occupied markets, a missing
    slot, too low confidence, target or stop out of range and a too low reward/risk.
 3. An accepted ENTRY signal is valid for a limited time. The engine turns it into a BUY only while the live price is
