@@ -648,7 +648,8 @@ test("analytics and recommendations endpoints handle recommendation generator in
     decision: "SELL",
     confidence: index < 10 ? 72 : 82,
     strategy_name: index < 10 ? "Weak" : "Better",
-    strategy_version: "1.0",
+    // A strategy version identifies exactly one strategy; trades are grouped by it.
+    strategy_version: index < 10 ? "1.0" : "2.0",
     created_at: new Date(now.getTime() - (12 - index) * 60000).toISOString()
   }));
   const trades = decisions.map((decision, index) => ({
@@ -719,21 +720,11 @@ test("analytics and recommendations endpoints handle recommendation generator in
     assert.equal(historyResponse.status, 200);
     assert.deepEqual((await historyResponse.json()).data.items, []);
 
-    const bundleResponse = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=analysis-bundle&period=30d&limit=50`
-    );
-    assert.equal(bundleResponse.status, 200);
-    const bundleBody = await bundleResponse.json();
-    assert.equal(bundleBody.data.manifest.requestedRange.timezone, "UTC");
-    assert.deepEqual(bundleBody.data.manifest.activeMarkets, ["BTC-EUR", "ETH-EUR"]);
-    assert.equal(bundleBody.data.manifest.tradingMode, "PAPER");
-    assert.equal(bundleBody.data.manifest.liveTradingEnabled, false);
-    assert.equal(bundleBody.data.manifest.riskSettings.feeRate, 0.0025);
-    assert.equal(
-      bundleBody.data.manifest.riskSettings.strategyAllocations.regularStrategies.portfolioReserveEuro,
-      1500
-    );
-    assert.equal(bundleBody.data.manifest.riskSettings.strategyAllocations.meanRev, undefined);
+    // The data-export views were removed on 2026-12-17.
+    for (const view of ["analysis-bundle", "analysis-export-manifest", "export", "export-count"]) {
+      const removed = await fetch(`${baseUrl}/api/v1/dashboard-data?view=${view}`);
+      assert.equal(removed.status, 400, view);
+    }
   });
 });
 

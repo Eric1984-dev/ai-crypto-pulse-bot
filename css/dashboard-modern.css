@@ -541,10 +541,9 @@ body.dashboard-modern .buy-watch-row {
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid var(--dm-line);
-  border-left: 3px solid var(--strategy-color, var(--dm-line-strong));
+  border: 1px solid color-mix(in srgb, var(--strategy-color, #fff) 30%, var(--dm-line));
   border-radius: 12px;
-  background: var(--dm-card);
+  background: color-mix(in srgb, var(--strategy-color, #fff) 6%, var(--dm-card));
 }
 
 body.dashboard-modern .buy-watch-row-head {
@@ -557,6 +556,17 @@ body.dashboard-modern .buy-watch-row-head {
 body.dashboard-modern .buy-watch-row-head > strong {
   color: var(--strategy-color, var(--dm-text));
   font-size: 14px;
+}
+
+body.dashboard-modern .buy-watch-row-head > strong::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--strategy-color, var(--dm-muted));
+  content: "";
+  vertical-align: 1px;
 }
 
 body.dashboard-modern .buy-watch-bar,
@@ -868,5 +878,92 @@ body.dashboard-modern .site-footer {
 
   body.dashboard-modern .metric-card:hover {
     transform: none;
+  }
+}
+
+/* Polish pass (2026-12-17) */
+
+/* The AI usage tiles: a full tinted border instead of a bar down one side. */
+body.dashboard-modern .ai-kpi {
+  border: 1px solid rgb(242 193 78 / 26%);
+  border-radius: 12px;
+  background: rgb(242 193 78 / 5%);
+}
+
+/* Browser surfaces follow the palette. */
+html:has(body.dashboard-modern) {
+  scrollbar-color: rgb(147 160 184 / 38%) transparent;
+}
+
+body.dashboard-modern {
+  caret-color: var(--accent);
+}
+
+body.dashboard-modern ::selection {
+  background: rgb(106 166 255 / 38%);
+  color: #fff;
+}
+
+/* Headings wrap evenly and short explanations avoid a lone last word. */
+body.dashboard-modern h1,
+body.dashboard-modern h2,
+body.dashboard-modern h3 {
+  text-wrap: balance;
+}
+
+body.dashboard-modern .buy-watch-intro,
+body.dashboard-modern .buy-watch-summary,
+body.dashboard-modern .activity-note {
+  text-wrap: pretty;
+}
+
+/* Collapsible panel headings respond to the pointer like the cards do. */
+body.dashboard-modern .dashboard-list-panel > .panel-heading,
+body.dashboard-modern .dashboard-extra-metrics > summary {
+  transition: background-color 160ms ease;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading:hover,
+body.dashboard-modern .dashboard-extra-metrics > summary:hover {
+  background: rgb(255 255 255 / 3.5%);
+}
+
+/* Beside the Agent Brain the summary column would end in empty space: let the KPI tiles share the
+   height, with each value resting on the bottom of its tile. */
+@media (min-width: 768px) {
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] > .dashboard-metrics {
+    flex: 1 1 auto;
+    grid-auto-rows: minmax(112px, 1fr);
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card dd {
+    font-size: clamp(26px, 2.6vw, 34px);
+  }
+
+  /* Portfolio Value is the headline: a wide tile with a large figure. The last tile spans the row. */
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card-primary {
+    grid-column: 1 / -1;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card-primary dd {
+    font-size: clamp(36px, 4.2vw, 56px);
+    letter-spacing: -0.05em;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .dashboard-metrics > .metric-card:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.dashboard-modern .dashboard-list-panel > .panel-heading,
+  body.dashboard-modern .dashboard-extra-metrics > summary {
+    transition: none;
   }
 }
