@@ -99,7 +99,7 @@ test("Deep Dip is registered as an active strategy next to Crash Rebound", () =>
     [DEEP_DIP_RULES.dropLookbackCandles, DEEP_DIP_RULES.dropTriggerPct,
       DEEP_DIP_RULES.maxSimultaneousTriggers, DEEP_DIP_RULES.targetPct,
       DEEP_DIP_RULES.hardStopPct, DEEP_DIP_RULES.maxHoldHours, DEEP_DIP_RULES.maxOpenPositions],
-    [48, 18, 4, 6, 15, 48, 4]
+    [48, 18, 4, 6, 15, 48, 8]
   );
 });
 

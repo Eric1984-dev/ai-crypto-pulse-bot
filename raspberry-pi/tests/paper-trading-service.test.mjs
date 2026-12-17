@@ -1000,7 +1000,7 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
       listLatestDecisions: async () => [makeDecision({
         symbol: "ZZZ-EUR"
       })],
-      listOpenPositions: async () => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"].map((symbol, index) => ({
+      listOpenPositions: async () => Array.from({ length: 8 }, (_, i) => `D${i}-EUR`).map((symbol, index) => ({
         id: `00000000-0000-4000-8000-${String(index + 30).padStart(12, "0")}`,
         symbol,
         amount: "1",
@@ -1052,8 +1052,8 @@ test("risk and freshness gates reject ineligible BUY decisions", async (t) => {
 
 
 
-test("maximum open positions prevents a twentieth virtual position across all strategies", async () => {
-  const symbols = Array.from({ length: 19 }, (_, index) => `M${String.fromCharCode(65 + index)}-EUR`);
+test("maximum open positions prevents a thirty-third virtual position across all strategies", async () => {
+  const symbols = Array.from({ length: 32 }, (_, index) => `M${index}X-EUR`);
   const repository = makeRepository({
     listLatestDecisions: async () => [{
       id: DECISION_ID,
@@ -1268,14 +1268,14 @@ test("Crash Rebound may hold five positions and skips only the 24-hour loss cool
   });
 });
 
-test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", async (t) => {
+test("Deep Dip may hold eight positions and keeps the 24-hour loss cooldown", async (t) => {
   const dipDecision = (symbol) => makeDecision({
     symbol,
     strategy_name: "CryptoPulse Deep Dip 15m",
     strategy_version: "3.4.0-deep-dip",
     indicators: { rank: 1 }
   });
-  const dipPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR"]
+  const dipPositions = (count) => Array.from({ length: 8 }, (_, i) => `D${i}-EUR`)
     .slice(0, count)
     .map((symbol, index) => ({
       id: `00000000-0000-4000-8000-${String(index + 80).padStart(12, "0")}`,
@@ -1292,20 +1292,20 @@ test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", asy
   const allMarkets = async (_client, symbols) =>
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
 
-  await t.test("a fourth Deep Dip position is allowed", async () => {
+  await t.test("an eighth Deep Dip position is allowed", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [dipDecision("ZZZ-EUR")],
-      listOpenPositions: async () => dipPositions(3),
+      listOpenPositions: async () => dipPositions(7),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
   });
 
-  await t.test("a fifth Deep Dip position is refused", async () => {
+  await t.test("a ninth Deep Dip position is refused", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [dipDecision("ZZZ-EUR")],
-      listOpenPositions: async () => dipPositions(4),
+      listOpenPositions: async () => dipPositions(8),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
@@ -1327,7 +1327,7 @@ test("Deep Dip may hold four positions and keeps the 24-hour loss cooldown", asy
   });
 });
 
-test("Trend Pullback may hold five positions next to other strategies", async (t) => {
+test("Trend Pullback may hold eight positions next to other strategies", async (t) => {
   // The signal candle is the hourly candle that closed at NOW (11:00-12:00 UTC).
   const pullbackDecision = (symbol, candleAt = "2026-01-01T11:00:00.000Z") => makeDecision({
     symbol,
@@ -1335,7 +1335,7 @@ test("Trend Pullback may hold five positions next to other strategies", async (t
     strategy_version: "3.5.1-trend-pullback",
     indicators: { rank: 1, candleAt }
   });
-  const pullbackPositions = (count) => ["AAA-EUR", "BBB-EUR", "CCC-EUR", "DDD-EUR", "EEE-EUR"]
+  const pullbackPositions = (count) => Array.from({ length: 8 }, (_, i) => `P${i}-EUR`)
     .slice(0, count)
     .map((symbol, index) => ({
       id: `00000000-0000-4000-8000-${String(index + 90).padStart(12, "0")}`,
@@ -1352,20 +1352,20 @@ test("Trend Pullback may hold five positions next to other strategies", async (t
   const allMarkets = async (_client, symbols) =>
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
 
-  await t.test("a fifth Trend Pullback position is allowed", async () => {
+  await t.test("an eighth Trend Pullback position is allowed", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
-      listOpenPositions: async () => pullbackPositions(4),
+      listOpenPositions: async () => pullbackPositions(7),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
   });
 
-  await t.test("a sixth Trend Pullback position is refused", async () => {
+  await t.test("a ninth Trend Pullback position is refused", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [pullbackDecision("ZZZ-EUR")],
-      listOpenPositions: async () => pullbackPositions(5),
+      listOpenPositions: async () => pullbackPositions(8),
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
@@ -1416,14 +1416,14 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     trailing_stop_price: null,
     strategy_version: version
   });
-  // Seven regular positions: the regular slot limit is reached.
-  const regular = ["A1", "A2", "A3"].map((s, i) => position(`${s}-EUR`, i, "3.4.0-deep-dip"))
-    .concat(["B1", "B2", "B3"].map((s, i) => position(`${s}-EUR`, i + 4, "3.5.1-trend-pullback")))
-    .concat([position("C1-EUR", 8, "3.3.0-crash-rebound")]);
+  // Fourteen regular positions: the regular slot limit is reached.
+  const regular = ["A1", "A2", "A3", "A4", "A5", "A6"].map((s, i) => position(`${s}-EUR`, i, "3.4.0-deep-dip"))
+    .concat(["B1", "B2", "B3", "B4", "B5", "B6"].map((s, i) => position(`${s}-EUR`, i + 10, "3.5.1-trend-pullback")))
+    .concat(["C1", "C2"].map((s, i) => position(`${s}-EUR`, i + 20, "3.3.0-crash-rebound")));
   const allMarkets = async (_client, symbols) =>
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
 
-  await t.test("the regular strategies stop at seven open positions", async () => {
+  await t.test("the regular strategies stop at fourteen open positions", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [makeDecision({
         symbol: "ZZZ-EUR",
@@ -1456,7 +1456,7 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
   });
 
   await t.test("its positions do not use the shared budget of the other strategies", async () => {
-    // 2 x 300 invested by Squeeze Breakout; the shared 1500 budget is still untouched.
+    // 2 x 300 invested by Squeeze Breakout; the shared 2000 budget is still untouched.
     const squeezeHeld = [position("S1-EUR", 20, SQ, "30", "10"), position("S2-EUR", 21, SQ, "30", "10")];
     let quoteInput = null;
     const repository = makeRepository({
@@ -1470,12 +1470,12 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
-    // 15% of the portfolio is 1500; the untouched shared budget caps it at 1500 / 1.0025.
-    assert.equal(quoteInput.maxNotional, "1496.259351620948");
+    // 15% of the portfolio is 1500, below the untouched shared budget of 2000 / 1.0025.
+    assert.equal(quoteInput.maxNotional, "1500.000000000000");
   });
 
-  await t.test("it stops at its own 650 euro budget", async () => {
-    const squeezeHeld = [position("S1-EUR", 30, SQ, "65", "10")];
+  await t.test("it stops at its own 1000 euro budget", async () => {
+    const squeezeHeld = [position("S1-EUR", 30, SQ, "100", "10")];
     const repository = makeRepository({
       listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
       listOpenPositions: async () => squeezeHeld,
@@ -1486,8 +1486,8 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
   });
 
-  await t.test("it holds at most five positions", async () => {
-    const five = ["S1", "S2", "S3", "S4", "S5"].map((s, i) => position(`${s}-EUR`, i + 40, SQ, "1", "10"));
+  await t.test("it holds at most eight positions", async () => {
+    const five = Array.from({ length: 8 }, (_, i) => `S${i}`).map((s, i) => position(`${s}-EUR`, i + 40, SQ, "1", "10"));
     const repository = makeRepository({
       listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
       listOpenPositions: async () => five,
@@ -1498,10 +1498,10 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
   });
 
-  await t.test("the portfolio-wide maximum of nineteen open positions still applies", async () => {
-    const aiHeld = Array.from({ length: 8 }, (_, i) => position(`A${i}-EUR`, i + 70, "4.0.0-ai-trader", "1", "10"));
-    const nine = regular.concat(["S1", "S2", "S3", "S4"].map((s, i) => position(`${s}-EUR`, i + 50, SQ, "1", "10")), aiHeld);
-    assert.equal(nine.length, 19);
+  await t.test("the portfolio-wide maximum of thirty-two open positions still applies", async () => {
+    const aiHeld = Array.from({ length: 10 }, (_, i) => position(`A${i}-EUR`, i + 70, "4.0.0-ai-trader", "1", "10"));
+    const nine = regular.concat(Array.from({ length: 8 }, (_, i) => `S${i}`).map((s, i) => position(`${s}-EUR`, i + 50, SQ, "1", "10")), aiHeld);
+    assert.equal(nine.length, 32);
     const repository = makeRepository({
       listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
       listOpenPositions: async () => nine,

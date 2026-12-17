@@ -97,7 +97,7 @@ export const DEEP_DIP_RULES = Object.freeze({
   targetPct: 6,
   hardStopPct: 15,
   maxHoldHours: 48,
-  maxOpenPositions: 4
+  maxOpenPositions: 8
 });
 export const TREND_PULLBACK_STRATEGY_VERSION = "3.5.1-trend-pullback";
 // Research basis: docs/reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md and
@@ -123,7 +123,7 @@ export const TREND_PULLBACK_RULES = Object.freeze({
   trailingStopPct: 4,
   hardStopPct: 6,
   maxHoldHours: 144,
-  maxOpenPositions: 5
+  maxOpenPositions: 8
 });
 
 export const SQUEEZE_BREAKOUT_STRATEGY_VERSION = "3.6.0-squeeze-breakout";
@@ -146,7 +146,7 @@ export const SQUEEZE_BREAKOUT_RULES = Object.freeze({
   maxSpreadPercent: 0.25,
   hardStopPct: 6,
   maxHoldHours: 240,
-  maxOpenPositions: 5
+  maxOpenPositions: 8
 });
 
 export const AI_TRADER_STRATEGY_VERSION = "4.0.0-ai-trader";

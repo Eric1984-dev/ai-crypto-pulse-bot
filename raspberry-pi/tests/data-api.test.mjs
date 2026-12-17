@@ -845,7 +845,7 @@ test("full-history export routes return a fixed manifest and bounded source page
     assert.equal(manifest.tradingMode, "PAPER");
     assert.equal(manifest.liveTradingEnabled, false);
     assert.equal(manifest.riskSettings.feeRate, 0.0025);
-    assert.deepEqual(manifest.riskSettings.strategyAllocations.trendPullback, { maxOpenPositions: 5 });
+    assert.deepEqual(manifest.riskSettings.strategyAllocations.trendPullback, { maxOpenPositions: 8 });
 
     const params = new URLSearchParams({
       view: "analysis-export-page",

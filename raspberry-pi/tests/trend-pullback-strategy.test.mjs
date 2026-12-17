@@ -117,7 +117,7 @@ test("Trend Pullback is registered as an active strategy with its researched rul
       TREND_PULLBACK_RULES.regimeSmaHours, TREND_PULLBACK_RULES.minTurnover24hEur,
       TREND_PULLBACK_RULES.trailingStopPct, TREND_PULLBACK_RULES.hardStopPct,
       TREND_PULLBACK_RULES.maxHoldHours, TREND_PULLBACK_RULES.maxOpenPositions],
-    [7, 8, 20, 38, 144, 200_000, 4, 6, 144, 5]
+    [7, 8, 20, 38, 144, 200_000, 4, 6, 144, 8]
   );
 });
 

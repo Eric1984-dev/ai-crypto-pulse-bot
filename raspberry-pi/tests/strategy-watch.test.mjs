@@ -38,7 +38,7 @@ test("Deep Dip watch reports the deepest drop against the 18% trigger", () => {
   assert.deepEqual(watch.candidates, []);
   assert.equal(watch.triggeredCount, 0);
   assert.equal(watch.maxSimultaneousTriggers, 4);
-  assert.equal(watch.maxOpenPositions, 4);
+  assert.equal(watch.maxOpenPositions, 8);
   assert.equal(watch.minTurnover24hEur, 200_000);
   assert.equal(watch.maxSpreadPercent, 0.25);
   assert.equal(watch.targetPct, 6);
@@ -96,7 +96,7 @@ test("Trend Pullback watch shows the Bitcoin trend, rising coins and the RSI dis
   assert.equal(watch.trailingStopPct, 4);
   assert.equal(watch.hardStopPct, 6);
   assert.equal(watch.maxHoldHours, 144);
-  assert.equal(watch.maxOpenPositions, 5);
+  assert.equal(watch.maxOpenPositions, 8);
   assert.equal(watch.minTurnover24hEur, 200_000);
 });
 

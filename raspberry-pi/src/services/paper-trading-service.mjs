@@ -27,8 +27,9 @@ import {
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
-  // Portfolio-wide maximum: 9 for the other strategies plus 10 for the AI Trader (own slots).
-  maxOpenPositions: 19,
+  // Portfolio-wide maximum: 14 regular + 8 Squeeze Breakout + 10 AI Trader slots. Paper trading:
+  // the number of positions should not block a good trade; shared cash is the real limit.
+  maxOpenPositions: 32,
   maxOpenPositionsPerStrategy: 3,
   minimumConfidence: 70,
   cooldownMs: 60 * 60 * 1000,
@@ -42,7 +43,7 @@ export const PAPER_TRADING_RULES = Object.freeze({
   // toward the portfolio-wide maximum of open positions.
   squeezeBreakoutMaxOpenPositions: SQUEEZE_BREAKOUT_RULES.maxOpenPositions,
   squeezeBreakoutPositionFraction: 0.06,
-  squeezeBreakoutReserve: 650,
+  squeezeBreakoutReserve: 1000,
   // The AI Trader (a language model proposing trades) is deliberately small and has its own
   // budget and slots, outside the shared reserve and the regular slot limit, so an experiment
   // with model-driven trades cannot take budget from the rule-based strategies. It still
@@ -51,8 +52,8 @@ export const PAPER_TRADING_RULES = Object.freeze({
   aiTraderPositionFraction: 0.075,
   aiTraderReserve: AI_TRADER_RULES.reserveEur,
   // Total euro budget the other strategies may have invested at once (entry value).
-  regularPortfolioReserve: 1500,
-  regularMaxOpenPositions: 7,
+  regularPortfolioReserve: 2000,
+  regularMaxOpenPositions: 14,
   marketDataFreshnessMs: 15 * 60 * 1000,
   futureTimestampToleranceMs: 60 * 1000,
   feeRate: 0.0025,
