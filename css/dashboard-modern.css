@@ -90,7 +90,7 @@ body.dashboard-modern .dashboard-shell > [hidden] {
 }
 
 /* iPad and desktop: Portfolio summary on the left, the Agent Brain beside it.
-   "At a glance" and the buy watch below it use the full width. */
+   The cards below it use the full width. */
 @media (min-width: 768px) {
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
     grid-column: 1 / span 5;
@@ -126,7 +126,6 @@ body.dashboard-modern .dashboard-shell > [hidden] {
 body.dashboard-modern .metric-card,
 body.dashboard-modern .dashboard-panel,
 body.dashboard-modern .dashboard-extra-metrics,
-body.dashboard-modern .glance-list,
 body.dashboard-modern .realtime-status {
   border: 1px solid var(--dm-line);
   border-radius: var(--dm-radius);
@@ -207,63 +206,6 @@ body.dashboard-modern .metric-card dd {
 
 body.dashboard-modern .dashboard-extra-metrics > summary {
   color: var(--dm-muted);
-}
-
-/* At a glance hero */
-body.dashboard-modern .dashboard-glance {
-  position: relative;
-}
-
-body.dashboard-modern .glance-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 18px;
-  padding: 18px 20px;
-  border-color: rgb(106 166 255 / 28%);
-  background: linear-gradient(160deg, rgb(106 166 255 / 11%), rgb(255 255 255 / 3%) 60%);
-}
-
-body.dashboard-modern .glance-list dt {
-  color: var(--dm-muted);
-  font-size: 10.5px;
-}
-
-body.dashboard-modern .glance-list dd {
-  color: var(--dm-text);
-  font-size: 13.5px;
-}
-
-body.dashboard-modern .glance-list > .glance-wide:first-child dd {
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.4;
-}
-
-body.dashboard-modern .glance-bullets {
-  display: grid;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0 0 0 18px;
-  color: var(--dm-text);
-  font-size: 13.5px;
-  font-weight: 450;
-  line-height: 1.45;
-}
-
-body.dashboard-modern .glance-bullets li::marker {
-  color: var(--dm-muted);
-}
-
-body.dashboard-modern .glance-bullets strong {
-  font-weight: 650;
-}
-
-body.dashboard-modern .glance-bullets .glance-bullet-note {
-  color: var(--dm-muted);
-}
-
-body.dashboard-modern .glance-list [data-value-tone] {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Activity strip */
@@ -834,10 +776,6 @@ body.dashboard-modern .site-footer {
     padding: 16px;
   }
 
-  body.dashboard-modern .glance-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* Mobile: let the brain use the card's full width and fade only its outer rim. */
   body.dashboard-modern .agent-brain {
     margin-inline: -14px;
@@ -1147,14 +1085,14 @@ body.dashboard-modern .infra-tile meter[data-state="unavailable"]::-moz-meter-ba
 /* Soft grouping: every opened block is one calm surface. The heading sits on top, a hairline
    separates it from the content, and the content uses faint tints instead of hard borders so
    it is clear what belongs to which card. Colour, spacing and borders only. */
-body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) {
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity) {
   padding: 0;
   border: 1px solid var(--dm-line);
   border-radius: var(--dm-radius);
   background: var(--dm-card);
 }
 
-body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) > .panel-heading {
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity) > .panel-heading {
   padding: 14px 20px;
 }
 
@@ -1168,7 +1106,7 @@ body.dashboard-modern .dashboard-panel.dashboard-list-panel[open] > .panel-headi
   padding-bottom: 14px;
 }
 
-body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance)[open] > .panel-heading {
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity)[open] > .panel-heading {
   margin-bottom: 0;
 }
 
@@ -1177,9 +1115,8 @@ body.dashboard-modern .dashboard-panel.dashboard-list-panel[open] > :not(summary
   margin-top: 14px;
 }
 
-/* No cards inside cards: the strip and the glance list sit directly on the surface. */
-body.dashboard-modern .dashboard-activity .activity-strip,
-body.dashboard-modern .dashboard-glance .glance-list {
+/* No cards inside cards: the strip sits directly on the surface. */
+body.dashboard-modern .dashboard-activity .activity-strip {
   margin: 0;
   padding: 16px 20px;
   border: 0;
@@ -1192,8 +1129,7 @@ body.dashboard-modern .dashboard-activity .activity-strip[data-agent-state="erro
   background: linear-gradient(105deg, rgb(255 96 120 / 12%), transparent 70%);
 }
 
-body.dashboard-modern .dashboard-activity .activity-note,
-body.dashboard-modern .dashboard-glance .activity-note {
+body.dashboard-modern .dashboard-activity .activity-note {
   margin: 0;
   padding: 0 20px 16px;
 }

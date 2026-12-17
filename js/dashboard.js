@@ -462,7 +462,6 @@
     setStatus(documentRef, "agent", view.agentStatus && view.agentStatus.status);
     setStatus(documentRef, "emergency", view.emergencyState && view.emergencyState.status);
     renderActivityTimestamps(documentRef, view, recentTrades);
-    renderGlance(documentRef, view, portfolio, openPositions, recentTrades);
     setText(documentRef, "portfolioCount", formatCount(portfolio.count || 0));
 
     renderCollection(documentRef, "positions", openPositions.items, (item) => {
@@ -1227,80 +1226,6 @@
     }
 
     return null;
-  }
-
-  function describeLastTrade(trade) {
-    if (!trade) {
-      return "No trades recorded yet.";
-    }
-    const side = typeof trade.side === "string" ? trade.side.toUpperCase() : "Trade";
-    const parts = [
-      `${side === "BUY" ? "Bought" : side === "SELL" ? "Sold" : side} ${trade.symbol || "—"}`,
-      plainLanguage.describeStrategy(trade.strategy_version),
-      formatters.formatTimestamp(trade.created_at)
-    ];
-    if (side === "SELL" && numericValue(trade.realized_pnl) !== null) {
-      parts.push(`result ${formatters.formatSignedCurrency(trade.realized_pnl)}`);
-    }
-    const reason = side === "SELL" ? plainLanguage.describeReason(trade.execution_reason) : null;
-    return reason ? `${parts.join(" · ")} — ${reason}` : parts.join(" · ");
-  }
-
-  function describeLastRefusedTrade(rejected) {
-    if (!rejected) {
-      return "No refused trades recorded.";
-    }
-    const reason = plainLanguage.describeReason(rejected.reason_code)
-      || "The risk checks did not allow this trade.";
-    return [
-      `${rejected.action === "SELL" ? "Sale" : "Purchase"} of ${rejected.symbol || "—"} not carried out`,
-      plainLanguage.describeStrategy(rejected.strategy_version),
-      formatters.formatTimestamp(rejected.evaluated_at)
-    ].join(" · ") + ` — ${reason}`;
-  }
-
-  function renderTradingStrategyBullets(documentRef, items) {
-    const list = documentRef.querySelector("[data-glance-trading-items]");
-    if (!list) {
-      return;
-    }
-    list.replaceChildren();
-    for (const item of items) {
-      const row = documentRef.createElement("li");
-      const name = documentRef.createElement("strong");
-      name.textContent = item.name;
-      row.append(name, ` ${item.text}`);
-      if (item.note) {
-        const note = documentRef.createElement("span");
-        note.className = "glance-bullet-note";
-        note.textContent = ` ${item.note}`;
-        row.append(note);
-      }
-      list.append(row);
-    }
-    list.hidden = items.length === 0;
-  }
-
-  function renderGlance(documentRef, view, portfolio, openPositions, recentTrades) {
-    const regime = view.tradingRegime || null;
-    const tradingState = {
-      agentStatus: view.agentStatus && view.agentStatus.status,
-      emergencyStatus: view.emergencyState && view.emergencyState.status,
-      regime,
-      inactiveStrategies: (Array.isArray(view.strategySwitches) ? view.strategySwitches : [])
-        .filter((item) => item && item.enabled === false)
-        .map((item) => item.name)
-    };
-    setText(documentRef, "glanceTradingStatus", plainLanguage.describeTradingStatus(tradingState));
-    renderTradingStrategyBullets(documentRef, plainLanguage.describeTradingStrategies(tradingState));
-    setText(documentRef, "glanceMarketTrend", plainLanguage.describeMarketTrend(regime));
-    setText(documentRef, "glanceOpenPositions", formatCount(openPositions.count));
-    setText(documentRef, "glanceDailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
-    setText(documentRef, "glanceWeeklyPnl", formatCurrency(portfolio.weeklyPnl), portfolio.weeklyPnl);
-    setText(documentRef, "glanceLastTrade", describeLastTrade(
-      Array.isArray(recentTrades.items) ? recentTrades.items[0] : null
-    ));
-    setText(documentRef, "glanceLastRefusedTrade", describeLastRefusedTrade(view.latestRejectedTrade));
   }
 
   function renderActivityTimestamps(documentRef, view, recentTrades) {

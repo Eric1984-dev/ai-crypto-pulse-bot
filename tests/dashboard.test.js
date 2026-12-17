@@ -83,14 +83,6 @@ function createDashboardDocument() {
     "[data-dashboard-value=\"recentTradeItems\"]",
     "[data-dashboard-value=\"trackedMarkets\"]",
     "[data-dashboard-value=\"portfolioCount\"]",
-    "[data-dashboard-value=\"glanceTradingStatus\"]",
-    "[data-dashboard-value=\"glanceMarketTrend\"]",
-    "[data-glance-trading-items]",
-    "[data-dashboard-value=\"glanceOpenPositions\"]",
-    "[data-dashboard-value=\"glanceDailyPnl\"]",
-    "[data-dashboard-value=\"glanceWeeklyPnl\"]",
-    "[data-dashboard-value=\"glanceLastTrade\"]",
-    "[data-dashboard-value=\"glanceLastRefusedTrade\"]",
     "[data-dashboard-activity=\"ai-analysis\"]",
     "[data-dashboard-activity=\"paper-trading-run\"]",
     "[data-dashboard-activity-status=\"ai-analysis\"]",
@@ -1909,107 +1901,6 @@ test("dashboard keeps fallback hidden when the circuit survives a status update 
   controller.dispose();
 });
 
-test("dashboard summarizes trading status, results, and refusals in plain language", () => {
-  const { dashboardDocument, elements } = createDashboardDocument();
-  const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
-  const data = {
-    ...dashboard.emptyDashboardData(),
-    agentStatus: { status: "IDLE" },
-    emergencyState: { status: "NORMAL" },
-    portfolio: {
-      ...dashboard.emptyDashboardData().portfolio,
-      dailyPnl: -3.5,
-      weeklyPnl: 12.25
-    },
-    openPositions: { count: 2, items: [] },
-    tradingRegime: { regimeAvailable: true, regimeBullish: false },
-    recentTrades: {
-      count: 1,
-      tradeCount: 1,
-      items: [{
-        symbol: "ALGO-EUR",
-        side: "SELL",
-        strategy_version: "3.1.1-xsmom-daily",
-        quantity: 10,
-        price: 0.2,
-        realized_pnl: -9.86,
-        execution_reason: "MAX_POSITION_LOSS_EXIT",
-        created_at: "2026-03-20T10:00:00.000Z"
-      }]
-    },
-    latestRejectedTrade: {
-      symbol: "PEPE-EUR",
-      action: "BUY",
-      reason_code: "COOLDOWN_ACTIVE",
-      strategy_version: "3.1.0-ema-1h",
-      evaluated_at: "2026-03-20T11:00:00.000Z"
-    }
-  };
-
-  dashboard.renderDashboard(data, dashboardDocument, null);
-
-  assert.equal(text("glanceTradingStatus"), "Yes, active. It buys as soon as one of these signals appears:");
-  const bullets = elements.get("[data-glance-trading-items]")[0];
-  assert.equal(bullets.hidden, false);
-  assert.deepEqual(bullets.children.map((item) => item.children[0].textContent),
-    ["Trend Pullback", "Deep Dip", "Crash Rebound", "Squeeze Breakout", "AI Trader"]);
-  assert.match(bullets.children[0].textContent,
-    /^Trend Pullback buys a short dip .* only while Bitcoin trends up\. On hold now: Bitcoin is below its 6-day average\.$/);
-  assert.match(bullets.children[1].textContent, /^Deep Dip buys a coin that falls at least 18% within 12 hours\.$/);
-  assert.match(bullets.children[2].textContent, /^Crash Rebound buys after Bitcoin falls at least 20% within 72 hours/);
-  assert.doesNotMatch(bullets.textContent, /Donchian|Momentum|EMA|Scalper/);
-  assert.equal(text("glanceMarketTrend"), "Negative (Bitcoin is below its 6-day average)");
-  assert.equal(text("glanceOpenPositions"), "2");
-  assert.equal(text("glanceDailyPnl"), "-€3.50");
-  assert.equal(text("glanceWeeklyPnl"), "€12.25");
-  assert.equal(elements.get('[data-dashboard-value="glanceDailyPnl"]')[0].dataset.valueTone, "negative");
-  assert.match(text("glanceLastTrade"), /Sold ALGO-EUR · Momentum daily .*result.*9\.86.*Position closed by the protective stop-loss\./);
-  assert.match(text("glanceLastRefusedTrade"), /Purchase of PEPE-EUR not carried out · EMA 1h .*Temporary waiting period for this market/);
-  for (const name of ["glanceTradingStatus", "glanceLastTrade", "glanceLastRefusedTrade"]) {
-    assert.doesNotMatch(text(name), /[A-Z]+_[A-Z_]+|3\.\d\.\d-/);
-  }
-});
-
-test("dashboard glance reports emergency, stopped, unknown, and empty states honestly", () => {
-  const { dashboardDocument, elements } = createDashboardDocument();
-  const text = (name) => elements.get(`[data-dashboard-value="${name}"]`)[0].textContent;
-
-  dashboard.renderDashboard(dashboard.emptyDashboardData(), dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /^Yes, active\./);
-  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 5);
-  assert.doesNotMatch(elements.get("[data-glance-trading-items]")[0].textContent, /On hold now/);
-  assert.equal(text("glanceMarketTrend"), "Not available yet");
-  assert.equal(text("glanceLastTrade"), "No trades recorded yet.");
-  assert.equal(text("glanceLastRefusedTrade"), "No refused trades recorded.");
-  assert.equal(text("glanceWeeklyPnl"), "—");
-
-  dashboard.renderDashboard({
-    ...dashboard.emptyDashboardData(),
-    emergencyState: { status: "EMERGENCY_STOP" },
-    tradingRegime: { regimeAvailable: false, regimeBullish: false }
-  }, dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /Emergency stop/);
-  assert.equal(elements.get("[data-glance-trading-items]")[0].hidden, true);
-  assert.equal(elements.get("[data-glance-trading-items]")[0].children.length, 0);
-  assert.match(text("glanceMarketTrend"), /Unknown/);
-
-  dashboard.renderDashboard({
-    ...dashboard.emptyDashboardData(),
-    agentStatus: { status: "STOPPED" },
-    emergencyState: { status: "NORMAL" }
-  }, dashboardDocument, null);
-  assert.match(text("glanceTradingStatus"), /agent is stopped/);
-
-  dashboard.renderDashboard({
-    ...dashboard.emptyDashboardData(),
-    latestRejectedTrade: {
-      symbol: "SOL-EUR", action: "BUY", reason_code: "SOME_NEW_CODE",
-      strategy_version: "9.9.9", evaluated_at: "2026-03-20T11:00:00.000Z"
-    }
-  }, dashboardDocument, null);
-  assert.match(text("glanceLastRefusedTrade"), /Unknown strategy .*The risk checks did not allow this trade\./);
-});
-
 test("plain-language texts cover every execution reason and audit reason code", () => {
   const plain = require("../js/plain-language.js");
   const codes = [
@@ -2039,13 +1930,6 @@ test("plain-language texts cover every execution reason and audit reason code", 
   assert.equal(plain.describeReason(undefined), null);
   assert.equal(plain.describeStrategy("3.1.0-meanrev-15m"), "Mean Reversion 15m");
   assert.equal(plain.describeStrategy("nonsense"), "Unknown strategy");
-});
-
-test("dashboard markup contains every at-a-glance value", () => {
-  const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  assert.match(html, /data-dashboard-value="glanceTradingStatus"/);
-  assert.match(html, /data-dashboard-value="glanceLastRefusedTrade"/);
-  assert.match(html, /data-dashboard-value="glanceWeeklyPnl"/);
 });
 
 function createGenericDocument() {
