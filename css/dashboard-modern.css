@@ -1311,3 +1311,50 @@ body.dashboard-modern .dashboard-extra-metrics .metric-card dd {
   font-size: 20px;
   text-align: right;
 }
+
+/* Agent Brain text: brighter and separated from the line work behind it by a dark outline.
+   Colour and weight only; the animation rules stay behind the data-state gates in styles.css. */
+body.dashboard-modern .brain-core-caption {
+  fill: #e6eefc;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: #05080f;
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+
+body.dashboard-modern .brain-core-caption--ingest {
+  fill: color-mix(in srgb, var(--status-color) 40%, #fff);
+}
+
+body.dashboard-modern .agent-brain[data-state="active"][data-phase="ingesting"] .brain-core-caption--ingest {
+  animation: brain-caption-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes brain-caption-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.72;
+  }
+}
+
+body.dashboard-modern .brain-ring-label {
+  fill: rgb(214 228 252 / 92%);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #0a0e17;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+body.dashboard-modern .brain-lobe-age {
+  fill: #e3eaf6;
+}
+
+body.dashboard-modern .brain-lobe-pill {
+  filter: brightness(1.15);
+}
