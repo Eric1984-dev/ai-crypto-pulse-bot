@@ -1529,7 +1529,7 @@ test("the AI Trader trades small positions from its own budget and slots", async
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
   const quoteOk = { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
 
-  await t.test("a buy is capped by its own 400 euro budget", async () => {
+  await t.test("a buy is capped at 7.5% of the portfolio, within its own 800 euro budget", async () => {
     let quoteInput = null;
     const repository = makeRepository({
       listLatestDecisions: async () => [aiDecision("ZZZ-EUR")], listMarketData: allMarkets,
@@ -1537,14 +1537,14 @@ test("the AI Trader trades small positions from its own budget and slots", async
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
-    // 5% of 10000 is 500; the 400 euro own budget caps it at 400 / 1.0025.
-    assert.equal(quoteInput.maxNotional, "399.002493765586");
+    // 7.5% of 10000 is 750, below the 800 euro budget / 1.0025.
+    assert.equal(quoteInput.maxNotional, "750.000000000000");
   });
 
-  await t.test("it stops at its own 400 euro budget", async () => {
+  await t.test("it stops at its own 800 euro budget", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
-      listOpenPositions: async () => [position("S1-EUR", 1, AIV, "40", "10")],
+      listOpenPositions: async () => [position("S1-EUR", 1, AIV, "80", "10")],
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();
@@ -1552,8 +1552,8 @@ test("the AI Trader trades small positions from its own budget and slots", async
     assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
   });
 
-  await t.test("it holds at most three positions, and they do not use the shared budget", async () => {
-    const three = ["S1", "S2", "S3"].map((s, i) => position(`${s}-EUR`, i + 10, AIV, "1", "10"));
+  await t.test("it holds at most five positions, and they do not use the shared budget", async () => {
+    const three = ["S1", "S2", "S3", "S4", "S5"].map((s, i) => position(`${s}-EUR`, i + 10, AIV, "1", "10"));
     const repository = makeRepository({
       listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
       listOpenPositions: async () => three, listMarketData: allMarkets

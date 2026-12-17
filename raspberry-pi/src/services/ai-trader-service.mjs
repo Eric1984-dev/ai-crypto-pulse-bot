@@ -288,7 +288,7 @@ export function createAiTraderService({
     const aiPositions = data.positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
     const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
     const investedEur = aiPositions.reduce((sum, p) => sum + p.amount * p.entry_price, 0);
-    const budgetRemainingEur = Math.max(0, 400 - investedEur);
+    const budgetRemainingEur = Math.max(0, AI_TRADER_RULES.reserveEur - investedEur);
     const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
     const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
     const minConfidence = config.minConfidence ?? 60;

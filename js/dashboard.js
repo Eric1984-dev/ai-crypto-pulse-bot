@@ -1875,7 +1875,7 @@
       [known ? run !== null && run.status === "COMPLETED" : null,
         run ? `Last model call ${describeAge(run.startedAt)}: ${run.status}${run.errorCode ? " (" + run.errorCode + ")" : ""}` : "No model call yet"],
       [known ? maxCalls > calls : null, `Calls today: ${calls} of ${maxCalls || "?"}; tokens today: ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))}${Number(today.costUsd) > 0 ? "; cost about $" + Number(today.costUsd).toFixed(3) : ""}`],
-      [known ? held < 3 : null, `A free AI position: ${held} of 3 in use`]
+      [known ? held < 5 : null, `A free AI position: ${held} of 5 in use`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "ai",
       `${run && run.marketView ? "Model's market view: " + run.marketView + " " : ""}Every proposal is checked against live prices and the Risk Manager. Targets, stops and holding times are set by the model per trade and are checked every analysis cycle (about 5 minutes); an 8% hard stop runs behind them.`);

@@ -169,7 +169,9 @@ export const AI_TRADER_RULES = Object.freeze({
   fallbackTargetPct: 8,
   fallbackStopPct: 5,
   fallbackHoldHours: 72,
-  maxOpenPositions: 3
+  maxOpenPositions: 5,
+  // Entry budget (euro) the AI Trader may have invested at once: five positions of about 150.
+  reserveEur: 800
 });
 
 const STABLECOIN_BASES = new Set([
@@ -1264,7 +1266,34 @@ function analyzeAiTraderStrategy(context, heldPosition, state) {
   if (spreadPercent === null || spreadPercent > rules.maxSpreadPercent) {
     return createDecision(AI_TRADER_STRATEGY, context, "HOLD", "AI_TRADER_WIDE_SPREAD", indicators);
   }
-  return createDecision(AI_TRADER_STRATEGY, context, "BUY", "AI_TRADER_TRIGGERED", indicators);
+  const entrySummary = `Bought on AI plan #${signal.rank}: target +${signal.targetPct}%, stop -${signal.stopPct}%, `
+    + `max hold ${signal.maxHoldHours}h; price ${round(moved)}% vs analysed price, spread ${round(spreadPercent)}%. `
+    + `AI thesis: ${truncate(signal.thesis)}`;
+  return createAiTraderDecision(context, "BUY", "AI_TRADER_TRIGGERED", indicators, {
+    confidence: aiTraderConfidence(signal.confidence), summary: entrySummary
+  });
+}
+
+// Decision confidence for the audit trail. BUY carries the model's own confidence, floored at the
+// Risk Manager's minimum of 70 so the existing gate behaves exactly as before; the unfloored
+// value stays in indicators.modelConfidence. Rule-based exits are certain, so they stay 100.
+function aiTraderConfidence(modelConfidence) {
+  const value = finiteNumber(modelConfidence);
+  return value === null ? 100 : Math.min(100, Math.max(70, Math.round(value)));
+}
+
+function truncate(text, max = 160) {
+  const value = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value || "none given";
+}
+
+function createAiTraderDecision(context, decision, reason, indicators, { confidence, summary }) {
+  const base = createDecision(AI_TRADER_STRATEGY, context, decision, reason, indicators);
+  return Object.freeze({
+    ...base,
+    confidence: confidence ?? base.confidence,
+    reason: `${reason}: ${summary} (${AI_TRADER_STRATEGY.name} ${AI_TRADER_STRATEGY.version}).`
+  });
 }
 
 function assessAiTraderExit(context, heldPosition, state, spreadPercent) {
@@ -1288,13 +1317,19 @@ function assessAiTraderExit(context, heldPosition, state, spreadPercent) {
     maxHoldHours: plan.holdHours
   };
   if (plan.exitRequested) {
-    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_MODEL_EXIT", {
+    return createAiTraderDecision(context, "SELL", "AI_TRADER_MODEL_EXIT", {
       ...indicators,
       thesis: plan.exitRequested.thesis
+    }, {
+      confidence: finiteNumber(plan.exitRequested.confidence) === null ? 100
+        : Math.min(100, Math.max(0, Math.round(plan.exitRequested.confidence))),
+      summary: `AI called an exit after ${round(heldHours)}h: ${truncate(plan.exitRequested.thesis)}`
     });
   }
   if (heldHours >= plan.holdHours) {
-    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_TIME_STOP", indicators);
+    return createAiTraderDecision(context, "SELL", "AI_TRADER_TIME_STOP", indicators, {
+      summary: `Held ${round(heldHours)}h, the planned maximum of ${plan.holdHours}h`
+    });
   }
   if (!context.marketData.available) {
     return createDecision(AI_TRADER_STRATEGY, context, "HOLD",
@@ -1304,10 +1339,14 @@ function assessAiTraderExit(context, heldPosition, state, spreadPercent) {
   const bid = finiteNumber(context.marketData.bid) ?? context.marketData.price;
   indicators.bid = round(bid);
   if (bid >= plan.targetPrice) {
-    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_TARGET_REACHED", indicators);
+    return createAiTraderDecision(context, "SELL", "AI_TRADER_TARGET_REACHED", indicators, {
+      summary: `Bid ${round(bid)} reached target ${round(plan.targetPrice)} (+${round(plan.targetPct)}%) after ${round(heldHours)}h`
+    });
   }
   if (bid <= plan.stopPrice) {
-    return createDecision(AI_TRADER_STRATEGY, context, "SELL", "AI_TRADER_STOP_REACHED", indicators);
+    return createAiTraderDecision(context, "SELL", "AI_TRADER_STOP_REACHED", indicators, {
+      summary: `Bid ${round(bid)} fell to stop ${round(plan.stopPrice)} after ${round(heldHours)}h`
+    });
   }
   return createDecision(AI_TRADER_STRATEGY, context, "HOLD", "AI_TRADER_POSITION_HELD", indicators);
 }

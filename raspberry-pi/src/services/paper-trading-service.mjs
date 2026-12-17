@@ -47,8 +47,8 @@ export const PAPER_TRADING_RULES = Object.freeze({
   // with model-driven trades cannot take budget from the rule-based strategies. It still
   // counts toward the portfolio-wide maximum of open positions and every drawdown limit.
   aiTraderMaxOpenPositions: AI_TRADER_RULES.maxOpenPositions,
-  aiTraderPositionFraction: 0.05,
-  aiTraderReserve: 400,
+  aiTraderPositionFraction: 0.075,
+  aiTraderReserve: AI_TRADER_RULES.reserveEur,
   // Total euro budget the other strategies may have invested at once (entry value).
   regularPortfolioReserve: 1500,
   regularMaxOpenPositions: 7,

@@ -27,7 +27,7 @@ Four paper strategies are active. Three of them share one paper portfolio, a €
 |---|---|---|---|
 | Crash Rebound 1h | `3.3.0-crash-rebound` | BTC is at least 20% below its 72-hour high and the market starts to rebound; it buys the five strongest of 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop |
 | Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier, unless many coins crash at once | 6% target, 48-hour time stop, 15% hard stop |
-| AI Trader (LLM) | `4.0.0-ai-trader` | A language model (Anthropic API or the `claude` CLI on the Pi) proposes a few trades per day from a market brief; off by default, own Settings switch (off = no tokens), own €400 budget, 5% positions, max 3 | Model-set target, stop and holding time (checked every ~5 min); 8% hard stop |
+| AI Trader (LLM) | `4.0.0-ai-trader` | A language model (Anthropic API or the `claude` CLI on the Pi) proposes a few trades per day from a market brief; off by default, own Settings switch (off = no tokens), own €800 budget, 7.5% (about €150) positions, max 5 | Model-set target, stop and holding time (checked every ~5 min); 8% hard stop |
 | Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC trades in a tight 7-day range (≤6%) and closes above its 5-day high; it buys the five most-traded coins in the first hour (6% positions, own €650 reserve) | 6% hard stop, 10-day time stop |
 | Trend Pullback 1h | `3.5.1-trend-pullback` | A coin in an uptrend (at least 8% up in 7 days, above its daily EMA20) dips to hourly RSI 38 or lower, while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop |
 

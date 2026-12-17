@@ -89,6 +89,20 @@ test("an unexpired entry signal becomes one BUY, ranked by model confidence", ()
   assert.match(buys[0].reason, /AI_TRADER_TRIGGERED/);
 });
 
+test("confidence and reason explain the decision without changing it", () => {
+  const buys = aiDecisions(analyze({ signals: [signal({ confidence: 64 }), signal({ id: 2, symbol: "BBB-EUR", confidence: 88 })] }))
+    .filter(({ decision }) => decision === "BUY");
+  const byMarket = Object.fromEntries(buys.map((d) => [d.symbol, d]));
+  // The model's 64 is floored at the Risk Manager minimum of 70; 88 passes through; raw value is kept.
+  assert.equal(byMarket["AAA-EUR"].confidence, 70);
+  assert.equal(byMarket["AAA-EUR"].indicators.modelConfidence, 64);
+  assert.equal(byMarket["BBB-EUR"].confidence, 88);
+  assert.match(byMarket["BBB-EUR"].reason, /^AI_TRADER_TRIGGERED: Bought on AI plan #1: target \+8%, stop -\d+(\.\d+)?%, max hold \d+h; .*AI thesis: /);
+  const sold = aiDecisions(analyze({ signals: heldSignals(), openPositions: [held()], price: 108.5 }))[0];
+  assert.equal(sold.confidence, 100);
+  assert.match(sold.reason, /^AI_TRADER_TARGET_REACHED: Bid .* reached target .*after 2h/);
+});
+
 test("an expired signal, a moved price and a wide spread do not buy", () => {
   assert.deepEqual(aiDecisions(analyze({ signals: [signal({ valid_until: new Date(NOW.getTime() - 1000) })] })), []);
   const moved = aiDecisions(analyze({ signals: [signal()], price: 103 }))[0];

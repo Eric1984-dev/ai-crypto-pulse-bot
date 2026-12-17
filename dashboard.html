@@ -195,84 +195,6 @@
         </details>
       </section>
 
-      <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">Right now</p>
-            <h2 id="glance-heading">At a glance</h2>
-          </div>
-        </summary>
-        <dl class="glance-list">
-          <div class="glance-wide">
-            <dt>Is the bot trading?</dt>
-            <dd class="glance-trading">
-              <span data-dashboard-value="glanceTradingStatus">—</span>
-              <ul class="glance-bullets" data-glance-trading-items hidden></ul>
-            </dd>
-          </div>
-          <div>
-            <dt>Market trend</dt>
-            <dd data-dashboard-value="glanceMarketTrend">—</dd>
-          </div>
-          <div>
-            <dt>Open positions</dt>
-            <dd data-dashboard-value="glanceOpenPositions">—</dd>
-          </div>
-          <div>
-            <dt>Result today</dt>
-            <dd data-dashboard-value="glanceDailyPnl">—</dd>
-          </div>
-          <div>
-            <dt>Result last 7 days</dt>
-            <dd data-dashboard-value="glanceWeeklyPnl">—</dd>
-          </div>
-          <div class="glance-wide">
-            <dt>Last trade</dt>
-            <dd data-dashboard-value="glanceLastTrade">—</dd>
-          </div>
-          <div class="glance-wide">
-            <dt>Last refused trade</dt>
-            <dd data-dashboard-value="glanceLastRefusedTrade">—</dd>
-          </div>
-        </dl>
-        <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
-      </details>
-
-      <section class="dashboard-section dashboard-activity" aria-label="Recent system activity">
-        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
-          <div>
-            <dt>AI analysis</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
-              <time data-dashboard-activity="ai-analysis">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Paper-trading run</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
-              <time data-dashboard-activity="paper-trading-run">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Market data updated</dt>
-            <dd><time data-dashboard-activity="market-data">—</time></dd>
-          </div>
-          <div>
-            <dt>Last paper trade</dt>
-            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
-          </div>
-          <div>
-            <dt>Open-position check</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
-              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
-            </dd>
-          </div>
-        </dl>
-        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
-      </section>
-
       <section class="dashboard-grid dashboard-grid-status" aria-label="Agent status">
         <article class="dashboard-panel status-panel">
           <div class="panel-heading">
@@ -360,6 +282,84 @@
           </details>
         </article>
       </section>
+
+      <section class="dashboard-section dashboard-activity" aria-label="Recent system activity">
+        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
+          <div>
+            <dt>AI analysis</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
+              <time data-dashboard-activity="ai-analysis">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Paper-trading run</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
+              <time data-dashboard-activity="paper-trading-run">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Market data updated</dt>
+            <dd><time data-dashboard-activity="market-data">—</time></dd>
+          </div>
+          <div>
+            <dt>Last paper trade</dt>
+            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
+          </div>
+          <div>
+            <dt>Open-position check</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
+              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
+            </dd>
+          </div>
+        </dl>
+        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
+      </section>
+
+      <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Right now</p>
+            <h2 id="glance-heading">At a glance</h2>
+          </div>
+        </summary>
+        <dl class="glance-list">
+          <div class="glance-wide">
+            <dt>Is the bot trading?</dt>
+            <dd class="glance-trading">
+              <span data-dashboard-value="glanceTradingStatus">—</span>
+              <ul class="glance-bullets" data-glance-trading-items hidden></ul>
+            </dd>
+          </div>
+          <div>
+            <dt>Market trend</dt>
+            <dd data-dashboard-value="glanceMarketTrend">—</dd>
+          </div>
+          <div>
+            <dt>Open positions</dt>
+            <dd data-dashboard-value="glanceOpenPositions">—</dd>
+          </div>
+          <div>
+            <dt>Result today</dt>
+            <dd data-dashboard-value="glanceDailyPnl">—</dd>
+          </div>
+          <div>
+            <dt>Result last 7 days</dt>
+            <dd data-dashboard-value="glanceWeeklyPnl">—</dd>
+          </div>
+          <div class="glance-wide">
+            <dt>Last trade</dt>
+            <dd data-dashboard-value="glanceLastTrade">—</dd>
+          </div>
+          <div class="glance-wide">
+            <dt>Last refused trade</dt>
+            <dd data-dashboard-value="glanceLastRefusedTrade">—</dd>
+          </div>
+        </dl>
+        <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
+      </details>
 
       <section class="dashboard-panel crash-watch-panel buy-watch-panel" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
         <div class="panel-heading">
@@ -513,7 +513,7 @@
             <li class="strategy-item strategy-item-dip"><strong>Deep Dip 15m · 3.4.0-deep-dip</strong><span>Buys a single liquid coin whose 15-minute close is at least 18% below its price of 12 hours earlier, at most four at a time. When more than four coins trigger together it stands aside, because a market-wide crash is Crash Rebound's job. Positions close at a 6% profit (closed 15-minute candle), after 48 hours, or at a 15% hard stop. Replayed with the real engine: 13 trades and +€124 over the last year, 27 trades and +€146 over the year before.</span></li>
             <li class="strategy-item strategy-item-pullback"><strong>Trend Pullback 1h · 3.5.1-trend-pullback</strong><span>Buys a short dip in a coin that rose at least 8% over seven days and still trades above its 20-day average: the hourly RSI falls to 38 or lower. It only buys while Bitcoin trades above its 144-hour average, at most five positions at a time. Positions close on a 4% trailing stop on hourly closes, after six days, or at a 6% hard stop. Many trades end with a small loss; the profit comes from the coins that keep running. Replayed with the real engine: 63 trades and +€176 over the last year, 66 trades and +€133 over the year before.</span></li>
             <li class="strategy-item strategy-item-squeeze"><strong>Squeeze Breakout 1d · 3.6.0-squeeze-breakout</strong><span>Waits for Bitcoin to trade in a tight range (its last seven daily candles within 6%) and then close above its five-day high. In the first hour after that daily close it buys the five most-traded coins, at most five positions of 6% each, paid from their own €650 reserve, so the other strategies are not affected. Positions close after 10 days or at a 6% hard stop. It fires only a few times a year. Replayed with the real engine alongside the other three: positive in both test years, but the result leans on a few large breakouts, so it is kept small.</span></li>
-            <li class="strategy-item strategy-item-ai"><strong>AI Trader (LLM) · 4.0.0-ai-trader</strong><span>A language model reads a compact market overview every hour or so and proposes paper trades, each with its own target, stop and maximum holding time, and manages them by tightening stops or exiting. Its proposals are checked against the live market and then pass the same Risk Manager as every other strategy: 5% positions from its own €400 budget, at most three at a time. It is off until it is configured on the Raspberry Pi, makes no model call (and uses no tokens) while switched off in Settings, and stays inside daily call and token limits.</span></li>
+            <li class="strategy-item strategy-item-ai"><strong>AI Trader (LLM) · 4.0.0-ai-trader</strong><span>A language model reads a compact market overview every hour or so and proposes paper trades, each with its own target, stop and maximum holding time, and manages them by tightening stops or exiting. Its proposals are checked against the live market and then pass the same Risk Manager as every other strategy: about €150 positions (7.5%) from its own €800 budget, at most five at a time. It is off until it is configured on the Raspberry Pi, makes no model call (and uses no tokens) while switched off in Settings, and stays inside daily call and token limits.</span></li>
           </ul>
           <p class="dashboard-muted">Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions. Crash Rebound and Trend Pullback read closed 1-hour candles; Deep Dip reads closed 15-minute candles; Squeeze Breakout reads closed daily candles. The exit monitor checks their hard stops (10%, 15%, 6%, 6% and 8%) on 1-minute candles. Crash Rebound and Deep Dip wait for sharp drops; Trend Pullback trades in rising markets, about once a week, and stays quiet while Bitcoin falls.</p>
           <a class="dashboard-link" href="/analytics.html">View strategy results in Analytics</a>
