@@ -523,6 +523,19 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
     elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].textContent,
     /OPENED BY: 3\.2\.0-inventory-scalper · CURRENT SIGNAL: SELL · current-signal-v1.*Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?100\.00 · Opened .*Net target 0\.5% · Target €\s?0\.06 · Stop €\s?0\.0045/s
   );
+  // The money put in (units × entry price) is shown, not only the price.
+  assert.match(
+    elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].textContent,
+    /Invested €\s?[\d,.]+ · Entry €/
+  );
+  assert.match(
+    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].textContent,
+    /SELL · Quantity: 1\n[\s\S]*Invested: €\s?[\d,.]+\nEntry: €/
+  );
+  assert.match(
+    elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1].textContent,
+    /BUY · Quantity: 16\.35M\nInvested: €\s?[\d,.]+\nEntry: €/
+  );
   assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.some((child) => (
     child && child.dataset && child.dataset.valueTone === "positive"
       && child.textContent === "P&L €100.00"

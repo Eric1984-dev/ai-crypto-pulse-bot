@@ -481,7 +481,7 @@
         : "";
       return [
         `${item.symbol || "—"} · ${formatters.formatQuantity(item.amount)} units`,
-        `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
+        `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Invested ${formatInvestedAmount(item.amount, item.entry_price)} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
         item.symbol
       ];
     });
@@ -2356,6 +2356,7 @@
     if (side === "BUY" && trade.openPosition) {
       const metrics = formatters.getOpenPositionMetrics(trade.openPosition);
       details.push(
+        `Invested: ${formatInvestedAmount(trade.quantity, trade.price)}`,
         `Entry: ${formatters.formatPrice(trade.openPosition.entry_price)}`,
         `Current: ${formatters.formatPrice(trade.openPosition.current_market_price)}`,
         `P&L: ${formatPnlSummary(
@@ -2369,6 +2370,7 @@
       const metrics = formatters.getClosedTradeMetrics(trade);
       const exitReason = plainLanguage.describeReason(trade.execution_reason);
       details.push(
+        `Invested: ${formatInvestedAmount(trade.quantity, metrics ? metrics.entryPrice : null)}`,
         `Entry: ${formatters.formatPrice(metrics ? metrics.entryPrice : null)}`,
         `Exit: ${formatters.formatPrice(trade.price)}`,
         ...(exitReason ? [`Reason: ${exitReason}`] : []),
@@ -2389,6 +2391,16 @@
       );
     }
     return details.join("\n");
+  }
+
+  // The money put into a position (units × entry price), not the price itself.
+  function formatInvestedAmount(quantity, price) {
+    const units = numericValue(quantity);
+    const unitPrice = numericValue(price);
+    if (units === null || unitPrice === null || units < 0 || unitPrice < 0) {
+      return "—";
+    }
+    return formatCurrency(units * unitPrice);
   }
 
   function formatPnlSummary(amount, percentage) {
