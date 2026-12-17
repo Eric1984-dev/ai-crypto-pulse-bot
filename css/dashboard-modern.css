@@ -1359,24 +1359,14 @@ body.dashboard-modern .brain-lobe-pill {
   filter: brightness(1.15);
 }
 
-/* iPad only (touch tablets, 744-1366 px): the Agent Brain gets the full row (the header clock lives in styles.css). Phones and desktop mice are untouched. */
+/* iPad only (touch tablets, 744-1366 px): Portfolio summary stays on the left and the Agent Brain beside it, with a little more room for the brain (the header clock lives in styles.css). Phones and desktop mice are untouched. */
 @media (min-width: 744px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
-  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"],
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
+    grid-column: 1 / span 4;
+  }
+
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / -1;
+    grid-column: 5 / -1;
   }
 
-  body.dashboard-modern .agent-brain-stage {
-    width: min(100%, 900px);
-  }
-
-  body.dashboard-modern .brain-ring-label { font-size: 26px; }
-  body.dashboard-modern .brain-lobe-label { font-size: 18px; }
-  body.dashboard-modern .brain-lobe-pill { font-size: 19px; }
-  body.dashboard-modern .brain-lobe-value { font-size: 42px; }
-  body.dashboard-modern .brain-lobe-age { font-size: 15px; }
-  body.dashboard-modern .brain-cortex .brain-position-label { font-size: 28px; }
-  body.dashboard-modern .brain-cortex .brain-position-pnl { font-size: 24px; }
-  body.dashboard-modern .brain-core-status { font-size: 36px; }
-  body.dashboard-modern .brain-core-caption { font-size: 22px; }
 }
