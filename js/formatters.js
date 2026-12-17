@@ -99,6 +99,20 @@
     setHighlightedText(documentRef, element, text, markers);
   }
 
+  // A SELL label is red only when the trade lost money; a profitable (or break-even) sale is green,
+  // like the P&L. Without a known result the label keeps its default look.
+  function setSellOutcomeTone(element, realizedPnl) {
+    const pnl = numericValue(realizedPnl);
+    if (!element || !element.children || pnl === null) {
+      return;
+    }
+    for (const child of Array.from(element.children)) {
+      if (child && child.className === "trade-action-sell" && child.dataset) {
+        child.dataset.valueTone = pnl < 0 ? "negative" : "positive";
+      }
+    }
+  }
+
   function setTradeDetailsText(documentRef, element, text) {
     setHighlightedText(documentRef, element, text, []);
   }
@@ -414,6 +428,7 @@
     setMarketSymbolText,
     setTradeActionText,
     setMarketAndTradeText,
+    setSellOutcomeTone,
     setTradeDetailsText,
     setTradeDetailsTone,
     createTradeActionLabel

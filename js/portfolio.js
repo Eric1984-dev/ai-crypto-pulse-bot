@@ -109,7 +109,8 @@
         `${side} ${item.symbol || "—"} · ${formatters.formatQuantity(item.quantity)} units`,
         `Strategy: ${item.strategy_version || "legacy-unknown"} · Price ${formatters.formatPrice(item.price)}${executionLabel}${scalperMetadata} · ${formatters.formatTradeValueDetails(item).join(" · ")} · Executed ${formatters.formatTimestamp(item.created_at)}`,
         item.symbol,
-        side
+        side,
+        item
       ];
     });
   }
@@ -264,7 +265,7 @@
       const row = documentRef.createElement("li");
       const title = documentRef.createElement("strong");
       const details = documentRef.createElement("span");
-      const [primaryText, secondaryText, marketSymbol, tradeAction] = describeItem(item);
+      const [primaryText, secondaryText, marketSymbol, tradeAction, trade] = describeItem(item);
       if (marketSymbol || tradeAction) {
         formatters.setMarketAndTradeText(
           documentRef,
@@ -273,6 +274,9 @@
           marketSymbol,
           tradeAction
         );
+        if (tradeAction && String(tradeAction).toUpperCase() === "SELL" && trade) {
+          formatters.setSellOutcomeTone(title, trade.realized_pnl);
+        }
       } else {
         title.textContent = primaryText;
       }

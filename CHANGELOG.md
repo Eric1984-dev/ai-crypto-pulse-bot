@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Paper portfolio: the word SELL in the recent trades list is no longer always red. It is red only when the trade lost money; a profitable or break-even sale is green, like the P&L (the dashboard and the trade history already worked this way). New helper `setSellOutcomeTone` in `js/formatters.js`; `tests/portfolio.test.js` covers a win, a loss and a break-even sale.
 - Trade history: removed the small "All Stored SELL Executions" line above the Trade Statistics heading (markup only; the statistics are unchanged).
 - Dashboard (CSS only): running text uses one colour (#cdd6e6) a little whiter than the muted label grey, for the trade details, strategy descriptions, notes, empty states and AI usage hints; small labels keep the muted tone so the order label < text < value stays clear. Current signals for open positions are now plain rows on the card surface, like Recent Trades, instead of raised cards with their own background and border.
 - Dashboard: the trade details and the open positions now show how much money was put into a position (units × entry price, for example €150.00), next to the entry price. Recent Trades shows `Invested: €…` for a buy and for a sell (the cost of the units sold); Open Positions shows `Invested €…` before the entry price. The amount is derived from data the API already returns (no new route, query or migration) and is the order value before fees, the same "Invested Amount" the history page uses. `tests/dashboard.test.js` covers the three places.

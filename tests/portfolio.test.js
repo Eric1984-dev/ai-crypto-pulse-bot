@@ -111,6 +111,24 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
         expiry_timestamp: "2026-03-20T10:30:00.000Z",
         target_net_profit_pct: 0.5,
         created_at: "2026-03-20T11:00:00.000Z"
+      }, {
+        side: "SELL",
+        symbol: "ETH-EUR",
+        quantity: 2,
+        price: 100,
+        fees: 0.5,
+        realized_pnl: -12.5,
+        strategy_version: "4.0.0-ai-trader",
+        created_at: "2026-03-20T12:00:00.000Z"
+      }, {
+        side: "SELL",
+        symbol: "ADA-EUR",
+        quantity: 2,
+        price: 100,
+        fees: 0.5,
+        realized_pnl: 0,
+        strategy_version: "4.0.0-ai-trader",
+        created_at: "2026-03-20T12:30:00.000Z"
       }]
     }
   }, documentRef);
@@ -152,6 +170,11 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
     elements.get("[data-portfolio-list=\"trades\"]").children[0].children[0].children[3].className,
     "market-symbol"
   );
+  // A SELL label is red only for a losing trade; profit and break-even are green like the P&L.
+  const sellTone = (index) => elements.get("[data-portfolio-list=\"trades\"]").children[index].children[0].children[1].dataset.valueTone;
+  assert.equal(sellTone(0), "positive");
+  assert.equal(sellTone(1), "negative");
+  assert.equal(sellTone(2), "positive");
   assert.equal(elements.get("[data-portfolio-list=\"positions\"]").hidden, false);
   assert.equal(elements.get("[data-portfolio-empty=\"trades\"]").hidden, true);
 });
