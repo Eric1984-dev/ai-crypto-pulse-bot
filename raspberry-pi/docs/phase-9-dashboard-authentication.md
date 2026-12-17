@@ -26,7 +26,7 @@ Dashboard HTML routes are sent through the existing protected-page function, whi
 - `GET /api/v1/auth/session` returns a session-bound CSRF token and expiry only to the same-origin dashboard.
 - `DELETE /api/v1/auth/session` verifies the session, exact allowed `Origin`, and CSRF token, revokes the session, and clears the cookie.
 - The cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, and uses the `__Host-` prefix.
-- Session tokens are random and only SHA-256 hashes are stored in a bounded, atomic, file-backed session store. The systemd-managed `/var/lib/cryptopulse/dashboard-sessions.json` is restricted to the runtime user and survives process restarts and application deployments. The default lifetime is eight hours (`API_SESSION_TTL_MS`); logout revokes the record, and changing the dashboard username or bcrypt hash invalidates existing sessions.
+- Session tokens are random and only SHA-256 hashes are stored in a bounded, atomic, file-backed session store. The systemd-managed `/var/lib/cryptopulse/dashboard-sessions.json` is restricted to the runtime user and survives process restarts and application deployments. Sessions use a sliding idle lifetime of seven days (`API_SESSION_TTL_MS`, renewed by activity) with an absolute cap of 30 days (`API_SESSION_ABSOLUTE_TTL_MS`); the cookie lives as long as the cap and the server enforces the idle window; logout revokes the record, and changing the dashboard username or bcrypt hash invalidates existing sessions.
 - Bcrypt passwords are limited to 72 UTF-8 bytes. `npm run auth:hash-password` prompts without echo and emits a cost-12 hash.
 
 ## Configuration and deployment procedure

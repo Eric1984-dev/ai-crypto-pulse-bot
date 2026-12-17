@@ -64,6 +64,43 @@ test("persistent sessions are revoked by logout and invalidated when credentials
   assert.equal(await changedCredentialsStore.get(secondSession.token), null);
 });
 
+test("persistent sessions slide with activity but stop at the absolute cap", async (t) => {
+  let clock = 1_000_000_000_000;
+  const hour = 60 * 60 * 1000;
+  const { createStore } = await createTemporaryStore(t, {
+    ttlMs: 10 * hour,
+    absoluteTtlMs: 24 * hour,
+    now: () => clock
+  });
+  const store = await createStore();
+  const created = await store.create({ subject: "dashboard-admin", roles: ["admin"] });
+
+  clock += 8 * hour;
+  const renewed = await store.get(created.token);
+  assert.equal(renewed.expiresAt, clock + 10 * hour);
+
+  clock += 9 * hour;
+  const capped = await store.get(created.token);
+  assert.equal(capped.expiresAt, created.session.createdAt && Date.parse(created.session.createdAt) + 24 * hour);
+
+  clock += 8 * hour;
+  assert.equal(await store.get(created.token), null);
+});
+
+test("an idle persistent session expires without activity", async (t) => {
+  let clock = 1_000_000_000_000;
+  const hour = 60 * 60 * 1000;
+  const { createStore } = await createTemporaryStore(t, {
+    ttlMs: 2 * hour,
+    absoluteTtlMs: 24 * hour,
+    now: () => clock
+  });
+  const store = await createStore();
+  const created = await store.create({ subject: "dashboard-admin", roles: ["admin"] });
+  clock += 3 * hour;
+  assert.equal(await store.get(created.token), null);
+});
+
 test("persistent session capacity is enforced across store instances", async (t) => {
   const { createStore } = await createTemporaryStore(t, { maxSessions: 1 });
   const firstStore = await createStore();

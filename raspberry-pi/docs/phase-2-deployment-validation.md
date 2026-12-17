@@ -54,7 +54,7 @@ Edit `.env` locally with the Pi's secure editor/process, for example `nano .env`
 | `API_HOST` | `127.0.0.1` | Must resolve to a loopback literal/name. `0.0.0.0` and LAN/public addresses are rejected. |
 | `API_PORT` | `3002` | Integer `1024`–`65535`; `3002` avoids the existing archive health service's default port `3001`. |
 | `API_CORS_ORIGINS` | empty | Comma-separated exact HTTPS origins; loopback HTTP origins are permitted for development. Wildcards and paths are rejected. Empty means no browser origin is allowed. |
-| `API_SESSION_TTL_MS` | `28800000` | In-memory session lifetime in milliseconds; integer `60000`–`86400000`. No endpoint creates sessions. |
+| `API_SESSION_TTL_MS` | `604800000` | Sliding idle session lifetime (absolute cap: `API_SESSION_ABSOLUTE_TTL_MS`, default 30 days; range up to 30 days) in milliseconds; integer `60000`–`86400000`. No endpoint creates sessions. |
 | `API_SESSION_MAX` | `1000` | Maximum in-memory sessions; integer `1`–`10000`. |
 | `API_RATE_LIMIT_WINDOW_MS` | `60000` | Rate-limit window in milliseconds; integer `1000`–`3600000`. |
 | `API_RATE_LIMIT_MAX_REQUESTS` | `60` | Requests per socket peer per window; integer `1`–`1000`. Forwarded client-IP headers are not trusted. |

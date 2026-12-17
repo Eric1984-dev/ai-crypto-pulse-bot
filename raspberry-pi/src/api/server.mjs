@@ -72,7 +72,7 @@ export function createApiServer({
     registerAuthRoutes(router, {
       dashboardAuth,
       sessionStore,
-      sessionTtlMs: sessionStore.ttlMs
+      sessionTtlMs: sessionStore.cookieMaxAgeMs ?? sessionStore.ttlMs
     });
   }
   if (dataRepositories) {

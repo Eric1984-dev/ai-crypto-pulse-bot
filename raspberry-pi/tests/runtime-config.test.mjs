@@ -34,7 +34,8 @@ test("runtime config defaults to loopback API and disables live trading", () => 
       audience: "",
       allowedOperatorEmails: []
     },
-    sessionTtlMs: 28800000,
+    sessionTtlMs: 604800000,
+    sessionAbsoluteTtlMs: 2592000000,
     sessionMax: 1000,
     sessionStorePath: join(homedir(), ".local", "state", "cryptopulse", "dashboard-sessions.json"),
     rateLimitWindowMs: 60000,

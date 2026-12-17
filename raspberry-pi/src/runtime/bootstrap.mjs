@@ -465,6 +465,7 @@ export async function startRuntime(config, {
     const sessionStore = await createSessionStoreImpl({
       filePath: config.api.sessionStorePath,
       ttlMs: config.api.sessionTtlMs,
+      absoluteTtlMs: Math.max(config.api.sessionAbsoluteTtlMs, config.api.sessionTtlMs),
       maxSessions: config.api.sessionMax,
       dashboardAuth: config.api.dashboardAuth
     });

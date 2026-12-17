@@ -11,7 +11,8 @@ const DEFAULTS = Object.freeze({
   connectionTimeoutMs: 2000,
   queryTimeoutMs: 10000,
   idleTimeoutMs: 10000,
-  sessionTtlMs: 8 * 60 * 60 * 1000,
+  sessionTtlMs: 7 * 24 * 60 * 60 * 1000,
+  sessionAbsoluteTtlMs: 30 * 24 * 60 * 60 * 1000,
   sessionMax: 1000,
   rateLimitWindowMs: 60000,
   rateLimitMaxRequests: 60
@@ -260,7 +261,13 @@ export function readRuntimeConfig(env = process.env, {
         env,
         "API_SESSION_TTL_MS",
         DEFAULTS.sessionTtlMs,
-        { min: 60000, max: 86400000 }
+        { min: 60000, max: 2592000000 }
+      ),
+      sessionAbsoluteTtlMs: readInteger(
+        env,
+        "API_SESSION_ABSOLUTE_TTL_MS",
+        DEFAULTS.sessionAbsoluteTtlMs,
+        { min: 60000, max: 7776000000 }
       ),
       sessionMax: readInteger(
         env,

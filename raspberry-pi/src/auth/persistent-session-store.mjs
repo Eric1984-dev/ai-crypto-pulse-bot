@@ -19,10 +19,12 @@ import {
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const STORE_VERSION = 1;
+const SLIDE_MIN_GAIN_MS = 10 * 60 * 1000;
 
 export async function createPersistentSessionStore({
   filePath,
-  ttlMs = 8 * 60 * 60 * 1000,
+  ttlMs = 7 * 24 * 60 * 60 * 1000,
+  absoluteTtlMs = 30 * 24 * 60 * 60 * 1000,
   maxSessions = 1000,
   dashboardAuth,
   now = () => Date.now(),
@@ -30,6 +32,7 @@ export async function createPersistentSessionStore({
 } = {}) {
   if (typeof filePath !== "string" || !path.isAbsolute(filePath)
     || !Number.isSafeInteger(ttlMs) || ttlMs < 60_000
+    || !Number.isSafeInteger(absoluteTtlMs) || absoluteTtlMs < ttlMs
     || !Number.isSafeInteger(maxSessions) || maxSessions < 1
     || !dashboardAuth || typeof dashboardAuth.username !== "string"
     || dashboardAuth.username.length === 0 || typeof dashboardAuth.passwordHash !== "string"
@@ -45,7 +48,7 @@ export async function createPersistentSessionStore({
     .digest("hex");
   await ensureStorageDirectory(directoryPath);
   const storedSessions = await loadSessions(filePath);
-  let sessions = removeExpiredSessions(storedSessions, authVersion, now());
+  let sessions = removeExpiredSessions(storedSessions, authVersion, now(), absoluteTtlMs);
   if (sessions.size > maxSessions) {
     sessions = limitSessions(sessions, maxSessions);
   }
@@ -62,7 +65,7 @@ export async function createPersistentSessionStore({
   }
 
   async function pruneExpired(timestamp) {
-    const activeSessions = removeExpiredSessions(sessions, authVersion, timestamp);
+    const activeSessions = removeExpiredSessions(sessions, authVersion, timestamp, absoluteTtlMs);
     if (activeSessions.size !== sessions.size) {
       await persistSessions(filePath, directoryPath, activeSessions);
       sessions = activeSessions;
@@ -71,6 +74,8 @@ export async function createPersistentSessionStore({
 
   return Object.freeze({
     ttlMs,
+    // The cookie lives as long as the absolute cap; the server enforces the shorter idle window.
+    cookieMaxAgeMs: absoluteTtlMs,
     async create(principal) {
       const normalizedPrincipal = normalizeSessionPrincipal(principal);
       return serialize(async () => {
@@ -120,11 +125,24 @@ export async function createPersistentSessionStore({
         if (!entry || entry.authVersion !== authVersion || entry.expiresAt <= timestamp) {
           return null;
         }
+        // Sliding expiry: activity extends the idle window, never beyond the absolute cap.
+        const slidExpiresAt = Math.min(
+          timestamp + ttlMs,
+          Date.parse(entry.createdAt) + absoluteTtlMs
+        );
+        let current = entry;
+        if (slidExpiresAt - entry.expiresAt >= SLIDE_MIN_GAIN_MS) {
+          current = Object.freeze({ ...entry, expiresAt: slidExpiresAt });
+          const nextSessions = new Map(sessions);
+          nextSessions.set(hashSessionToken(token), current);
+          await persistSessions(filePath, directoryPath, nextSessions);
+          sessions = nextSessions;
+        }
         return Object.freeze({
-          principal: entry.principal,
+          principal: current.principal,
           csrfToken: deriveCsrfToken(token),
-          createdAt: entry.createdAt,
-          expiresAt: entry.expiresAt
+          createdAt: current.createdAt,
+          expiresAt: current.expiresAt
         });
       });
     },
@@ -220,9 +238,10 @@ function validateStoredSession(candidate) {
   });
 }
 
-function removeExpiredSessions(sessions, authVersion, timestamp) {
+function removeExpiredSessions(sessions, authVersion, timestamp, absoluteTtlMs) {
   return new Map([...sessions.entries()].filter(([, entry]) =>
-    entry.authVersion === authVersion && entry.expiresAt > timestamp));
+    entry.authVersion === authVersion && entry.expiresAt > timestamp
+    && Date.parse(entry.createdAt) + absoluteTtlMs > timestamp));
 }
 
 function limitSessions(sessions, maxSessions) {
