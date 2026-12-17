@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard (768 px and wider): the buy watch ("How close is each strategy to a buy?") and "At a glance" now use the full width; the strategy rows flow into columns (3 on desktop, 2 on iPad) instead of one stack. This replaces the side-by-side pairing of those two from the previous entry.
 - Dashboard layout from 768 px (iPad and desktop): the Agent Status card with the Agent Brain sits beside Portfolio summary (5 of 12 columns for the summary, 7 for the brain); "At a glance" and the buy watch are paired the same way below the activity strip. Phones stay one column. Between 768 and 1039 px the brain text is enlarged like on a phone.
 - Dashboard: the Agent Status card with the Agent Brain now sits directly under the key figures, above the activity strip; "At a glance" moved to below it.
 - AI Trader sizing: positions are about €150 (7.5% of the portfolio, still below the 15% maximum) instead of €100, at most five at a time instead of three, from an €800 own budget (was €400; now `AI_TRADER_RULES.reserveEur`). Entry and exit rules are unchanged.

@@ -90,7 +90,7 @@ body.dashboard-modern .dashboard-shell > [hidden] {
 }
 
 /* iPad and desktop: Portfolio summary on the left, the Agent Brain beside it.
-   Below that, "At a glance" on the left and the buy watch beside it. */
+   "At a glance" and the buy watch below it use the full width. */
 @media (min-width: 768px) {
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
     grid-column: 1 / span 5;
@@ -100,13 +100,12 @@ body.dashboard-modern .dashboard-shell > [hidden] {
     grid-column: 6 / -1;
   }
 
-  body.dashboard-modern .dashboard-shell > .dashboard-glance {
-    grid-column: 1 / span 5;
-  }
+}
 
-  body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 6 / -1;
-    align-self: stretch;
+/* Full-width buy watch: the strategy rows flow into columns instead of one long stack. */
+@media (min-width: 768px) {
+  body.dashboard-modern .buy-watch-overview {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   }
 }
 
