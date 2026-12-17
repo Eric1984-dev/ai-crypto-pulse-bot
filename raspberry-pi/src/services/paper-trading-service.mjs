@@ -27,7 +27,8 @@ import {
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
-  maxOpenPositions: 9,
+  // Portfolio-wide maximum: 9 for the other strategies plus 10 for the AI Trader (own slots).
+  maxOpenPositions: 19,
   maxOpenPositionsPerStrategy: 3,
   minimumConfidence: 70,
   cooldownMs: 60 * 60 * 1000,

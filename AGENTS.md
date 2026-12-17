@@ -206,7 +206,7 @@ The operator raised this from 10% on 2026-12-14, together with a €1,500 shared
 budget. Evidence: docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md.
 
 Maximum Open Positions:
-9
+19 (9 for the rule-based strategies plus 10 for the AI Trader, which has its own slots; raised from 9 on 2026-12-17 at the operator's request)
 
 Minimum Confidence:
 70

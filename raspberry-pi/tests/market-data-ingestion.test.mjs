@@ -323,7 +323,7 @@ test("full 102-market ingestion completes every snapshot and interval batch with
     );
     await assert.rejects(
       harness.service.refreshPositionExitData({
-        symbols: Array.from({ length: 10 }, (_, index) => `MKT${index}-EUR`)
+        symbols: Array.from({ length: 20 }, (_, index) => `MKT${index}-EUR`)
       }),
       TypeError
     );

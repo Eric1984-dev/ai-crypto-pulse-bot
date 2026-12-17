@@ -16,7 +16,7 @@ import { createIngestionFailureDiagnostic } from "./ingestion-diagnostics.mjs";
 export const SUPPORTED_INGESTION_INTERVALS = Object.freeze(["1m", "5m", "15m", "1h", "4h", "1d"]);
 export const MAX_INGESTION_WORKERS = 5;
 export const INITIAL_CANDLE_BOOTSTRAP_LIMIT = 150;
-export const MAX_POSITION_EXIT_MARKETS = 9;
+export const MAX_POSITION_EXIT_MARKETS = 19;
 const MAX_CONCURRENT_INGESTION_BATCHES = 2;
 const MAX_CANDLE_CATCH_UP_LIMIT = MAX_CANDLES_PER_MARKET_REQUEST;
 const MARKET_SYMBOL_PATTERN = /^[A-Z0-9]+-[A-Z0-9]+$/;
@@ -1133,7 +1133,7 @@ function validatePositionExitSymbols(symbols) {
     || symbols.some((symbol) => typeof symbol !== "string"
       || !/^[A-Z0-9]+-EUR$/.test(symbol))
     || new Set(symbols).size !== symbols.length) {
-    throw new TypeError("Position-exit refresh requires at most nine unique EUR market symbols.");
+    throw new TypeError("Position-exit refresh requires at most nineteen unique EUR market symbols.");
   }
 }
 

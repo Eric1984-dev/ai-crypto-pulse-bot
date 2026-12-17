@@ -285,7 +285,7 @@ export class AiAnalysisRepository {
           entry_price: Number.isFinite(entryPrice) && entryPrice > 0 ? entryPrice : null
         });
       });
-    if (openPositions.length > 9) {
+    if (openPositions.length > 19) {
       throw new AiAnalysisRepositoryError(
         "AI_ANALYSIS_STRATEGY_CONTEXT_INVALID",
         "The paper strategy context exceeds the shared position limit."

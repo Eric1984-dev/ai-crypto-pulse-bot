@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- AI Trader: up to ten open positions (was five) from an own budget of €1,550 (was €800), positions still about €150 (7.5%). To keep the other strategies' room the portfolio-wide maximum is raised from 9 to 19 (9 + 10); the position-exit monitor and the analysis context accept up to 19 positions as well. The drawdown limits, cooldowns, per-market rule and the 15% single-position cap are unchanged. Note: ten AI positions can hold about €1,500 of a roughly €2,000 portfolio, and all strategies share the same cash, so a full AI book leaves little cash for the others.
 - Dashboard (768 px and wider): the buy watch ("How close is each strategy to a buy?") and "At a glance" now use the full width; the strategy rows flow into columns (3 on desktop, 2 on iPad) instead of one stack. This replaces the side-by-side pairing of those two from the previous entry.
 - Dashboard layout from 768 px (iPad and desktop): the Agent Status card with the Agent Brain sits beside Portfolio summary (5 of 12 columns for the summary, 7 for the brain); "At a glance" and the buy watch are paired the same way below the activity strip. Phones stay one column. Between 768 and 1039 px the brain text is enlarged like on a phone.
 - Dashboard: the Agent Status card with the Agent Brain now sits directly under the key figures, above the activity strip; "At a glance" moved to below it.

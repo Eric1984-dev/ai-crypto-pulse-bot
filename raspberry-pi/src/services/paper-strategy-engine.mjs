@@ -169,9 +169,9 @@ export const AI_TRADER_RULES = Object.freeze({
   fallbackTargetPct: 8,
   fallbackStopPct: 5,
   fallbackHoldHours: 72,
-  maxOpenPositions: 5,
-  // Entry budget (euro) the AI Trader may have invested at once: five positions of about 150.
-  reserveEur: 800
+  maxOpenPositions: 10,
+  // Entry budget (euro) the AI Trader may have invested at once: ten positions of about 150.
+  reserveEur: 1550
 });
 
 const STABLECOIN_BASES = new Set([
