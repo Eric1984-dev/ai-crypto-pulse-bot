@@ -997,23 +997,17 @@ body.dashboard-modern .brain-ring-label{font-weight:600;letter-spacing:5px}
 
 /* Infrastructure: its own collapsed block below Agent Status. Services as status tiles,
    resources as gauges, platform facts in a quiet row. Colour and layout only. */
-body.dashboard-modern .dashboard-infra {
-  padding: 0;
-}
-
-body.dashboard-modern .dashboard-infra > .panel-heading {
-  padding: 14px 18px;
-  margin: 0;
-}
-
-body.dashboard-modern .dashboard-infra[open] > .panel-heading {
-  margin-bottom: 0;
+/* The three bare collapsible sections get the same card header as the other panels. */
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) > .panel-heading {
+  padding: 14px 20px;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius);
+  background: var(--dm-card);
 }
 
 body.dashboard-modern .infra-body {
   display: grid;
   gap: 18px;
-  padding: 4px 18px 18px;
 }
 
 body.dashboard-modern .infra-facts {

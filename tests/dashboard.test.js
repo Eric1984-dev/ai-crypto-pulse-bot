@@ -911,7 +911,7 @@ test("infrastructure metrics have their own collapsed block below the Agent Stat
   assert.doesNotMatch(statusPanel[1], /archive-health|Infrastructure/);
   const blockStart = html.indexOf('<details class="dashboard-section dashboard-list-panel dashboard-infra"');
   assert.ok(blockStart > html.indexOf("</article>", html.indexOf('class="dashboard-panel status-panel"')));
-  assert.ok(blockStart < html.indexOf('aria-label="Recent system activity"'));
+  assert.ok(blockStart < html.indexOf('id="activity-heading"'));
   const block = html.slice(blockStart, html.indexOf("</details>", blockStart));
   assert.match(block, /<summary class="panel-heading">[\s\S]*<h2 id="infra-heading">Infrastructure<\/h2>/);
   // Collapsed by default.
@@ -936,7 +936,7 @@ test("Agent Status spans the dashboard while Risk Control sits beside Position M
   const summaries = html.match(
     /<section class="dashboard-grid dashboard-grid-lists"[^>]*>([\s\S]*?)<\/section>/
   );
-  const riskControl = summaries && summaries[1].indexOf('class="dashboard-panel emergency-panel"');
+  const riskControl = summaries && summaries[1].indexOf('class="dashboard-panel emergency-panel');
   const positionMonitoring = summaries && summaries[1].indexOf('data-dashboard-list="position-ai-status"');
 
   assert.ok(statusPanel >= 0);

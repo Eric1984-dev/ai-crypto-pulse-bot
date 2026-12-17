@@ -299,7 +299,13 @@
         </div>
       </details>
 
-      <section class="dashboard-section dashboard-activity" aria-label="Recent system activity">
+      <details class="dashboard-section dashboard-activity dashboard-list-panel" aria-labelledby="activity-heading">
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Runtime</p>
+            <h2 id="activity-heading">Recent system activity</h2>
+          </div>
+        </summary>
         <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
           <div>
             <dt>AI analysis</dt>
@@ -332,7 +338,7 @@
           </div>
         </dl>
         <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
-      </section>
+      </details>
 
       <details class="dashboard-section dashboard-glance dashboard-list-panel" data-dashboard-glance>
         <summary class="panel-heading">
@@ -377,13 +383,13 @@
         <p class="activity-note">Results are realized profit or loss from closed trades. Open positions are shown separately. Technical details are available in the panels below.</p>
       </details>
 
-      <section class="dashboard-panel crash-watch-panel buy-watch-panel" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
-        <div class="panel-heading">
+      <details class="dashboard-panel dashboard-list-panel crash-watch-panel buy-watch-panel" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
+        <summary class="panel-heading">
           <div>
             <p class="eyebrow">Buy watch</p>
             <h2 id="buy-watch-heading">How close is each strategy to a buy?</h2>
           </div>
-        </div>
+        </summary>
         <p class="dashboard-muted buy-watch-intro">Each bar shows how far the closest market has come toward that strategy's buy rule. A full bar means the strategy buys at the next check (every 5 minutes), if risk limits allow it.</p>
         <ul class="buy-watch-overview" aria-label="Distance to a buy per strategy">
           <li class="buy-watch-row strategy-item-crash" data-buy-watch-row="crash">
@@ -474,16 +480,16 @@
           <p class="dashboard-muted" data-buy-watch-empty="ai" hidden></p>
           <p class="dashboard-muted crash-watch-updated" data-buy-watch-updated="ai"></p>
         </details>
-      </section>
+      </details>
 
-      <section class="dashboard-panel ai-trader-panel" aria-labelledby="ai-trader-heading" data-ai-panel>
-        <div class="panel-heading">
+      <details class="dashboard-panel dashboard-list-panel ai-trader-panel" aria-labelledby="ai-trader-heading" data-ai-panel>
+        <summary class="panel-heading">
           <div>
             <p class="eyebrow">AI Trader</p>
             <h2 id="ai-trader-heading">AI activity and usage</h2>
           </div>
           <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
-        </div>
+        </summary>
         <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
         <ul class="ai-kpis" aria-label="AI usage today">
           <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
@@ -501,7 +507,7 @@
           <ol class="ai-daily" data-ai-daily></ol>
         </details>
         <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
-      </section>
+      </details>
 
       <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
         <summary class="panel-heading">
@@ -559,16 +565,16 @@
           <ul class="dashboard-list" data-dashboard-list="position-ai-status" hidden></ul>
           <p class="dashboard-empty" data-dashboard-empty="position-ai-status">No open positions to monitor.</p>
         </details>
-        <article class="dashboard-panel emergency-panel">
-          <div class="panel-heading">
+        <details class="dashboard-panel emergency-panel dashboard-list-panel">
+          <summary class="panel-heading">
             <div>
               <p class="eyebrow">Risk control</p>
               <h2>Emergency State</h2>
             </div>
             <span class="status-pill" data-dashboard-status="emergency" data-state="unknown">UNKNOWN</span>
-          </div>
+          </summary>
           <p class="card-description">Emergency State is stored separately and does not change Agent Status.</p>
-        </article>
+        </details>
       </section>
 
     </main>
