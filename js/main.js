@@ -61,3 +61,30 @@ const currentYear = document.querySelector("[data-current-year]");
 if (currentYear) {
   currentYear.textContent = String(new Date().getFullYear());
 }
+
+// iPad only: a large clock in the header. The element stays hidden by CSS everywhere else, and the
+// timer only runs while the tablet media query matches.
+const headerClock = document.querySelector("[data-header-clock]");
+if (headerClock && typeof window.matchMedia === "function") {
+  const tabletQuery = window.matchMedia("(min-width: 744px) and (max-width: 1366px) and (hover: none) and (pointer: coarse)");
+  const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  let clockTimer = null;
+
+  const tickClock = () => {
+    const now = new Date();
+    headerClock.textContent = timeFormat.format(now);
+    headerClock.dateTime = now.toISOString();
+  };
+  const syncClock = () => {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
+    headerClock.hidden = !tabletQuery.matches;
+    if (tabletQuery.matches) {
+      tickClock();
+      clockTimer = window.setInterval(tickClock, 1000);
+    }
+  };
+
+  tabletQuery.addEventListener("change", syncClock);
+  syncClock();
+}

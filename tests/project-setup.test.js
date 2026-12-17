@@ -100,7 +100,7 @@ test("all page brands use the shared home-screen icon and link to the dashboard"
     const brand = html.match(/<a class="brand"[\s\S]*?<\/a>/);
     assert.ok(brand, `${page} should render the shared brand`);
     assert.match(brand[0], /href="\/dashboard\.html"/);
-    assert.match(brand[0], /<img class="brand-mark" src="\/assets\/icons\/apple-touch-icon\.png" alt="" aria-hidden="true"> AI Crypto Bot <span class="paper-mode-badge">PAPER MODE<\/span>/);
+    assert.match(brand[0], /<img class="brand-mark" src="\/assets\/icons\/apple-touch-icon\.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden><\/time><span class="brand-name">AI Crypto Bot<\/span> <span class="paper-mode-badge">PAPER MODE<\/span>/);
     assert.doesNotMatch(brand[0], />C<\/span>/);
     assert.match(html, /<meta name="apple-mobile-web-app-title" content="AI Crypto Bot">/);
   }
@@ -356,4 +356,13 @@ test("navigation uses a yellow paper-mode badge, blue hover glow, and overlays s
 test("environment template keeps live trading disabled", () => {
   const envExample = fs.readFileSync(path.join(rootDirectory, ".env.example"), "utf8");
   assert.match(envExample, /^ENABLE_LIVE_TRADING=false$/m);
+});
+
+test("iPad-only header clock and brand text rules are limited to the touch tablet media query", () => {
+  const css = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
+  const query = "@media (min-width: 744px) and (max-width: 1366px) and (hover: none) and (pointer: coarse)";
+  assert.match(css, /\.header-clock \{ display: none; \}/);
+  assert.ok(css.includes(`${query} {\n  .brand-name { display: none; }`));
+  const main = fs.readFileSync(path.join(rootDirectory, "js", "main.js"), "utf8");
+  assert.ok(main.includes(query.replace("@media ", "")));
 });

@@ -3278,3 +3278,23 @@ a:focus-visible {
   background: rgb(138 101 61 / 14%);
   color: #f0c992;
 }
+
+/* iPad only (touch tablets, 744-1366 px): a large clock replaces the "AI Crypto Bot" text in the
+   header. The clock stays hidden everywhere else; js/main.js only runs its timer on iPad. */
+.header-clock { display: none; }
+
+@media (min-width: 744px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .brand-name { display: none; }
+
+  .header-clock:not([hidden]) {
+    display: block;
+    color: #e6ecf7;
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .brand { gap: 16px; }
+}
