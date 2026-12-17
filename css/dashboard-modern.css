@@ -997,17 +997,10 @@ body.dashboard-modern .brain-ring-label{font-weight:600;letter-spacing:5px}
 
 /* Infrastructure: its own collapsed block below Agent Status. Services as status tiles,
    resources as gauges, platform facts in a quiet row. Colour and layout only. */
-/* The three bare collapsible sections get the same card header as the other panels. */
-body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) > .panel-heading {
-  padding: 14px 20px;
-  border: 1px solid var(--dm-line);
-  border-radius: var(--dm-radius);
-  background: var(--dm-card);
-}
-
 body.dashboard-modern .infra-body {
   display: grid;
   gap: 18px;
+  padding: 16px 20px 20px;
 }
 
 body.dashboard-modern .infra-facts {
@@ -1152,4 +1145,75 @@ body.dashboard-modern .infra-tile meter[data-state="unavailable"]::-moz-meter-ba
 
 @media (prefers-reduced-motion: reduce) {
   body.dashboard-modern .infra-tile meter::-webkit-meter-optimum-value { transition: none; }
+}
+
+/* Soft grouping: every opened block is one calm surface. The heading sits on top, a hairline
+   separates it from the content, and the content uses faint tints instead of hard borders so
+   it is clear what belongs to which card. Colour, spacing and borders only. */
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) {
+  padding: 0;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius);
+  background: var(--dm-card);
+}
+
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance) > .panel-heading {
+  padding: 14px 20px;
+}
+
+body.dashboard-modern .dashboard-list-panel[open] > .panel-heading {
+  border-bottom: 1px solid var(--dm-line);
+  border-radius: 0;
+}
+
+body.dashboard-modern .dashboard-panel.dashboard-list-panel[open] > .panel-heading {
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+}
+
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity, .dashboard-glance)[open] > .panel-heading {
+  margin-bottom: 0;
+}
+
+/* Even rhythm between the blocks inside an opened card. */
+body.dashboard-modern .dashboard-panel.dashboard-list-panel[open] > :not(summary) + :not(summary) {
+  margin-top: 14px;
+}
+
+/* No cards inside cards: the strip and the glance list sit directly on the surface. */
+body.dashboard-modern .dashboard-activity .activity-strip,
+body.dashboard-modern .dashboard-glance .glance-list {
+  margin: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+body.dashboard-modern .dashboard-activity .activity-strip[data-agent-state="error"] {
+  background: linear-gradient(105deg, rgb(255 96 120 / 12%), transparent 70%);
+}
+
+body.dashboard-modern .dashboard-activity .activity-note,
+body.dashboard-modern .dashboard-glance .activity-note {
+  margin: 0;
+  padding: 0 20px 16px;
+}
+
+/* Soft tinted tiles and rows instead of outlined boxes. */
+body.dashboard-modern .infra-facts {
+  border: 0;
+  background: rgb(106 166 255 / 7%);
+}
+
+body.dashboard-modern .infra-tile,
+body.dashboard-modern .ai-kpi,
+body.dashboard-modern .buy-watch-detail {
+  border-color: rgb(255 255 255 / 5%);
+  background: rgb(255 255 255 / 3.5%);
+}
+
+body.dashboard-modern .buy-watch-detail {
+  margin-top: 8px;
 }
