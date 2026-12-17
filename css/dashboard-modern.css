@@ -1281,3 +1281,14 @@ body.dashboard-modern .strategy-list > .strategy-item {
 body.dashboard-modern .strategy-list {
   gap: 10px;
 }
+
+/* Keyboard focus on a card heading: a soft inset ring instead of a hard rectangle. */
+body.dashboard-modern .dashboard-list-panel > .panel-heading:focus-visible {
+  border-radius: 12px;
+  outline: 2px solid rgb(106 166 255 / 45%);
+  outline-offset: 8px;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading:focus:not(:focus-visible) {
+  outline: none;
+}

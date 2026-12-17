@@ -299,6 +299,33 @@
         </div>
       </details>
 
+      <details class="dashboard-panel dashboard-list-panel ai-trader-panel" aria-labelledby="ai-trader-heading" data-ai-panel>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">AI Trader</p>
+            <h2 id="ai-trader-heading">AI activity and usage</h2>
+          </div>
+          <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
+        </summary>
+        <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
+        <ul class="ai-kpis" aria-label="AI usage today">
+          <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 5 hours</span><strong data-ai-kpi="plan5">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 5-hour window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan5"><span></span></div><small data-ai-kpi-note="plan5"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 7 days</span><strong data-ai-kpi="plan7">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 7-day window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan7"><span></span></div><small data-ai-kpi-note="plan7"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Cost today</span><strong data-ai-kpi="cost">—</strong><small data-ai-kpi-note="cost"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
+        </ul>
+        <p class="dashboard-muted" data-ai-panel-view></p>
+        <p class="dashboard-muted" data-ai-panel-analysis></p>
+        <details class="buy-watch-detail">
+          <summary>Last 7 days</summary>
+          <ol class="ai-daily" data-ai-daily></ol>
+        </details>
+        <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
+      </details>
+
       <details class="dashboard-section dashboard-activity dashboard-list-panel" aria-labelledby="activity-heading">
         <summary class="panel-heading">
           <div>
@@ -480,33 +507,6 @@
           <p class="dashboard-muted" data-buy-watch-empty="ai" hidden></p>
           <p class="dashboard-muted crash-watch-updated" data-buy-watch-updated="ai"></p>
         </details>
-      </details>
-
-      <details class="dashboard-panel dashboard-list-panel ai-trader-panel" aria-labelledby="ai-trader-heading" data-ai-panel>
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">AI Trader</p>
-            <h2 id="ai-trader-heading">AI activity and usage</h2>
-          </div>
-          <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
-        </summary>
-        <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
-        <ul class="ai-kpis" aria-label="AI usage today">
-          <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 5 hours</span><strong data-ai-kpi="plan5">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 5-hour window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan5"><span></span></div><small data-ai-kpi-note="plan5"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 7 days</span><strong data-ai-kpi="plan7">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 7-day window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan7"><span></span></div><small data-ai-kpi-note="plan7"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Cost today</span><strong data-ai-kpi="cost">—</strong><small data-ai-kpi-note="cost"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
-        </ul>
-        <p class="dashboard-muted" data-ai-panel-view></p>
-        <p class="dashboard-muted" data-ai-panel-analysis></p>
-        <details class="buy-watch-detail">
-          <summary>Last 7 days</summary>
-          <ol class="ai-daily" data-ai-daily></ol>
-        </details>
-        <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
       </details>
 
       <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
