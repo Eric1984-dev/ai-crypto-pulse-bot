@@ -1336,3 +1336,42 @@ body.dashboard-modern .position-ai-status-field dt {
 body.dashboard-modern .position-ai-status-field dd:not([data-value-tone]) {
   color: var(--dm-copy);
 }
+
+/* Detailed P&L: the four figures as calm rows (label left, value right) in the same soft surface
+   as the other opened cards, instead of tiles in a tile with their own shadow. */
+body.dashboard-modern .dashboard-extra-metrics {
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+body.dashboard-modern .dashboard-extra-metrics > .dashboard-metrics {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 12px 8px;
+}
+
+body.dashboard-modern .dashboard-extra-metrics > .dashboard-metrics:last-child {
+  margin-bottom: 12px;
+}
+
+body.dashboard-modern .dashboard-extra-metrics .metric-card,
+body.dashboard-modern .dashboard-extra-metrics .metric-card[data-value-tone] {
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid rgb(255 255 255 / 6%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 3.5%);
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+}
+
+body.dashboard-modern .dashboard-extra-metrics .metric-card dd {
+  margin: 0;
+  font-size: 20px;
+  text-align: right;
+}
