@@ -1,3 +1,5 @@
+import { ACTIVE_PAPER_STRATEGY_VERSIONS, ALL_PAPER_STRATEGIES } from "./paper-strategy-engine.mjs";
+
 const PERIOD_MS = Object.freeze({
   "30d": 30 * 24 * 60 * 60 * 1000,
   "90d": 90 * 24 * 60 * 60 * 1000,
@@ -622,7 +624,11 @@ function createStrategyVersionPerformance(decisionSummary, decisions, sellTrades
       })),
       comparisonEligible: sorted.length >= MIN_STRATEGY_VERSION_SAMPLE_SIZE
     };
-  }).sort((left, right) =>
+  }).filter((version) =>
+    // A retired version with no closed trade and no stored position detail has nothing to show.
+    !isRetiredStrategyVersion(version.strategyVersion)
+    || version.sampleSize > 0 || version.positionMetadata.length > 0
+  ).sort((left, right) =>
     right.realizedPnl - left.realizedPnl
     || left.strategyName.localeCompare(right.strategyName)
     || left.strategyVersion.localeCompare(right.strategyVersion)
@@ -679,9 +685,19 @@ function createStrategyExecutionFunnel(decisionSummary, strategyActivity) {
     Object.assign(group, activity);
     groups.set(activity.strategyVersion, group);
   }
-  return [...groups.values()].sort((left, right) =>
+  return [...groups.values()].filter((group) =>
+    !isRetiredStrategyVersion(group.strategyVersion)
+    || group.buyAttempts > 0 || group.executedEntries > 0
+    || group.openPositions > 0 || group.closedPositions > 0
+  ).sort((left, right) =>
     left.strategyVersion.localeCompare(right.strategyVersion)
   );
+}
+
+// Registered but no longer active (the engine has no code for it). Unregistered versions are not hidden.
+function isRetiredStrategyVersion(version) {
+  return !ACTIVE_PAPER_STRATEGY_VERSIONS.includes(version)
+    && ALL_PAPER_STRATEGIES.some((strategy) => strategy.version === version);
 }
 
 function summarizeStrategyTrades(trades) {

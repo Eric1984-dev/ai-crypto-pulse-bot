@@ -379,6 +379,38 @@ test("empty analytics returns null rates and only compares adequately sampled st
     !left.endsWith("v2") && !right.endsWith("v2")));
 });
 
+test("a retired strategy version without trades or entries is not listed, active ones always are", () => {
+  const analytics = buildDashboardAnalytics({
+    period: "30d",
+    now,
+    portfolio: null,
+    positions: [],
+    trades: [],
+    decisions: [],
+    decisionSummary: {
+      actions: [],
+      confidenceBuckets: [],
+      confidenceBands: [],
+      confidenceBandsByAction: [],
+      strategies: [],
+      strategyVersions: [
+        { strategyName: "Trend Pullback", strategyVersion: "3.5.0-trend-pullback", decisionCount: 40, buyDecisionCount: 0 },
+        { strategyName: "Trend Pullback", strategyVersion: "3.5.1-trend-pullback", decisionCount: 400, buyDecisionCount: 0 },
+        { strategyName: "Unregistered", strategyVersion: "v9", decisionCount: 1, buyDecisionCount: 0 }
+      ],
+      bySymbol: []
+    },
+    strategyActivity: [],
+    snapshots: []
+  });
+  const versions = analytics.strategyVersionPerformance.versions.map(({ strategyVersion }) => strategyVersion);
+  assert.deepEqual(versions.sort(), ["3.5.1-trend-pullback", "v9"]);
+  assert.deepEqual(
+    analytics.strategyFunnel.map(({ strategyVersion }) => strategyVersion),
+    ["3.5.1-trend-pullback", "v9"]
+  );
+});
+
 test("strategy funnel combines versioned BUY signals with audit and position counts", () => {
   const analytics = buildDashboardAnalytics({
     period: "30d",
