@@ -18,7 +18,6 @@ const requiredPages = [
   "analytics.html",
   "recommendations.html",
   "history.html",
-  "exports.html",
   "admin.html",
   "settings.html",
   "login.html",

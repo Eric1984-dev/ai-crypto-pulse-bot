@@ -14,19 +14,6 @@ import {
 } from "../services/strategy-switches.mjs";
 import { buildMarketScannerSummary } from "../../../lib/market-scanner.mjs";
 import { createAnalyticsInsights } from "../services/analytics-insights.mjs";
-import { PAPER_TRADING_RULES } from "../services/paper-trading-service.mjs";
-import {
-  getAnalyticsExportCounts,
-  getAnalyticsExportRows,
-  isAnalyticsExportType
-} from "../../../lib/analytics-exports.mjs";
-import {
-  ANALYSIS_EXPORT_SOURCE_TYPES
-} from "../repositories/dashboard-repository.mjs";
-import {
-  EXPORT_DEFINITIONS,
-  streamCsvRows
-} from "../../../lib/dashboard-exports.mjs";
 import {
   MAX_CANDLE_ROWS,
   SUPPORTED_CANDLE_INTERVALS
@@ -121,48 +108,6 @@ const BENCHMARK_QUERY_SCHEMA = Object.freeze({
     parse: Number
   })
 });
-const ANALYSIS_BUNDLE_QUERY_SCHEMA = Object.freeze({
-  view: Object.freeze({ validate: (value) => value === "analysis-bundle" }),
-  period: Object.freeze({
-    validate: (value) => SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(value)
-  }),
-  limit: Object.freeze({
-    validate: (value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1000,
-    parse: Number
-  })
-});
-const ANALYSIS_EXPORT_MANIFEST_QUERY_SCHEMA = Object.freeze({
-  view: Object.freeze({ validate: (value) => value === "analysis-export-manifest" })
-});
-const ANALYSIS_EXPORT_PAGE_QUERY_SCHEMA = Object.freeze({
-  view: Object.freeze({ validate: (value) => value === "analysis-export-page" }),
-  source: Object.freeze({ required: true, validate: (value) => ANALYSIS_EXPORT_SOURCE_TYPES.includes(value) }),
-  asOf: Object.freeze({
-    required: true,
-    validate: (value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)
-      && Number.isFinite(Date.parse(value))
-  }),
-  cursor: Object.freeze({ validate: (value) => /^[A-Za-z0-9_-]{1,512}$/.test(value) })
-});
-const EXPORT_TYPES = Object.freeze([
-  ...Object.keys(EXPORT_DEFINITIONS),
-  "analytics-summary",
-  "trade-analytics",
-  "portfolio-analytics",
-  "ai-analytics",
-  "recommendations",
-  "recommendation-history"
-]);
-const EXPORT_QUERY_SCHEMA = Object.freeze({
-  view: Object.freeze({ validate: (value) => ["export", "export-count"].includes(value) }),
-  type: Object.freeze({ required: true, validate: (value) => EXPORT_TYPES.includes(value) }),
-  period: Object.freeze({
-    validate: (value) => [
-      "24h", "7d", "30d", "all", "90d", "365d"
-    ].includes(value)
-  })
-});
-
 export function registerDataRoutes(router, repositories, {
   now = () => new Date(),
   getOperationalHealth = () => null,
@@ -227,124 +172,17 @@ export function registerDataRoutes(router, repositories, {
   router.register("GET", DATA_PATHS.dashboard, async (context) => {
     const rawView = new URL(context.request.url || "/", "http://localhost")
       .searchParams.get("view");
-    const querySchema = rawView === "export" || rawView === "export-count"
-      ? EXPORT_QUERY_SCHEMA
-      : rawView === "trade-history"
-        ? TRADE_HISTORY_QUERY_SCHEMA
+    const querySchema = rawView === "trade-history"
+      ? TRADE_HISTORY_QUERY_SCHEMA
         : rawView === "ai-history"
           ? AI_HISTORY_QUERY_SCHEMA
       : rawView === "benchmark"
         ? BENCHMARK_QUERY_SCHEMA
-      : rawView === "analysis-bundle"
-        ? ANALYSIS_BUNDLE_QUERY_SCHEMA
-      : rawView === "analysis-export-manifest"
-        ? ANALYSIS_EXPORT_MANIFEST_QUERY_SCHEMA
-      : rawView === "analysis-export-page"
-        ? ANALYSIS_EXPORT_PAGE_QUERY_SCHEMA
       : rawView === "analytics" || rawView === "recommendations" || rawView === "analytics-history"
         ? ANALYTICS_QUERY_SCHEMA
         : Object.freeze({});
     const query = validateQuery(context.request, querySchema);
     requireDashboardReadAccess(context);
-    if (query.view === "export-count" || query.view === "export") {
-      const exportType = query.type;
-      const period = query.period || (
-        isAnalyticsExportType(exportType) ? "30d" : "all"
-      );
-      if (exportType === "recommendation-history") {
-        if (!SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(period)) {
-          throw new ApiError(
-            400,
-            "INVALID_EXPORT_PERIOD",
-            "Recommendation history exports require a 30d, 90d, or 365d history window."
-          );
-        }
-        const history = await readRepository(
-          () => repositories.dashboard.getAnalyticsRunHistory({
-            period,
-            now: new Date(readClock(now)),
-            limit: 100
-          }),
-          "ANALYTICS_HISTORY_UNAVAILABLE",
-          "Analytics history is temporarily unavailable.",
-          { logger, requestId: context.requestId, view: query.view }
-        );
-        const rows = mapRecommendationHistory(history.items, history.truncated);
-        const headers = [
-          "Run ID", "Calculation Version", "Period", "Period Start", "Period End",
-          "Generated At", "Category", "Title", "Confidence Level", "Sample Size",
-          "Trend Direction", "Supporting Metrics", "Limitations", "History Truncated"
-        ];
-        if (query.view === "export-count") {
-          sendJson(context, 200, {
-            data: { exportType, period, recordCount: rows.length, truncated: history.truncated }
-          });
-        } else {
-          await streamCsvRows(context.response, exportType, period, headers, rows);
-        }
-        return;
-      }
-      if (isAnalyticsExportType(exportType)) {
-        if (!SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(period)) {
-          throw new ApiError(400, "INVALID_EXPORT_PERIOD", "The export period is invalid.");
-        }
-        const analytics = await readRepository(
-          () => repositories.dashboard.getAnalytics({
-            period,
-            now: new Date(readClock(now))
-          }),
-          "ANALYTICS_UNAVAILABLE",
-          "Analytics data is temporarily unavailable.",
-          { logger, requestId: context.requestId, view: query.view }
-        );
-        const exportData = getAnalyticsExportRows(exportType, analytics);
-        if (query.view === "export-count") {
-          sendJson(context, 200, {
-            data: { exportType, period, recordCount: exportData.rows.length }
-          });
-        } else {
-          await streamCsvRows(context.response, exportType, period, exportData.headers, exportData.rows);
-        }
-        return;
-      }
-
-      if (!["24h", "7d", "30d", "all"].includes(period)) {
-        throw new ApiError(400, "INVALID_EXPORT_PERIOD", "The export period is invalid.");
-      }
-      if (query.view === "export-count") {
-        const recordCount = await readRepository(
-          () => repositories.dashboard.getExportRecordCount({
-            exportType,
-            period,
-            now: new Date(readClock(now))
-          }),
-          "EXPORT_UNAVAILABLE",
-          "Export data is temporarily unavailable."
-        );
-        sendJson(context, 200, { data: { exportType, period, recordCount } });
-        return;
-      }
-      const records = await readRepository(
-        () => repositories.dashboard.getExportRecords({
-          exportType,
-          period,
-          now: new Date(readClock(now))
-        }),
-        "EXPORT_UNAVAILABLE",
-        "Export data is temporarily unavailable."
-      );
-      const accountData = exportType === "portfolio"
-        ? await repositories.dashboard.getSystemDashboardData()
-        : null;
-      await streamCsvRows(
-        context.response,
-        exportType,
-        period,
-        EXPORT_DEFINITIONS[exportType].headers,
-        records.map((row) => mapExportRow(exportType, row, accountData))
-      );
-      return;
-    }
     if (query.view === "trade-history") {
       const history = await readRepository(
         () => repositories.dashboard.getTradeHistory({
@@ -371,81 +209,6 @@ export function registerDataRoutes(router, repositories, {
         "AI decision history is temporarily unavailable."
       );
       sendJson(context, 200, { data: history });
-      return;
-    }
-    if (query.view === "analysis-bundle") {
-      const generatedAt = new Date(readClock(now));
-      const [bundle, markets] = await readRepository(
-        () => Promise.all([
-          repositories.dashboard.getAnalysisBundle({
-            period: query.period || "30d",
-            now: generatedAt,
-            limit: query.limit || 500
-          }),
-          repositories.watchedMarkets.listEnabled()
-        ]),
-        "ANALYSIS_BUNDLE_UNAVAILABLE",
-        "The historical analysis bundle is temporarily unavailable.",
-        { logger, requestId: context.requestId, view: query.view }
-      );
-      validateMarketRows(markets);
-      const priorRun = bundle.analyticsHistory.find((run) =>
-        run.period === bundle.manifest.requestedRange.period
-        && Date.parse(run.periodEnd) < generatedAt.getTime());
-      const insights = createAnalyticsInsights(bundle.analytics, priorRun);
-      sendJson(context, 200, {
-        data: {
-          ...bundle,
-          insights,
-          manifest: {
-            ...bundle.manifest,
-            activeMarkets: markets.map(({ symbol }) => symbol),
-            strategyVersions: bundle.analytics.strategyVersionPerformance.versions.map(
-              ({ strategyName, strategyVersion }) => ({ strategyName, strategyVersion })
-            ),
-            tradingMode: "PAPER",
-            liveTradingEnabled: false,
-            riskSettings: getPaperTradingRiskSettings()
-          }
-        }
-      });
-      return;
-    }
-    if (query.view === "analysis-export-manifest") {
-      const generatedAt = new Date(readClock(now));
-      const [manifest, markets] = await readRepository(
-        () => Promise.all([
-          repositories.dashboard.getAnalysisExportManifest({ now: generatedAt }),
-          repositories.watchedMarkets.listEnabled()
-        ]),
-        "ANALYSIS_EXPORT_UNAVAILABLE",
-        "The historical analysis export is temporarily unavailable.",
-        { logger, requestId: context.requestId, view: query.view }
-      );
-      validateMarketRows(markets);
-      sendJson(context, 200, {
-        data: {
-          ...manifest,
-          activeMarkets: markets.map(({ symbol }) => symbol),
-          tradingMode: "PAPER",
-          liveTradingEnabled: false,
-          riskSettings: getPaperTradingRiskSettings()
-        }
-      });
-      return;
-    }
-    if (query.view === "analysis-export-page") {
-      const page = await readRepository(
-        () => repositories.dashboard.getAnalysisExportPage({
-          source: query.source,
-          asOf: new Date(query.asOf),
-          cursor: query.cursor || null
-        }),
-        "ANALYSIS_EXPORT_UNAVAILABLE",
-        "A historical analysis export page is temporarily unavailable.",
-        { logger, requestId: context.requestId, view: query.view }
-      );
-      sendJson(context, 200, { data: page });
       return;
     }
     if (query.view === "benchmark") {
@@ -486,8 +249,6 @@ export function registerDataRoutes(router, repositories, {
         { logger, requestId: context.requestId, view: query.view }
       );
       if (query.view === "analytics") {
-        analytics.exportCounts = getAnalyticsExportCounts(analytics);
-        delete analytics.exportCounts["recommendation-history"];
         sendJson(context, 200, { data: analytics });
       } else {
         const priorRun = await readRepository(
@@ -883,39 +644,6 @@ function safeDatabaseErrorCode(value) {
     : "POSTGRES_QUERY_FAILED";
 }
 
-function getPaperTradingRiskSettings() {
-  return {
-    maxPositionSizeFraction: PAPER_TRADING_RULES.maxPositionSizeFraction,
-    maxOpenPositions: PAPER_TRADING_RULES.maxOpenPositions,
-    minimumConfidence: PAPER_TRADING_RULES.minimumConfidence,
-    cooldownMs: PAPER_TRADING_RULES.cooldownMs,
-    feeRate: PAPER_TRADING_RULES.feeRate,
-    slippageRate: PAPER_TRADING_RULES.slippageRate,
-    strategyAllocations: {
-      regularStrategies: {
-        portfolioReserveEuro: PAPER_TRADING_RULES.regularPortfolioReserve,
-        maxOpenPositions: PAPER_TRADING_RULES.regularMaxOpenPositions
-      },
-      crashRebound: { maxOpenPositions: PAPER_TRADING_RULES.crashReboundMaxOpenPositions },
-      deepDip: { maxOpenPositions: PAPER_TRADING_RULES.deepDipMaxOpenPositions },
-      trendPullback: { maxOpenPositions: PAPER_TRADING_RULES.trendPullbackMaxOpenPositions },
-      squeezeBreakout: {
-        maxOpenPositions: PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions,
-        portfolioReserveEuro: PAPER_TRADING_RULES.squeezeBreakoutReserve,
-        positionSizeFraction: PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
-      },
-      aiTrader: {
-        maxOpenPositions: PAPER_TRADING_RULES.aiTraderMaxOpenPositions,
-        portfolioReserveEuro: PAPER_TRADING_RULES.aiTraderReserve,
-        positionSizeFraction: PAPER_TRADING_RULES.aiTraderPositionFraction
-      }
-    },
-    dailyDrawdownFraction: PAPER_TRADING_RULES.dailyDrawdownFraction,
-    maxPortfolioDrawdownFraction: PAPER_TRADING_RULES.maxPortfolioDrawdownFraction,
-    emergencyDrawdownFraction: PAPER_TRADING_RULES.emergencyDrawdownFraction
-  };
-}
-
 function validateRepositories(repositories) {
   const requiredMethods = {
     watchedMarkets: ["listEnabled", "findEnabledBySymbol"],
@@ -931,10 +659,6 @@ function validateRepositories(repositories) {
       "getShadowExitScenarios",
       "getTradeHistory",
       "getAnalytics",
-      "getExportRecordCount",
-      "getExportRecords",
-      "getAnalysisExportManifest",
-      "getAnalysisExportPage",
       "getMonitoringMetrics"
     ],
     runtimeStatus: ["getStatus"]
@@ -1094,146 +818,6 @@ function formatBytes(bytes) {
   return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
-function mapExportRow(exportType, row, accountData) {
-  if (exportType === "trades") {
-    const gross = multiplyDecimal(row.price, row.quantity);
-    const fee = String(row.fees);
-    const isBuy = row.side === "BUY";
-    return [
-      row.created_at,
-      row.symbol,
-      row.side,
-      String(row.price),
-      String(row.quantity),
-      isBuy ? gross : "",
-      fee,
-      gross,
-      isBuy ? addDecimal(gross, fee) : subtractDecimal(gross, fee),
-      row.side === "SELL" ? String(row.realized_pnl) : "",
-      "Executed · Paper Trade"
-    ];
-  }
-  if (exportType === "portfolio") {
-    const startingBalance = accountData?.portfolio?.startingBalance;
-    if (startingBalance === null || startingBalance === undefined) {
-      throw new ApiError(503, "EXPORT_UNAVAILABLE", "Portfolio export data is unavailable.");
-    }
-    return [
-      row.captured_at,
-      String(row.portfolio_value),
-      String(row.available_balance),
-      row.open_positions,
-      subtractDecimal(row.portfolio_value, startingBalance),
-      ""
-    ];
-  }
-  if (exportType === "decisions") {
-    return [
-      row.created_at,
-      row.symbol,
-      row.decision,
-      String(row.confidence),
-      row.indicators?.marketStrength === null || row.indicators?.marketStrength === undefined
-        ? ""
-        : String(row.indicators.marketStrength),
-      row.reason
-    ];
-  }
-  if (exportType === "positions") {
-    return [
-      row.created_at,
-      row.symbol,
-      String(row.entry_price),
-      String(row.current_price),
-      multiplyDecimal(row.current_price, row.amount),
-      String(row.unrealized_pnl),
-      row.status
-    ];
-  }
-  throw new ApiError(400, "INVALID_EXPORT_TYPE", "The export type is invalid.");
-}
-
-const DECIMAL_SCALE = 10n ** 12n;
-
-function mapRecommendationHistory(runs, truncated) {
-  const rows = [];
-  for (const run of runs) {
-    const recommendations = run.insights?.recommendations;
-    if (!Array.isArray(recommendations)) {
-      throw new ApiError(
-        503,
-        "ANALYTICS_HISTORY_UNAVAILABLE",
-        "Stored analytics recommendations do not match the supported history format."
-      );
-    }
-    for (const recommendation of recommendations) {
-      if (!recommendation || typeof recommendation !== "object"
-        || typeof recommendation.title !== "string"
-        || !Array.isArray(recommendation.metrics)
-        || !Array.isArray(recommendation.limitations)) {
-        throw new ApiError(
-          503,
-          "ANALYTICS_HISTORY_UNAVAILABLE",
-          "Stored analytics recommendations do not match the supported history format."
-        );
-      }
-      rows.push([
-        run.id,
-        run.calculationVersion,
-        run.period,
-        run.periodStart,
-        run.periodEnd,
-        run.generatedAt,
-        recommendation.category,
-        recommendation.title,
-        recommendation.confidenceLevel,
-        recommendation.supportingSampleSize,
-        recommendation.historicalTrend?.direction,
-        JSON.stringify(recommendation.metrics),
-        JSON.stringify(recommendation.limitations),
-        truncated ? "true" : "false"
-      ]);
-    }
-  }
-  return rows;
-}
-
-function decimalToScaled(value) {
-  const text = String(value);
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
-  if (!match || (match[3]?.length || 0) > 12) {
-    throw new ApiError(503, "EXPORT_DATA_INVALID", "Stored export values are invalid.");
-  }
-  const fraction = (match[3] || "").padEnd(12, "0");
-  const scaled = BigInt(match[2]) * DECIMAL_SCALE + BigInt(fraction || "0");
-  return match[1] ? -scaled : scaled;
-}
-
-function scaledToDecimal(value) {
-  const sign = value < 0n ? "-" : "";
-  const absolute = value < 0n ? -value : value;
-  const whole = absolute / DECIMAL_SCALE;
-  const fraction = String(absolute % DECIMAL_SCALE).padStart(12, "0").replace(/0+$/, "");
-  return `${sign}${whole}${fraction ? `.${fraction}` : ""}`;
-}
-
-function addDecimal(left, right) {
-  return scaledToDecimal(decimalToScaled(left) + decimalToScaled(right));
-}
-
-function subtractDecimal(left, right) {
-  return scaledToDecimal(decimalToScaled(left) - decimalToScaled(right));
-}
-
-function multiplyDecimal(left, right) {
-  const product = decimalToScaled(left) * decimalToScaled(right);
-  const quotient = product / DECIMAL_SCALE;
-  const remainder = product % DECIMAL_SCALE;
-  const rounded = (remainder < 0n ? -remainder : remainder) * 2n >= DECIMAL_SCALE
-    ? quotient + (product < 0n ? -1n : 1n)
-    : quotient;
-  return scaledToDecimal(rounded);
-}
 
 function readClock(now) {
   const value = now();

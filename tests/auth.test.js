@@ -173,7 +173,7 @@ test("Vercel routes protect dashboard HTML through the existing page function", 
   assert.ok(apiFunctions.length <= 12);
   for (const page of [
     "dashboard.html", "portfolio.html", "scanner.html", "analytics.html",
-    "recommendations.html", "history.html", "exports.html"
+    "recommendations.html", "history.html"
   ]) {
     const html = fs.readFileSync(path.join(rootDirectory, page), "utf8");
     assert.match(html, /\/js\/runtime-api\.js/);

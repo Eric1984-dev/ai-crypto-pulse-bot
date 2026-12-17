@@ -53,7 +53,7 @@ test("legacy realtime hook is inert and dashboard pages use the Pi API", () => {
   assert.equal(typeof polling.startPageRealtime(), "function");
   for (const page of [
     "dashboard.html", "portfolio.html", "scanner.html", "analytics.html",
-    "recommendations.html", "history.html", "exports.html"
+    "recommendations.html", "history.html"
   ]) {
     const html = fs.readFileSync(path.join(rootDirectory, page), "utf8");
     assert.match(html, /\/js\/runtime-api\.js/);

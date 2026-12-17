@@ -1,3 +1,5 @@
+> **Historical report.** The feature described here (the Exports page and its API routes) was removed on 2026-12-17.
+
 # Analysis Bundle Stratified Sampling
 
 ## Change

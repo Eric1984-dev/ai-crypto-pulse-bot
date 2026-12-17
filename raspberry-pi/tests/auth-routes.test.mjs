@@ -31,19 +31,6 @@ const dataRepositories = {
     async getShadowExitScenarios() { return { status: "AVAILABLE", positions: [] }; },
     async getTradeHistory() { return { items: [], total: 0 }; },
     async getAnalytics() { return {}; },
-    async getExportRecordCount() { return 0; },
-    async getExportRecords() { return []; },
-    getAnalysisExportManifest({ now }) {
-      return {
-        formatVersion: "cryptopulse-analysis-export-v4",
-        generatedAt: now.toISOString(),
-        asOf: now.toISOString(),
-        sources: []
-      };
-    },
-    async getAnalysisExportPage({ source, asOf }) {
-      return { source, asOf: asOf.toISOString(), items: [], hasMore: false, nextCursor: null };
-    },
     async getMonitoringMetrics() { return {}; }
   },
   runtimeStatus: {

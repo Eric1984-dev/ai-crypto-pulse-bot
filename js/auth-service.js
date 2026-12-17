@@ -12,7 +12,6 @@
     "/analytics.html",
     "/recommendations.html",
     "/history.html",
-    "/exports.html",
     "/settings.html",
     "/admin.html"
   ]);

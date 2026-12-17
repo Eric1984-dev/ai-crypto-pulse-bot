@@ -35,7 +35,7 @@ test("all required placeholder pages exist", () => {
 });
 
 test("all pages use a dropdown for their top navigation", () => {
-  const protectedPages = ["dashboard.html", "portfolio.html", "scanner.html", "analytics.html", "recommendations.html", "history.html", "exports.html", "settings.html", "admin.html"];
+  const protectedPages = ["dashboard.html", "portfolio.html", "scanner.html", "analytics.html", "recommendations.html", "history.html", "settings.html", "admin.html"];
   const accountPages = ["login.html", "register.html", "reset-password.html"];
 
   for (const page of requiredPages) {
@@ -172,8 +172,6 @@ test("shared page theme uses a charcoal background and directional financial col
   assert.match(styles, /--positive:\s*#34d399;/);
   assert.match(styles, /--negative:\s*#ff6078;/);
   assert.match(styles, /\.brand-mark\s*\{[^}]*0 0 26px rgb\(91 156 255 \/ 20%\)/s);
-  assert.match(styles, /\.export-card \.card-description\s*\{[^}]*border-bottom:\s*1px solid var\(--border\);/s);
-  assert.match(styles, /\.export-card \[data-export-download\]\s*\{[^}]*background:\s*#15191f;/s);
   assert.doesNotMatch(styles, /#b693df|#70528b|#423052/);
 });
 

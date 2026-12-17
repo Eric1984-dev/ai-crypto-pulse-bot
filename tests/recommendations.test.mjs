@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  getAnalyticsExportRows
-} from "../lib/analytics-exports.mjs";
-import { streamCsvRows } from "../lib/dashboard-exports.mjs";
 import { generateRecommendations } from "../lib/recommendations.mjs";
 
 function createAnalytics({
@@ -152,75 +148,6 @@ test("empty metrics are handled as insufficient without fabricating impact", () 
 
   assert.equal(result.insufficientData, true);
   assert.equal(result.recommendations.length, 0);
-});
-
-test("recommendations and history exports use generated results without stored history", () => {
-  const analytics = createAnalytics({
-    strategyVersions: [{
-      strategyName: "Weak",
-      strategyVersion: "3.2.0-inventory-scalper",
-      tradeCount: 12,
-      winRate: 25,
-      realizedPnl: -20
-    }]
-  });
-  const recommendations = getAnalyticsExportRows("recommendations", analytics);
-  const history = getAnalyticsExportRows("recommendation-history", analytics);
-
-  assert.equal(recommendations.rows.length, 1);
-  assert.equal(history.rows.length, 1);
-  assert.match(history.rows[0][0], /no generation archive/i);
-  assert.equal(recommendations.rows[0][7], "30d");
-  assert.equal(recommendations.rows[0][2], "3.2.0-inventory-scalper");
-  assert.equal(recommendations.rows[0][9], 12);
-});
-
-test("recommendation CSV streams generated metrics and labels recomputed history", async () => {
-  const analytics = createAnalytics({
-    strategyVersions: [{
-      strategyName: "Weak",
-      strategyVersion: "3.2.0-inventory-scalper",
-      tradeCount: 12,
-      winRate: 25,
-      realizedPnl: -20
-    }]
-  });
-  for (const [exportType, expected] of [
-    ["recommendations", "Category,Recommendation,Strategy Version,Reason"],
-    ["recommendation-history", "History Type,Category,Recommendation"]
-  ]) {
-    const response = {
-      statusCode: 0,
-      headers: {},
-      body: "",
-      setHeader(name, value) {
-        this.headers[name.toLowerCase()] = value;
-      },
-      write(chunk) {
-        this.body += chunk;
-        return true;
-      },
-      end() {
-        this.ended = true;
-      }
-    };
-    const content = getAnalyticsExportRows(exportType, analytics);
-    const result = await streamCsvRows(
-      response,
-      exportType,
-      "30d",
-      content.headers,
-      content.rows
-    );
-
-    assert.equal(result.count, 1);
-    assert.equal(response.statusCode, 200);
-    assert.match(response.body, new RegExp(expected));
-    if (exportType === "recommendation-history") {
-      assert.match(response.body, /no generation archive/i);
-    }
-    assert.equal(response.ended, true);
-  }
 });
 
 test("large aggregated market and strategy data stays bounded in recommendation output", () => {

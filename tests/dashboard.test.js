@@ -1233,7 +1233,6 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   assert.match(activityStrip[1], /Open-position check[\s\S]*data-dashboard-activity-status="position-exit-monitor"/);
   assert.match(html, /never opens a trade/);
   assert.doesNotMatch(activityStrip[1], /Analytics|Market scan|On demand/);
-  assert.doesNotMatch(html, /href="\/exports\.html">Exports<\/a>/);
   const summarySection = html.match(/<section class="dashboard-section" aria-labelledby="summary-heading">([\s\S]*?)<\/section>/);
   assert.ok(summarySection);
   const primaryMetrics = summarySection[1].match(/<dl class="dashboard-metrics">([\s\S]*?)<\/dl>/);

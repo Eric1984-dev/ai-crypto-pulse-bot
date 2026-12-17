@@ -718,8 +718,7 @@ body.dashboard-modern .analytics-range {
   font-size: 13px;
 }
 
-body.dashboard-modern .analytics-range select,
-body.dashboard-modern .analytics-export-link {
+body.dashboard-modern .analytics-range select {
   min-height: 38px;
   padding: 0 14px;
   border: 1px solid var(--dm-line-strong);
@@ -730,14 +729,6 @@ body.dashboard-modern .analytics-export-link {
   font-size: 13px;
 }
 
-body.dashboard-modern .analytics-export-link {
-  display: inline-flex;
-  align-items: center;
-  color: #8fbaff;
-  text-decoration: none;
-}
-
-body.dashboard-modern .analytics-export-link:hover,
 body.dashboard-modern .analytics-range select:hover {
   border-color: rgb(106 166 255 / 50%);
 }
@@ -813,7 +804,6 @@ body.dashboard-modern .analytics-shell .chart-frame {
   height: 280px;
   margin-top: 4px;
 }
-
 
 body.dashboard-modern .site-footer {
   border-top: 1px solid var(--dm-line);

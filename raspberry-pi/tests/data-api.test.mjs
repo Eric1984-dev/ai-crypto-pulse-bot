@@ -239,93 +239,6 @@ function createRepositories(pool, logger = { error() {} }, dashboardOverrides = 
       async getLatestAnalyticsRun() {
         return null;
       },
-      async getRecommendationHistoryExportCount() {
-        return { recordCount: 0, truncated: false };
-      },
-      async getAnalysisBundle({ period, now, limit }) {
-        const bundleAnalytics = buildDashboardAnalytics({
-          period,
-          now,
-          portfolio: null,
-          positions: [],
-          trades: [],
-          decisions: [],
-          snapshots: []
-        });
-        return {
-          manifest: {
-            requestedRange: {
-              period,
-              from: bundleAnalytics.periodStart,
-              to: bundleAnalytics.generatedAt,
-              timezone: "UTC"
-            },
-            sourceCounts: {},
-            includedCounts: {},
-            truncation: {},
-            limits: { rowsPerSource: limit }
-          },
-          analytics: bundleAnalytics,
-          analyticsHistory: [],
-          trades: [],
-          decisions: [],
-          portfolioSnapshots: [],
-          candleWindows: [],
-          shadowExitScenarios: [],
-          shadowExitEvents: []
-        };
-      },
-      getAnalysisExportManifest({ now }) {
-        return {
-          formatVersion: "cryptopulse-analysis-export-v4",
-          generatedAt: now.toISOString(),
-          asOf: now.toISOString(),
-          candleSelectionMode: "trades-and-linked-decisions",
-          expectedSourceCounts: {
-            trades: 0,
-            positions: 0,
-            decisions: 0,
-            paperExecutionAttempts: 0,
-            portfolioSnapshots: 0,
-            shadowExitScenarios: 0,
-            shadowExitEvents: 0,
-            analyticsRuns: 0
-          },
-          expectedCandleAnchorCounts: {
-            tradeAnchors: 0,
-            decisionAnchors: 0,
-            uniqueAnchors: 0
-          },
-          sources: [
-            "trades", "positions", "decisions", "paperExecutionAttempts",
-            "portfolioSnapshots", "shadowExitScenarios", "shadowExitEvents",
-            "analyticsRuns", "candleWindows"
-          ]
-        };
-      },
-      async getAnalysisExportPage({ source, asOf, cursor }) {
-        return {
-          source,
-          asOf: asOf.toISOString(),
-          items: [],
-          hasMore: false,
-          nextCursor: cursor
-        };
-      },
-      async getExportRecordCount() {
-        return 1;
-      },
-      async getExportRecords() {
-        return [{
-          created_at: capturedAt,
-          symbol: "BTC-EUR",
-          side: "BUY",
-          price: "90000.25",
-          quantity: "0.5",
-          fees: "10.00",
-          realized_pnl: "0"
-        }];
-      },
       async getMonitoringMetrics() {
         return {
           databaseSizeBytes: 1024,
@@ -699,15 +612,10 @@ test("analytics endpoint returns the page's chart and metric contract", async ()
     }]
   });
   let requestedPeriod;
-  let recommendationHistoryCountRequests = 0;
   const repositories = createRepositories(createPool(), undefined, {
     async getAnalytics(options) {
       requestedPeriod = options.period;
       return analytics;
-    },
-    async getRecommendationHistoryExportCount() {
-      recommendationHistoryCountRequests += 1;
-      throw new Error("Recommendation-history export counts must not block Analytics.");
     }
   });
 
@@ -728,9 +636,7 @@ test("analytics endpoint returns the page's chart and metric contract", async ()
     assert.ok(Array.isArray(body.data.portfolio.equityCurve));
     assert.ok(Array.isArray(body.data.portfolio.drawdownHistory));
     assert.ok(Array.isArray(body.data.portfolio.dailyPerformance));
-    assert.ok(body.data.exportCounts);
-    assert.equal(recommendationHistoryCountRequests, 0);
-    assert.equal(Object.hasOwn(body.data.exportCounts, "recommendation-history"), false);
+    assert.equal(Object.hasOwn(body.data, "exportCounts"), false);
   });
 });
 
@@ -786,7 +692,6 @@ test("analytics and recommendations endpoints handle recommendation generator in
     );
     assert.equal(analyticsResponse.status, 200);
     const analyticsBody = await analyticsResponse.json();
-    assert.equal(analyticsBody.data.exportCounts.recommendations, 3);
     assert.equal(analytics.aiPerformance.confidenceBuckets[0].tradeCount, 10);
     assert.equal(
       analytics.aiPerformance.strategies.find(({ label }) => label.startsWith("Weak")).tradeCount,
@@ -832,48 +737,6 @@ test("analytics and recommendations endpoints handle recommendation generator in
   });
 });
 
-test("full-history export routes return a fixed manifest and bounded source pages", async () => {
-  const asOf = "2026-11-12T20:00:00.000Z";
-  const repositories = createRepositories(createPool());
-  await withServer({ dataRepositories: repositories, now: () => new Date(asOf) }, async (baseUrl) => {
-    const manifestResponse = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=analysis-export-manifest`
-    );
-    assert.equal(manifestResponse.status, 200);
-    const manifest = (await manifestResponse.json()).data;
-    assert.equal(manifest.formatVersion, "cryptopulse-analysis-export-v4");
-    assert.equal(manifest.candleSelectionMode, "trades-and-linked-decisions");
-    assert.equal(manifest.asOf, asOf);
-    assert.deepEqual(manifest.activeMarkets, ["BTC-EUR", "ETH-EUR"]);
-    assert.equal(manifest.tradingMode, "PAPER");
-    assert.equal(manifest.liveTradingEnabled, false);
-    assert.equal(manifest.riskSettings.feeRate, 0.0025);
-    assert.deepEqual(manifest.riskSettings.strategyAllocations.trendPullback, { maxOpenPositions: 8 });
-
-    const params = new URLSearchParams({
-      view: "analysis-export-page",
-      source: "trades",
-      asOf
-    });
-    const pageResponse = await fetch(`${baseUrl}/api/v1/dashboard-data?${params}`);
-    assert.equal(pageResponse.status, 200);
-    const page = (await pageResponse.json()).data;
-    assert.equal(page.source, "trades");
-    assert.equal(page.asOf, asOf);
-    assert.deepEqual(page.items, []);
-    assert.equal(page.hasMore, false);
-
-    for (const invalidQuery of [
-      "view=analysis-export-page&source=unknown&asOf=2026-11-12T20%3A00%3A00.000Z",
-      "view=analysis-export-page&source=trades&asOf=invalid",
-      "view=analysis-export-page&source=trades&asOf=2026-11-12T20%3A00%3A00.000Z&cursor=!"
-    ]) {
-      const response = await fetch(`${baseUrl}/api/v1/dashboard-data?${invalidQuery}`);
-      assert.equal(response.status, 400);
-    }
-  });
-});
-
 test("analytics failures retain a safe diagnostic linked to the response request ID", async () => {
   const logs = [];
   const repositories = createRepositories(createPool(), undefined, {
@@ -913,47 +776,6 @@ test("the benchmark view validates weeks and returns the repository result", asy
     assert.equal((await ok.json()).data.weeks, 8);
     const tooMany = await fetch(`${baseUrl}/api/v1/dashboard-data?view=benchmark&weeks=99`);
     assert.equal(tooMany.status, 400);
-  });
-});
-
-test("recommendation-history CSV exports stored generated insights rather than recomputing them", async () => {
-  const repositories = createRepositories(createPool(), undefined, {
-    async getAnalyticsRunHistory() {
-      return {
-        items: [{
-          id: "run-1",
-          calculationVersion: "phase-11.1",
-          period: "30d",
-          periodStart: "2026-10-01T00:00:00.000Z",
-          periodEnd: "2026-10-31T00:00:00.000Z",
-          generatedAt: "2026-10-31T00:00:00.000Z",
-          insights: {
-            recommendations: [{
-              category: "Market Selection",
-              title: "Review BTC-EUR",
-              confidenceLevel: "Preliminary",
-              supportingSampleSize: 10,
-              historicalTrend: { direction: "INCREASING" },
-              metrics: [{ label: "Realized P&L", value: -1, format: "currency" }],
-              limitations: ["Advisory only."]
-            }]
-          }
-        }],
-        limit: 100,
-        truncated: false
-      };
-    }
-  });
-  await withServer({ dataRepositories: repositories }, async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=export&type=recommendation-history&period=30d`
-    );
-    assert.equal(response.status, 200);
-    const csv = await response.text();
-    assert.match(csv, /run-1/);
-    assert.match(csv, /Review BTC-EUR/);
-    assert.match(csv, /INCREASING/);
-    assert.match(csv, /Advisory only/);
   });
 });
 
@@ -1016,33 +838,6 @@ test("trade history endpoint normalizes browser side filters and returns paginat
     assert.equal(requested.search, "BTC");
     assert.equal(requested.sort, "pnl-low");
     assert.ok(requested.now instanceof Date);
-  });
-});
-
-test("export routes provide bounded counts and read-only CSV output", async () => {
-  const pool = createPool();
-  await withServer({
-    dataRepositories: createRepositories(pool),
-    now: () => new Date("2026-11-10T19:00:00.000Z")
-  }, async (baseUrl) => {
-    const countResponse = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=export-count&type=trades&period=7d`
-    );
-    assert.equal(countResponse.status, 200);
-    assert.deepEqual(await countResponse.json(), {
-      data: { exportType: "trades", period: "7d", recordCount: 1 }
-    });
-
-    const csvResponse = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=export&type=trades&period=7d`
-    );
-    assert.equal(csvResponse.status, 200);
-    assert.match(csvResponse.headers.get("content-type"), /text\/csv/);
-    assert.equal(csvResponse.headers.get("x-export-record-count"), "1");
-    const csv = await csvResponse.text();
-    assert.match(csv, /Date,Symbol,Action,Entry Price/);
-    assert.match(csv, /BTC-EUR,BUY,90000\.25,0\.5/);
-    assert.equal(pool.queries.some(({ sql }) => /\b(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i.test(sql)), false);
   });
 });
 
