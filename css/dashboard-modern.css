@@ -928,32 +928,15 @@ body.dashboard-modern .dashboard-extra-metrics > summary:hover {
   background: rgb(255 255 255 / 3.5%);
 }
 
-/* Beside the Agent Brain the summary column would end in empty space: let the KPI tiles share the
-   height, with each value resting on the bottom of its tile. */
+/* Portfolio Value is the headline tile: full width with a somewhat larger figure. The tiles keep their
+   compact height; the last tile spans the row so no tile is left alone. */
 @media (min-width: 768px) {
-  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
-    display: flex;
-    flex-direction: column;
-    align-self: stretch;
-  }
-
-  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] > .dashboard-metrics {
-    flex: 1 1 auto;
-    grid-auto-rows: minmax(112px, 1fr);
-  }
-
-  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card dd {
-    font-size: clamp(26px, 2.6vw, 34px);
-  }
-
-  /* Portfolio Value is the headline: a wide tile with a large figure. The last tile spans the row. */
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card-primary {
     grid-column: 1 / -1;
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .metric-card-primary dd {
-    font-size: clamp(36px, 4.2vw, 56px);
-    letter-spacing: -0.05em;
+    font-size: clamp(30px, 3vw, 40px);
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] .dashboard-metrics > .metric-card:last-child:nth-child(even) {
