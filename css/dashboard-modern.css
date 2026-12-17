@@ -1292,3 +1292,47 @@ body.dashboard-modern .dashboard-list-panel > .panel-heading:focus-visible {
 body.dashboard-modern .dashboard-list-panel > .panel-heading:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* One colour for running text, a little whiter than the muted label grey. Labels (small caps
+   headings) keep the muted tone so the hierarchy stays: label < copy < value. */
+body.dashboard-modern {
+  --dm-copy: #cdd6e6;
+}
+
+body.dashboard-modern :is(
+  .dashboard-row-secondary,
+  .strategy-list > .strategy-item > span,
+  .dashboard-muted,
+  .dashboard-empty,
+  .card-description,
+  .buy-watch-intro,
+  .buy-watch-summary,
+  .activity-note,
+  .ai-daily li,
+  .ai-kpi small
+) {
+  color: var(--dm-copy);
+}
+
+/* Latest AI signal: plain rows on the card surface, like Recent Trades, instead of raised cards. */
+body.dashboard-modern .dashboard-list[data-dashboard-list="position-ai-status"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+body.dashboard-modern .dashboard-list[data-dashboard-list="position-ai-status"] li {
+  gap: 10px;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--dm-line);
+  border-radius: 0;
+  background: none;
+}
+
+body.dashboard-modern .position-ai-status-field dt {
+  color: var(--dm-muted);
+}
+
+body.dashboard-modern .position-ai-status-field dd:not([data-value-tone]) {
+  color: var(--dm-copy);
+}

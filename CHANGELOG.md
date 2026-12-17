@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard (CSS only): running text uses one colour (#cdd6e6) a little whiter than the muted label grey, for the trade details, strategy descriptions, notes, empty states and AI usage hints; small labels keep the muted tone so the order label < text < value stays clear. Current signals for open positions are now plain rows on the card surface, like Recent Trades, instead of raised cards with their own background and border.
 - Dashboard: the trade details and the open positions now show how much money was put into a position (units × entry price, for example €150.00), next to the entry price. Recent Trades shows `Invested: €…` for a buy and for a sell (the cost of the units sold); Open Positions shows `Invested €…` before the entry price. The amount is derived from data the API already returns (no new route, query or migration) and is the order value before fees, the same "Invested Amount" the history page uses. `tests/dashboard.test.js` covers the three places.
 - Dashboard: the buy watch ("How close is each strategy to a buy?") now sits directly below the AI activity and usage card, ahead of Recent system activity and At a glance. Markup order only.
 - Dashboard: the AI activity and usage card now sits directly below Infrastructure (both are system views), ahead of Recent system activity, At a glance and the buy watch. The keyboard focus ring on card headings is now a soft ring around the heading. Markup order and CSS only.
