@@ -1369,4 +1369,16 @@ body.dashboard-modern .brain-lobe-pill {
     grid-column: 5 / -1;
   }
 
+  /* A little larger and higher inside the card: the drawing has empty margin around it. */
+  body.dashboard-modern .agent-brain {
+    margin: -22px -22px 0;
+  }
+
+  body.dashboard-modern .agent-brain-stage {
+    width: 100%;
+  }
+
+  body.dashboard-modern .agent-brain-stage .agent-circuit-art {
+    transform: scale(1.06);
+  }
 }
