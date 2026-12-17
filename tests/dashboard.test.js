@@ -903,31 +903,23 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
 
-test("infrastructure metrics are collapsed below the live backend signal", () => {
+test("infrastructure metrics have their own collapsed block below the Agent Status card", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const statusPanel = html.match(
-    /<article class="dashboard-panel status-panel">([\s\S]*?)<\/article>/
-  );
+  const statusPanel = html.match(/<article class="dashboard-panel status-panel">([\s\S]*?)<\/article>/);
   assert.ok(statusPanel);
-  const backendSignal = statusPanel[1].indexOf("Live backend signal");
-  const infrastructureCard = statusPanel[1].indexOf(
-    '<details class="archive-health-panel">'
-  );
-
-  assert.ok(infrastructureCard > backendSignal);
-  assert.match(
-    statusPanel[1],
-    /<summary class="panel-heading agent-status-monitor">[\s\S]*<p id="archive-health-heading" class="agent-status-title">Infrastructure<\/p>/
-  );
-  assert.doesNotMatch(
-    statusPanel[1].slice(infrastructureCard, statusPanel[1].indexOf("</details>", infrastructureCard)),
-    /Raspberry Pi/
-  );
-  assert.doesNotMatch(
-    statusPanel[1].slice(infrastructureCard, statusPanel[1].indexOf("</details>", infrastructureCard)),
-    /<details[^>]*\bopen(?:\s|>)/
-  );
-  assert.ok(html.indexOf('data-archive-health="model"') < html.indexOf('data-archive-health="server"'));
+  // Not inside the Agent Status card any more.
+  assert.doesNotMatch(statusPanel[1], /archive-health|Infrastructure/);
+  const blockStart = html.indexOf('<details class="dashboard-section dashboard-list-panel dashboard-infra"');
+  assert.ok(blockStart > html.indexOf("</article>", html.indexOf('class="dashboard-panel status-panel"')));
+  assert.ok(blockStart < html.indexOf('aria-label="Recent system activity"'));
+  const block = html.slice(blockStart, html.indexOf("</details>", blockStart));
+  assert.match(block, /<summary class="panel-heading">[\s\S]*<h2 id="infra-heading">Infrastructure<\/h2>/);
+  // Collapsed by default.
+  assert.doesNotMatch(block.slice(0, block.indexOf(">") + 1), /\bopen\b/);
+  assert.ok(block.indexOf('data-archive-health="model"') < block.indexOf('data-archive-health="server"'));
+  for (const field of ["model", "server", "postgresql", "database", "disk-usage", "disk-sizes", "temperature", "cpu-usage", "memory-usage", "database-size", "last-check"]) {
+    assert.equal((html.match(new RegExp(`data-archive-health="${field}"`, "g")) || []).length, 1, field);
+  }
   assert.match(html, /aria-label="Disk usage"/);
   assert.match(html, /class="archive-health-disk-sizes" data-archive-health="disk-sizes"/);
   assert.doesNotMatch(html, />Archive Server<\/h2>|aria-label="Archive server disk usage"/);

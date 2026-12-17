@@ -337,10 +337,6 @@ body.dashboard-modern .agent-status-title {
   color: #8fbaff;
 }
 
-body.dashboard-modern .archive-health-panel {
-  margin-top: 10px;
-}
-
 /* Lists, collapsible panels */
 body.dashboard-modern .dashboard-grid-lists {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
@@ -998,3 +994,168 @@ body.dashboard-modern .agent-brain-stage{
 /* position labels: lighter weight, quieter wires */
 .brain-position-wire{stroke-width:1.6}
 body.dashboard-modern .brain-ring-label{font-weight:600;letter-spacing:5px}
+
+/* Infrastructure: its own collapsed block below Agent Status. Services as status tiles,
+   resources as gauges, platform facts in a quiet row. Colour and layout only. */
+body.dashboard-modern .dashboard-infra {
+  padding: 0;
+}
+
+body.dashboard-modern .dashboard-infra > .panel-heading {
+  padding: 14px 18px;
+  margin: 0;
+}
+
+body.dashboard-modern .dashboard-infra[open] > .panel-heading {
+  margin-bottom: 0;
+}
+
+body.dashboard-modern .infra-body {
+  display: grid;
+  gap: 18px;
+  padding: 4px 18px 18px;
+}
+
+body.dashboard-modern .infra-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--dm-line);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgb(106 166 255 / 9%), rgb(255 255 255 / 2%) 70%);
+}
+
+body.dashboard-modern .infra-facts > div {
+  min-width: 0;
+}
+
+body.dashboard-modern .infra-facts dt,
+body.dashboard-modern .infra-tile dt {
+  color: var(--dm-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern .infra-facts dd {
+  margin: 3px 0 0;
+  color: var(--dm-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+body.dashboard-modern .infra-group {
+  display: grid;
+  gap: 10px;
+}
+
+body.dashboard-modern .infra-group-title {
+  margin: 0;
+  color: #8fbaff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern .infra-tiles {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+body.dashboard-modern .infra-tiles--services {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+body.dashboard-modern .infra-tiles--resources {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+}
+
+body.dashboard-modern .infra-tile {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--dm-line);
+  border-radius: 14px;
+  background: var(--dm-card);
+}
+
+body.dashboard-modern .infra-tile dd {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+body.dashboard-modern .infra-tiles--services dd {
+  justify-items: start;
+}
+
+body.dashboard-modern .infra-value {
+  color: var(--dm-text);
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+body.dashboard-modern .archive-health-disk-sizes {
+  color: var(--dm-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Gauge: a slim rounded bar whose colour follows the data-state set by the dashboard script. */
+body.dashboard-modern .infra-tile meter {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  accent-color: var(--accent);
+  appearance: none;
+  overflow: hidden;
+}
+
+body.dashboard-modern .infra-tile meter::-webkit-meter-bar {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+}
+
+body.dashboard-modern .infra-tile meter::-webkit-meter-optimum-value,
+body.dashboard-modern .infra-tile meter::-webkit-meter-suboptimum-value,
+body.dashboard-modern .infra-tile meter::-webkit-meter-even-less-good-value {
+  border-radius: 999px;
+  background: #5b9cff;
+  transition: width 400ms ease;
+}
+
+body.dashboard-modern .infra-tile meter::-moz-meter-bar {
+  border-radius: 999px;
+  background: #5b9cff;
+}
+
+body.dashboard-modern .infra-tile meter[data-state="normal"]::-webkit-meter-optimum-value { background: #5ad7ac; }
+body.dashboard-modern .infra-tile meter[data-state="warning"]::-webkit-meter-optimum-value { background: #f6bd5b; }
+body.dashboard-modern .infra-tile meter[data-state="critical"]::-webkit-meter-optimum-value { background: #ff737a; }
+body.dashboard-modern .infra-tile meter[data-state="unavailable"]::-webkit-meter-optimum-value { background: #8491a2; }
+body.dashboard-modern .infra-tile meter[data-state="normal"]::-moz-meter-bar { background: #5ad7ac; }
+body.dashboard-modern .infra-tile meter[data-state="warning"]::-moz-meter-bar { background: #f6bd5b; }
+body.dashboard-modern .infra-tile meter[data-state="critical"]::-moz-meter-bar { background: #ff737a; }
+body.dashboard-modern .infra-tile meter[data-state="unavailable"]::-moz-meter-bar { background: #8491a2; }
+
+@media (prefers-reduced-motion: reduce) {
+  body.dashboard-modern .infra-tile meter::-webkit-meter-optimum-value { transition: none; }
+}

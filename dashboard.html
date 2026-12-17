@@ -220,68 +220,84 @@
               <span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
-          <details class="archive-health-panel">
-            <summary class="panel-heading agent-status-monitor">
-              <p id="archive-health-heading" class="agent-status-title">Infrastructure</p>
-            </summary>
-            <dl class="archive-health-metrics">
-              <div>
-                <dt>Model</dt>
-                <dd data-archive-health="model">—</dd>
-              </div>
-              <div>
-                <dt>Server status</dt>
+        </article>
+      </section>
+
+      <details class="dashboard-section dashboard-list-panel dashboard-infra" data-dashboard-infra aria-labelledby="infra-heading">
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">System</p>
+            <h2 id="infra-heading">Infrastructure</h2>
+          </div>
+        </summary>
+        <div class="infra-body">
+          <dl class="infra-facts">
+            <div>
+              <dt>Model</dt>
+              <dd data-archive-health="model">—</dd>
+            </div>
+            <div>
+              <dt>Database size</dt>
+              <dd data-archive-health="database-size">—</dd>
+            </div>
+            <div>
+              <dt>Last health check</dt>
+              <dd data-archive-health="last-check">—</dd>
+            </div>
+          </dl>
+          <section class="infra-group" aria-label="Services">
+            <h3 class="infra-group-title">Services</h3>
+            <dl class="infra-tiles infra-tiles--services">
+              <div class="infra-tile">
+                <dt>Server</dt>
                 <dd><span class="status-pill" data-archive-health="server" data-state="unknown" role="status" aria-live="polite">Checking…</span></dd>
               </div>
-              <div>
-                <dt>PostgreSQL status</dt>
+              <div class="infra-tile">
+                <dt>PostgreSQL</dt>
                 <dd><span class="status-pill" data-archive-health="postgresql" data-state="unknown" role="status" aria-live="polite">Checking…</span></dd>
               </div>
-              <div>
-                <dt>Database status</dt>
+              <div class="infra-tile">
+                <dt>Database</dt>
                 <dd><span class="status-pill" data-archive-health="database" data-state="unknown" role="status" aria-live="polite">Checking…</span></dd>
               </div>
-              <div>
+            </dl>
+          </section>
+          <section class="infra-group" aria-label="Resources">
+            <h3 class="infra-group-title">Resources</h3>
+            <dl class="infra-tiles infra-tiles--resources">
+              <div class="infra-tile">
                 <dt>Disk usage</dt>
                 <dd class="archive-health-disk">
-                  <span data-archive-health="disk-usage">—</span>
-                  <span class="archive-health-disk-sizes" data-archive-health="disk-sizes">—</span>
+                  <span class="infra-value" data-archive-health="disk-usage">—</span>
                   <meter data-archive-health-meter min="0" max="100" value="0" aria-label="Disk usage" hidden></meter>
+                  <span class="archive-health-disk-sizes" data-archive-health="disk-sizes">—</span>
                 </dd>
               </div>
-              <div>
+              <div class="infra-tile">
                 <dt>Temperature</dt>
                 <dd>
-                  <span data-archive-health="temperature">—</span>
+                  <span class="infra-value" data-archive-health="temperature">—</span>
                   <meter data-archive-health-meter="temperature" data-state="unavailable" min="0" max="100" value="0" aria-label="Temperature" hidden></meter>
                 </dd>
               </div>
-              <div>
+              <div class="infra-tile">
                 <dt>CPU usage</dt>
                 <dd>
-                  <span data-archive-health="cpu-usage">—</span>
+                  <span class="infra-value" data-archive-health="cpu-usage">—</span>
                   <meter data-archive-health-meter="cpu-usage" data-state="unavailable" min="0" max="100" value="0" aria-label="CPU usage" hidden></meter>
                 </dd>
               </div>
-              <div>
+              <div class="infra-tile">
                 <dt>Memory usage</dt>
                 <dd>
-                  <span data-archive-health="memory-usage">—</span>
+                  <span class="infra-value" data-archive-health="memory-usage">—</span>
                   <meter data-archive-health-meter="memory-usage" data-state="unavailable" min="0" max="100" value="0" aria-label="Memory usage" hidden></meter>
                 </dd>
               </div>
-              <div>
-                <dt>Database size</dt>
-                <dd data-archive-health="database-size">—</dd>
-              </div>
-              <div>
-                <dt>Last health check</dt>
-                <dd data-archive-health="last-check">—</dd>
-              </div>
             </dl>
-          </details>
-        </article>
-      </section>
+          </section>
+        </div>
+      </details>
 
       <section class="dashboard-section dashboard-activity" aria-label="Recent system activity">
         <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
