@@ -386,7 +386,7 @@ test("a ring shows used slots once its strategy holds positions, and position wi
   assert.equal(dipRing(dipHeld(2)), "25");
   assert.equal(dipRing(dipHeld(8)), "100");
   // Each wire is a straight line that stops short of its own lobe and never touches another one.
-  const centers = [[-126, 266], [-54, 266], [18, 266], [90, 266], [162, 266]]
+  const centers = [[-126, 266], [-54, 266], [10, 266], [90, 266], [170, 266]]
     .map(([deg, dist]) => [500 + dist * Math.cos(deg * Math.PI / 180), 500 + dist * Math.sin(deg * Math.PI / 180)]);
   let checked = 0;
   for (const html of [held(1), held(3), render("ACTIVE").html]) {

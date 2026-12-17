@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent Brain: the Trend Pullback and Squeeze Breakout lobes sit a little higher (angles 162 to 170 and 18 to 10 degrees, about 35 px at the 1000-unit drawing size), which gives the AI Trader lobe at the bottom more room and evens out the spacing. Only the positions change; status handling and animation are untouched.
 - Dashboard (CSS only): the expanded "Show detailed P&L" section (Available Balance, Realized P&L, Open Positions Gain/Loss, Tracked Markets) now matches the rest of the dashboard. The four figures are calm rows (label and info button left, value right) in the same soft surface as the other opened cards; before they were large tiles inside a tile, with their own shadow, and Tracked Markets sat alone on a third row because it lives in a separate list.
 - Paper portfolio: the word SELL in the recent trades list is no longer always red. It is red only when the trade lost money; a profitable or break-even sale is green, like the P&L (the dashboard and the trade history already worked this way). New helper `setSellOutcomeTone` in `js/formatters.js`; `tests/portfolio.test.js` covers a win, a loss and a break-even sale.
 - Trade history: removed the small "All Stored SELL Executions" line above the Trade Statistics heading (markup only; the statistics are unchanged).
