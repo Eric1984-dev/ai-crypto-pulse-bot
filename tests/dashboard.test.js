@@ -1162,13 +1162,13 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
     "dailyPnl",
     "winRate",
     "openPositions",
-    "paperTrades"
+    "unrealizedPnl"
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
   }
   assert.doesNotMatch(
     primaryMetrics[1],
-    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="realizedPnl"|data-dashboard-value="unrealizedPnl"/
+    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="realizedPnl"|data-dashboard-value="paperTrades"/
   );
   assert.doesNotMatch(summarySection[1], /<span class="metric-label">AI Decisions<\/span>/);
   const trackedMarketsRow = summarySection[1].match(
@@ -1182,6 +1182,10 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
   assert.ok(trackedMarketsIndex > detailsStart && trackedMarketsIndex < detailsEnd);
   const availableBalanceIndex = summarySection[1].indexOf('data-dashboard-value="availableBalance"');
   assert.ok(availableBalanceIndex > detailsStart && availableBalanceIndex < detailsEnd);
+  // Paper Trades lives in the collapsed detail section; Open Positions Gain/Loss is on the main row.
+  const paperTradesIndex = summarySection[1].indexOf('data-dashboard-value="paperTrades"');
+  assert.ok(paperTradesIndex > detailsStart && paperTradesIndex < detailsEnd);
+  assert.ok(summarySection[1].indexOf('data-dashboard-value="unrealizedPnl"') < detailsStart);
   assert.equal((summarySection[1].match(/data-dashboard-value="trackedMarkets"/g) || []).length, 1);
 });
 
@@ -1240,7 +1244,7 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Daily P&amp;L", "dailyPnl"],
     ["Win Rate", "winRate"],
     ["Open Positions", "openPositions"],
-    ["Paper Trades", "paperTrades"]
+    ["Open Positions Gain/Loss", "unrealizedPnl"]
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
   }

@@ -113,9 +113,9 @@ Win Rate
 
 Open Positions
 
-Paper Trades
+Open Positions Gain/Loss
 
-Available Balance and the Tracked Markets count must appear inside the initially collapsed detailed P&L section.
+Available Balance, Paper Trades and the Tracked Markets count must appear inside the initially collapsed detailed P&L section.
 
 Do not display an AI Decisions KPI on the dashboard.
 
