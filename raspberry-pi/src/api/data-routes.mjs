@@ -114,6 +114,13 @@ const ANALYTICS_QUERY_SCHEMA = Object.freeze({
     validate: (value) => SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(value)
   })
 });
+const BENCHMARK_QUERY_SCHEMA = Object.freeze({
+  view: Object.freeze({ validate: (value) => value === "benchmark" }),
+  weeks: Object.freeze({
+    validate: (value) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 12,
+    parse: Number
+  })
+});
 const ANALYSIS_BUNDLE_QUERY_SCHEMA = Object.freeze({
   view: Object.freeze({ validate: (value) => value === "analysis-bundle" }),
   period: Object.freeze({
@@ -226,6 +233,8 @@ export function registerDataRoutes(router, repositories, {
         ? TRADE_HISTORY_QUERY_SCHEMA
         : rawView === "ai-history"
           ? AI_HISTORY_QUERY_SCHEMA
+      : rawView === "benchmark"
+        ? BENCHMARK_QUERY_SCHEMA
       : rawView === "analysis-bundle"
         ? ANALYSIS_BUNDLE_QUERY_SCHEMA
       : rawView === "analysis-export-manifest"
@@ -437,6 +446,19 @@ export function registerDataRoutes(router, repositories, {
         { logger, requestId: context.requestId, view: query.view }
       );
       sendJson(context, 200, { data: page });
+      return;
+    }
+    if (query.view === "benchmark") {
+      const benchmark = await readRepository(
+        () => repositories.dashboard.getWeeklyBenchmark({
+          weeks: query.weeks || 4,
+          now: new Date(readClock(now))
+        }),
+        "BENCHMARK_UNAVAILABLE",
+        "Benchmark data is temporarily unavailable.",
+        { logger, requestId: context.requestId, view: query.view }
+      );
+      sendJson(context, 200, { data: benchmark });
       return;
     }
     if (query.view === "analytics-history") {

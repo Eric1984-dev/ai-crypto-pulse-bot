@@ -5,6 +5,7 @@ import {
   readTimestamp
 } from "./postgres-read.mjs";
 import { SYSTEM_PROFILE_ID } from "./paper-trading-repository.mjs";
+import { benchmarkWindows, buildWeeklyBenchmark } from "../services/benchmark-comparison.mjs";
 import {
   buildDashboardAnalytics,
   SUPPORTED_DASHBOARD_ANALYTICS_PERIODS
@@ -76,7 +77,10 @@ const OPEN_POSITIONS_SQL = `
            decision.created_at
     FROM public."AI_Crypto_Bot_AI_Decisions" AS decision
     WHERE decision.symbol = position.symbol
-    ORDER BY decision.created_at DESC, decision.id DESC
+    -- The strategy that opened the position comes first; another strategy's newer
+    -- signal for the same market is only a fallback (e.g. a retired strategy).
+    ORDER BY (decision.strategy_version = position.strategy_version) DESC,
+             decision.created_at DESC, decision.id DESC
     LIMIT 1
   ) AS latest_decision ON TRUE
   WHERE position.portfolio_id = $1::uuid
@@ -1131,6 +1135,50 @@ const EXPORTS = Object.freeze({
   })
 });
 
+const BENCHMARK_SNAPSHOTS_SQL = `
+  SELECT captured_at, portfolio_value, available_balance
+  FROM (
+    SELECT DISTINCT ON (date_trunc('hour', captured_at))
+           captured_at, portfolio_value, available_balance
+    FROM public."AI_Crypto_Bot_Portfolio_Snapshots"
+    WHERE portfolio_id = $1::uuid AND captured_at >= $2::timestamptz AND captured_at <= $3::timestamptz
+    ORDER BY date_trunc('hour', captured_at), captured_at DESC, snapshot_order DESC
+  ) AS hourly
+  UNION ALL
+  SELECT edge.captured_at, edge.portfolio_value, edge.available_balance
+  FROM unnest($4::timestamptz[]) AS boundary(moment)
+  CROSS JOIN LATERAL (
+    SELECT captured_at, portfolio_value, available_balance
+    FROM public."AI_Crypto_Bot_Portfolio_Snapshots"
+    WHERE portfolio_id = $1::uuid AND captured_at <= boundary.moment
+    ORDER BY captured_at DESC, snapshot_order DESC
+    LIMIT 1
+  ) AS edge
+  ORDER BY captured_at ASC
+`;
+
+const BENCHMARK_SELLS_SQL = `
+  SELECT created_at, realized_pnl
+  FROM public."AI_Crypto_Bot_Trades"
+  WHERE portfolio_id = $1::uuid AND side = 'SELL' AND created_at >= $2::timestamptz
+  ORDER BY created_at ASC
+`;
+
+const BENCHMARK_PRICES_SQL = `
+  SELECT boundary.moment AS boundary, candle.symbol, candle.close
+  FROM unnest($1::timestamptz[]) AS boundary(moment)
+  CROSS JOIN LATERAL (
+    SELECT DISTINCT ON (candles.symbol) candles.symbol, candles.close
+    FROM public."AI_Crypto_Bot_Candles" AS candles
+    JOIN public."AI_Crypto_Bot_Watched_Markets" AS market
+      ON market.symbol = candles.symbol AND market.enabled IS TRUE
+    WHERE candles."interval" = '1h'
+      AND candles."timestamp" <= boundary.moment - interval '1 hour'
+      AND candles."timestamp" > boundary.moment - interval '4 hours'
+    ORDER BY candles.symbol, candles."timestamp" DESC
+  ) AS candle
+`;
+
 export class DashboardRepository {
   constructor(pool, { logger = console } = {}) {
     if (!pool || typeof pool.connect !== "function") {
@@ -1439,6 +1487,68 @@ export class DashboardRepository {
         worstTrade: readNullableNumber(statsRow.worst_trade, "worst trade")
       }
     };
+  }
+
+  async getWeeklyBenchmark({ weeks = 4, now = new Date() } = {}) {
+    const windows = benchmarkWindows(now, weeks);
+    const boundaries = [windows[0].start, ...windows.map(({ end }) => end)];
+    const boundaryIso = boundaries.map((moment) => moment.toISOString());
+
+    const portfolioResult = await queryReadOnly(
+      this.pool,
+      PORTFOLIO_SQL,
+      [SYSTEM_PROFILE_ID],
+      { logger: this.logger, operationName: "benchmark_portfolio" }
+    );
+    if (portfolioResult.rows.length !== 1) {
+      throw new RepositoryDataError("benchmark requires exactly one system portfolio");
+    }
+    const portfolioId = portfolioResult.rows[0].id;
+    const [snapshotResult, tradeResult, priceResult] = await Promise.all([
+      queryReadOnly(this.pool, BENCHMARK_SNAPSHOTS_SQL,
+        [portfolioId, boundaryIso[0], boundaryIso[boundaryIso.length - 1], boundaryIso],
+        { logger: this.logger, operationName: "benchmark_snapshots" }),
+      queryReadOnly(this.pool, BENCHMARK_SELLS_SQL, [portfolioId, boundaryIso[0]],
+        { logger: this.logger, operationName: "benchmark_trades" }),
+      queryReadOnly(this.pool, BENCHMARK_PRICES_SQL, [boundaryIso],
+        { logger: this.logger, operationName: "benchmark_prices" })
+    ]);
+
+    const seen = new Set();
+    const snapshots = [];
+    for (const row of snapshotResult.rows) {
+      const capturedAt = new Date(row.captured_at);
+      const key = capturedAt.toISOString();
+      const portfolioValue = Number(row.portfolio_value);
+      const availableBalance = Number(row.available_balance);
+      if (seen.has(key)) {
+        continue;
+      }
+      if (!Number.isFinite(capturedAt.getTime()) || !Number.isFinite(portfolioValue)
+        || !Number.isFinite(availableBalance)) {
+        throw new RepositoryDataError("benchmark snapshot is invalid");
+      }
+      seen.add(key);
+      snapshots.push({ capturedAt, portfolioValue, availableBalance });
+    }
+    snapshots.sort((left, right) => left.capturedAt - right.capturedAt);
+
+    const prices = {};
+    for (const iso of boundaryIso) {
+      prices[iso] = new Map();
+    }
+    for (const row of priceResult.rows) {
+      const price = Number(row.close);
+      const key = new Date(row.boundary).toISOString();
+      if (prices[key] && Number.isFinite(price) && price > 0) {
+        prices[key].set(row.symbol, price);
+      }
+    }
+    const closedTrades = tradeResult.rows.map((row) => ({
+      createdAt: new Date(row.created_at),
+      realizedPnl: Number(row.realized_pnl)
+    }));
+    return buildWeeklyBenchmark({ now, weeks, snapshots, closedTrades, prices });
   }
 
   async getAnalytics({ period = "30d", now = new Date() } = {}) {

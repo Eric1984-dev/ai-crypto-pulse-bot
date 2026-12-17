@@ -22,6 +22,7 @@
     <script src="/js/auth.js" defer></script>
     <script src="/js/formatters.js" defer></script>
     <script src="/js/analytics.js" defer></script>
+    <script src="/js/benchmark.js" defer></script>
   </head>
   <body class="dashboard-modern" data-auth-page="protected">
     <header class="site-header">
@@ -154,6 +155,35 @@
             </div>
           </div>
         </details>
+      </section>
+
+      <section class="dashboard-section" data-benchmark aria-labelledby="analytics-benchmark-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Benchmark</p>
+            <h2 id="analytics-benchmark-heading">Weekly: portfolio versus the market</h2>
+          </div>
+          <label class="analytics-range">
+            <span class="visually-hidden">Number of weeks</span>
+            <select data-benchmark-weeks aria-label="Number of weeks">
+              <option value="4" selected>Last 4 weeks</option>
+              <option value="8">Last 8 weeks</option>
+              <option value="12">Last 12 weeks</option>
+            </select>
+          </label>
+        </div>
+        <article class="dashboard-panel dashboard-list-panel">
+          <p class="dashboard-muted" data-benchmark-summary role="status" aria-live="polite"></p>
+          <div class="history-table-wrap">
+            <table class="history-table analytics-table">
+              <caption class="visually-hidden">Weekly portfolio return compared with market benchmarks</caption>
+              <thead><tr><th scope="col">Week (UTC)</th><th scope="col">Portfolio</th><th scope="col">Invested</th><th scope="col">Market basket</th><th scope="col">BTC</th><th scope="col">Basket × invested</th><th scope="col">Alpha</th><th scope="col">Verdict</th></tr></thead>
+              <tbody data-benchmark-body></tbody>
+            </table>
+          </div>
+          <p class="dashboard-updated" data-benchmark-status role="status" aria-live="polite"></p>
+          <details class="analytics-collapsible"><summary>How this is calculated</summary><ul data-benchmark-notes></ul></details>
+        </article>
       </section>
 
       <section class="dashboard-section" aria-labelledby="analytics-strategy-heading">

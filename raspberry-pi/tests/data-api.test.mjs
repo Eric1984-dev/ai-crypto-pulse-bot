@@ -230,6 +230,9 @@ function createRepositories(pool, logger = { error() {} }, dashboardOverrides = 
           dataQuality: {}
         };
       },
+      async getWeeklyBenchmark({ weeks }) {
+        return { calculationVersion: "benchmark-1.0", weeks, windows: [], summary: {}, notes: [] };
+      },
       async getAnalyticsRunHistory() {
         return { items: [], limit: 50, truncated: false };
       },
@@ -895,6 +898,21 @@ test("analytics failures retain a safe diagnostic linked to the response request
     assert.equal(diagnostic.requestId, body.error.requestId);
     assert.equal(diagnostic.view, "analytics");
     assert.equal(diagnostic.reason, "analytics decisions exceed the bounded query limit");
+  });
+});
+
+test("the benchmark view validates weeks and returns the repository result", async () => {
+  const repositories = createRepositories(createPool(), undefined, {
+    async getWeeklyBenchmark({ weeks }) {
+      return { calculationVersion: "benchmark-1.0", weeks, windows: [], summary: {}, notes: [] };
+    }
+  });
+  await withServer({ dataRepositories: repositories }, async (baseUrl) => {
+    const ok = await fetch(`${baseUrl}/api/v1/dashboard-data?view=benchmark&weeks=8`);
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).data.weeks, 8);
+    const tooMany = await fetch(`${baseUrl}/api/v1/dashboard-data?view=benchmark&weeks=99`);
+    assert.equal(tooMany.status, 400);
   });
 });
 

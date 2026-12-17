@@ -318,7 +318,7 @@ test("analytics tables have accessible captions and scoped column headers", () =
   const html = fs.readFileSync(path.join(__dirname, "..", "analytics.html"), "utf8");
   const tables = [...html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/g)];
 
-  assert.equal(tables.length, 9);
+  assert.equal(tables.length, 10);
   for (const [table] of tables) {
     assert.match(table, /<caption class="visually-hidden">[^<]+<\/caption>/);
     const headers = [...table.matchAll(/<th\b[^>]*>/g)];
