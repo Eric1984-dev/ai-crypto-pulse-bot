@@ -89,24 +89,38 @@ body.dashboard-modern .dashboard-shell > [hidden] {
   display: none;
 }
 
-@media (min-width: 1040px) {
+/* iPad and desktop: Portfolio summary on the left, the Agent Brain beside it.
+   Below that, "At a glance" on the left and the buy watch beside it. */
+@media (min-width: 768px) {
   body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
-    grid-column: 1 / span 7;
-  }
-
-  body.dashboard-modern .dashboard-shell > .dashboard-glance {
-    grid-column: 8 / -1;
-    grid-row: span 1;
+    grid-column: 1 / span 5;
   }
 
   body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
-    grid-column: 1 / span 6;
+    grid-column: 6 / -1;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-glance {
+    grid-column: 1 / span 5;
   }
 
   body.dashboard-modern .dashboard-shell > .crash-watch-panel {
-    grid-column: 7 / -1;
+    grid-column: 6 / -1;
     align-self: stretch;
   }
+}
+
+/* The brain is only about 400 px wide on a tablet: enlarge its text like on a phone. */
+@media (min-width: 768px) and (max-width: 1039px) {
+  body.dashboard-modern .brain-ring-label { font-size: 30px; }
+  body.dashboard-modern .brain-lobe-label { font-size: 20px; }
+  body.dashboard-modern .brain-lobe-pill { font-size: 21px; }
+  body.dashboard-modern .brain-lobe-value { font-size: 46px; }
+  body.dashboard-modern .brain-lobe-age { font-size: 17px; }
+  body.dashboard-modern .brain-cortex .brain-position-label { font-size: 32px; }
+  body.dashboard-modern .brain-cortex .brain-position-pnl { font-size: 27px; }
+  body.dashboard-modern .brain-core-status { font-size: 40px; }
+  body.dashboard-modern .brain-core-caption { font-size: 24px; }
 }
 
 /* Cards */

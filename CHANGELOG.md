@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard layout from 768 px (iPad and desktop): the Agent Status card with the Agent Brain sits beside Portfolio summary (5 of 12 columns for the summary, 7 for the brain); "At a glance" and the buy watch are paired the same way below the activity strip. Phones stay one column. Between 768 and 1039 px the brain text is enlarged like on a phone.
 - Dashboard: the Agent Status card with the Agent Brain now sits directly under the key figures, above the activity strip; "At a glance" moved to below it.
 - AI Trader sizing: positions are about €150 (7.5% of the portfolio, still below the 15% maximum) instead of €100, at most five at a time instead of three, from an €800 own budget (was €400; now `AI_TRADER_RULES.reserveEur`). Entry and exit rules are unchanged.
 - AI Trader decision records: BUY confidence is now the model's own confidence, floored at 70 (the Risk Manager minimum, so the gate behaves as before; the raw value stays in `indicators.modelConfidence`) instead of a constant 100. A model EXIT carries the model's confidence; rule-based exits stay 100. The reason text now says why: plan rank, target, stop, maximum hold, price versus analysed price, spread and the AI thesis for a buy; bid, target or stop and hours held for an exit. The leading code (`AI_TRADER_TRIGGERED` ...) is unchanged.
