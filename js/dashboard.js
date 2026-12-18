@@ -1953,7 +1953,8 @@
 
   // One row per open AI position: current P&L, the plan the engine enforces (stop, target, time limit)
   // and the AI's latest recorded HOLD/EXIT verdict. Rows that need attention come first and show the
-  // AI's note open. Display only: the verdict never sells anything (see docs/AI_TRADER_FLOW.md).
+  // AI's note open. SELLING = a real EXIT proposal the engine is executing; AI WOULD SELL = only the
+  // recorded opinion, which never sells anything (see docs/AI_TRADER_FLOW.md).
   function formatSignedPercent(value) {
     const number = Number(value);
     return Number.isFinite(number) ? `${number > 0 ? "+" : ""}${number.toFixed(2)}%` : "—";
@@ -1997,19 +1998,23 @@
       const targetDistance = plan && price ? (plan.targetPrice / price - 1) * 100 : null;
       const timeLeft = plan ? describeTimeLeft(plan.expiresAt, nowMs) : null;
       const minutesLeft = plan && Date.parse(plan.expiresAt) ? (Date.parse(plan.expiresAt) - nowMs) / 60000 : null;
-      const exitCall = (verdict && verdict.verdict === "EXIT") || (plan && plan.exitRequested === true);
+      // A real EXIT proposal is being executed by the engine; a shadow EXIT verdict is only an opinion.
+      const selling = Boolean(plan && plan.exitRequested === true);
+      const wouldSell = !selling && Boolean(verdict && verdict.verdict === "EXIT");
+      const exitCall = selling || wouldSell;
       const nearStop = stopDistance !== null && stopDistance > -1.5;
       const nearTime = minutesLeft !== null && minutesLeft <= 120;
-      return { position, verdict, plan, metrics, price, entry, stopDistance, targetDistance, timeLeft, exitCall,
+      return { position, verdict, plan, metrics, price, entry, stopDistance, targetDistance, timeLeft, selling, wouldSell, exitCall,
         attention: exitCall || nearStop || nearTime };
-    }).sort((left, right) => Number(right.exitCall) - Number(left.exitCall)
+    }).sort((left, right) => Number(right.selling) - Number(left.selling)
+      || Number(right.exitCall) - Number(left.exitCall)
       || Number(right.attention) - Number(left.attention)
       || (right.stopDistance ?? -Infinity) - (left.stopDistance ?? -Infinity));
     for (const item of rows) {
       const { position, verdict, plan, metrics } = item;
       const row = documentRef.createElement("li");
       row.className = "ai-position";
-      row.dataset.verdict = item.exitCall ? "exit" : verdict ? verdict.verdict.toLowerCase() : "none";
+      row.dataset.verdict = item.selling ? "selling" : item.wouldSell ? "exit" : verdict ? verdict.verdict.toLowerCase() : "none";
       row.dataset.attention = item.attention ? "true" : "false";
       const head = documentRef.createElement("div");
       head.className = "ai-position-head";
@@ -2025,7 +2030,7 @@
       }
       const badge = documentRef.createElement("span");
       badge.className = "ai-position-verdict";
-      badge.textContent = item.exitCall ? "EXIT" : verdict ? verdict.verdict : "NO REVIEW YET";
+      badge.textContent = item.selling ? "SELLING" : item.wouldSell ? "AI WOULD SELL · NOT EXECUTED" : verdict ? verdict.verdict : "NO REVIEW YET";
       head.append(name, pnl, badge);
       const facts = documentRef.createElement("p");
       facts.className = "ai-position-facts";

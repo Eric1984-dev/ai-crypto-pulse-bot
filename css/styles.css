@@ -2195,8 +2195,13 @@ a:focus-visible {
 }
 
 .ai-position[data-verdict="exit"] {
-  border-color: rgb(255 100 120 / 35%);
-  background: rgb(255 100 120 / 8%);
+  border-color: rgb(242 193 78 / 45%);
+  background: rgb(242 193 78 / 8%);
+}
+
+.ai-position[data-verdict="selling"] {
+  border-color: rgb(255 100 120 / 55%);
+  background: rgb(255 100 120 / 12%);
 }
 
 .ai-position-head {
@@ -2234,9 +2239,9 @@ a:focus-visible {
   background: rgb(242 193 78 / 8%);
 }
 
-.ai-position[data-attention="true"][data-verdict="exit"] {
-  border-color: rgb(255 100 120 / 35%);
-  background: rgb(255 100 120 / 8%);
+.ai-position[data-attention="true"][data-verdict="selling"] {
+  border-color: rgb(255 100 120 / 55%);
+  background: rgb(255 100 120 / 12%);
 }
 
 .ai-position-note summary {

@@ -2373,10 +2373,23 @@ test("the AI panel lists each open AI position with plan facts and the AI's verd
   assert.match(tao.children[0].children[2].textContent, /NO REVIEW YET/);
   assert.match(tao.children[1].textContent, /30 min left/);
 
+  // A shadow EXIT is only an opinion: labelled as not executed.
   const exitStatus = { ...status, positionVerdicts: [{ symbol: "UNI-EUR", verdict: "EXIT", reason: "Done.", reviewedAt: new Date(nowMs).toISOString() }] };
   dashboard.renderAiTraderPositions(documentRef, exitStatus, positions, nowMs);
   assert.equal(list.children[0].children[0].children[0].textContent, "UNI-EUR", "an EXIT verdict comes first");
-  assert.equal(list.children[0].children[0].children[2].textContent, "EXIT");
+  assert.equal(list.children[0].children[0].children[2].textContent, "AI WOULD SELL · NOT EXECUTED");
+  assert.equal(list.children[0].dataset.verdict, "exit");
+
+  // A real EXIT proposal that the engine is executing is labelled SELLING and goes before a shadow EXIT.
+  const sellingStatus = {
+    ...exitStatus,
+    positionPlans: status.positionPlans.map((plan) => plan.symbol === "TAO-EUR" ? { ...plan, exitRequested: true } : plan)
+  };
+  dashboard.renderAiTraderPositions(documentRef, sellingStatus, positions, nowMs);
+  assert.equal(list.children[0].children[0].children[0].textContent, "TAO-EUR");
+  assert.equal(list.children[0].children[0].children[2].textContent, "SELLING");
+  assert.equal(list.children[0].dataset.verdict, "selling");
+  assert.equal(list.children[1].children[0].children[2].textContent, "AI WOULD SELL · NOT EXECUTED");
 
   dashboard.renderAiTraderPositions(documentRef, status, { items: [] }, nowMs);
   assert.equal(section.hidden, true);
