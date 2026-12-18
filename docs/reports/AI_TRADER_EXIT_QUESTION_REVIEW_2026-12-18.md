@@ -119,3 +119,36 @@ sale needs new code: a partial-sell trade path and the `PARTIAL_PROFIT_TAKE` exi
 (removed with the retired strategies, see CHANGELOG), so a migration plus tests.
 
 Re-test on a larger sample before building: same variants, together with the shadow EXIT verdicts check above.
+
+## Plan for the re-check: are the AI's exit calls better than the real exit rules?
+
+Goal of the operator (2026-12-18): a few euros of steady paper profit per day, not big returns. The experiment push stays on and data is collected. Re-check after a few days.
+
+### Baseline on 2026-12-18 (about 22:00 local, 36 hours after the first AI trade)
+
+Realized 45.43 EUR over 16 closed AI Trader trades (10 wins, 6 losses); about +24 EUR unrealized on 8 open positions. Sells by exit type, found through the reason text of the SELL decision in `AI_Crypto_Bot_AI_Decisions` (join `AI_Crypto_Bot_Trades.ai_decision_id`):
+
+| Exit type (reason prefix) | Trades | Net EUR | Remark |
+| --- | --- | --- | --- |
+| `AI_TRADER_TARGET_REACHED` | 6 | +54.40 | all wins; the target was set by the AI at entry |
+| `AI_TRADER_STOP_REACHED` | 8 | -4.86 | 5 losses, 3 wins (stops that the AI had raised above entry) |
+| `AI_TRADER_MODEL_EXIT` (the AI asked to sell) | 2 | -4.11 | XRP -3.85 and PEPE -0.26; both cut a losing or stalled trade |
+
+All 26 entries so far are experiment picks (confidence 60-62); without the push the AI bought nothing in its first 11 reviews.
+
+### What to compare
+
+1. **Shadow EXIT verdicts versus the real result.** Source: `SHADOW` items in `AI_Crypto_Bot_AI_Trader_Runs.actions` (`symbol`, `status` HOLD or EXIT, `price`, `pnlPct`, `detail`; recorded since 2026-12-18 11:22). Per EXIT verdict: net result if sold at that price (the verdict's `pnlPct` is before fees, so subtract the 0.35% selling cost) against the net result the trade really got. Count good exits (saved a loss or a fall) and bad exits (sold before a further rise).
+2. **HOLD verdicts on trades that ended at the stop.** Did the AI say HOLD all the way down to a stop loss, and would an earlier EXIT have saved money after costs?
+3. **Real EXIT actions versus leaving the trade to target, stop and time limit.** Replay the candles after the call (as done in the earlier tests) and compare.
+4. **Plan quality.** Target hits versus time-outs; stops raised by ADJUST (37 accepted, 9 rejected as `STOP_NOT_TIGHTER` so far) and what they saved or cost.
+5. **Consistency.** How often a verdict flips between reviews (PEPE went EXIT then HOLD within an hour on 2026-12-18).
+6. **Entry origin.** Experiment picks versus any AI choice (the dashboard shows the origin).
+
+### Suggested rule for making the AI's exit real
+
+Only consider turning a shadow EXIT into a real exit when all of this holds: at least 30 EXIT verdicts over at least two different market phases; selling at the first EXIT verdict beats the actual outcome on those trades by more than the 0.35% selling cost; bad exits (sold before a further rise) are clearly fewer than good ones; verdicts are stable (few flips). Otherwise keep the AI's exit calls as advice and keep the current exit rules (AI-set target, stop and time limit, the AI's own EXIT action, the 8% safety stop).
+
+### Reminder
+
+Earlier replays on the first 21 trades found no stop or partial-sale rule that beat the current behaviour. Do not change exit rules before the larger sample above supports it.
