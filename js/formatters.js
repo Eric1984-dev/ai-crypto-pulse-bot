@@ -344,14 +344,27 @@
       const actualPrice = numericValue(trade.price);
       const diff = quantity !== null && exitPrice !== null && actualPrice !== null
         ? finiteAmount((exitPrice - actualPrice) * quantity) : null;
-      let text = `AI would have sold ${when} at ${formatSignedPercent(exitPnl)}`;
-      if (metrics) {
-        text += ` · actual ${formatSignedPercent(metrics.realizedPnlPercent)}`;
+      // The AI's percentage is the price move versus entry (before fees); the realized P&L is after fees.
+      const signalPrice = exitPrice === null ? "" : ` at ${formatPrice(exitPrice)}`;
+      const afterFees = metrics ? ` (${formatSignedPercent(metrics.realizedPnlPercent)} after fees)` : "";
+      const minutes = shadow.exitAt && trade.created_at
+        ? Math.round((new Date(trade.created_at) - new Date(shadow.exitAt)) / 60000) : null;
+      if (trade.execution_reason === "AI_DECISION" && minutes !== null && minutes >= 0 && minutes <= 20) {
+        // The AI's own EXIT call: the engine executes it at its next check.
+        const gain = diff === null ? null : -diff;
+        let own = `AI's own exit: signalled ${when}${signalPrice} (${formatSignedPercent(exitPnl)} before fees), sold ${minutes} min later at ${formatPrice(actualPrice)}${afterFees}`;
+        if (gain !== null) {
+          own += gain >= 0
+            ? ` · ${formatCurrency(gain)} better than the signal price`
+            : ` · ${formatCurrency(-gain)} worse than the signal price`;
+        }
+        return { text: own, tone: gain === null || gain === 0 ? "neutral" : gain > 0 ? "positive" : "negative" };
       }
+      let text = `AI would have sold ${when}${signalPrice} (${formatSignedPercent(exitPnl)} before fees) · actual sale ${formatPrice(actualPrice)}${afterFees}`;
       if (diff !== null) {
         text += diff >= 0
-          ? ` · AI exit ${formatSignedCurrency(diff)} better`
-          : ` · AI exit ${formatSignedCurrency(-diff)} worse`;
+          ? ` · AI price ${formatCurrency(diff)} better`
+          : ` · AI price ${formatCurrency(-diff)} worse`;
       }
       return { text, tone: diff === null || diff === 0 ? "neutral" : diff > 0 ? "positive" : "negative" };
     }

@@ -6,6 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 require("./helpers/runtime-api.js");
 const history = require("../js/history.js");
+const formatters = require("../js/formatters.js");
 const rootDirectory = path.resolve(__dirname, "..");
 
 function createTradeRow(overrides = {}) {
@@ -324,6 +325,18 @@ test("trade history badges AI Trader entries as AI choice or experiment pick", (
   assert.equal(badge(rows.children[2]), undefined);
 });
 
+test("a shadow exit that the engine executed is shown as the AI's own exit with the delay", () => {
+  const note = formatters.describeShadowExit({
+    side: "SELL", price: "0.702445851", quantity: "211.3086159", fees: "0.371082", realized_pnl: "-3.852896",
+    created_at: "2026-12-18T13:22:17.826Z", execution_reason: "AI_DECISION",
+    shadow_exit: { reviews: 11, exitVotes: 1, lastVerdict: "EXIT", exitAt: "2026-12-18T13:17:44.340Z", exitPrice: 0.7013, exitPnlPct: -2.45 }
+  });
+  assert.match(note.text, /own exit: signalled .* sold 5 min later/);
+  assert.match(note.text, /better than the signal price/);
+  assert.doesNotMatch(note.text, /\+€/);
+  assert.equal(note.tone, "positive");
+});
+
 test("trade history shows the AI shadow exit in both directions", () => {
   const rows = { children: [], replaceChildren() { this.children = []; }, append(row) { this.children.push(row); } };
   const documentRef = {
@@ -358,7 +371,7 @@ test("trade history shows the AI shadow exit in both directions", () => {
   }, documentRef);
   const note = (row) => row.children[2].children.find((child) => child.className === "ai-verdict-note");
   assert.equal(note(rows.children[0]).dataset.verdictTone, "positive");
-  assert.match(note(rows.children[0]).textContent, /AI would have sold .* at -5/);
+  assert.match(note(rows.children[0]).textContent, /AI would have sold .* \(-5\.00% before fees\)/);
   assert.match(note(rows.children[0]).textContent, /better/);
   assert.equal(note(rows.children[1]).dataset.verdictTone, "negative");
   assert.match(note(rows.children[1]).textContent, /worse/);
