@@ -548,6 +548,42 @@ test("the service honours a lower dashboard call limit and reports usage, histor
   assert.equal(fixture.calls(), 0);
 });
 
+test("the status carries the newest HOLD/EXIT verdict per position for display and keeps shadow items out of recentRuns", async () => {
+  const at = (minutes) => new Date(NOW.getTime() - minutes * 60_000);
+  const runs = [
+    { started_at: at(5), status: "COMPLETED", actions: [
+      { type: "SHADOW", symbol: "ALGO-EUR", status: "HOLD", detail: "newest ALGO", pnlPct: -2.1 },
+      { type: "SHADOW", symbol: "PEPE-EUR", status: "EXIT", detail: "stale", pnlPct: -1.5 },
+      { type: "SHADOW", symbol: "BAD-EUR", status: "MAYBE", detail: "ignored" }
+    ] },
+    { started_at: at(20), status: "FAILED", actions: [{ type: "SHADOW", symbol: "TAO-EUR", status: "HOLD", detail: "failed run" }] },
+    { started_at: at(35), status: "COMPLETED", actions: [
+      { type: "SHADOW", symbol: "ALGO-EUR", status: "EXIT", detail: "older ALGO", pnlPct: 0 },
+      { type: "SHADOW", symbol: "ONDO-EUR", status: "HOLD", detail: "older ONDO", pnlPct: 0.4 }
+    ] }
+  ];
+  const service = createAiTraderService({
+    config: CONFIG, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    providerFactory: () => ({ name: "fake", model: "m", complete: async () => { throw new Error("must not be called"); } }),
+    market: { readQuotes: async () => [], readCandles: async () => new Map(), readOpenPositions: async () => [] },
+    paper: {
+      readStrategySwitches: async () => [], readAgentStatus: async () => ({ status: "ACTIVE" }),
+      readEmergencyStatus: async () => "NORMAL", readAiTraderRuns: async () => runs,
+      readAiTraderUsage: async () => idle, readAiTraderSignals: async () => [],
+      readAiTraderSettings: async () => null, readAiTraderDailyUsage: async () => []
+    }
+  });
+  const status = await service.readStatus();
+  assert.deepEqual(status.positionVerdicts.map((item) => [item.symbol, item.verdict, item.reason]), [
+    ["ALGO-EUR", "HOLD", "newest ALGO"],
+    ["PEPE-EUR", "EXIT", "stale"],
+    ["ONDO-EUR", "HOLD", "older ONDO"]
+  ]);
+  assert.equal(status.positionVerdicts[0].reviewedAt, at(5).toISOString());
+  assert.equal(status.positionVerdicts[0].pnlPct, -2.1);
+  assert.ok(status.recentRuns.every((run) => run.actions.every((action) => action.type !== "SHADOW")));
+});
+
 test("the status reports the subscription usage measured at the last request", async () => {
   const nowMs = NOW.getTime();
   const plan = { fiveHour: { utilization: 0.44, resetsAtMs: nowMs + 3600_000 }, sevenDay: { utilization: 0.6, resetsAtMs: nowMs - 1000 } };

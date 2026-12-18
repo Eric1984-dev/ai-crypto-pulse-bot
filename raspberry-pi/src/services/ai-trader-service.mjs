@@ -420,6 +420,29 @@ export function createAiTraderService({
       }))
     });
     const lastRun = runs[0] ? compact(runs[0]) : null;
+    // Display only: the newest recorded HOLD/EXIT verdict per position out of the recent runs
+    // (runs are newest first). Nothing here is read by the engine, the Risk Manager or the executor.
+    const positionVerdicts = [];
+    const verdictSeen = new Set();
+    for (const run of runs) {
+      if (run.status !== "COMPLETED") {
+        continue;
+      }
+      for (const action of Array.isArray(run.actions) ? run.actions : []) {
+        if (action?.type !== "SHADOW" || typeof action.symbol !== "string" || verdictSeen.has(action.symbol)
+          || !["HOLD", "EXIT"].includes(action.status)) {
+          continue;
+        }
+        verdictSeen.add(action.symbol);
+        positionVerdicts.push({
+          symbol: action.symbol.slice(0, 20),
+          verdict: action.status,
+          reason: typeof action.detail === "string" ? action.detail.slice(0, 160) : null,
+          pnlPct: Number.isFinite(action.pnlPct) ? action.pnlPct : null,
+          reviewedAt: new Date(run.started_at).toISOString()
+        });
+      }
+    }
     return Object.freeze({
       ...describeAiTraderConfig(config),
       maxCallsPerDay: settings.maxCallsPerDay,
@@ -441,7 +464,8 @@ export function createAiTraderService({
       today: usage,
       lastRun,
       nextReviewMinutes: runs[0]?.next_review_minutes ?? null,
-      recentRuns: runs.map(compact)
+      recentRuns: runs.map(compact),
+      positionVerdicts
     });
   }
 

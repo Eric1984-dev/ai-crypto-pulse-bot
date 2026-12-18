@@ -313,12 +313,16 @@
           <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
           <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 5 hours</span><strong data-ai-kpi="plan5">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 5-hour window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan5"><span></span></div><small data-ai-kpi-note="plan5"></small></li>
           <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 7 days</span><strong data-ai-kpi="plan7">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 7-day window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan7"><span></span></div><small data-ai-kpi-note="plan7"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Cost today</span><strong data-ai-kpi="cost">—</strong><small data-ai-kpi-note="cost"></small></li>
           <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
           <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
         </ul>
         <p class="dashboard-muted" data-ai-panel-view></p>
         <p class="dashboard-muted" data-ai-panel-analysis></p>
+        <section class="ai-positions" aria-labelledby="ai-positions-heading" data-ai-positions hidden>
+          <h3 id="ai-positions-heading" class="ai-positions-title">Open AI positions: the AI's latest verdict</h3>
+          <ul class="ai-position-list" data-ai-position-list></ul>
+          <p class="dashboard-muted" data-ai-positions-note>Only the AI's opinion at its last review; it sells nothing by itself. A sale follows the target, the stop, the holding time or an EXIT proposal.</p>
+        </section>
         <details class="buy-watch-detail">
           <summary>Last 7 days</summary>
           <ol class="ai-daily" data-ai-daily></ol>

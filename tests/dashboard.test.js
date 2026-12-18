@@ -2326,7 +2326,43 @@ test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
   assert.deepEqual(telemetry.strategies.ai, { progress: 0, pill: "INACTIVE", inactive: true });
 });
 
-test("the AI panel shows requests and tokens against their limits, cost, timing and 7-day history", () => {
+test("the AI panel lists each open AI position with the AI's latest verdict and stays hidden without positions", () => {
+  const documentRef = createAiWatchDocument();
+  const section = documentRef.querySelector("[data-ai-positions]");
+  const list = documentRef.querySelector("[data-ai-position-list]");
+  const status = {
+    enabled: true,
+    positionVerdicts: [
+      { symbol: "ALGO-EUR", verdict: "HOLD", reason: "Down 2.5% but above stop.", pnlPct: -2.49, reviewedAt: new Date(Date.now() - 10 * 60000).toISOString() }
+    ]
+  };
+  const positions = { items: [
+    { symbol: "ALGO-EUR", opened_by_strategy_version: "4.0.0-ai-trader", amount: "100", entry_price: "1", current_market_price: "0.98" },
+    { symbol: "TAO-EUR", opened_by_strategy_version: "4.0.0-ai-trader", amount: "1", entry_price: "100", current_market_price: "101" },
+    { symbol: "BTC-EUR", opened_by_strategy_version: "3.6.0-squeeze-breakout", amount: "1", entry_price: "1", current_market_price: "1" }
+  ] };
+  dashboard.renderAiTraderPositions(documentRef, status, positions);
+  assert.equal(section.hidden, false);
+  assert.equal(list.children.length, 2, "only AI Trader positions are listed");
+  const [algo, tao] = list.children;
+  assert.equal(algo.dataset.verdict, "hold");
+  assert.match(algo.children[0].children[0].textContent, /ALGO-EUR/);
+  assert.match(algo.children[0].children[2].textContent, /HOLD/);
+  assert.match(algo.children[1].textContent, /Down 2\.5% but above stop\./);
+  assert.match(algo.children[1].textContent, /10 min ago/);
+  assert.equal(tao.dataset.verdict, "none");
+  assert.match(tao.children[0].children[2].textContent, /NO REVIEW YET/);
+
+  dashboard.renderAiTraderPositions(documentRef, status, { items: [] });
+  assert.equal(section.hidden, true);
+  assert.equal(list.children.length, 0);
+  dashboard.renderAiTraderPositions(documentRef, { unavailable: true }, positions);
+  assert.equal(section.hidden, true);
+  dashboard.renderAiTraderPositions(documentRef, { enabled: false }, positions);
+  assert.equal(section.hidden, true);
+});
+
+test("the AI panel shows requests and tokens against their limits, timing and 7-day history, without cost", () => {
   const documentRef = createAiWatchDocument();
   const base = {
     enabled: true, provider: "claude-cli", model: "claude-sonnet-5-5", maxCallsPerDay: 12, maxTokensPerDay: 1500000,
@@ -2343,8 +2379,8 @@ test("the AI panel shows requests and tokens against their limits, cost, timing 
   assert.equal(text('[data-ai-kpi="tokens"]'), "210.0k / 1500.0k");
   assert.equal(documentRef.nodes.get('[data-ai-meter="calls"]').dataset.level, "high");
   assert.equal(documentRef.nodes.get('[data-ai-meter="tokens"]').dataset.level, "ok");
-  assert.match(text('[data-ai-kpi="cost"]'), /0\.80/);
-  assert.match(text('[data-ai-kpi-note="cost"]'), /not a charge/);
+  assert.equal(documentRef.nodes.has('[data-ai-kpi="cost"]'), false);
+  assert.doesNotMatch(documentRef.nodes.get("[data-ai-daily]").children[0].textContent, /\$/);
   assert.match(text('[data-ai-kpi="last"]'), /5 min ago/);
   assert.match(text('[data-ai-kpi="next"]'), /~\d+ min/);
   assert.match(text("[data-ai-panel-view]"), /Quiet\./);

@@ -51,7 +51,7 @@ the limits in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 
 ## Shadow verdicts (record only)
 
-At every review the model also returns `positions`: one HOLD or EXIT verdict with a short reason for each open position. The validator stores them as `SHADOW` items in the run's `actions` (symbol, verdict, price, P&L % versus entry) and never turns them into signals, so they cannot sell anything. The brief includes a market-breadth line. The dashboard shows per trade what the AI would have done next to what happened. No schema change.
+At every review the model also returns `positions`: one HOLD or EXIT verdict with a short reason for each open position. The validator stores them as `SHADOW` items in the run's `actions` (symbol, verdict, price, P&L % versus entry) and never turns them into signals, so they cannot sell anything. The brief includes a market-breadth line. The dashboard shows per trade what the AI would have done next to what happened. No schema change. The AI Trader panel also lists every open AI position with its latest verdict and reason (`positionVerdicts` in the status, read only, newest verdict per position out of the last eight runs).
 
 ## Who may do what
 

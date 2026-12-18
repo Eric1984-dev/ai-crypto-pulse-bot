@@ -504,6 +504,7 @@
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
+    renderAiTraderPositions(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
       documentRef,
@@ -1799,7 +1800,7 @@
       [data.enabled === true, `Configured on the Raspberry Pi (${data.provider || "off"}${data.model ? ", " + data.model : ""})`],
       [known ? run !== null && run.status === "COMPLETED" : null,
         run ? `Last model call ${describeAge(run.startedAt)}: ${run.status}${run.errorCode ? " (" + run.errorCode + ")" : ""}` : "No model call yet"],
-      [known ? maxCalls > calls : null, `Calls today: ${calls} of ${maxCalls || "?"}; tokens today: ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))}${Number(today.costUsd) > 0 ? "; cost about $" + Number(today.costUsd).toFixed(3) : ""}`],
+      [known ? maxCalls > calls : null, `Calls today: ${calls} of ${maxCalls || "?"}; tokens today: ${formatTokens((Number(today.inputTokens) || 0) + (Number(today.outputTokens) || 0))}`],
       [known ? held < 10 : null, `A free AI position: ${held} of 10 in use`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "ai",
@@ -1925,11 +1926,6 @@
         set("[data-ai-panel-summary]", `Paused: your subscription is at least ${data.planStopPercent}% used, so the AI asks nothing until the window resets.`);
       }
     }
-    const cost = Number(today.costUsd) || 0;
-    set('[data-ai-kpi="cost"]', known ? (cost > 0 ? `≈ $${cost.toFixed(2)}` : "—") : "—");
-    set('[data-ai-kpi-note="cost"]', data.provider === "claude-cli"
-      ? "list-price equivalent; it counts against your plan limits, not a charge"
-      : cost > 0 ? "estimate from the provider's token counts" : "set token prices in .env to see a cost");
     const run = data.lastRun && typeof data.lastRun === "object" ? data.lastRun : null;
     set('[data-ai-kpi="last"]', run ? describeAge(run.startedAt) : "—");
     set('[data-ai-kpi-note="last"]', run ? `${run.status}${run.errorCode ? " · " + run.errorCode : ""}${run.latencyMs ? " · " + Math.round(run.latencyMs / 1000) + " s" : ""}` : "no request yet");
@@ -1949,9 +1945,60 @@
       list.replaceChildren();
       for (const day of Array.isArray(data.daily) ? data.daily : []) {
         const item = documentRef.createElement("li");
-        item.textContent = `${day.day} · ${day.calls} requests · ${formatTokens(day.tokens)} tokens${day.costUsd > 0 ? " · ≈ $" + Number(day.costUsd).toFixed(2) : ""}`;
+        item.textContent = `${day.day} · ${day.calls} requests · ${formatTokens(day.tokens)} tokens`;
         list.append(item);
       }
+    }
+  }
+
+  // One row per open AI position with the AI's latest recorded HOLD/EXIT verdict and its reason.
+  // Display only: the verdict never sells anything (see the shadow mode in docs/AI_TRADER_FLOW.md).
+  function renderAiTraderPositions(documentRef, status, openPositions) {
+    const section = documentRef.querySelector("[data-ai-positions]");
+    const list = documentRef.querySelector("[data-ai-position-list]");
+    if (!section || !list) {
+      return;
+    }
+    const data = status && typeof status === "object" ? status : {};
+    const held = (Array.isArray(openPositions?.items) ? openPositions.items : [])
+      .filter((item) => String(item.opened_by_strategy_version || item.strategy_version || "").endsWith("-ai-trader"));
+    list.replaceChildren();
+    section.hidden = held.length === 0 || data.unavailable === true || data.enabled !== true;
+    if (section.hidden) {
+      return;
+    }
+    const verdicts = new Map((Array.isArray(data.positionVerdicts) ? data.positionVerdicts : [])
+      .filter((item) => item && typeof item.symbol === "string")
+      .map((item) => [item.symbol, item]));
+    for (const position of held) {
+      const verdict = verdicts.get(position.symbol) || null;
+      const metrics = formatters.getOpenPositionMetrics(position);
+      const row = documentRef.createElement("li");
+      row.className = "ai-position";
+      row.dataset.verdict = verdict ? verdict.verdict.toLowerCase() : "none";
+      const head = documentRef.createElement("div");
+      head.className = "ai-position-head";
+      const name = documentRef.createElement("strong");
+      name.textContent = position.symbol || "—";
+      const pnl = documentRef.createElement("span");
+      pnl.className = "ai-position-pnl";
+      if (metrics) {
+        pnl.dataset.tone = metrics.unrealizedPnl > 0 ? "positive" : metrics.unrealizedPnl < 0 ? "negative" : "neutral";
+        pnl.textContent = `${formatPercent(metrics.unrealizedPnlPercent)} · ${formatCurrency(metrics.unrealizedPnl)}`;
+      } else {
+        pnl.textContent = "—";
+      }
+      const badge = documentRef.createElement("span");
+      badge.className = "ai-position-verdict";
+      badge.textContent = verdict ? verdict.verdict : "NO REVIEW YET";
+      head.append(name, pnl, badge);
+      const reason = documentRef.createElement("p");
+      reason.className = "ai-position-reason";
+      reason.textContent = verdict
+        ? `${verdict.reason || "No reason given."} (${describeAge(verdict.reviewedAt)}${Number.isFinite(verdict.pnlPct) ? ", at " + formatPercent(verdict.pnlPct) : ""})`
+        : "The AI has not reviewed this position since verdicts were recorded.";
+      row.append(head, reason);
+      list.append(row);
     }
   }
 
@@ -2911,6 +2958,7 @@
     renderSqueezeBreakoutWatch,
     renderAiTraderWatch,
     renderAiTraderPanel,
+    renderAiTraderPositions,
     applyStrategySwitches,
     requestAgentStatus,
     requestArchiveHealth,
