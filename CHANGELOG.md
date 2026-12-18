@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dashboard: the database size is shown again in the Raspberry Pi bar at the top ("Database: 2.3 GB"), under the boot and service start times. It uses the same `databaseSize` health value as the Infrastructure block. Display only.
+
 - Dashboard: the Win Rate is rounded to one decimal (for example 57.1%). On mobile (under 768 px) the Paper Trades count is also shown as a card next to Realized P&L; on wider screens it stays in the collapsed detailed P&L section. Display only.
 
 - AI Trader: the daily request limit that can be set in Settings now goes up to 200 (was 100). Migration `raspberry-pi/migrations/phase-8.34-ai-trader-call-limit.sql` replaces the CHECK constraint on `AI_Crypto_Bot_AI_Trader_Settings`; the API bound and the form follow. The operator set it to 150: one request costs about 16k tokens (mostly the CLI's fixed overhead), so 150 requests are about 2.4M tokens a day, which fits the Pi's `AI_TRADER_MAX_TOKENS_PER_DAY` of 3,000,000. The plan-usage guard (pause at 90%) is unchanged.

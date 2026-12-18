@@ -379,6 +379,10 @@
         ? databaseSize
         : "—";
     }
+    const piDatabaseSizeElement = documentRef.querySelector("[data-dashboard-pi-database-size]");
+    if (piDatabaseSizeElement) {
+      piDatabaseSizeElement.textContent = `Database: ${databaseSize && databaseSize.length <= 64 ? databaseSize : "—"}`;
+    }
 
     const lastCheckElement = documentRef.querySelector("[data-archive-health=\"last-check\"]");
     const lastCheck = health && typeof health.lastHealthCheck === "string"
