@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Configuration Change / daily AI request limit 100 to 150 (migration 8.34)
+
+### Description
+
+At the operator's explicit request (production migration and Pi changes authorised by the operator) the daily AI Trader request limit was raised from 100 to 150. The old CHECK constraint capped the setting at 100, so `raspberry-pi/migrations/phase-8.34-ai-trader-call-limit.sql` was applied at 21:5x CET as the schema owner (`sudo -u postgres psql`, one transaction): `AI_Crypto_Bot_AI_Trader_Settings_values_valid` now allows `max_calls_per_day` 1 to 200, verified with `pg_get_constraintdef`; no data touched. The Pi was pulled to `938d91e` and `cryptopulse-runtime.service` restarted at 21:53 (between two reviews, 0 errors). A new settings row was then appended (150 calls, 30 min scan, 15 min review, `changed_by` operator-request); the other two values are unchanged. The review at 21:58 completed normally. Token check: one request costs about 16k tokens, so 150 requests are about 2.4M tokens a day, below the Pi's `AI_TRADER_MAX_TOKENS_PER_DAY` of 3,000,000 (not changed); the 90% plan-usage pause is unchanged. The limit only prevents gaps: the review rhythm (every 15 minutes with an open position) is unchanged. Rollback: append a settings row with 100 calls; the constraint can stay.
+
+---
+
+### Date
+
+2026-12-18
+
+### Event Type
+
 Deployment / AI Trader panel plan facts (Pi status read-only extension)
 
 ### Description
