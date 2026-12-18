@@ -1102,7 +1102,8 @@ test("dashboard KPI information is accessible, English-only, and covers all port
     ["open-positions", "Open Positions"],
     ["available-balance", "Available Balance"],
     ["paper-trades", "Paper Trades"],
-    ["tracked-markets", "Tracked Markets"]
+    ["tracked-markets", "Tracked Markets"],
+    ["paper-trades-mobile", "Paper Trades"]
   ];
 
   assert.match(html, /<html lang="en"/);
@@ -1169,7 +1170,12 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
   }
   assert.doesNotMatch(
     primaryMetrics[1],
-    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"|data-dashboard-value="paperTrades"/
+    /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"/
+  );
+  // Mobile-only duplicate of Paper Trades sits right after Realized P&L.
+  assert.match(
+    primaryMetrics[1],
+    /data-dashboard-value="realizedPnl"[\s\S]*metric-card-mobile-only[\s\S]*data-dashboard-value="paperTrades"/
   );
   assert.doesNotMatch(summarySection[1], /<span class="metric-label">AI Decisions<\/span>/);
   const trackedMarketsRow = summarySection[1].match(
@@ -1184,7 +1190,7 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
   const availableBalanceIndex = summarySection[1].indexOf('data-dashboard-value="availableBalance"');
   assert.ok(availableBalanceIndex > detailsStart && availableBalanceIndex < detailsEnd);
   // Paper Trades lives in the collapsed detail section; Open Positions Gain/Loss is on the main row.
-  const paperTradesIndex = summarySection[1].indexOf('data-dashboard-value="paperTrades"');
+  const paperTradesIndex = summarySection[1].lastIndexOf('data-dashboard-value="paperTrades"');
   assert.ok(paperTradesIndex > detailsStart && paperTradesIndex < detailsEnd);
   assert.ok(summarySection[1].indexOf('data-dashboard-value="unrealizedPnl"') < detailsStart);
   assert.equal((summarySection[1].match(/data-dashboard-value="trackedMarkets"/g) || []).length, 1);

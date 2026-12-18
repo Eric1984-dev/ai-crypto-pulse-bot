@@ -14,6 +14,7 @@
   }
 })(globalThis, function createDashboardApi(formatters, plainLanguage) {
   const numberFormat = new Intl.NumberFormat("en-GB");
+  const percentFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
   const currencyFormat = new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: "EUR",
@@ -442,7 +443,7 @@
     setText(documentRef, "realizedPnl", formatCurrency(portfolio.realizedPnl), portfolio.realizedPnl);
     setText(documentRef, "unrealizedPnl", formatCurrency(portfolio.unrealizedPnl), portfolio.unrealizedPnl);
     setText(documentRef, "dailyPnl", formatCurrency(portfolio.dailyPnl), portfolio.dailyPnl);
-    setText(documentRef, "winRate", formatPercent(portfolio.winRate));
+    setText(documentRef, "winRate", formatWinRate(portfolio.winRate));
     setText(documentRef, "openPositions", formatCount(openPositions.count));
     setText(documentRef, "openPositionAiStatus", formatCount(openPositionAiStatus.count));
     setText(documentRef, "nearBuyMarkets", formatCount(nearBuyMarkets.items.length));
@@ -2388,6 +2389,11 @@
   function formatPercent(value) {
     const number = numericValue(value);
     return number === null ? "—" : `${numberFormat.format(number)}%`;
+  }
+
+  function formatWinRate(value) {
+    const number = numericValue(value);
+    return number === null ? "—" : `${percentFormat.format(number)}%`;
   }
 
   function formatCount(value) {

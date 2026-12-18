@@ -155,6 +155,16 @@
             </dt>
             <dd data-dashboard-value="realizedPnl">—</dd>
           </div>
+          <div class="metric-card metric-card-mobile-only">
+            <dt>
+              <span class="metric-label">Paper Trades</span>
+              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" aria-controls="kpi-info-paper-trades-mobile" aria-describedby="kpi-info-paper-trades-mobile" aria-expanded="false">
+                <span aria-hidden="true">ⓘ</span>
+              </button>
+              <span class="kpi-info-popover" id="kpi-info-paper-trades-mobile" role="tooltip" hidden>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit. A BUY signal is not the same as an executed paper entry.</span>
+            </dt>
+            <dd data-dashboard-value="paperTrades">—</dd>
+          </div>
         </dl>
         <details class="dashboard-extra-metrics">
           <summary>Show detailed P&amp;L</summary>

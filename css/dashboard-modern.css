@@ -876,6 +876,19 @@ body.dashboard-modern .dashboard-extra-metrics > summary:hover {
   }
 }
 
+/* Paper Trades is also shown next to Realized P&L on mobile; on wider screens it stays in the detailed section. */
+@media (min-width: 768px) {
+  body.dashboard-modern .metric-card-mobile-only {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  body.dashboard-modern .dashboard-extra-metrics .metric-card:has([data-dashboard-value="paperTrades"]) {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.dashboard-modern .dashboard-extra-metrics > summary {
     transition: none;
