@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-18
+
+### Event Type
+
+Deployment / AI Trader panel verdict rows (Pi status read-only extension)
+
+### Description
+
+The Pi runtime was updated to `f77d7e8` (fast-forward pull, 42/42 AI Trader tests passing on the Pi) and `cryptopulse-runtime.service` was restarted at 17:37 CET, between two AI reviews (last 17:29, next about 17:45) and just after an analysis cycle. The service came back active (`runtime_started`, database connected, contracts valid, 0 error lines in the first 30 s). The change only adds `positionVerdicts` to the AI Trader status (display) and removes the dollar cost display from the dashboard; no trading logic, no schema change, no migration. The dashboard rows were not checked in a logged-in browser. Rollback: `git checkout 14bd738` on the Pi and restart.
+
+---
+
+### Date
+
 2026-12-14
 
 ### Event Type
