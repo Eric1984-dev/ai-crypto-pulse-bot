@@ -323,3 +323,45 @@ test("trade history badges AI Trader entries as AI choice or experiment pick", (
   assert.equal(badge(rows.children[1]).dataset.entryOrigin, "experiment-pick");
   assert.equal(badge(rows.children[2]), undefined);
 });
+
+test("trade history shows the AI shadow exit in both directions", () => {
+  const rows = { children: [], replaceChildren() { this.children = []; }, append(row) { this.children.push(row); } };
+  const documentRef = {
+    querySelector(selector) { return selector === "[data-history-rows]" ? rows : null; },
+    querySelectorAll() { return []; },
+    createElement() {
+      return {
+        textContent: "", dataset: {}, children: [], className: "",
+        append(...children) {
+          this.children.push(...children);
+          this.textContent += children.map((child) => (typeof child === "string" ? child : child && child.textContent || "")).join("");
+        }
+      };
+    }
+  };
+  history.renderTradeHistory({
+    page: 1, pageSize: 25, totalCount: 3, tradeCount: 3, totalPages: 1,
+    items: [
+      // Loss, AI would have sold earlier at a smaller loss.
+      createTradeRow({ id: "loss", price: "90", quantity: "1", fees: "0.2", realized_pnl: "-10",
+        strategy_version: "4.0.0-ai-trader",
+        shadow_exit: { reviews: 5, exitVotes: 2, lastVerdict: "EXIT", exitAt: "2026-03-20T08:00:00.000Z", exitPrice: 95, exitPnlPct: -5, exitReason: null } }),
+      // Profit, AI would have sold earlier for less.
+      createTradeRow({ id: "win", price: "110", quantity: "1", fees: "0.2", realized_pnl: "9.8",
+        strategy_version: "4.0.0-ai-trader",
+        shadow_exit: { reviews: 4, exitVotes: 1, lastVerdict: "HOLD", exitAt: "2026-03-20T08:00:00.000Z", exitPrice: 104, exitPnlPct: 4, exitReason: null } }),
+      // AI never wanted out.
+      createTradeRow({ id: "held", strategy_version: "4.0.0-ai-trader",
+        shadow_exit: { reviews: 3, exitVotes: 0, lastVerdict: "HOLD", exitAt: null, exitPrice: null, exitPnlPct: null, exitReason: null } })
+    ],
+    stats: {}
+  }, documentRef);
+  const note = (row) => row.children[2].children.find((child) => child.className === "ai-verdict-note");
+  assert.equal(note(rows.children[0]).dataset.verdictTone, "positive");
+  assert.match(note(rows.children[0]).textContent, /AI would have sold .* at -5/);
+  assert.match(note(rows.children[0]).textContent, /better/);
+  assert.equal(note(rows.children[1]).dataset.verdictTone, "negative");
+  assert.match(note(rows.children[1]).textContent, /worse/);
+  assert.equal(note(rows.children[2]).dataset.verdictTone, "neutral");
+  assert.match(note(rows.children[2]).textContent, /no sell signal in 3 reviews/);
+});

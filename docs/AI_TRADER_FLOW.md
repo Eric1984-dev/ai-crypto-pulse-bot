@@ -49,6 +49,10 @@ the limits in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 | Signal (ENTRY, EXIT, ADJUST) | `AI_Crypto_Bot_AI_Trader_Signals` | AI service, after the validator accepted the model answer | A proposal with target, stop, holding time, thesis and validity. |
 | Decision (BUY, SELL, HOLD) | `AI_Crypto_Bot_AI_Decisions` | Strategy engine | The actual decision, taken against the live price. It is what the Risk Manager sees. |
 
+## Shadow verdicts (record only)
+
+At every review the model also returns `positions`: one HOLD or EXIT verdict with a short reason for each open position. The validator stores them as `SHADOW` items in the run's `actions` (symbol, verdict, price, P&L % versus entry) and never turns them into signals, so they cannot sell anything. The brief includes a market-breadth line. The dashboard shows per trade what the AI would have done next to what happened. No schema change.
+
 ## Who may do what
 
 - **Claude CLI:** thinks and proposes. No database, exchange or shell access, and it cannot reach the Risk Manager.

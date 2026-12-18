@@ -7,6 +7,7 @@ import {
   buildBrief,
   buildSystemPrompt,
   computeFeatures,
+  marketBreadth,
   selectCandidates,
   validateModelOutput
 } from "./ai-trader-brief.mjs";
@@ -311,7 +312,8 @@ export function createAiTraderService({
     } : null;
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
-      plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive
+      plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
+      breadth: marketBreadth(data.features)
     });
     const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
     const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));
@@ -405,7 +407,8 @@ export function createAiTraderService({
       latencyMs: Number(run.latency_ms) || 0,
       marketView: run.market_view ?? null,
       errorCode: run.error_code ?? null,
-      actions: (Array.isArray(run.actions) ? run.actions : []).slice(0, 14).map((action) => ({
+      // Shadow verdicts have their own place on the trade pages; the activity panel keeps its actions.
+      actions: (Array.isArray(run.actions) ? run.actions : []).filter((action) => action?.type !== "SHADOW").slice(0, 14).map((action) => ({
         type: String(action.type ?? "?").slice(0, 10),
         symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
         status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING"

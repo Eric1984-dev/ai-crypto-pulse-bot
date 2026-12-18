@@ -118,6 +118,12 @@ async function createDatabase() {
       strategy_version text,
       created_at timestamptz NOT NULL
     );
+    CREATE TABLE public."AI_Crypto_Bot_AI_Trader_Runs" (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      started_at timestamptz NOT NULL,
+      status text NOT NULL,
+      actions jsonb NOT NULL DEFAULT '[]'::jsonb
+    );
     CREATE TABLE public."AI_Crypto_Bot_Paper_Execution_Audit" (
       id uuid PRIMARY KEY,
       evaluation_run_id uuid NOT NULL,
@@ -993,6 +999,84 @@ test("AI Trader trades carry the origin of the opening buy: experiment pick or A
     // other strategies are not labelled
     const other = history.items.find(({ strategy_version: v }) => v !== "4.0.0-ai-trader");
     assert.ok(!other || other.entry_origin === null);
+  } finally {
+    await database.close();
+  }
+});
+
+test("AI Trader trades carry the shadow verdicts of the reviews made while the position was open", async () => {
+  const database = await createDatabase();
+  const portfolio = "00000000-0000-4000-8000-000000000200";
+  const ID = (n) => `00000000-0000-4000-8000-0000000017${String(n).padStart(2, "0")}`;
+  try {
+    // Position 1: sold at a loss; the model said EXIT at 11:00 (-1.4%), the stop sold later at -3.2%.
+    // Position 2: sold at a profit; the model wanted out early at +1.0%.
+    // Position 3: still open; the model only ever said HOLD.
+    const positions = [
+      { n: 1, symbol: "ETH-EUR", opened: "-10 hours", sold: "-3 hours", sellPrice: 96.8, status: "CLOSED" },
+      { n: 2, symbol: "SOL-EUR", opened: "-10 hours", sold: "-2 hours", sellPrice: 108, status: "CLOSED" },
+      { n: 3, symbol: "ADA-EUR", opened: "-10 hours", sold: null, sellPrice: null, status: "OPEN" }
+    ];
+    for (const p of positions) {
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_Positions"
+          (id, portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl, status, strategy_version, created_at)
+        VALUES ($1, $2, $3, 1, 100, 100, 0, $4, '4.0.0-ai-trader', NOW() + $5::interval)`,
+      [ID(p.n), portfolio, p.symbol, p.status, p.opened]);
+      await database.query(`
+        INSERT INTO public."AI_Crypto_Bot_Trades"
+          (id, portfolio_id, position_id, symbol, side, price, quantity, fees, slippage, realized_pnl,
+           execution_reason, strategy_version, created_at)
+        VALUES ($1, $2, $3, $4, 'BUY', 100, 1, 0.25, 0.1, 0, 'AI_DECISION', '4.0.0-ai-trader', NOW() + $5::interval)`,
+      [ID(p.n + 10), portfolio, ID(p.n), p.symbol, p.opened]);
+      if (p.sold) {
+        await database.query(`
+          INSERT INTO public."AI_Crypto_Bot_Trades"
+            (id, portfolio_id, position_id, symbol, side, price, quantity, fees, slippage, realized_pnl,
+             execution_reason, strategy_version, created_at)
+          VALUES ($1, $2, $3, $4, 'SELL', $6, 1, 0.25, 0.1, $6::numeric - 100, 'AI_DECISION', '4.0.0-ai-trader', NOW() + $5::interval)`,
+        [ID(p.n + 20), portfolio, ID(p.n), p.symbol, p.sold, p.sellPrice]);
+      }
+    }
+    const run = (when, status, actions) => database.query(
+      `INSERT INTO public."AI_Crypto_Bot_AI_Trader_Runs" (started_at, status, actions) VALUES (NOW() + $1::interval, $2, $3::jsonb)`,
+      [when, status, JSON.stringify(actions)]);
+    const shadow = (symbol, verdict, price, pnlPct, detail = null) => ({ type: "SHADOW", symbol, status: verdict, price, pnlPct, detail });
+    await run("-11 hours", "COMPLETED", [shadow("ETH-EUR", "EXIT", 90, -10, "before the position existed")]);
+    await run("-9 hours", "COMPLETED", [shadow("ETH-EUR", "HOLD", 100, 0), shadow("SOL-EUR", "HOLD", 100, 0), shadow("ADA-EUR", "HOLD", 100, 0)]);
+    await run("-8 hours", "FAILED", [shadow("ETH-EUR", "EXIT", 50, -50, "failed run is ignored")]);
+    await run("-7 hours", "COMPLETED", [shadow("ETH-EUR", "EXIT", 98.6, -1.4, "market turning down"),
+      shadow("SOL-EUR", "EXIT", 101, 1, "take the small gain"), shadow("ADA-EUR", "HOLD", 101, 1)]);
+    await run("-6 hours", "COMPLETED", [shadow("ETH-EUR", "EXIT", 97.5, -2.5, "second exit vote"), shadow("SOL-EUR", "HOLD", 104, 4)]);
+    await run("-1 hours", "COMPLETED", [shadow("ETH-EUR", "EXIT", 80, -20, "after the sale is ignored"), shadow("ADA-EUR", "HOLD", 100, 0)]);
+
+    const repository = new DashboardRepository({
+      async connect() { return { query: database.query.bind(database), release() {} }; }
+    }, { logger: { error() {} } });
+    const history = await repository.getTradeHistory({ side: "all", period: "all", now: new Date(Date.now() + 1000) });
+    const bySymbolSide = (symbol, side) => history.items.find((t) => t.symbol === symbol && t.side === side);
+
+    for (const side of ["BUY", "SELL"]) {
+      const eth = bySymbolSide("ETH-EUR", side).shadow_exit;
+      assert.equal(eth.reviews, 3, "only completed reviews between opening and the sale count");
+      assert.equal(eth.exitVotes, 2);
+      assert.equal(eth.lastVerdict, "EXIT");
+      assert.equal(eth.exitPrice, 98.6);
+      assert.equal(eth.exitPnlPct, -1.4);
+      assert.equal(eth.exitReason, "market turning down");
+      assert.ok(typeof eth.exitAt === "string" && eth.exitAt.endsWith("Z"));
+    }
+    // the reverse case: the model wanted out early, the trade ended in a bigger profit
+    const sol = bySymbolSide("SOL-EUR", "SELL").shadow_exit;
+    assert.equal(sol.exitPnlPct, 1);
+    assert.equal(sol.lastVerdict, "HOLD");
+    assert.equal(bySymbolSide("SOL-EUR", "SELL").price, 108);
+    // an open position that only got HOLD verdicts
+    const ada = bySymbolSide("ADA-EUR", "BUY").shadow_exit;
+    assert.deepEqual([ada.reviews, ada.exitVotes, ada.exitAt, ada.exitPrice, ada.lastVerdict], [3, 0, null, null, "HOLD"]);
+    // no verdicts, no field
+    const other = history.items.find((t) => t.strategy_version !== "4.0.0-ai-trader");
+    assert.ok(!other || other.shadow_exit === null);
   } finally {
     await database.close();
   }

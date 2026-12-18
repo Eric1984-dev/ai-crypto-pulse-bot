@@ -96,6 +96,43 @@ const ENTRY_ORIGIN_JOIN = `
     )
   ) AS entry_decision ON TRUE`;
 
+// Shadow exit (AI Trader only): what the model said about this position at each review while it was
+// open. The verdicts are recorded as SHADOW actions of AI_Crypto_Bot_AI_Trader_Runs; they never sell.
+// exit_* is the FIRST review that said EXIT, with the price and P&L the model saw at that moment.
+const SHADOW_SELECT = `,
+         CASE WHEN shadow.reviews > 0 THEN json_build_object(
+           'reviews', shadow.reviews, 'exitVotes', shadow.exit_votes, 'lastVerdict', shadow.last_status,
+           'exitAt', shadow.exit_at, 'exitPrice', shadow.exit_price, 'exitPnlPct', shadow.exit_pnl_pct,
+           'exitReason', shadow.exit_reason) END AS shadow_exit`;
+const SHADOW_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT COUNT(*)::integer AS reviews,
+           COUNT(*) FILTER (WHERE verdict.item ->> 'status' = 'EXIT')::integer AS exit_votes,
+           MIN(run.started_at) FILTER (WHERE verdict.item ->> 'status' = 'EXIT') AS exit_at,
+           (ARRAY_AGG(CASE WHEN jsonb_typeof(verdict.item -> 'price') = 'number'
+                           THEN (verdict.item ->> 'price')::numeric END ORDER BY run.started_at)
+             FILTER (WHERE verdict.item ->> 'status' = 'EXIT'))[1] AS exit_price,
+           (ARRAY_AGG(CASE WHEN jsonb_typeof(verdict.item -> 'pnlPct') = 'number'
+                           THEN (verdict.item ->> 'pnlPct')::numeric END ORDER BY run.started_at)
+             FILTER (WHERE verdict.item ->> 'status' = 'EXIT'))[1] AS exit_pnl_pct,
+           (ARRAY_AGG(left(verdict.item ->> 'detail', 160) ORDER BY run.started_at)
+             FILTER (WHERE verdict.item ->> 'status' = 'EXIT'))[1] AS exit_reason,
+           (ARRAY_AGG(verdict.item ->> 'status' ORDER BY run.started_at DESC))[1] AS last_status
+    FROM public."AI_Crypto_Bot_AI_Trader_Runs" AS run
+    CROSS JOIN LATERAL jsonb_array_elements(run.actions) AS verdict(item)
+    WHERE COALESCE(position.strategy_version, trade.strategy_version) LIKE '%-ai-trader'
+      AND trade.position_id IS NOT NULL
+      AND run.status = 'COMPLETED'
+      AND verdict.item ->> 'type' = 'SHADOW'
+      AND verdict.item ->> 'symbol' = trade.symbol
+      AND run.started_at >= position.created_at
+      AND run.started_at <= COALESCE((
+        SELECT MIN(closing.created_at)
+        FROM public."AI_Crypto_Bot_Trades" AS closing
+        WHERE closing.position_id = trade.position_id AND closing.side = 'SELL'
+      ), NOW())
+  ) AS shadow ON TRUE`;
+
 const RECENT_TRADES_SQL = `
   SELECT trade.id, trade.position_id,
          COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
@@ -103,11 +140,11 @@ const RECENT_TRADES_SQL = `
          trade.side, trade.price, trade.quantity, trade.fees, trade.realized_pnl,
          trade.execution_reason, trade.created_at, position.entry_price,
          position.target_price, position.stop_price, position.expiry_timestamp,
-         position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}
+         position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}
   FROM public."AI_Crypto_Bot_Trades" AS trade
   LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
     ON position.id = trade.position_id
-   AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}
+   AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}
   WHERE trade.portfolio_id = $1::uuid
   ORDER BY trade.created_at DESC, trade.id DESC
   LIMIT $2
@@ -996,11 +1033,11 @@ export class DashboardRepository {
               trade.symbol, trade.side, trade.price, trade.quantity, trade.fees,
               trade.realized_pnl, trade.execution_reason, trade.created_at,
               position.entry_price, position.target_price, position.stop_price,
-              position.expiry_timestamp, position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}
+              position.expiry_timestamp, position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}
        FROM public."AI_Crypto_Bot_Trades" AS trade
        LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
          ON position.id = trade.position_id
-        AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}
+        AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}
        LIMIT $5 OFFSET $6`,
@@ -1614,6 +1651,23 @@ function normalizeTradingRegime(row) {
   };
 }
 
+function normalizeShadowExit(value) {
+  if (!value || typeof value !== "object" || !Number.isInteger(value.reviews) || value.reviews < 1) {
+    return null;
+  }
+  const number = (input) => (input === null || input === undefined || !Number.isFinite(Number(input)) ? null : Number(input));
+  const exitAt = value.exitAt ? new Date(value.exitAt) : null;
+  return {
+    reviews: value.reviews,
+    exitVotes: Number.isInteger(value.exitVotes) ? value.exitVotes : 0,
+    lastVerdict: value.lastVerdict === "EXIT" ? "EXIT" : "HOLD",
+    exitAt: exitAt && Number.isFinite(exitAt.getTime()) ? exitAt.toISOString() : null,
+    exitPrice: number(value.exitPrice),
+    exitPnlPct: number(value.exitPnlPct),
+    exitReason: typeof value.exitReason === "string" ? value.exitReason.slice(0, 160) : null
+  };
+}
+
 function normalizeTrade(row) {
   for (const field of ["price", "quantity", "fees", "realized_pnl"]) {
     row[field] = readFiniteNumber(row[field], `trade ${field}`);
@@ -1645,6 +1699,7 @@ function normalizeTrade(row) {
   }
   row.entry_origin = ["AI_CHOICE", "EXPERIMENT_PICK"].includes(row.entry_origin)
     ? row.entry_origin : null;
+  row.shadow_exit = normalizeShadowExit(row.shadow_exit);
   row.created_at = readExportTimestamp(row.created_at, "trade timestamp");
   return row;
 }

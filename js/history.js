@@ -265,6 +265,14 @@
         if (originBadge) {
           cell.append(documentRef.createElement("br"), originBadge);
         }
+        const shadow = formatters.describeShadowExit(trade);
+        if (shadow) {
+          const note = documentRef.createElement("div");
+          note.className = "ai-verdict-note";
+          note.dataset.verdictTone = shadow.tone;
+          note.textContent = shadow.text;
+          cell.append(note);
+        }
       } else if (index === 1) {
         cell.append(formatters.createMarketSymbol(documentRef, value));
       } else if (index === 3) {

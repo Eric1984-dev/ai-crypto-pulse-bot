@@ -3319,3 +3319,24 @@ a:focus-visible {
 
   .brand { gap: 16px; }
 }
+
+.ai-verdict-note {
+  margin-top: 4px;
+  max-width: 260px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted, #9aa4b2);
+  white-space: normal;
+}
+
+.ai-verdict-note[data-verdict-tone="positive"] {
+  color: var(--success, #3ddc97);
+}
+
+.ai-verdict-note[data-verdict-tone="negative"] {
+  color: var(--danger, #ff6b6b);
+}
+
+.ai-verdict-note[data-verdict-tone="warning"] {
+  color: var(--warning, #f5b942);
+}

@@ -323,6 +323,47 @@
     };
   }
 
+  // AI Trader shadow mode: what the AI said about this position (recorded only, never executed).
+  // Returns { text, tone } or null. tone: positive = AI's call was better than what happened.
+  function describeShadowExit(trade) {
+    const shadow = trade && typeof trade === "object" ? trade.shadow_exit : null;
+    if (!shadow || typeof shadow !== "object") {
+      return null;
+    }
+    const side = String(trade.side).toUpperCase();
+    const exitPnl = numericValue(shadow.exitPnlPct);
+    const exitPrice = numericValue(shadow.exitPrice);
+    const reviews = numericValue(shadow.reviews) || 0;
+    const when = shadow.exitAt ? formatTimestamp(shadow.exitAt) : null;
+    if (side === "SELL") {
+      const metrics = getClosedTradeMetrics(trade);
+      if (!when) {
+        return { text: `AI would have held: no sell signal in ${reviews} review${reviews === 1 ? "" : "s"}`, tone: "neutral" };
+      }
+      const quantity = numericValue(trade.quantity);
+      const actualPrice = numericValue(trade.price);
+      const diff = quantity !== null && exitPrice !== null && actualPrice !== null
+        ? finiteAmount((exitPrice - actualPrice) * quantity) : null;
+      let text = `AI would have sold ${when} at ${formatSignedPercent(exitPnl)}`;
+      if (metrics) {
+        text += ` · actual ${formatSignedPercent(metrics.realizedPnlPercent)}`;
+      }
+      if (diff !== null) {
+        text += diff >= 0
+          ? ` · AI exit ${formatSignedCurrency(diff)} better`
+          : ` · AI exit ${formatSignedCurrency(-diff)} worse`;
+      }
+      return { text, tone: diff === null || diff === 0 ? "neutral" : diff > 0 ? "positive" : "negative" };
+    }
+    if (side === "BUY" && trade.openPosition) {
+      if (shadow.lastVerdict === "EXIT") {
+        return { text: `AI would sell now (first signal ${when || "—"} at ${formatSignedPercent(exitPnl)})`, tone: "warning" };
+      }
+      return { text: `AI would hold (${reviews} review${reviews === 1 ? "" : "s"}, no sell signal now)`, tone: "neutral" };
+    }
+    return null;
+  }
+
   function getClosedTradeMetrics(trade) {
     if (!trade || typeof trade !== "object" || String(trade.side).toUpperCase() !== "SELL") {
       return null;
@@ -424,6 +465,7 @@
     formatTimestamp,
     formatTradeValueDetails,
     getClosedTradeMetrics,
+    describeShadowExit,
     getOpenPositionMetrics,
     setMarketSymbolText,
     setTradeActionText,

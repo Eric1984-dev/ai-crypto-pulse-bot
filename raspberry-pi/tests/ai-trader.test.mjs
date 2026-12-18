@@ -9,6 +9,7 @@ import {
   buildBrief,
   computeFeatures,
   extractJsonObject,
+  marketBreadth,
   selectCandidates,
   validateModelOutput
 } from "../src/services/ai-trader-brief.mjs";
@@ -629,4 +630,45 @@ test("the new settings have defaults and bounds", () => {
   const config = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" });
   assert.equal(config.minConfidence, 60);
   assert.equal(config.forceAfterScans, 3);
+});
+
+test("shadow verdicts are recorded with price and P&L but never become signals", () => {
+  const result = validateModelOutput(reply([], { positions: [
+    { symbol: "HELD-EUR", verdict: "exit", reason: "The whole market is turning down." },
+    { symbol: "HELD-EUR", verdict: "HOLD", reason: "duplicate is ignored" },
+    { symbol: "AAA-EUR", verdict: "EXIT", reason: "not held is ignored" },
+    { symbol: "HELD-EUR2", verdict: "EXIT" },
+    { symbol: 5, verdict: "EXIT" }, null
+  ] }), ctx({ prices: new Map([["AAA-EUR", 100], ["HELD-EUR", 9.7]]) }));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.signals, [], "a verdict must never create a sell signal");
+  const shadow = result.actions.filter(({ type }) => type === "SHADOW");
+  assert.equal(shadow.length, 1);
+  assert.deepEqual(shadow[0], {
+    type: "SHADOW", symbol: "HELD-EUR", status: "EXIT", detail: "The whole market is turning down.",
+    price: 9.7, pnlPct: -3
+  });
+  const bad = validateModelOutput(reply([], { positions: [{ symbol: "HELD-EUR", verdict: "SELL EVERYTHING" }] }), ctx());
+  assert.equal(bad.actions.filter(({ type }) => type === "SHADOW").length, 0);
+});
+
+test("the brief states the market breadth and the prompt asks for a verdict per open position", () => {
+  const liquid = (symbol, r4h, r24h) => featureSet(symbol, 10, { r4h, r24h, turnoverEur: 2_000_000 });
+  const list = Array.from({ length: 24 }, (_, i) => liquid(`M${i}-EUR`, i < 20 ? -1 - i / 10 : 0.5, i < 18 ? -2 : 1));
+  list.push(featureSet("USDC-EUR", 1, { r4h: -5, r24h: -5, turnoverEur: 9_000_000 }));
+  const breadth = marketBreadth(list);
+  assert.equal(breadth.markets, 24, "stablecoins are not counted");
+  assert.equal(breadth.h4.downPercent, 83);
+  assert.equal(breadth.h24.downPercent, 75);
+  assert.equal(marketBreadth(list.slice(0, 5)), null, "too few markets give no breadth line");
+  const text = buildBrief({
+    now: NOW, btc: featureSet("BTC-EUR", 40000), candidates: [], positions: [], plans: new Map(),
+    entriesAllowed: false, slotsFree: 0, budgetRemainingEur: 0, breadth
+  });
+  assert.match(text, /Market breadth \(24 liquid markets\): 83% are down over 4h .*75% are down over 24h/);
+  const prompt = buildSystemPrompt();
+  assert.match(prompt, /"positions":\[\{"symbol":"XXX-EUR","verdict":"HOLD or EXIT"/);
+  assert.match(prompt, /never sells anything/);
+  assert.doesNotMatch(buildBrief({ now: NOW, btc: null, candidates: [], positions: [], plans: new Map(),
+    entriesAllowed: false, slotsFree: 0, budgetRemainingEur: 0 }), /Market breadth/);
 });

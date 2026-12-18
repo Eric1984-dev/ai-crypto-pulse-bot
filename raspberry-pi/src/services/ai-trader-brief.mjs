@@ -50,6 +50,24 @@ function median(values) {
   return sorted.length === 0 ? 0 : sorted[Math.floor(sorted.length / 2)];
 }
 
+// How broad the market's move is: the share of liquid markets that fell or rose, and the median move.
+// Gives the model the "is everything turning?" view that a shortlist of candidates cannot show.
+export function marketBreadth(features) {
+  const liquid = (Array.isArray(features) ? features : []).filter((item) =>
+    item && item.turnoverEur >= AI_TRADER_BRIEF_LIMITS.minTurnoverEur && !isStablecoinSymbol(item.symbol));
+  const part = (key) => {
+    const values = liquid.map((item) => item[key]).filter((value) => value !== null && Number.isFinite(value));
+    return values.length < 20 ? null : {
+      count: values.length,
+      downPercent: Math.round(values.filter((value) => value < 0).length / values.length * 100),
+      median: median(values)
+    };
+  };
+  const h4 = part("r4h");
+  const h24 = part("r24h");
+  return h4 && h24 ? { markets: Math.min(h4.count, h24.count), h4, h24 } : null;
+}
+
 export function computeFeatures(symbol, quote, hourly, daily) {
   const price = quote.price;
   const closes = hourly.map(({ close }) => close);
@@ -132,20 +150,26 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   '{"type":"EXIT","symbol":"XXX-EUR","reason":"<=200 chars"},',
   '{"type":"ADJUST","symbol":"XXX-EUR","target_pct":2-25,"stop_pct":-10..10,"reason":"<=200 chars"}],',
   '"watchlist":[{"symbol":"XXX-EUR","waiting_for":"<=140 chars: what must happen before you would buy","closeness":0-100}],',
+  '"positions":[{"symbol":"XXX-EUR","verdict":"HOLD or EXIT","reason":"<=160 chars"}],',
   '"next_review_minutes":15-120}',
   "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
   `Use only symbols listed in the brief. A BUY needs confidence of at least ${minConfidence}, otherwise leave it out. At most 3 BUY actions.`,
-  "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close."
+  "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close.",
+  "positions: give one entry for EVERY open position in the brief. It is only recorded to evaluate your judgement and never sells anything (real exits come from an EXIT action, the stop or the target). EXIT = you would sell it now (thesis broken, the market is turning against it, or the best of the move is done). HOLD = you would keep it. Judge each position on its own thesis and on the market breadth, not on whether the stop is still some distance away."
 ].join("\n");
 
 export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null }) {
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
+  }
+  if (breadth) {
+    lines.push(`Market breadth (${breadth.markets} liquid markets): ${breadth.h4.downPercent}% are down over 4h (median ${signed(breadth.h4.median)}%), `
+      + `${breadth.h24.downPercent}% are down over 24h (median ${signed(breadth.h24.median)}%).`);
   }
   lines.push(entriesAllowed
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
@@ -292,6 +316,26 @@ export function validateModelOutput(text, context) {
     } else {
       record(action, "REJECTED", "UNKNOWN_TYPE");
     }
+  }
+  // Shadow verdicts: what the model would do with each open position. Recorded only; they never
+  // become a signal and never reach the Risk Manager or the executor.
+  const reviewed = new Set();
+  for (const item of (Array.isArray(parsed.positions) ? parsed.positions : []).slice(0, 20)) {
+    const verdict = typeof item?.verdict === "string" ? item.verdict.trim().toUpperCase() : "";
+    if (!item || typeof item.symbol !== "string" || !context.plans.has(item.symbol) || reviewed.has(item.symbol)
+      || !["HOLD", "EXIT"].includes(verdict)) {
+      continue;
+    }
+    const price = context.prices.get(item.symbol);
+    const entry = context.entryPrices?.get(item.symbol);
+    if (!Number.isFinite(price) || !Number.isFinite(entry) || entry <= 0) {
+      continue;
+    }
+    reviewed.add(item.symbol);
+    actions.push({
+      type: "SHADOW", symbol: item.symbol, status: verdict, detail: cleanText(item.reason, 160) || null,
+      price, pnlPct: Math.round((price / entry - 1) * 10000) / 100
+    });
   }
   const bought = new Set(signals.filter(({ kind }) => kind === "ENTRY").map(({ symbol }) => symbol));
   for (const item of (Array.isArray(parsed.watchlist) ? parsed.watchlist : []).slice(0, 3)) {
