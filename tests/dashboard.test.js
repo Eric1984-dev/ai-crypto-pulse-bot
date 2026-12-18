@@ -2367,7 +2367,13 @@ test("the AI panel lists each open AI position with plan facts and the AI's verd
   assert.match(algo.children[2].children[0].textContent, /What the AI thinks · 10 min ago/);
   assert.equal(algo.children[2].children[1].textContent, "The AI would keep this position. Flat and fading.");
   const uni = list.children[2];
-  assert.match(uni.children[1].textContent, /That is above the purchase price, so a profit is secured\./);
+  assert.match(uni.children[1].textContent, /That is above the purchase price plus selling costs, so a profit is secured\./);
+
+  // Between the purchase price and the selling costs (about +0.35%) the result is about zero, not a profit.
+  const nearEntry = { ...status, positionPlans: [{ symbol: "UNI-EUR", stopPrice: 3.705, targetPrice: 4.4, holdHours: 36, expiresAt: new Date(nowMs + 30 * 3600000).toISOString(), exitRequested: false }] };
+  dashboard.renderAiTraderPositions(documentRef, nearEntry, { items: [positions.items[0]] }, nowMs);
+  assert.match(list.children[0].children[1].textContent, /only just above the purchase price, so after selling costs the result will be about zero\./);
+  dashboard.renderAiTraderPositions(documentRef, status, positions, nowMs);
   assert.equal(uni.children[2].open, false);
   const tao = list.children[names.indexOf("TAO-EUR")];
   assert.equal(tao.dataset.verdict, "none");

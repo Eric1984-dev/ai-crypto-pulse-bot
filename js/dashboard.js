@@ -1955,6 +1955,10 @@
   // and the AI's latest recorded HOLD/EXIT verdict. Rows that need attention come first and show the
   // AI's note open. SELLING = a real EXIT proposal the engine is executing; AI WOULD SELL = only the
   // recorded opinion, which never sells anything (see docs/AI_TRADER_FLOW.md).
+  // A position's entry price already contains the entry fee, so only the selling costs remain:
+  // 0.25% fee and 0.10% slippage, a net factor of 0.9965025 (the engine's exit policy).
+  const AI_POSITION_EXIT_NET_FACTOR = 0.9965025;
+
   function formatSignedPercent(value) {
     const number = Number(value);
     return Number.isFinite(number) ? `${number > 0 ? "+" : ""}${number.toFixed(2)}%` : "—";
@@ -2040,12 +2044,15 @@
         ? [`Current price ${formatters.formatPrice(item.price)} · bought at ${formatters.formatPrice(item.entry)}`]
         : [];
       if (plan && item.price) {
-        const locked = plan.stopPrice >= item.entry;
+        const profitSecured = plan.stopPrice >= item.entry / AI_POSITION_EXIT_NET_FACTOR;
+        const aboveEntry = plan.stopPrice >= item.entry;
         lines.push(item.stopDistance > 0
           ? `The stop (${formatters.formatPrice(plan.stopPrice)}) is at or above the current price, so it sells at the next check.`
-          : `Sells by itself if the price falls to ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% lower). ${locked
-            ? "That is above the purchase price, so a profit is secured."
-            : "That is below the purchase price, so a loss is still possible."}`);
+          : `Sells by itself if the price falls to ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% lower). ${profitSecured
+            ? "That is above the purchase price plus selling costs, so a profit is secured."
+            : aboveEntry
+              ? "That is only just above the purchase price, so after selling costs the result will be about zero."
+              : "That is below the purchase price, so a loss is still possible."}`);
         lines.push(item.targetDistance > 0
           ? `Sells by itself at ${formatters.formatPrice(plan.targetPrice)} (${item.targetDistance.toFixed(1)}% higher).`
           : "The target is reached, so it sells at the next check.");
