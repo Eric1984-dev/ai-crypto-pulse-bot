@@ -2359,19 +2359,20 @@ test("the AI panel lists each open AI position with plan facts and the AI's verd
   const algo = list.children[names.indexOf("ALGO-EUR")];
   assert.equal(algo.dataset.verdict, "hold");
   assert.match(algo.children[0].children[1].textContent, /^-2\.00% /);
-  assert.match(algo.children[1].textContent, /^Price \D*0[.,]98 \(entry \D*1[.,]00\) · Stop .*1\.0% below price/);
-  assert.match(algo.children[1].textContent, /Target .*9\.2% away/);
-  assert.match(algo.children[1].textContent, /14 h left/);
+  assert.match(algo.children[1].textContent, /^Current price \D*0[.,]98 · bought at \D*1[.,]00\n/);
+  assert.match(algo.children[1].textContent, /Sells by itself if the price falls to \D*0[.,]97 \(1\.0% lower\)\. That is below the purchase price, so a loss is still possible\./);
+  assert.match(algo.children[1].textContent, /Sells by itself at \D*1[.,]07 \(9\.2% higher\)\./);
+  assert.match(algo.children[1].textContent, /Closes at the latest in 14 h\./);
   assert.equal(algo.children[2].open, true, "the AI note is open on a row that needs attention");
-  assert.match(algo.children[2].children[0].textContent, /AI note · 10 min ago/);
-  assert.equal(algo.children[2].children[1].textContent, "Flat and fading.");
+  assert.match(algo.children[2].children[0].textContent, /What the AI thinks · 10 min ago/);
+  assert.equal(algo.children[2].children[1].textContent, "The AI would keep this position. Flat and fading.");
   const uni = list.children[2];
-  assert.match(uni.children[1].textContent, /above entry: profit locked/);
+  assert.match(uni.children[1].textContent, /That is above the purchase price, so a profit is secured\./);
   assert.equal(uni.children[2].open, false);
   const tao = list.children[names.indexOf("TAO-EUR")];
   assert.equal(tao.dataset.verdict, "none");
   assert.match(tao.children[0].children[2].textContent, /NO REVIEW YET/);
-  assert.match(tao.children[1].textContent, /30 min left/);
+  assert.match(tao.children[1].textContent, /Closes at the latest in 30 min\./);
 
   // A shadow EXIT is only an opinion: labelled as not executed.
   const exitStatus = { ...status, positionVerdicts: [{ symbol: "UNI-EUR", verdict: "EXIT", reason: "Done.", reviewedAt: new Date(nowMs).toISOString() }] };

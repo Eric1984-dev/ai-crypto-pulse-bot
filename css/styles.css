@@ -2229,6 +2229,7 @@ a:focus-visible {
 
 .ai-position-facts {
   margin: 0;
+  white-space: pre-line;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -2381,7 +2382,7 @@ a:focus-visible {
 .position-ai-status-symbol {
   margin: 0;
   overflow-wrap: anywhere;
-  color: #edf1f7;
+  color: var(--accent);
   font-size: 14px;
   font-weight: 700;
 }

@@ -1966,7 +1966,7 @@
       return null;
     }
     const minutes = Math.round((time - nowMs) / 60000);
-    return minutes <= 0 ? "time limit reached" : minutes < 90 ? `${minutes} min left` : `${Math.round(minutes / 60)} h left`;
+    return minutes <= 0 ? "now" : minutes < 90 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
   }
 
   function renderAiTraderPositions(documentRef, status, openPositions, nowMs = Date.now()) {
@@ -2019,6 +2019,7 @@
       const head = documentRef.createElement("div");
       head.className = "ai-position-head";
       const name = documentRef.createElement("strong");
+      name.className = "market-symbol";
       name.textContent = position.symbol || "—";
       const pnl = documentRef.createElement("span");
       pnl.className = "ai-position-pnl";
@@ -2032,31 +2033,45 @@
       badge.className = "ai-position-verdict";
       badge.textContent = item.selling ? "SELLING" : item.wouldSell ? "AI WOULD SELL · NOT EXECUTED" : verdict ? verdict.verdict : "NO REVIEW YET";
       head.append(name, pnl, badge);
+      // Plain sentences, one per line: where the position stands and what the engine will do on its own.
       const facts = documentRef.createElement("p");
       facts.className = "ai-position-facts";
+      const lines = item.price
+        ? [`Current price ${formatters.formatPrice(item.price)} · bought at ${formatters.formatPrice(item.entry)}`]
+        : [];
       if (plan && item.price) {
         const locked = plan.stopPrice >= item.entry;
-        const parts = [
-          `Price ${formatters.formatPrice(item.price)} (entry ${formatters.formatPrice(item.entry)})`,
-          `Stop ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% ${item.stopDistance <= 0 ? "below" : "above"} price${locked ? ", above entry: profit locked" : ""})`,
-          item.targetDistance > 0
-            ? `Target ${formatters.formatPrice(plan.targetPrice)} (${item.targetDistance.toFixed(1)}% away)`
-            : "Target reached",
-          ...(item.timeLeft ? [item.timeLeft] : [])
-        ];
-        facts.textContent = parts.join(" · ");
+        lines.push(item.stopDistance > 0
+          ? `The stop (${formatters.formatPrice(plan.stopPrice)}) is at or above the current price, so it sells at the next check.`
+          : `Sells by itself if the price falls to ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% lower). ${locked
+            ? "That is above the purchase price, so a profit is secured."
+            : "That is below the purchase price, so a loss is still possible."}`);
+        lines.push(item.targetDistance > 0
+          ? `Sells by itself at ${formatters.formatPrice(plan.targetPrice)} (${item.targetDistance.toFixed(1)}% higher).`
+          : "The target is reached, so it sells at the next check.");
+        if (item.timeLeft) {
+          lines.push(item.timeLeft === "now"
+            ? "The time limit is reached, so it closes at the next check."
+            : `Closes at the latest in ${item.timeLeft}.`);
+        }
       } else {
-        facts.textContent = `${item.price ? `Price ${formatters.formatPrice(item.price)} (entry ${formatters.formatPrice(item.entry)}) · ` : ""}Stop, target and time limit are not available yet.`;
+        lines.push("Stop, target and time limit are not available yet.");
       }
+      facts.textContent = lines.join("\n");
       const note = documentRef.createElement("details");
       note.className = "ai-position-note";
       note.open = item.attention;
       const summary = documentRef.createElement("summary");
-      summary.textContent = verdict ? `AI note · ${describeAge(verdict.reviewedAt, nowMs)}` : "AI note";
+      summary.textContent = verdict ? `What the AI thinks · ${describeAge(verdict.reviewedAt, nowMs)}` : "What the AI thinks";
       const reason = documentRef.createElement("p");
       reason.className = "ai-position-reason";
+      const stance = item.selling
+        ? "The AI asked to sell this position and the engine is selling it."
+        : item.wouldSell
+          ? "The AI would sell this position now, but it is only its opinion and nothing is sold."
+          : "The AI would keep this position.";
       reason.textContent = verdict
-        ? (verdict.reason || "No reason given.")
+        ? `${stance} ${verdict.reason || "No reason given."}`
         : "The AI has not reviewed this position since verdicts were recorded.";
       note.append(summary, reason);
       row.append(head, facts, note);
