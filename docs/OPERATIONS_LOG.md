@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment / AI Trader panel plan facts (Pi status read-only extension)
+
+### Description
+
+The Pi runtime was updated to `9994f27` (fast-forward pull, 43/43 AI Trader tests passing on the Pi) and `cryptopulse-runtime.service` was restarted at 17:58 CET, after the 17:45 AI review and about three minutes before the next one. The service came back active (`runtime_started`, database connected, contracts valid, 0 error lines in the first 30 s). The change only adds `positionPlans` (the engine's own stop, target and time limit per open AI position, rebuilt read-only) to the AI Trader status; no trading logic, no schema change, no migration. The dashboard rows were not checked in a logged-in browser. Rollback: `git checkout f77d7e8` on the Pi and restart.
+
+---
+
+### Date
+
+2026-12-18
+
+### Event Type
+
 Deployment / AI Trader panel verdict rows (Pi status read-only extension)
 
 ### Description
