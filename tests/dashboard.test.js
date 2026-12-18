@@ -2359,7 +2359,7 @@ test("the AI panel lists each open AI position with plan facts and the AI's verd
   const algo = list.children[names.indexOf("ALGO-EUR")];
   assert.equal(algo.dataset.verdict, "hold");
   assert.match(algo.children[0].children[1].textContent, /^-2\.00% /);
-  assert.match(algo.children[1].textContent, /Stop .*1\.0% below price/);
+  assert.match(algo.children[1].textContent, /^Price \D*0[.,]98 \(entry \D*1[.,]00\) · Stop .*1\.0% below price/);
   assert.match(algo.children[1].textContent, /Target .*9\.2% away/);
   assert.match(algo.children[1].textContent, /14 h left/);
   assert.equal(algo.children[2].open, true, "the AI note is open on a row that needs attention");

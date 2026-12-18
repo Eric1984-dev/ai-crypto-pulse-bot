@@ -2037,6 +2037,7 @@
       if (plan && item.price) {
         const locked = plan.stopPrice >= item.entry;
         const parts = [
+          `Price ${formatters.formatPrice(item.price)} (entry ${formatters.formatPrice(item.entry)})`,
           `Stop ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% ${item.stopDistance <= 0 ? "below" : "above"} price${locked ? ", above entry: profit locked" : ""})`,
           item.targetDistance > 0
             ? `Target ${formatters.formatPrice(plan.targetPrice)} (${item.targetDistance.toFixed(1)}% away)`
@@ -2045,7 +2046,7 @@
         ];
         facts.textContent = parts.join(" · ");
       } else {
-        facts.textContent = "Stop, target and time limit are not available yet.";
+        facts.textContent = `${item.price ? `Price ${formatters.formatPrice(item.price)} (entry ${formatters.formatPrice(item.entry)}) · ` : ""}Stop, target and time limit are not available yet.`;
       }
       const note = documentRef.createElement("details");
       note.className = "ai-position-note";
