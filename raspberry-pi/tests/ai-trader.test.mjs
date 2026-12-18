@@ -584,6 +584,40 @@ test("the status carries the newest HOLD/EXIT verdict per position for display a
   assert.ok(status.recentRuns.every((run) => run.actions.every((action) => action.type !== "SHADOW")));
 });
 
+test("the status carries the engine's plan (stop, target, time limit) per open AI position, display only", async () => {
+  const opened = new Date(NOW.getTime() - 3 * 3600_000);
+  const positions = [
+    { symbol: "ALGO-EUR", strategy_version: "4.0.0-ai-trader", entry_price: 1, amount: 10, created_at: opened },
+    { symbol: "XRP-EUR", strategy_version: "3.6.0-squeeze-breakout", entry_price: 1, amount: 10, created_at: opened }
+  ];
+  const signals = [
+    { symbol: "ALGO-EUR", kind: "ENTRY", created_at: new Date(opened.getTime() - 60_000), reference_price: 1, target_pct: 6, stop_pct: 3, max_hold_hours: 24, confidence: 60, valid_until: new Date(opened.getTime() + 600_000) },
+    { symbol: "ALGO-EUR", kind: "ADJUST", created_at: new Date(opened.getTime() + 600_000), stop_pct: -1 }
+  ];
+  const build = (readSignals) => createAiTraderService({
+    config: CONFIG, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    providerFactory: () => ({ name: "fake", model: "m", complete: async () => { throw new Error("must not be called"); } }),
+    market: { readQuotes: async () => [], readCandles: async () => new Map(), readOpenPositions: async () => positions },
+    paper: {
+      readStrategySwitches: async () => [], readAgentStatus: async () => ({ status: "ACTIVE" }),
+      readEmergencyStatus: async () => "NORMAL", readAiTraderRuns: async () => [],
+      readAiTraderUsage: async () => idle, readAiTraderSignals: readSignals,
+      readAiTraderSettings: async () => null, readAiTraderDailyUsage: async () => []
+    }
+  });
+  const status = await build(async () => signals).readStatus();
+  assert.equal(status.positionPlans.length, 1, "only the AI Trader position has a plan");
+  const [plan] = status.positionPlans;
+  assert.equal(plan.symbol, "ALGO-EUR");
+  assert.ok(Math.abs(plan.targetPrice - 1.06) < 1e-9);
+  assert.ok(Math.abs(plan.stopPrice - 1.01) < 1e-9, "the stop was tightened above entry by the ADJUST");
+  assert.equal(plan.holdHours, 24);
+  assert.equal(plan.expiresAt, new Date(opened.getTime() + 24 * 3600_000).toISOString());
+  assert.equal(plan.exitRequested, false);
+  const failed = await build(async () => { throw new Error("db down"); }).readStatus();
+  assert.deepEqual(failed.positionPlans, [], "a failed signal read leaves the plans empty and the status intact");
+});
+
 test("the status reports the subscription usage measured at the last request", async () => {
   const nowMs = NOW.getTime();
   const plan = { fiveHour: { utilization: 0.44, resetsAtMs: nowMs + 3600_000 }, sevenDay: { utilization: 0.6, resetsAtMs: nowMs - 1000 } };

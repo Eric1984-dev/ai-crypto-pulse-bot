@@ -1951,9 +1951,24 @@
     }
   }
 
-  // One row per open AI position with the AI's latest recorded HOLD/EXIT verdict and its reason.
-  // Display only: the verdict never sells anything (see the shadow mode in docs/AI_TRADER_FLOW.md).
-  function renderAiTraderPositions(documentRef, status, openPositions) {
+  // One row per open AI position: current P&L, the plan the engine enforces (stop, target, time limit)
+  // and the AI's latest recorded HOLD/EXIT verdict. Rows that need attention come first and show the
+  // AI's note open. Display only: the verdict never sells anything (see docs/AI_TRADER_FLOW.md).
+  function formatSignedPercent(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? `${number > 0 ? "+" : ""}${number.toFixed(2)}%` : "—";
+  }
+
+  function describeTimeLeft(expiresAt, nowMs) {
+    const time = Date.parse(expiresAt);
+    if (!Number.isFinite(time)) {
+      return null;
+    }
+    const minutes = Math.round((time - nowMs) / 60000);
+    return minutes <= 0 ? "time limit reached" : minutes < 90 ? `${minutes} min left` : `${Math.round(minutes / 60)} h left`;
+  }
+
+  function renderAiTraderPositions(documentRef, status, openPositions, nowMs = Date.now()) {
     const section = documentRef.querySelector("[data-ai-positions]");
     const list = documentRef.querySelector("[data-ai-position-list]");
     if (!section || !list) {
@@ -1967,15 +1982,35 @@
     if (section.hidden) {
       return;
     }
-    const verdicts = new Map((Array.isArray(data.positionVerdicts) ? data.positionVerdicts : [])
+    const bySymbol = (items) => new Map((Array.isArray(items) ? items : [])
       .filter((item) => item && typeof item.symbol === "string")
       .map((item) => [item.symbol, item]));
-    for (const position of held) {
+    const verdicts = bySymbol(data.positionVerdicts);
+    const plans = bySymbol(data.positionPlans);
+    const rows = held.map((position) => {
       const verdict = verdicts.get(position.symbol) || null;
+      const plan = plans.get(position.symbol) || null;
       const metrics = formatters.getOpenPositionMetrics(position);
+      const price = metrics ? metrics.currentPrice : null;
+      const entry = Number(position.entry_price);
+      const stopDistance = plan && price ? (plan.stopPrice / price - 1) * 100 : null;
+      const targetDistance = plan && price ? (plan.targetPrice / price - 1) * 100 : null;
+      const timeLeft = plan ? describeTimeLeft(plan.expiresAt, nowMs) : null;
+      const minutesLeft = plan && Date.parse(plan.expiresAt) ? (Date.parse(plan.expiresAt) - nowMs) / 60000 : null;
+      const exitCall = (verdict && verdict.verdict === "EXIT") || (plan && plan.exitRequested === true);
+      const nearStop = stopDistance !== null && stopDistance > -1.5;
+      const nearTime = minutesLeft !== null && minutesLeft <= 120;
+      return { position, verdict, plan, metrics, price, entry, stopDistance, targetDistance, timeLeft, exitCall,
+        attention: exitCall || nearStop || nearTime };
+    }).sort((left, right) => Number(right.exitCall) - Number(left.exitCall)
+      || Number(right.attention) - Number(left.attention)
+      || (right.stopDistance ?? -Infinity) - (left.stopDistance ?? -Infinity));
+    for (const item of rows) {
+      const { position, verdict, plan, metrics } = item;
       const row = documentRef.createElement("li");
       row.className = "ai-position";
-      row.dataset.verdict = verdict ? verdict.verdict.toLowerCase() : "none";
+      row.dataset.verdict = item.exitCall ? "exit" : verdict ? verdict.verdict.toLowerCase() : "none";
+      row.dataset.attention = item.attention ? "true" : "false";
       const head = documentRef.createElement("div");
       head.className = "ai-position-head";
       const name = documentRef.createElement("strong");
@@ -1984,20 +2019,41 @@
       pnl.className = "ai-position-pnl";
       if (metrics) {
         pnl.dataset.tone = metrics.unrealizedPnl > 0 ? "positive" : metrics.unrealizedPnl < 0 ? "negative" : "neutral";
-        pnl.textContent = `${formatPercent(metrics.unrealizedPnlPercent)} · ${formatCurrency(metrics.unrealizedPnl)}`;
+        pnl.textContent = `${formatSignedPercent(metrics.unrealizedPnlPercent)} · ${formatCurrency(metrics.unrealizedPnl)}`;
       } else {
         pnl.textContent = "—";
       }
       const badge = documentRef.createElement("span");
       badge.className = "ai-position-verdict";
-      badge.textContent = verdict ? verdict.verdict : "NO REVIEW YET";
+      badge.textContent = item.exitCall ? "EXIT" : verdict ? verdict.verdict : "NO REVIEW YET";
       head.append(name, pnl, badge);
+      const facts = documentRef.createElement("p");
+      facts.className = "ai-position-facts";
+      if (plan && item.price) {
+        const locked = plan.stopPrice >= item.entry;
+        const parts = [
+          `Stop ${formatters.formatPrice(plan.stopPrice)} (${Math.abs(item.stopDistance).toFixed(1)}% ${item.stopDistance <= 0 ? "below" : "above"} price${locked ? ", above entry: profit locked" : ""})`,
+          item.targetDistance > 0
+            ? `Target ${formatters.formatPrice(plan.targetPrice)} (${item.targetDistance.toFixed(1)}% away)`
+            : "Target reached",
+          ...(item.timeLeft ? [item.timeLeft] : [])
+        ];
+        facts.textContent = parts.join(" · ");
+      } else {
+        facts.textContent = "Stop, target and time limit are not available yet.";
+      }
+      const note = documentRef.createElement("details");
+      note.className = "ai-position-note";
+      note.open = item.attention;
+      const summary = documentRef.createElement("summary");
+      summary.textContent = verdict ? `AI note · ${describeAge(verdict.reviewedAt, nowMs)}` : "AI note";
       const reason = documentRef.createElement("p");
       reason.className = "ai-position-reason";
       reason.textContent = verdict
-        ? `${verdict.reason || "No reason given."} (${describeAge(verdict.reviewedAt)}${Number.isFinite(verdict.pnlPct) ? ", at " + formatPercent(verdict.pnlPct) : ""})`
+        ? (verdict.reason || "No reason given.")
         : "The AI has not reviewed this position since verdicts were recorded.";
-      row.append(head, reason);
+      note.append(summary, reason);
+      row.append(head, facts, note);
       list.append(row);
     }
   }

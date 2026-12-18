@@ -2222,8 +2222,31 @@ a:focus-visible {
   color: var(--muted);
 }
 
-.ai-position-reason {
+.ai-position-facts {
   margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ai-position[data-attention="true"] {
+  border-color: rgb(242 193 78 / 45%);
+  background: rgb(242 193 78 / 8%);
+}
+
+.ai-position[data-attention="true"][data-verdict="exit"] {
+  border-color: rgb(255 100 120 / 35%);
+  background: rgb(255 100 120 / 8%);
+}
+
+.ai-position-note summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ai-position-reason {
+  margin: 4px 0 0;
   font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;

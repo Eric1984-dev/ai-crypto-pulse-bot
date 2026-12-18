@@ -389,9 +389,37 @@ export function createAiTraderService({
     const settings = resolveAiTraderSettings(config, settingsRow);
     const lastStart = runs[0] ? new Date(runs[0].started_at).getTime() : null;
     // The review interval applies while an AI position is open, the scan interval otherwise.
-    const openAi = await Promise.resolve(market.readOpenPositions?.())
-      .then((items) => (Array.isArray(items) ? items.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION).length : 0))
-      .catch(() => 0);
+    const openAiPositions = await Promise.resolve(market.readOpenPositions?.())
+      .then((items) => (Array.isArray(items) ? items.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION) : []))
+      .catch(() => []);
+    const openAi = openAiPositions.length;
+    // Display only: the plan the engine itself uses for each open AI position (stop, target, time limit),
+    // rebuilt with the same function. Nothing here is written or fed back to the engine.
+    let positionPlans = [];
+    if (openAi > 0) {
+      try {
+        const planSignals = await paper.readAiTraderSignals({ since: new Date(current.getTime() - AI_TRADER_SIGNAL_LOOKBACK_MS) });
+        const plans = resolveAiTraderSignals(planSignals, openAiPositions, current).plans;
+        positionPlans = openAiPositions.map((position) => {
+          const plan = plans.get(position.symbol);
+          const openedMs = Date.parse(position.created_at);
+          if (!plan || !Number.isFinite(plan.stopPrice) || !Number.isFinite(plan.targetPrice)) {
+            return null;
+          }
+          return {
+            symbol: String(position.symbol).slice(0, 20),
+            stopPrice: plan.stopPrice,
+            targetPrice: plan.targetPrice,
+            holdHours: Number.isFinite(plan.holdHours) ? plan.holdHours : null,
+            expiresAt: Number.isFinite(openedMs) && Number.isFinite(plan.holdHours)
+              ? new Date(openedMs + plan.holdHours * 3_600_000).toISOString() : null,
+            exitRequested: Boolean(plan.exitRequested)
+          };
+        }).filter(Boolean);
+      } catch {
+        positionPlans = [];
+      }
+    }
     const intervalMinutes = nextCheckMinutes(runs[0], openAi > 0 ? settings.reviewIntervalMinutes : settings.scanIntervalMinutes);
     // An estimate: the real decision also depends on Bitcoin's move and the limits.
     const nextDueAt = lastStart === null ? null
@@ -465,7 +493,8 @@ export function createAiTraderService({
       lastRun,
       nextReviewMinutes: runs[0]?.next_review_minutes ?? null,
       recentRuns: runs.map(compact),
-      positionVerdicts
+      positionVerdicts,
+      positionPlans
     });
   }
 

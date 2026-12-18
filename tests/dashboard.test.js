@@ -2326,39 +2326,64 @@ test("a switched-off AI Trader is INACTIVE and says it uses no tokens", () => {
   assert.deepEqual(telemetry.strategies.ai, { progress: 0, pill: "INACTIVE", inactive: true });
 });
 
-test("the AI panel lists each open AI position with the AI's latest verdict and stays hidden without positions", () => {
+test("the AI panel lists each open AI position with plan facts and the AI's verdict, attention rows first", () => {
   const documentRef = createAiWatchDocument();
   const section = documentRef.querySelector("[data-ai-positions]");
   const list = documentRef.querySelector("[data-ai-position-list]");
+  const nowMs = Date.parse("2026-12-18T18:00:00Z");
   const status = {
     enabled: true,
     positionVerdicts: [
-      { symbol: "ALGO-EUR", verdict: "HOLD", reason: "Down 2.5% but above stop.", pnlPct: -2.49, reviewedAt: new Date(Date.now() - 10 * 60000).toISOString() }
+      { symbol: "ALGO-EUR", verdict: "HOLD", reason: "Flat and fading.", pnlPct: -2.49, reviewedAt: new Date(nowMs - 10 * 60000).toISOString() },
+      { symbol: "UNI-EUR", verdict: "HOLD", reason: "Stop raised.", pnlPct: 4, reviewedAt: new Date(nowMs - 10 * 60000).toISOString() }
+    ],
+    positionPlans: [
+      { symbol: "ALGO-EUR", stopPrice: 0.97, targetPrice: 1.07, holdHours: 24, expiresAt: new Date(nowMs + 14 * 3600000).toISOString(), exitRequested: false },
+      { symbol: "UNI-EUR", stopPrice: 3.8, targetPrice: 4.4, holdHours: 36, expiresAt: new Date(nowMs + 30 * 3600000).toISOString(), exitRequested: false },
+      { symbol: "TAO-EUR", stopPrice: 90, targetPrice: 110, holdHours: 24, expiresAt: new Date(nowMs + 30 * 60000).toISOString(), exitRequested: false }
     ]
   };
   const positions = { items: [
+    { symbol: "UNI-EUR", opened_by_strategy_version: "4.0.0-ai-trader", amount: "10", entry_price: "3.7", current_market_price: "4" },
     { symbol: "ALGO-EUR", opened_by_strategy_version: "4.0.0-ai-trader", amount: "100", entry_price: "1", current_market_price: "0.98" },
     { symbol: "TAO-EUR", opened_by_strategy_version: "4.0.0-ai-trader", amount: "1", entry_price: "100", current_market_price: "101" },
     { symbol: "BTC-EUR", opened_by_strategy_version: "3.6.0-squeeze-breakout", amount: "1", entry_price: "1", current_market_price: "1" }
   ] };
-  dashboard.renderAiTraderPositions(documentRef, status, positions);
+  dashboard.renderAiTraderPositions(documentRef, status, positions, nowMs);
   assert.equal(section.hidden, false);
-  assert.equal(list.children.length, 2, "only AI Trader positions are listed");
-  const [algo, tao] = list.children;
+  assert.equal(list.children.length, 3, "only AI Trader positions are listed");
+  const names = list.children.map((row) => row.children[0].children[0].textContent);
+  // ALGO is 1.0% above its stop and TAO has 30 minutes left: both need attention and come before UNI.
+  assert.deepEqual(names.slice(2), ["UNI-EUR"]);
+  assert.deepEqual(list.children.map((row) => row.dataset.attention), ["true", "true", "false"]);
+  const algo = list.children[names.indexOf("ALGO-EUR")];
   assert.equal(algo.dataset.verdict, "hold");
-  assert.match(algo.children[0].children[0].textContent, /ALGO-EUR/);
-  assert.match(algo.children[0].children[2].textContent, /HOLD/);
-  assert.match(algo.children[1].textContent, /Down 2\.5% but above stop\./);
-  assert.match(algo.children[1].textContent, /10 min ago/);
+  assert.match(algo.children[0].children[1].textContent, /^-2\.00% /);
+  assert.match(algo.children[1].textContent, /Stop .*1\.0% below price/);
+  assert.match(algo.children[1].textContent, /Target .*9\.2% away/);
+  assert.match(algo.children[1].textContent, /14 h left/);
+  assert.equal(algo.children[2].open, true, "the AI note is open on a row that needs attention");
+  assert.match(algo.children[2].children[0].textContent, /AI note · 10 min ago/);
+  assert.equal(algo.children[2].children[1].textContent, "Flat and fading.");
+  const uni = list.children[2];
+  assert.match(uni.children[1].textContent, /above entry: profit locked/);
+  assert.equal(uni.children[2].open, false);
+  const tao = list.children[names.indexOf("TAO-EUR")];
   assert.equal(tao.dataset.verdict, "none");
   assert.match(tao.children[0].children[2].textContent, /NO REVIEW YET/);
+  assert.match(tao.children[1].textContent, /30 min left/);
 
-  dashboard.renderAiTraderPositions(documentRef, status, { items: [] });
+  const exitStatus = { ...status, positionVerdicts: [{ symbol: "UNI-EUR", verdict: "EXIT", reason: "Done.", reviewedAt: new Date(nowMs).toISOString() }] };
+  dashboard.renderAiTraderPositions(documentRef, exitStatus, positions, nowMs);
+  assert.equal(list.children[0].children[0].children[0].textContent, "UNI-EUR", "an EXIT verdict comes first");
+  assert.equal(list.children[0].children[0].children[2].textContent, "EXIT");
+
+  dashboard.renderAiTraderPositions(documentRef, status, { items: [] }, nowMs);
   assert.equal(section.hidden, true);
   assert.equal(list.children.length, 0);
-  dashboard.renderAiTraderPositions(documentRef, { unavailable: true }, positions);
+  dashboard.renderAiTraderPositions(documentRef, { unavailable: true }, positions, nowMs);
   assert.equal(section.hidden, true);
-  dashboard.renderAiTraderPositions(documentRef, { enabled: false }, positions);
+  dashboard.renderAiTraderPositions(documentRef, { enabled: false }, positions, nowMs);
   assert.equal(section.hidden, true);
 });
 
