@@ -1,7 +1,7 @@
 // Limits the operator may change from the dashboard/Settings page without touching the Pi.
 // Stored append-only (newest row wins); hard secrets and the daily token cap stay in .env.
 export const AI_TRADER_SETTING_BOUNDS = Object.freeze({
-  maxCallsPerDay: Object.freeze({ min: 1, max: 100 }),
+  maxCallsPerDay: Object.freeze({ min: 1, max: 200 }),
   scanIntervalMinutes: Object.freeze({ min: 15, max: 360 }),
   reviewIntervalMinutes: Object.freeze({ min: 15, max: 240 })
 });

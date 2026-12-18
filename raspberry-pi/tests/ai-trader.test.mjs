@@ -507,9 +507,10 @@ import {
 } from "../src/services/ai-trader-settings.mjs";
 
 test("setting requests are validated strictly", () => {
+  assert.deepEqual(validateAiTraderSettingsRequest({ maxCallsPerDay: 150 }), { maxCallsPerDay: 150 }, "phase 8.34 allows up to 200");
   assert.deepEqual(validateAiTraderSettingsRequest({ maxCallsPerDay: 12, reviewIntervalMinutes: 60 }),
     { maxCallsPerDay: 12, reviewIntervalMinutes: 60 });
-  for (const body of [null, [], {}, { maxCallsPerDay: 0 }, { maxCallsPerDay: 101 }, { maxCallsPerDay: 5.5 },
+  for (const body of [null, [], {}, { maxCallsPerDay: 0 }, { maxCallsPerDay: 201 }, { maxCallsPerDay: 5.5 },
     { maxCallsPerDay: "5" }, { scanIntervalMinutes: 10 }, { reviewIntervalMinutes: 241 }, { enabled: true },
     { maxCallsPerDay: 5, extra: 1 }]) {
     assert.throws(() => validateAiTraderSettingsRequest(body), AiTraderSettingsValidationError);
