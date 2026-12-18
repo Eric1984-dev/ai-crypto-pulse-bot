@@ -1020,6 +1020,8 @@ ssh -N -L 5433:localhost:5432 eric@192.168.0.50
 
 While the tunnel is open, connect to `localhost:5433` using the existing configured PostgreSQL client and credentials. The user manages the tunnel; do not start, stop, or leave it running on the user's behalf. If the database is unreachable, ask whether the tunnel is open before assuming a database or migration problem. Use read-only queries by default; production writes and migrations require explicit user authorization and the documented migration procedure.
 
+Standing exception (operator decision, 2026-12-18): a small read-only privilege migration (a single `GRANT SELECT` on an existing `AI_Crypto_Bot_*` table or view to an existing project role, no schema or data change) may be applied on the Raspberry Pi without asking first, provided it is written as a migration file in `raspberry-pi/migrations/`, documented in CHANGELOG.md and DATABASE.md, verified afterwards, and reported to the operator. Every other production write or migration still needs explicit authorization.
+
 When diagnosing database-related issues:
 
 - Prefer live Raspberry Pi PostgreSQL verification over assumptions when the operator-managed tunnel is open.
