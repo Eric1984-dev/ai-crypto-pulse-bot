@@ -18,6 +18,7 @@ import {
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
 import { createPushGateState, describeMarketSituation, evaluatePushGate } from "./ai-trader-push-gate.mjs";
+import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
 const MINUTE_MS = 60_000;
@@ -184,7 +185,8 @@ export function createAiTraderService({
   config, market, paper, logger = console, now = () => new Date(), providerFactory = null, notifyPlanUsage = null,
   // Euro the portfolio can still invest (starting capital minus invested, profit excluded). Without
   // it the old fixed AI budget is used.
-  readUsableCapital = null
+  readUsableCapital = null,
+  readStartingCapital = null
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -196,7 +198,8 @@ export function createAiTraderService({
         : createClaudeCliProvider({ command: config.cliCommand, model: config.model, timeoutMs: config.timeoutMs });
   const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
   const pushGate = createPushGateState();
-  const state = { gate: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
+  const shareState = createCapitalShareState();
+  const state = { share: null, gate: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   // One push per window and reset period (kept in memory: a restart may repeat one).
   const notifiedWindows = new Set();
@@ -304,15 +307,26 @@ export function createAiTraderService({
     const aiPositions = data.positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
     const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
     const investedEur = aiPositions.reduce((sum, p) => sum + p.amount * p.entry_price, 0);
-    const budgetRemainingEur = readUsableCapital
+    const breadth = marketBreadth(data.features);
+    // The AI may hold only its market-dependent share of the capital, so the other strategies keep room.
+    const share = evaluateCapitalShare(shareState, {
+      downPercent: breadth?.h24?.downPercent, pausePercent: config.pushPauseDownPercent ?? 0, nowMs: data.current.getTime() });
+    state.share = { ...share, evaluatedAt: data.current.toISOString() };
+    let budgetRemainingEur = readUsableCapital
       ? Math.max(0, await readUsableCapital().catch(() => 0))
       : Math.max(0, AI_TRADER_RULES.reserveEur - investedEur);
+    if (readStartingCapital) {
+      const starting = await readStartingCapital().catch(() => null);
+      if (Number.isFinite(starting)) {
+        state.share.roomEur = Math.round(aiShareRoomEur({ share: share.share, startingBalance: starting, aiInvestedEur: investedEur }));
+        budgetRemainingEur = Math.min(budgetRemainingEur, state.share.roomEur);
+      }
+    }
     const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
     const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
     const minConfidence = config.minConfidence ?? 60;
     const recent = (await paper.readAiTraderRuns({ limit: 8 }).catch(() => [])) ?? [];
     const completed = recent.filter(({ status }) => status === "COMPLETED");
-    const breadth = marketBreadth(data.features);
     const gate = evaluatePushGate(pushGate, { breadth, pausePercent: config.pushPauseDownPercent ?? 0, nowMs: data.current.getTime() });
     // Kept for the dashboard badges: the market situation and whether the push is paused, as of this review.
     state.gate = { evaluatedAt: data.current.toISOString(), paused: gate.paused, reason: gate.reason ?? null,
@@ -520,6 +534,8 @@ export function createAiTraderService({
       recentRuns: runs.map(compact),
       positionVerdicts,
       positionPlans,
+      capitalShare: state.share ? { situation: state.share.situation, share: state.share.share,
+        roomEur: state.share.roomEur ?? null, evaluatedAt: state.share.evaluatedAt } : null,
       // Display only. Null until the first review after a restart.
       pushGate: state.gate ? {
         enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,
@@ -549,6 +565,8 @@ export function createAiTraderService({
     readStatus,
     saveSettings,
     isThinking: () => state.thinking,
+    // Share (0-1) of the capital the AI may hold now; MIXED until the first review after a restart.
+    capitalShare: () => state.share?.share ?? AI_CAPITAL_SHARES.MIXED,
     snapshot: () => Object.freeze({ ...state })
   });
 }

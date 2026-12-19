@@ -125,7 +125,10 @@ export function createPaperTradingService({
   // { limits() } from strategy-limits.mjs: positions each strategy may hold (Settings page).
   strategyLimits = null,
   // { get(mode) } from trade-size-store.mjs: euro size of one position (Settings page).
-  tradeSize = null
+  tradeSize = null,
+  // () => share (0-1) of the starting capital the AI Trader may hold now, from the market situation
+  // (ai-capital-share.mjs). Null or unreadable: no extra limit besides the usual ones.
+  aiCapitalShare = null
 } = {}) {
   if (!repository
     || typeof repository.withTransaction !== "function"
@@ -155,6 +158,15 @@ export function createPaperTradingService({
       return tradeSize?.get(mode) ?? POSITION_SIZE_EUR;
     } catch {
       return POSITION_SIZE_EUR;
+    }
+  }
+
+  function readAiShare() {
+    try {
+      const share = aiCapitalShare?.();
+      return Number.isFinite(share) && share > 0 && share <= 1 ? share : null;
+    } catch {
+      return null;
     }
   }
 
@@ -778,6 +790,7 @@ export function createPaperTradingService({
                   state,
                   limits: readStrategyLimits(isLive ? "LIVE" : "PAPER"),
                   tradeSizeEur: readTradeSize(isLive ? "LIVE" : "PAPER"),
+                  aiShare: readAiShare(),
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
                 }) || (isLive && unresolvedLiveSymbols.size > 0 ? "UNRESOLVED_LIVE_ORDERS" : null);
@@ -1170,6 +1183,7 @@ function getBuySkipReason({
   state,
   limits = DEFAULT_STRATEGY_LIMITS,
   tradeSizeEur = POSITION_SIZE_EUR,
+  aiShare = null,
   strategyDisabled = false
 }) {
   if (emergencyStatus !== "NORMAL") {
@@ -1232,6 +1246,16 @@ function getBuySkipReason({
     && openPositions.filter(isRegularPosition).length
       >= limits["regular-total"]) {
     return "REGULAR_STRATEGY_POSITION_LIMIT";
+  }
+  // The AI Trader may hold at most its market-dependent share of the starting capital, so the other
+  // strategies keep room. Reported with the existing code STRATEGY_POSITION_LIMIT (no schema change).
+  if (isAiTrader && aiShare !== null) {
+    const aiInvested = openPositions
+      .filter(({ strategy_version: version }) => version === AI_TRADER_STRATEGY_VERSION)
+      .reduce((sum, position) => sum + Number(position.amount) * Number(position.entry_price ?? position.current_price), 0);
+    if (aiInvested + minPositionFor(tradeSizeEur) > aiShare * Number(state.startingBalance)) {
+      return "STRATEGY_POSITION_LIMIT";
+    }
   }
   // No usable capital left (profit is locked and never used): no new position.
   if (computeCapital({

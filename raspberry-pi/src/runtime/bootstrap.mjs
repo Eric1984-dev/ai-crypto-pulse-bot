@@ -201,6 +201,8 @@ export async function startRuntime(config, {
       }
       : null;
     const paperTrading = createPaperTradingService({
+      // The AI Trader service is created below; it is only called while a cycle runs.
+      aiCapitalShare: () => aiTrader.capitalShare(),
       repository: paperRepository,
       tradeNotifier,
       logger,
@@ -312,6 +314,13 @@ export async function startRuntime(config, {
             availableBalance: account.portfolio.available_balance,
             openPositions: await paperRepository.listOpenPositions(client, account.portfolio.id)
           }).usable;
+        });
+      },
+      readStartingCapital: async () => {
+        const mode = await readTradingMode();
+        return paperRepository.withTransaction(async (client) => {
+          const account = await paperRepository.getSystemPortfolio(client, mode);
+          return account?.status === "READY" ? Number(account.portfolio.starting_balance) : null;
         });
       },
       notifyPlanUsage: createOneSignalPlanUsageNotifier({

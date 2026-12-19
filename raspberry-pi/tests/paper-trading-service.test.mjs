@@ -1775,3 +1775,43 @@ test("Sell now skips a position without a fresh price", async () => {
   assert.equal(result.items.length, 0);
   assert.equal(result.skipped[0].reason, "STALE_MARKET_DATA");
 });
+
+test("the AI Trader may hold only its market-dependent share of the starting capital", async (t) => {
+  const AIV = "4.0.0-ai-trader";
+  const aiDecision = (symbol) => makeDecision({
+    symbol, strategy_name: "CryptoPulse AI Trader", strategy_version: AIV, indicators: { rank: 1 }
+  });
+  const held = (amount) => [{
+    id: "00000000-0000-4000-8000-000000000401", symbol: "S1-EUR", amount, entry_price: "10",
+    entry_cost_basis: String(Number(amount) * 10), current_price: "10", unrealized_pnl: "0",
+    high_water_price: "10", trailing_stop_price: null, strategy_version: AIV
+  }];
+  const allMarkets = async (_client, symbols) => symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
+  const quoteOk = { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
+  const run = (amount, share) => {
+    const repository = makeRepository({
+      listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
+      listOpenPositions: async () => held(amount), listMarketData: allMarkets, quoteBuy: async () => quoteOk
+    });
+    const service = createPaperTradingService({
+      repository, strategyLimits: LEGACY_LIMITS, aiCapitalShare: () => share, now: () => NOW,
+      logger: { error() {}, warn() {}, info() {} }
+    });
+    return service.run().then((result) => ({ result, repository }));
+  };
+
+  await t.test("at the share limit a new AI position is refused", async () => {
+    const { result, repository } = await run("546", 0.55); // 5460 of 10000 held, limit 5500, minimum position 50
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
+  });
+  await t.test("below the share limit it still buys", async () => {
+    assert.equal((await run("100", 0.55)).result.tradesExecuted, 1);
+  });
+  await t.test("a larger share (strong market) allows what a smaller one refused", async () => {
+    assert.equal((await run("546", 0.75)).result.tradesExecuted, 1);
+  });
+  await t.test("an unreadable or missing share adds no limit", async () => {
+    assert.equal((await run("546", null)).result.tradesExecuted, 1);
+  });
+});

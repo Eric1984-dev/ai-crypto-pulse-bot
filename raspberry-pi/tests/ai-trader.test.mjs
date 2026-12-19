@@ -840,11 +840,15 @@ test("the status carries the push gate and the market situation for the dashboar
   const config = { ...CONFIG, pushPauseDownPercent: 55, forceAfterScans: 3 };
   const fixture = serviceFixture({ runs, breadthDownOf: 20, config });
   assert.equal((await fixture.service.readStatus()).pushGate, null, "unknown until the first review");
+  assert.equal((await fixture.service.readStatus()).capitalShare, null, "unknown until the first review");
+  assert.equal(fixture.service.capitalShare(), 0.65, "mixed until the first review");
   await fixture.service.tick({ force: true });
   const gate = (await fixture.service.readStatus()).pushGate;
   assert.deepEqual([gate.enabled, gate.paused, gate.situation, gate.limit], [true, true, "WEAK", 55]);
   assert.ok(gate.downPercent >= 55 && gate.markets >= 20);
+  assert.deepEqual([(await fixture.service.readStatus()).capitalShare.situation, fixture.service.capitalShare()], ["WEAK", 0.55]);
   const calm = serviceFixture({ runs, breadthDownOf: 2, config });
   await calm.service.tick({ force: true });
   assert.deepEqual([(await calm.service.readStatus()).pushGate.situation, (await calm.service.readStatus()).pushGate.paused], ["STRONG", false]);
+  assert.equal(calm.service.capitalShare(), 0.75);
 });

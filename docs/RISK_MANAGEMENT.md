@@ -189,6 +189,10 @@ When triggered:
 - A new `EMERGENCY_STOP` row is appended to `AI_Crypto_Bot_Emergency_State`.
 - The dashboard reads and displays the persisted emergency state.
 
+### AI Trader capital share per market (2026-12-19)
+
+The Risk Manager refuses a new AI Trader position (reason `STRATEGY_POSITION_LIMIT`) when what the AI holds plus the minimum position size would exceed its share of the starting capital: 75% in a strong market (under 40% of the liquid watched markets down over 24 h), 65% in a mixed market (40% up to the push-pause limit, default 55%) and 55% in a weak market. Unknown breadth counts as mixed, and a change of situation counts only after 3 hours. The rest of the capital stays free for the other strategies; the AI keeps the largest share and priority. Open positions are never sold because of a change. The size per position is the Trade size from Settings, so the number of positions follows it. Paper and live use the same rule. Code: `ai-capital-share.mjs`.
+
 ### Operator emergency control (2026-12-19)
 
 The dashboard (Emergency State panel) has three operator actions, through `PUT /api/v1/emergency` (admin/operator and CSRF):

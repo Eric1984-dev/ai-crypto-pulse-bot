@@ -131,3 +131,7 @@ The AI Trader limits quoted in the Phase 8.32 paragraph above are older; the cur
 ### Emergency control (2026-12-19)
 
 `node --test tests/emergency.test.js tests/agent-brain.test.js tests/dashboard.test.js` (popup tone, stop action, banner) and in `raspberry-pi`: `node --test tests/data-api.test.mjs tests/paper-trading-repository.test.mjs` (route permissions, stop-then-sell order, live phrase; append-only state history with PGlite).
+
+### AI capital share (2026-12-19)
+
+In `raspberry-pi`: `node --test tests/ai-capital-share.test.mjs tests/paper-trading-service.test.mjs tests/ai-trader.test.mjs` (share per situation, 3-hour hold, euro room, Risk Manager refusal and fail-open without a share, status `capitalShare`).

@@ -1963,7 +1963,9 @@
       const when = typeof gate.evaluatedAt === "string" ? new Date(gate.evaluatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
       const states = { STRONG: "active", MIXED: "paused", WEAK: "error" };
       set(situation, states[gate.situation] || "unknown", Number.isFinite(gate.downPercent) ? `${gate.situation || "UNKNOWN"} ${Math.round(gate.downPercent)}%` : (gate.situation || "UNKNOWN"),
-        `${down} of ${gate.markets ?? "?"} liquid markets over 24 h, as of the AI review at ${when}.`);
+        `${down} of ${gate.markets ?? "?"} liquid markets over 24 h, as of the AI review at ${when}.`
+          + (data.capitalShare && Number.isFinite(data.capitalShare.share)
+            ? ` In this market the AI may hold up to ${Math.round(data.capitalShare.share * 100)}% of the capital; the rest stays free for the other strategies.` : ""));
     }
     if (data.unavailable || data.enabled === false || switchedOff) {
       set(push, "stopped", "AI OFF", "The AI Trader is switched off, so there is no push.");
