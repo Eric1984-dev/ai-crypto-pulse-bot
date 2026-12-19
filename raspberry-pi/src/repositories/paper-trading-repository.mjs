@@ -162,7 +162,8 @@ const FUND_LIVE_PORTFOLIO_SQL = `
   UPDATE public."AI_Crypto_Bot_Portfolios"
   SET starting_balance = $2::numeric,
       available_balance = $2::numeric,
-      portfolio_value = $2::numeric
+      portfolio_value = $2::numeric,
+      created_at = pg_catalog.now()
   WHERE id = $1::uuid
   RETURNING id
 `;

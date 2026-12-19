@@ -870,6 +870,7 @@ export class DashboardRepository {
       portfolio: {
         count: 1,
         startingBalance,
+        startedAt: portfolioRow.created_at ? new Date(portfolioRow.created_at).toISOString() : null,
         portfolioValue,
         totalPnl: portfolioValue - startingBalance,
         realizedPnl,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dashboard: under Portfolio Value a small note reads "Started with €2,000.00 on 19 Dec 2026" (starting capital and start date of the active portfolio). In live mode it shows the Bitvavo balance taken over and the date of that take-over: funding the live portfolio now also resets its `created_at`. `dashboard-data` gains `portfolio.startedAt`. No schema change. The Pi must be updated and restarted for the date to appear.
+
 - Dashboard: the Open Positions panel now sits directly under the AI Trader panel. The facts under each position (opened by, current signal, invested, entry, current price, P&L, opened, targets) are a bullet list. The "Sell now" button is a soft tinted pill with a dot and shows the result of selling now after the exit fee (0.25%) and slippage (0.10%): green when it is positive, red when negative. Display only.
 
 - OneSignal: SELL notifications mark the result in colour. A profit reads "🟢 SELL 𝗣𝗥𝗢𝗙𝗜𝗧" and a loss "🔴 SELL 𝗟𝗢𝗦𝗦" (bold letters; push text cannot carry real colour), and Android also gets a green or red notification accent colour (`android_accent_color`). Break-even is unchanged.

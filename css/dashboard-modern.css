@@ -204,6 +204,12 @@ body.dashboard-modern .metric-card dd {
   letter-spacing: -0.04em;
 }
 
+body.dashboard-modern .metric-note {
+  margin: 4px 0 0;
+  color: var(--dm-muted);
+  font-size: 12px;
+}
+
 body.dashboard-modern .dashboard-extra-metrics > summary {
   color: var(--dm-muted);
 }

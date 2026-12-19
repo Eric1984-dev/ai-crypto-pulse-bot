@@ -433,6 +433,20 @@
     status.textContent = label;
   }
 
+  function renderPortfolioStart(documentRef, portfolio) {
+    const note = documentRef.querySelector("[data-dashboard-portfolio-start]");
+    if (!note) {
+      return;
+    }
+    const startedAt = portfolio.startedAt ? new Date(portfolio.startedAt) : null;
+    const hasStart = Number.isFinite(portfolio.startingBalance) && portfolio.startingBalance > 0
+      && startedAt && Number.isFinite(startedAt.getTime());
+    note.hidden = !hasStart;
+    note.textContent = hasStart
+      ? `Started with ${formatCurrency(portfolio.startingBalance)} on ${startedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+      : "";
+  }
+
   function renderDashboard(data, documentRef, ChartConstructor, previousChart = null) {
     const view = data || emptyDashboardData();
     const portfolio = view.portfolio || emptyDashboardData().portfolio;
@@ -443,6 +457,7 @@
     const watchedMarkets = view.watchedMarkets || { count: 0, items: [] };
 
     setText(documentRef, "portfolioValue", formatCurrency(portfolio.portfolioValue));
+    renderPortfolioStart(documentRef, portfolio);
     setText(documentRef, "totalPnl", formatCurrency(portfolio.totalPnl), portfolio.totalPnl);
     setText(documentRef, "realizedPnl", formatCurrency(portfolio.realizedPnl), portfolio.realizedPnl);
     setText(documentRef, "unrealizedPnl", formatCurrency(portfolio.unrealizedPnl), portfolio.unrealizedPnl);
