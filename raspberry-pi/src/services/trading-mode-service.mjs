@@ -270,8 +270,17 @@ export function createTradingModeService({
       });
     } catch (error) {
       const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+      const exchangeCode = Number.isInteger(error?.exchangeCode) ? error.exchangeCode : null;
+      const detail = {
+        305: "Bitvavo says there is no active API key. Check that the key is activated in Bitvavo (confirm the activation e-mail or switch the key on).",
+        306: "Bitvavo says there is no active API key. Check that the key is activated in Bitvavo (confirm the activation e-mail or switch the key on) and that the key and secret were copied completely.",
+        307: "The key is restricted to other IP addresses. Allow the Raspberry Pi's public IP or remove the restriction.",
+        309: "The secret does not match the key. Copy the secret again (Bitvavo shows it only once; create a new key if it is lost).",
+        310: "The key does not have the right for this request. Switch on 'View' and 'Trade'.",
+        312: "The key does not have the right for this request. Switch on 'View' and 'Trade'."
+      }[exchangeCode];
       const hint = code === "EXCHANGE_AUTH_FAILED"
-        ? "Bitvavo rejected the keys. Check the key and secret, the IP restriction of the key (the Pi's public IP must be allowed, or leave it unrestricted) and that the 'view' and 'trade' rights are on."
+        ? `Bitvavo rejected the keys${exchangeCode ? ` (error ${exchangeCode})` : ""}. ${detail ?? "Check the key and secret, the IP restriction and the 'View' and 'Trade' rights."}`
         : "Bitvavo could not be reached or answered unexpectedly.";
       return Object.freeze({ ok: false, code, message: hint });
     }
