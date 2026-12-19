@@ -1945,7 +1945,7 @@
       const down = Number.isFinite(gate.downPercent) ? `${Math.round(gate.downPercent)}% down` : "breadth unknown";
       const when = typeof gate.evaluatedAt === "string" ? new Date(gate.evaluatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
       const states = { STRONG: "active", MIXED: "paused", WEAK: "error" };
-      set(situation, states[gate.situation] || "unknown", `${gate.situation || "UNKNOWN"} · ${down}`,
+      set(situation, states[gate.situation] || "unknown", Number.isFinite(gate.downPercent) ? `${gate.situation || "UNKNOWN"} ${Math.round(gate.downPercent)}%` : (gate.situation || "UNKNOWN"),
         `${down} of ${gate.markets ?? "?"} liquid markets over 24 h, as of the AI review at ${when}.`);
     }
     if (data.unavailable || data.enabled === false || switchedOff) {
@@ -1953,11 +1953,11 @@
     } else if (!gate) {
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {
-      set(push, "stopped", "PUSH GATE OFF", "The weak-market gate is switched off (AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=0).");
+      set(push, "stopped", "GATE OFF", "The weak-market gate is switched off (AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=0).");
     } else if (gate.paused) {
       set(push, "paused", "PUSH PAUSED", `Weak market: ${gate.reason || "the experiment push is paused"}. The AI may still buy on its own.`);
     } else {
-      set(push, "active", "PUSH ACTIVE", `The market is not weak (limit ${gate.limit}% down): the AI is nudged to pick after reviews without a buy.`);
+      set(push, "active", "PUSH ON", `The market is not weak (limit ${gate.limit}% down): the AI is nudged to pick after reviews without a buy.`);
     }
   }
 
@@ -2037,9 +2037,7 @@
     };
     const skip = data.lastSkipReason ? (skipText[data.lastSkipReason] || String(data.lastSkipReason).toLowerCase().replaceAll("_", " ")) : "";
     set('[data-ai-kpi-note="next"]', skip ? `last check: ${skip}` : "");
-    set("[data-ai-panel-view]", run && run.marketView ? `Latest market view of the AI: ${run.marketView}` : "");
-    const analysis = run && Array.isArray(run.actions) ? run.actions.find((action) => action.type === "ANALYSIS") : null;
-    set("[data-ai-panel-analysis]", analysis && analysis.detail ? `Latest analysis: ${analysis.detail}` : "");
+    // The AI's market view and analysis stay in the database but are not shown: they read as raw model text.
     const list = documentRef.querySelector("[data-ai-daily]");
     if (list) {
       list.replaceChildren();

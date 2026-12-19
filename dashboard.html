@@ -31,7 +31,11 @@
   <body class="dashboard-modern" data-auth-page="protected">
     <header class="site-header">
       <div class="header-inner">
-        <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden></time><span class="brand-name">AI Crypto Bot</span> <span class="paper-mode-badge">PAPER MODE</span></a>
+        <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden></time><span class="paper-mode-badge">PAPER MODE</span></a>
+        <div class="header-market-badges" data-market-badges role="status" aria-label="Market situation and push gate">
+          <span class="status-pill" data-market-badge="situation" data-state="unknown" title="Share of liquid markets that fell over the last 24 hours, as of the last AI review.">—</span>
+          <span class="status-pill" data-market-badge="push" data-state="unknown" title="The AI Trader experiment push pauses when the market is weak.">PUSH —</span>
+        </div>
         <nav class="primary-nav" aria-label="Primary navigation">
           <details class="nav-dropdown">
             <summary class="nav-trigger">Menu</summary>
@@ -63,11 +67,6 @@
           <time class="dashboard-pi-service-start-time" data-dashboard-pi-service-start-time aria-label="Last cryptopulse-runtime.service start time">Last service start: —</time>
           <span class="dashboard-pi-database-size" data-dashboard-pi-database-size aria-label="Database size">Database: —</span>
         </div>
-      </div>
-      <div class="dashboard-market-badges" data-market-badges role="status" aria-label="Market situation and push gate">
-        <span class="market-badges-label">MARKET</span>
-        <span class="status-pill" data-market-badge="situation" data-state="unknown" title="Share of liquid markets that fell over the last 24 hours, as of the last AI review.">—</span>
-        <span class="status-pill" data-market-badge="push" data-state="unknown" title="The AI Trader experiment push pauses when the market is weak.">PUSH —</span>
       </div>
       <div class="dashboard-agent-error" data-dashboard-agent-error role="alert" hidden>
         <span class="dashboard-agent-error-icon" aria-hidden="true">!</span>
@@ -349,8 +348,6 @@
           <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
           <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
         </ul>
-        <p class="dashboard-muted" data-ai-panel-view></p>
-        <p class="dashboard-muted" data-ai-panel-analysis></p>
         <section class="ai-positions" aria-labelledby="ai-positions-heading" data-ai-positions hidden>
           <h3 id="ai-positions-heading" class="ai-positions-title">Open AI positions: the AI's latest verdict</h3>
           <ul class="ai-position-list" data-ai-position-list></ul>
