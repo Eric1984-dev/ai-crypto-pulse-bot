@@ -103,3 +103,7 @@ Do this only with a backup and while the runtime is paused. Never delete rows.
 ## Not verified / known limits
 
 See `docs/KNOWN_ISSUES.md` (Live trading preparation).
+
+## In the dashboard
+
+The same steps, written for non-technical use with icons, are on the **Live Guide** page of the dashboard (`live-guide.html`). Adding money later needs a reset: stop trading, close the live positions, deposit, then Settings -> Trading mode -> Start over with my current Bitvavo balance, then resume.

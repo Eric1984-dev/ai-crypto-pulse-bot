@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en" class="auth-pending">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="CryptoPulse dashboard and push notification settings.">
+    <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0b100f">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Live Guide · CryptoPulse</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/css/styles.css">
+    <script src="/js/main.js" defer></script>
+    <script src="/js/runtime-api-config.js" defer></script>
+    <script src="/js/runtime-api.js" defer></script>
+    <script src="/js/auth-service.js" defer></script>
+    <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
+  </head>
+  <body data-auth-page="protected">
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden></time><span class="brand-name">AI Crypto Bot</span> <span class="paper-mode-badge">PAPER MODE</span></a>
+        <nav class="primary-nav" aria-label="Primary navigation">
+          <details class="nav-dropdown">
+            <summary class="nav-trigger">Menu</summary>
+            <div class="nav-menu">
+              <a data-nav-link href="/dashboard.html">Dashboard</a>
+              <span class="nav-menu-divider" aria-hidden="true"></span>
+              <a data-nav-link data-admin-nav href="/admin.html" hidden>Admin</a>
+              <a data-nav-link href="/recommendations.html">AI Recommendations</a>
+              <a data-nav-link href="/analytics.html">Analytics</a>
+              <a data-nav-link href="/scanner.html">Market Scanner</a>
+              <a data-nav-link href="/strategies.html">Strategies</a>
+              <a data-nav-link href="/portfolio.html">Portfolio</a>
+              <a data-nav-link href="/settings.html">Settings</a>
+              <a data-nav-link href="/live-guide.html">Live Guide</a>
+              <a data-nav-link href="/history.html">Trade History</a>
+              <span class="account-email" data-user-email></span>
+              <button class="nav-action" data-auth-logout type="button">Sign out</button>
+            </div>
+          </details>
+        </nav>
+      </div>
+    </header>
+    <main class="page-shell">
+      <p data-auth-message role="status" aria-live="polite"></p>
+      <p class="eyebrow">Help</p>
+      <h1>Live Guide</h1>
+      <p class="page-description">How to start trading with real money, how to add money later, and how to start over. Written step by step.</p>
+      <article data-explains-both-modes>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-basics">
+        <h2 id="guide-basics"><span class="guide-icon" aria-hidden="true">💡</span> The basics in one minute</h2>
+        <ul class="guide-facts">
+          <li><span class="guide-icon" aria-hidden="true">🧪</span><div><strong>Paper</strong> is practice. Everything is pretend money. You can switch it on and off without risk.</div></li>
+          <li><span class="guide-icon" aria-hidden="true">💶</span><div><strong>Live</strong> is real money on your Bitvavo account. Every buy and sell is a real order.</div></li>
+          <li><span class="guide-icon" aria-hidden="true">🔒</span><div>The bot only uses the amount you give it. Your other coins and the rest of your euros are never touched.</div></li>
+          <li><span class="guide-icon" aria-hidden="true">🛑</span><div>You can always stop it with the red <strong>Stop all trading</strong> button on the Dashboard.</div></li>
+        </ul>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-prepare">
+        <h2 id="guide-prepare"><span class="guide-icon" aria-hidden="true">🧰</span> Before you start (once)</h2>
+        <p class="card-description">Do this one time. Afterwards you can go live whenever you like.</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🔑</span>
+          <div><h3>Create a Bitvavo API key</h3><p>In Bitvavo go to Settings → API. Give the key the rights <strong>View</strong> and <strong>Trade</strong>. <strong>Never</strong> give it the right to withdraw money. If Bitvavo asks for allowed IP addresses, enter the public IP address of your Raspberry Pi.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🔗</span>
+          <div><h3>Save the key in CryptoPulse</h3><p>Open <strong>Settings → Trading mode → Bitvavo connection</strong>. Paste the key and the secret, press <strong>Save</strong>, then <strong>Test connection</strong>. It must say "Connected" and show your available euros. The secret is stored on the Raspberry Pi only and can never be read back.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">💶</span>
+          <div><h3>Put euros on Bitvavo</h3><p>Deposit the amount you want to trade with. Wait until it shows as available EUR in "Test connection". A deposit that is still pending does not count.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">📏</span>
+          <div><h3>Choose your trade size</h3><p>Open <strong>Settings → Trade size</strong> and set the amount per position for <strong>live</strong> (it is separate from the practice value). This is also the largest single order the bot will place. With a small budget, use a small size, for example €30 to €50 with €150, so the bot can hold a few positions.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-golive">
+        <h2 id="guide-golive"><span class="guide-icon" aria-hidden="true">🚀</span> Go live</h2>
+        <p class="card-description">Switching takes less than a minute.</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⚙️</span>
+          <div><h3>Open Settings → Trading mode</h3><p>Type the amount the bot may use. Leave it empty to use all your available Bitvavo euros. Smaller is fine, and a good way to begin.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⌨️</span>
+          <div><h3>Confirm</h3><p>Type <strong>START LIVE TRADING</strong> in the box and tick the risk checkbox.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">▶️</span>
+          <div><h3>Press Start LIVE trading</h3><p>The page reloads. You now see a red <strong>LIVE · REAL MONEY</strong> banner, a red badge at the top and a red <strong>REAL MONEY</strong> badge in the footer.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🧹</span>
+          <div><h3>What happens to the practice trades</h3><p>Open practice positions are closed (simulated, nothing is sent to Bitvavo). The live view starts empty: no practice trades, results or AI history are shown. The practice history is kept and returns when you switch back.</p></div>
+        </li>
+        </ol>
+        <p class="card-description"><span aria-hidden="true">👀</span> Watch the first hours. This is the first time real orders are sent, so start small.</p>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-topup">
+        <h2 id="guide-topup"><span class="guide-icon" aria-hidden="true">➕</span> Add more money later</h2>
+        <p class="card-description">Adding money is not automatic. The bot keeps its own books, starting from the amount you gave it. If you deposit without telling it, its numbers no longer match Bitvavo. Do these four steps:</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⏸️</span>
+          <div><h3>Stop trading and close the positions</h3><p>On the Dashboard press <strong>Stop all trading</strong>. Then let open positions close, or press <strong>Sell all</strong> and confirm in the popup. The reset below only works when no live position is open.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">💶</span>
+          <div><h3>Deposit on Bitvavo</h3><p>Wait until the new money shows as available EUR (check with "Test connection" in Settings).</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🔄</span>
+          <div><h3>Reset the live starting amount</h3><p>In <strong>Settings → Trading mode</strong> (while live) open <strong>Start over with my current Bitvavo balance</strong>, type the phrase and confirm. Your available Bitvavo euros become the new starting amount.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">▶️</span>
+          <div><h3>Resume trading</h3><p>Press <strong>Resume trading</strong> in the red bar at the top of the Dashboard. The bot trades with the new amount. Raise the live trade size in Settings if you want bigger positions.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-reset">
+        <h2 id="guide-reset"><span class="guide-icon" aria-hidden="true">🔄</span> Start over (reset)</h2>
+        <p class="card-description">Use this after adding or taking out money, or whenever you want profit and loss to count from zero again.</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">✅</span>
+          <div><h3>What it does</h3><p>It reads your available euros on Bitvavo and makes that the new starting amount. The live trade history stays visible. Profit and loss start again from the new amount. No money moves.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⚠️</span>
+          <div><h3>When it is blocked</h3><p>You cannot reset while a live position is open or while a live order still needs to be checked. Stop trading and close the positions first.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-withdraw">
+        <h2 id="guide-withdraw"><span class="guide-icon" aria-hidden="true">🏧</span> Take money out</h2>
+        <p class="card-description">The bot can never withdraw money. You do it yourself on Bitvavo.</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⏸️</span>
+          <div><h3>Stop and close</h3><p>Press <strong>Stop all trading</strong> and let the open positions close, or use <strong>Sell all</strong>.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🏦</span>
+          <div><h3>Withdraw on Bitvavo</h3><p>Withdraw as usual. Afterwards do a reset (see above) so the bot knows the new amount, then resume.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-emergency">
+        <h2 id="guide-emergency"><span class="guide-icon" aria-hidden="true">🚨</span> Emergency buttons (Dashboard)</h2>
+        <p class="card-description">These buttons are in the Emergency State panel on the Dashboard.</p>
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">🛑</span>
+          <div><h3>Stop all trading</h3><p>No strategy opens a new position. Candles and market data are still collected. Open positions keep their stop-loss and exit rules. A red bar appears at the top.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">▶️</span>
+          <div><h3>Resume trading</h3><p>Only visible while trading is stopped. It switches trading back on.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">💥</span>
+          <div><h3>Sell all open positions</h3><p>Shows a popup with the total result in euro, after fees and slippage (green for profit, red for loss), plus one line per position. Nothing is sold until you confirm. Live also needs you to type <strong>SELL ALL</strong>. Trading stops first, so nothing is bought again.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-back">
+        <h2 id="guide-back"><span class="guide-icon" aria-hidden="true">🧪</span> Go back to practice (paper)</h2>
+        
+        <ol class="guide-steps">
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">⏸️</span>
+          <div><h3>Stop and close first</h3><p>The cleanest way is to stop trading and let the live positions close.</p></div>
+        </li>
+        <li class="guide-step">
+          <span class="guide-icon" aria-hidden="true">↩️</span>
+          <div><h3>Switch back</h3><p>In <strong>Settings → Trading mode</strong> press <strong>Switch back to PAPER</strong>. If live positions are still open you must confirm that the bot will no longer manage them. Their stops and exits then stop working, so close them yourself on Bitvavo.</p></div>
+        </li>
+        </ol>
+      </section>
+      <section class="placeholder-card guide-card" aria-labelledby="guide-tips">
+        <h2 id="guide-tips"><span class="guide-icon" aria-hidden="true">⭐</span> Good to know</h2>
+        <ul class="guide-facts">
+          <li><span class="guide-icon" aria-hidden="true">🪙</span><div>Do not trade the same coins by hand while the bot is live. Bitvavo has one balance per coin, so the numbers can get mixed up.</div></li>
+          <li><span class="guide-icon" aria-hidden="true">📉</span><div>Losses happen. The bot limits them (daily 5% and total 15% drawdown limits) and stops buying when a limit is reached.</div></li>
+          <li><span class="guide-icon" aria-hidden="true">🤖</span><div>The AI Trader may hold only part of your money, depending on the market, so the other strategies keep room to trade. The Strategies page shows and switches them.</div></li>
+        </ul>
+      </section>
+      </article>
+    </main>
+    <footer class="site-footer">
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="REAL MONEY · live orders on Bitvavo">No real orders.</p></div>
+    </footer>
+  </body>
+</html>

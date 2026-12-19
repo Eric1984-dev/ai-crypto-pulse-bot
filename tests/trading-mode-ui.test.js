@@ -110,6 +110,7 @@ test("all paper/simulated wording is either mode-aware or neutral after the live
     const visible = html
       .replace(/<head>[\s\S]*?<\/head>/, "")
       .replace(/<section[^>]*data-trading-mode-card[\s\S]*?<\/section>/, "")
+      .replace(/<article[^>]*data-explains-both-modes[\s\S]*?<\/article>/, "")
       .replace(/<[^>]*data-live-rewrite[^>]*>[^<]*<\/\w+>/g, "")
       .replace(/<[^>]*data-text-live[^>]*>[^<]*<\/\w+>/g, "")
       .replace(/<[^>]+>/g, (tag) => (/data-live-rewrite|data-text-live/.test(tag) ? tag : ""));

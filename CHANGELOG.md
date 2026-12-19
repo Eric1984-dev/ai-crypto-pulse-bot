@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New Live Guide page (menu item "Live Guide", `live-guide.html`): plain step-by-step explanation with icons of how to go live, how to add money later (stop, close positions, deposit, reset, resume), what the reset does, how to take money out, the emergency buttons and how to go back to paper. Static page, no new API route.
+
 - Live view starts clean: in LIVE mode the lists that are not tied to a portfolio start at the moment the operator went live, so nothing from the paper period shows: the AI decision list and history, the AI Trader reviews and activity panel, and the analytics history. Portfolio data (positions, trades, snapshots, analytics figures) was already separate per mode. In PAPER mode nothing is cut off. The footer shows a red REAL MONEY badge in live mode. New optional `since` filters in `AiDecisionsRepository.listRecent/listHistory`, `DashboardRepository.getAnalyticsRunHistory/getLatestAnalyticsRun` and the AI Trader status; no schema change.
 - New Strategies page (menu item "Strategies"): the strategy overview moved there from the dashboard and the on/off switches moved there from Settings (one Switch on/off button per strategy). `strategies.html` is a protected page; no new API route.
 - Buttons: a `hidden` button is now really hidden (a button style used to override it, so both the enable and disable push buttons and other paired buttons could show at once). Emergency control shows only the fitting buttons: while trading runs, "Stop all trading" and "Sell all"; while stopped, only "Resume trading" (in the banner at the top). "Sell all" is tinted like the Sell now buttons: green when the total result after exit costs is positive, red when negative.

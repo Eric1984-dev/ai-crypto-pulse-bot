@@ -3707,3 +3707,19 @@ body[data-trading-mode="live"] .footer-inner [data-text-live] {
 
 /* Sell all: same tinted pill as the Sell now buttons, a bit larger. */
 .emergency-sell-all { margin-top: 0; padding: 10px 18px; font-size: 0.95rem; min-height: 0; }
+
+/* Live Guide page: numbered steps with icons. */
+.guide-card h2 { display: flex; align-items: center; gap: 10px; }
+.guide-icon {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%; font-size: 1.1rem;
+  background: var(--accent-dark); border: 1px solid var(--accent-border);
+}
+.guide-steps { list-style: none; counter-reset: guide; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.guide-steps > li, .guide-facts > li { display: flex; gap: 14px; align-items: flex-start; }
+.guide-steps h3 { margin: 0 0 4px; font-size: 1rem; }
+.guide-steps p { margin: 0; color: var(--muted); line-height: 1.5; }
+.guide-steps > li::before { counter-increment: guide; content: counter(guide); order: -1; flex: none; width: 22px; font-weight: 700; color: var(--muted); padding-top: 6px; text-align: center; }
+.guide-facts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.guide-facts > li > div { line-height: 1.5; color: var(--muted); }
+.guide-facts strong, .guide-steps strong { color: var(--text, #e8edf5); }
