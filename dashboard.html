@@ -47,6 +47,7 @@
               <a data-nav-link href="/recommendations.html">AI Recommendations</a>
               <a data-nav-link href="/analytics.html">Analytics</a>
               <a data-nav-link href="/scanner.html">Market Scanner</a>
+              <a data-nav-link href="/strategies.html">Strategies</a>
               <a data-nav-link href="/portfolio.html">Portfolio</a>
               <a data-nav-link href="/settings.html">Settings</a>
               <a data-nav-link href="/history.html">Trade History</a>
@@ -527,23 +528,6 @@
       </details>
 
       <section class="dashboard-grid dashboard-grid-lists" aria-label="Portfolio, agent, and risk summaries">
-        <details class="dashboard-panel dashboard-list-panel" aria-labelledby="paper-strategies-heading">
-          <summary class="panel-heading">
-            <div>
-              <p class="eyebrow" data-live-rewrite>Active paper strategies</p>
-              <h2 id="paper-strategies-heading">Current strategies</h2>
-            </div>
-          </summary>
-          <ul class="dashboard-list strategy-list">
-            <li class="strategy-item strategy-item-crash"><strong>Crash Rebound 1h · 3.3.0-crash-rebound</strong><span>Waits for a market-wide crash: Bitcoin at least 20% below its 72-hour high. It buys only after a confirmed bounce (a green hourly close at least 3% above the crash low), choosing the five strongest rebounders among 12 large, liquid coins. Positions close on a 12% trailing stop, after 72 hours, or at a 10% hard stop. It is inactive most of the time; in five years of data it found 8 crashes, 5 of them profitable (net +€254 with five positions).</span></li>
-            <li class="strategy-item strategy-item-dip"><strong>Deep Dip 15m · 3.4.0-deep-dip</strong><span>Buys a single liquid coin whose 15-minute close is at least 18% below its price of 12 hours earlier, at most four at a time. When more than four coins trigger together it stands aside, because a market-wide crash is Crash Rebound's job. Positions close at a 6% profit (closed 15-minute candle), after 48 hours, or at a 15% hard stop. Replayed with the real engine: 13 trades and +€124 over the last year, 27 trades and +€146 over the year before.</span></li>
-            <li class="strategy-item strategy-item-pullback"><strong>Trend Pullback 1h · 3.5.1-trend-pullback</strong><span>Buys a short dip in a coin that rose at least 8% over seven days and still trades above its 20-day average: the hourly RSI falls to 38 or lower. It only buys while Bitcoin trades above its 144-hour average, at most five positions at a time. Positions close on a 4% trailing stop on hourly closes, after six days, or at a 6% hard stop. Many trades end with a small loss; the profit comes from the coins that keep running. Replayed with the real engine: 63 trades and +€176 over the last year, 66 trades and +€133 over the year before.</span></li>
-            <li class="strategy-item strategy-item-squeeze"><strong>Squeeze Breakout 1d · 3.6.0-squeeze-breakout</strong><span>Waits for Bitcoin to trade in a tight range (its last seven daily candles within 6%) and then close above its five-day high. In the first hour after that daily close it buys the five most-traded coins, at most five positions of 6% each, paid from their own €650 reserve, so the other strategies are not affected. Positions close after 10 days or at a 6% hard stop. It fires only a few times a year. Replayed with the real engine alongside the other three: positive in both test years, but the result leans on a few large breakouts, so it is kept small.</span></li>
-            <li class="strategy-item strategy-item-ai"><strong>AI Trader (LLM) · 4.0.0-ai-trader</strong><span data-live-rewrite>A language model reads a compact market overview every hour or so and proposes paper trades, each with its own target, stop and maximum holding time, and manages them by tightening stops or exiting. Its proposals are checked against the live market and then pass the same Risk Manager as every other strategy: about €150 positions (7.5%) from its own €1,550 budget, at most ten at a time. It is off until it is configured on the Raspberry Pi, makes no model call (and uses no tokens) while switched off in Settings, and stays inside daily call and token limits.</span></li>
-          </ul>
-          <p class="dashboard-muted" data-live-rewrite>Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions. Crash Rebound and Trend Pullback read closed 1-hour candles; Deep Dip reads closed 15-minute candles; Squeeze Breakout reads closed daily candles. The exit monitor checks their hard stops (10%, 15%, 6%, 6% and 8%) on 1-minute candles. Crash Rebound and Deep Dip wait for sharp drops; Trend Pullback trades in rising markets, about once a week, and stays quiet while Bitcoin falls.</p>
-          <a class="dashboard-link" href="/analytics.html">View strategy results in Analytics</a>
-        </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
             <div><p class="eyebrow">Activity</p><h2>Recent Trades <span class="dashboard-panel-count">(<span data-dashboard-value="recentTradeItems">0</span>)</span></h2></div>
@@ -571,12 +555,12 @@
             <span class="status-pill" data-dashboard-status="emergency" data-state="unknown">UNKNOWN</span>
           </summary>
           <p class="card-description">Emergency State is stored separately and does not change Agent Status.</p>
-          <p class="card-description">Stop trading: no strategy (regular, Squeeze Breakout or AI Trader) opens a new position, in paper and in live. Candles and market data keep being collected, and open positions keep their stop-loss and exit rules.</p>
+          <p class="card-description">Stop trading: no strategy (regular, Squeeze Breakout or AI Trader) opens a new position. Candles and market data keep being collected, and open positions keep their stop-loss and exit rules.</p>
           <div class="emergency-actions">
             <button type="button" class="button-link" data-emergency-action="stop">Stop all trading</button>
-            <button type="button" class="button-link" data-emergency-action="resume">Resume trading</button>
-            <button type="button" class="button-link button-danger" data-emergency-action="sell-all">Sell all open positions…</button>
+            <button type="button" class="button-link dashboard-sell-now emergency-sell-all" data-tone="neutral" data-emergency-action="sell-all" title="Result if everything is sold now, after exit fees and slippage. You confirm in the next step.">Sell all open positions</button>
           </div>
+          <p class="card-description" data-emergency-stopped-note hidden>Trading is stopped. Use the Resume trading button at the top of the page to start again.</p>
         </details>
         <dialog class="emergency-dialog" data-emergency-dialog aria-labelledby="emergency-dialog-title">
           <h2 id="emergency-dialog-title">Sell all open positions</h2>
@@ -596,7 +580,7 @@
 
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="REAL MONEY · live orders on Bitvavo">No real orders.</p></div>
     </footer>
   </body>
 </html>

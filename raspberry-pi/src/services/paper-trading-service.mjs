@@ -153,6 +153,17 @@ export function createPaperTradingService({
     return buildTradingModeView(await repository.readTradingMode()).mode;
   }
 
+  // When the operator last switched to LIVE (a Date), or null in PAPER mode. The live view uses it so that
+  // it starts without anything from the paper period (decisions, AI reviews, analytics history).
+  async function readLiveSince() {
+    if (typeof repository.readTradingMode !== "function") {
+      return null;
+    }
+    const view = buildTradingModeView(await repository.readTradingMode());
+    const since = view.mode === "LIVE" && view.changedAt ? new Date(view.changedAt) : null;
+    return since && Number.isFinite(since.getTime()) ? since : null;
+  }
+
   function readTradeSize(mode = "PAPER") {
     try {
       return tradeSize?.get(mode) ?? POSITION_SIZE_EUR;
@@ -304,6 +315,7 @@ export function createPaperTradingService({
 
   return Object.freeze({
     readTradingMode,
+    readLiveSince,
     sellPositionsNow,
     async listOpenPositionSymbols() {
       const tradingMode = await readTradingMode();

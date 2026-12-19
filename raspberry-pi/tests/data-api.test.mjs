@@ -472,7 +472,7 @@ test("AI decision history is paginated and includes reasoning and indicators", a
     const select = pool.queries.find(({ sql }) =>
       sql.includes('FROM public."AI_Crypto_Bot_AI_Decisions"')
       && sql.includes("OFFSET $2"));
-    assert.deepEqual(select.values, [1, 1]);
+    assert.deepEqual(select.values, [1, 1, null], "PAPER: no cutoff");
   });
 
   await withServer({ dataRepositories: createRepositories(createPool()) }, async (baseUrl) => {
@@ -1151,4 +1151,24 @@ test("emergency control: only a signed-in operator can stop, resume, preview and
     assert.equal(calls.length, 0);
     assert.equal((await put(ok, { action: "sell_all", confirmation: "SELL ALL" })).status, 200);
   });
+});
+
+test("in LIVE mode the unscoped lists start at the moment of going live", async () => {
+  const LIVE_SINCE = new Date("2026-12-19T18:00:00.000Z");
+  const seen = [];
+  const base = createRepositories(createPool());
+  const repositories = {
+    ...base,
+    tradingMode: { liveSince: async () => LIVE_SINCE },
+    aiDecisions: Object.assign(Object.create(base.aiDecisions), {
+      async listHistory(args) { seen.push(["history", args.since]); return base.aiDecisions.listHistory(args); },
+      async listRecent(args) { seen.push(["recent", args.since]); return base.aiDecisions.listRecent(args); }
+    })
+  };
+  await withServer({ dataRepositories: repositories }, async (baseUrl) => {
+    await fetch(`${baseUrl}/api/v1/dashboard-data?view=ai-history`);
+    await fetch(`${baseUrl}/api/v1/dashboard-data`);
+  });
+  assert.deepEqual(seen.map(([name, since]) => [name, since?.toISOString()]), [
+    ["history", LIVE_SINCE.toISOString()], ["recent", LIVE_SINCE.toISOString()]]);
 });

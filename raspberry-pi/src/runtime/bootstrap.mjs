@@ -316,6 +316,7 @@ export async function startRuntime(config, {
           }).usable;
         });
       },
+      readLiveSince: () => paperTrading.readLiveSince(),
       readStartingCapital: async () => {
         const mode = await readTradingMode();
         return paperRepository.withTransaction(async (client) => {
@@ -559,6 +560,7 @@ export async function startRuntime(config, {
       aiDecisions: new AiDecisionsRepository(pool, { logger }),
       dashboard: new DashboardRepository(pool, { logger, readTradingMode }),
       tradingMode: Object.freeze({
+        liveSince: () => paperTrading.readLiveSince(),
         status: () => tradingModeService.status(),
         switchMode: (change, changedBy) => tradingModeService.switchMode(change, changedBy),
         saveCredentials: (input) => tradingModeService.saveCredentials(input),

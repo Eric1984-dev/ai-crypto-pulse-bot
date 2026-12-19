@@ -135,3 +135,7 @@ The AI Trader limits quoted in the Phase 8.32 paragraph above are older; the cur
 ### AI capital share (2026-12-19)
 
 In `raspberry-pi`: `node --test tests/ai-capital-share.test.mjs tests/paper-trading-service.test.mjs tests/ai-trader.test.mjs` (share per situation, 3-hour hold, euro room, Risk Manager refusal and fail-open without a share, status `capitalShare`).
+
+### Strategies page, emergency buttons, live view (2026-12-19)
+
+`node --test tests/dashboard.test.js tests/project-setup.test.js tests/trading-mode-ui.test.js` (Strategies page and menu, only-fitting emergency buttons, global hidden rule) and in `raspberry-pi`: `node --test tests/data-api.test.mjs` (live cutoff passed to the unscoped lists).

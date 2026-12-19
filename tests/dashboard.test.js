@@ -877,12 +877,14 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(html, /href="\/scanner\.html"/);
   assert.match(html, /Portfolio history/);
   assert.match(html, /data-portfolio-chart/);
-  const strategyOverview = html.match(
-    /<details class="dashboard-panel dashboard-list-panel" aria-labelledby="paper-strategies-heading">([\s\S]*?)<\/details>/
+  // The strategy overview moved from the dashboard to its own Strategies page (with the on/off switches).
+  assert.doesNotMatch(html, /paper-strategies-heading|class="strategy-item /);
+  const strategiesHtml = fs.readFileSync(path.join(rootDirectory, "strategies.html"), "utf8");
+  const strategyOverview = strategiesHtml.match(
+    /<section class="placeholder-card" aria-labelledby="strategies-overview-heading">([\s\S]*?)<\/section>/
   );
   assert.ok(strategyOverview);
-  assert.match(strategyOverview[1], /<summary class="panel-heading">/);
-  assert.doesNotMatch(strategyOverview[0].match(/^<details[^>]*>/)[0], /\sopen(?:\s|>)/);
+  assert.match(strategiesHtml, /data-strategy-switch-list/);
   assert.match(strategyOverview[1], /3\.3\.0-crash-rebound/);
   for (const inactive of ["ema-1h", "donchian-1h", "xsmom-daily", "meanrev", "inventory-scalper", "Mean Reversion"]) {
     assert.doesNotMatch(strategyOverview[1], new RegExp(inactive));
@@ -2495,4 +2497,36 @@ test("the emergency banner shows while trading is stopped or paused", () => {
   assert.equal(banner.dataset.state, "paused");
   renderEmergencyBanner(documentRef, null);
   assert.equal(banner.hidden, true);
+});
+
+test("emergency buttons: only the fitting ones show, and Sell all is tinted by the total result", () => {
+  const { renderEmergencyControls } = require("../js/dashboard.js");
+  const make = (nets) => {
+    const stop = { hidden: false, dataset: {} };
+    const sellAll = { hidden: false, dataset: {}, textContent: "" };
+    const note = { hidden: true };
+    const sells = nets.map((net) => ({ dataset: { netIfSold: String(net) } }));
+    const documentRef = {
+      querySelector: (selector) => selector.includes('"stop"') ? stop : selector.includes('"sell-all"') ? sellAll : note,
+      querySelectorAll: () => sells
+    };
+    return { documentRef, stop, sellAll, note };
+  };
+  let ui = make([5, -2]);
+  renderEmergencyControls(ui.documentRef, "NORMAL");
+  assert.deepEqual([ui.stop.hidden, ui.sellAll.hidden, ui.note.hidden], [false, false, true]);
+  assert.equal(ui.sellAll.dataset.tone, "positive");
+  assert.match(ui.sellAll.textContent, /^Sell all · \+/);
+  ui = make([-5, 1]);
+  renderEmergencyControls(ui.documentRef, "NORMAL");
+  assert.equal(ui.sellAll.dataset.tone, "negative");
+  assert.match(ui.sellAll.textContent, /^Sell all · −/);
+  renderEmergencyControls(ui.documentRef, "EMERGENCY_STOP");
+  assert.deepEqual([ui.stop.hidden, ui.sellAll.hidden, ui.note.hidden], [true, true, false]);
+  renderEmergencyControls(make([]).documentRef, "NORMAL");
+});
+
+test("the hidden attribute always wins over button styles, so a hidden button is never shown", () => {
+  const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
+  assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });

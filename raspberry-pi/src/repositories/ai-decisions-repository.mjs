@@ -13,6 +13,7 @@ const RECENT_AI_DECISIONS_SQL = `
   SELECT id, symbol, decision, confidence, reason,
          indicators, strategy_name, strategy_version, created_at
   FROM public."AI_Crypto_Bot_AI_Decisions"
+  WHERE ($2::timestamptz IS NULL OR created_at >= $2::timestamptz)
   ORDER BY created_at DESC, id DESC
   LIMIT $1
 `;
@@ -70,11 +71,13 @@ const RECENT_STRATEGY_DECISIONS_SQL = `
 const AI_DECISION_COUNT_SQL = `
   SELECT COUNT(*)::integer AS total_count
   FROM public."AI_Crypto_Bot_AI_Decisions"
+  WHERE ($1::timestamptz IS NULL OR created_at >= $1::timestamptz)
 `;
 const AI_DECISION_HISTORY_SQL = `
   SELECT id, symbol, decision, confidence, reason,
          indicators, strategy_name, strategy_version, created_at
   FROM public."AI_Crypto_Bot_AI_Decisions"
+  WHERE ($3::timestamptz IS NULL OR created_at >= $3::timestamptz)
   ORDER BY created_at DESC, id DESC
   LIMIT $1 OFFSET $2
 `;
@@ -85,12 +88,13 @@ export class AiDecisionsRepository {
     this.logger = logger;
   }
 
-  async listRecent({ limit = 5 } = {}) {
+  // `since` (a Date, optional): only decisions from that moment on. Used by the live view so it starts empty.
+  async listRecent({ limit = 5, since = null } = {}) {
     const boundedLimit = readPositiveLimit(limit, MAX_AI_DECISION_ROWS, 5);
     const result = await queryReadOnly(
       this.pool,
       RECENT_AI_DECISIONS_SQL,
-      [boundedLimit],
+      [boundedLimit, since instanceof Date ? since.toISOString() : null],
       { logger: this.logger }
     );
     return result.rows.map(normalizeDecision);
@@ -139,17 +143,18 @@ export class AiDecisionsRepository {
     return result.rows.map(normalizeDecision);
   }
 
-  async listHistory({ page = 1, pageSize = 25 } = {}) {
+  async listHistory({ page = 1, pageSize = 25, since = null } = {}) {
     if (!Number.isSafeInteger(page) || page < 1
       || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > MAX_AI_DECISION_ROWS) {
       throw new TypeError("AI decision history pagination is invalid.");
     }
+    const sinceValue = since instanceof Date ? since.toISOString() : null;
     const [countResult, historyResult] = await Promise.all([
-      queryReadOnly(this.pool, AI_DECISION_COUNT_SQL, [], { logger: this.logger }),
+      queryReadOnly(this.pool, AI_DECISION_COUNT_SQL, [sinceValue], { logger: this.logger }),
       queryReadOnly(
         this.pool,
         AI_DECISION_HISTORY_SQL,
-        [pageSize, (page - 1) * pageSize],
+        [pageSize, (page - 1) * pageSize, sinceValue],
         { logger: this.logger }
       )
     ]);

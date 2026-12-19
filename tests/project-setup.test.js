@@ -35,7 +35,7 @@ test("all required placeholder pages exist", () => {
 });
 
 test("all pages use a dropdown for their top navigation", () => {
-  const protectedPages = ["dashboard.html", "portfolio.html", "scanner.html", "analytics.html", "recommendations.html", "history.html", "settings.html", "admin.html"];
+  const protectedPages = ["dashboard.html", "portfolio.html", "scanner.html", "strategies.html", "analytics.html", "recommendations.html", "history.html", "settings.html", "admin.html"];
   const accountPages = ["login.html", "register.html", "reset-password.html"];
 
   for (const page of requiredPages) {
@@ -60,6 +60,7 @@ test("all pages use a dropdown for their top navigation", () => {
         "/recommendations.html",
         "/analytics.html",
         "/scanner.html",
+        "/strategies.html",
         "/portfolio.html",
         "/settings.html",
         "/history.html"
@@ -70,6 +71,7 @@ test("all pages use a dropdown for their top navigation", () => {
         "AI Recommendations",
         "Analytics",
         "Market Scanner",
+        "Strategies",
         "Portfolio",
         "Settings",
         "Trade History"

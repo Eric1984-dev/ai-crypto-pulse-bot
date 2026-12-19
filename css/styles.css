@@ -3689,3 +3689,21 @@ body[data-trading-mode="unknown"] .site-header {
 .emergency-items { max-height: 200px; overflow-y: auto; margin: 8px 0; padding-left: 18px; }
 .emergency-live-note { color: var(--negative); font-weight: 600; }
 @media (max-width: 560px) { .emergency-banner { flex-direction: column; align-items: stretch; } }
+
+/* Footer: a red REAL MONEY badge while trading live. */
+body[data-trading-mode="live"] .footer-inner [data-text-live] {
+  align-self: center;
+  padding: 3px 12px;
+  border: 1px solid #e5384f;
+  border-radius: 999px;
+  background: #c4162f;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* An element with the hidden attribute is never shown, also when a button style sets display. */
+[hidden] { display: none !important; }
+
+/* Sell all: same tinted pill as the Sell now buttons, a bit larger. */
+.emergency-sell-all { margin-top: 0; padding: 10px 18px; font-size: 0.95rem; min-height: 0; }

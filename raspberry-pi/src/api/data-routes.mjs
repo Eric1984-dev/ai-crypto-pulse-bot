@@ -195,6 +195,14 @@ export function registerDataRoutes(router, repositories, {
         : Object.freeze({});
     const query = validateQuery(context.request, querySchema);
     requireDashboardReadAccess(context);
+    // In LIVE mode the lists that are not tied to a portfolio start at the moment of going live, so the live
+    // view shows nothing from the paper period. Null in PAPER mode (everything is shown).
+    let liveSince = null;
+    try {
+      liveSince = (await repositories.tradingMode?.liveSince?.()) ?? null;
+    } catch {
+      liveSince = null;
+    }
     if (query.view === "trade-history") {
       const history = await readRepository(
         () => repositories.dashboard.getTradeHistory({
@@ -215,7 +223,8 @@ export function registerDataRoutes(router, repositories, {
       const history = await readRepository(
         () => repositories.aiDecisions.listHistory({
           page: query.page || 1,
-          pageSize: query.pageSize || 25
+          pageSize: query.pageSize || 25,
+          since: liveSince
         }),
         "AI_HISTORY_UNAVAILABLE",
         "AI decision history is temporarily unavailable."
@@ -241,7 +250,8 @@ export function registerDataRoutes(router, repositories, {
         () => repositories.dashboard.getAnalyticsRunHistory({
           period: query.period || "30d",
           now: new Date(readClock(now)),
-          limit: 50
+          limit: 50,
+          since: liveSince
         }),
         "ANALYTICS_HISTORY_UNAVAILABLE",
         "Analytics history is temporarily unavailable.",
@@ -266,7 +276,8 @@ export function registerDataRoutes(router, repositories, {
         const priorRun = await readRepository(
           () => repositories.dashboard.getLatestAnalyticsRun({
             period: analytics.period,
-            before: new Date(analytics.generatedAt)
+            before: new Date(analytics.generatedAt),
+            since: liveSince
           }),
           "ANALYTICS_HISTORY_UNAVAILABLE",
           "Analytics recommendation history is temporarily unavailable.",
@@ -283,7 +294,7 @@ export function registerDataRoutes(router, repositories, {
       () => Promise.all([
         repositories.watchedMarkets.listEnabled(),
         repositories.runtimeStatus.getStatus(),
-        repositories.aiDecisions.listRecent({ limit: 5 }),
+        repositories.aiDecisions.listRecent({ limit: 5, since: liveSince }),
         repositories.aiDecisions.listLatestForEnabledMarkets({ limit: 500 })
       ]),
       "DASHBOARD_DATA_UNAVAILABLE",

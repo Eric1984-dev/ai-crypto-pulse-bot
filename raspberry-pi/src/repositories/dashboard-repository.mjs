@@ -662,6 +662,7 @@ const ANALYTICS_RUN_HISTORY_SQL = `
   FROM public."AI_Crypto_Bot_Analytics_Runs"
   WHERE generated_at >= $1::timestamptz
     AND generated_at <= $2::timestamptz
+    AND ($4::timestamptz IS NULL OR generated_at >= $4::timestamptz)
   ORDER BY generated_at DESC, id DESC
   LIMIT $3
 `;
@@ -671,6 +672,7 @@ const LATEST_ANALYTICS_RUN_SQL = `
   FROM public."AI_Crypto_Bot_Analytics_Runs"
   WHERE period = $1::text
     AND period_end < $2::timestamptz
+    AND ($3::timestamptz IS NULL OR generated_at >= $3::timestamptz)
   ORDER BY period_end DESC, generated_at DESC, id DESC
   LIMIT 1
 `;
@@ -1301,7 +1303,7 @@ export class DashboardRepository {
     });
   }
 
-  async getAnalyticsRunHistory({ period = "30d", now = new Date(), limit = 50 } = {}) {
+  async getAnalyticsRunHistory({ period = "30d", now = new Date(), limit = 50, since = null } = {}) {
     if (!SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(period)
       || !(now instanceof Date) || !Number.isFinite(now.getTime())
       || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
@@ -1312,7 +1314,7 @@ export class DashboardRepository {
     const result = await queryReadOnly(
       this.pool,
       ANALYTICS_RUN_HISTORY_SQL,
-      [cutoff, now.toISOString(), limit + 1],
+      [cutoff, now.toISOString(), limit + 1, since instanceof Date ? since.toISOString() : null],
       { logger: this.logger, operationName: "analytics_run_history" }
     );
     if (result.rows.length > limit) {
@@ -1329,7 +1331,7 @@ export class DashboardRepository {
     });
   }
 
-  async getLatestAnalyticsRun({ period = "30d", before = new Date() } = {}) {
+  async getLatestAnalyticsRun({ period = "30d", before = new Date(), since = null } = {}) {
     if (!SUPPORTED_DASHBOARD_ANALYTICS_PERIODS.includes(period)
       || !(before instanceof Date) || !Number.isFinite(before.getTime())) {
       throw new TypeError("The analytics history lookup is invalid.");
@@ -1337,7 +1339,7 @@ export class DashboardRepository {
     const result = await queryReadOnly(
       this.pool,
       LATEST_ANALYTICS_RUN_SQL,
-      [period, before.toISOString()],
+      [period, before.toISOString(), since instanceof Date ? since.toISOString() : null],
       { logger: this.logger, operationName: "analytics_latest_run" }
     );
     return result.rows[0] ? normalizeAnalyticsRun(result.rows[0]) : null;

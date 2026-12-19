@@ -186,7 +186,9 @@ export function createAiTraderService({
   // Euro the portfolio can still invest (starting capital minus invested, profit excluded). Without
   // it the old fixed AI budget is used.
   readUsableCapital = null,
-  readStartingCapital = null
+  readStartingCapital = null,
+  // () => Date|null: in LIVE mode the status shows only reviews from the live start on.
+  readLiveSince = null
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -418,13 +420,16 @@ export function createAiTraderService({
   // Compact status for the dashboard and the Agent Brain. No secrets, no prompt text.
   async function readStatus() {
     const current = now();
-    const [runs, usage, settingsRow, daily] = await Promise.all([
+    const liveSince = await Promise.resolve(readLiveSince?.()).catch(() => null);
+    const [allRuns, usage, settingsRow, daily] = await Promise.all([
       paper.readAiTraderRuns({ limit: 8 }),
       paper.readAiTraderUsage({ since: startOfUtcDay(current) }),
       paper.readAiTraderSettings?.().catch(() => null) ?? null,
       paper.readAiTraderDailyUsage?.({ since: new Date(startOfUtcDay(current).getTime() - 6 * 86_400_000) })
         .catch(() => []) ?? []
     ]);
+    const runs = liveSince instanceof Date
+      ? allRuns.filter((run) => new Date(run.started_at).getTime() >= liveSince.getTime()) : allRuns;
     const settings = resolveAiTraderSettings(config, settingsRow);
     const lastStart = runs[0] ? new Date(runs[0].started_at).getTime() : null;
     // The review interval applies while an AI position is open, the scan interval otherwise.

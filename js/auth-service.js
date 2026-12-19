@@ -9,6 +9,7 @@
     "/dashboard.html",
     "/portfolio.html",
     "/scanner.html",
+    "/strategies.html",
     "/analytics.html",
     "/recommendations.html",
     "/history.html",

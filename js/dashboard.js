@@ -541,6 +541,7 @@
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
     renderMarketBadges(documentRef, view.aiTrader, view.strategySwitches);
+    renderEmergencyControls(documentRef, view.emergencyState && view.emergencyState.status);
     renderAiTraderPositions(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
@@ -822,6 +823,7 @@
             : "Sell now";
           sell.title = "Result if sold now, after the exit fee and slippage";
           sell.dataset.sellNow = "";
+          sell.dataset.netIfSold = Number.isFinite(netIfSold) ? String(netIfSold) : "";
           sell.dataset.positionId = sellPositionId;
           sell.dataset.symbol = marketSymbol || "";
           row.append(sell);
@@ -1938,6 +1940,36 @@
     if (title) {
       title.textContent = stopped ? "TRADING STOPPED" : "TRADING PAUSED";
     }
+  }
+
+  // Emergency buttons: while trading runs the panel shows Stop and Sell all; while it is stopped or paused
+  // only the Resume button (in the banner) is shown. Sell all is tinted like the Sell now buttons: green
+  // when everything together is in profit after exit costs, red when not.
+  function renderEmergencyControls(documentRef, state) {
+    const halted = state === "EMERGENCY_STOP" || state === "PAUSED";
+    const stop = documentRef.querySelector('[data-emergency-action="stop"]');
+    const sellAll = documentRef.querySelector('[data-emergency-action="sell-all"]');
+    const note = documentRef.querySelector("[data-emergency-stopped-note]");
+    if (stop) {
+      stop.hidden = halted;
+    }
+    if (note) {
+      note.hidden = !halted;
+    }
+    if (!sellAll) {
+      return;
+    }
+    sellAll.hidden = halted;
+    const values = [...documentRef.querySelectorAll("[data-sell-now]")]
+      .map((button) => (button.dataset.netIfSold === "" || button.dataset.netIfSold === undefined ? NaN : Number(button.dataset.netIfSold)));
+    if (values.length === 0 || values.some((value) => !Number.isFinite(value))) {
+      sellAll.dataset.tone = "neutral";
+      sellAll.textContent = "Sell all open positions";
+      return;
+    }
+    const total = values.reduce((sum, value) => sum + value, 0);
+    sellAll.dataset.tone = total >= 0 ? "positive" : "negative";
+    sellAll.textContent = `Sell all · ${total >= 0 ? "+" : "−"}${formatCurrency(Math.abs(total))}`;
   }
 
   function renderMarketBadges(documentRef, status, switches) {
@@ -3167,6 +3199,7 @@
     renderAiTraderPanel,
     renderMarketBadges,
     renderEmergencyBanner,
+    renderEmergencyControls,
     renderAiTraderPositions,
     applyStrategySwitches,
     requestAgentStatus,
