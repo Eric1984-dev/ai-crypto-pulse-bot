@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Migration applied / deployment (paper mode unchanged)
+
+### Description
+
+At the operator's request `phase-8.35-live-trading-preparation.sql` was applied on the Pi as `postgres` with the runtime stopped (COMMIT; tables, live profile, empty live portfolio and grants verified). The first start crash-looped for about 40 seconds with `PAPER_TRADING_DATABASE_ROLE_UNSAFE_UPDATE_PRIVILEGE:AI_Crypto_Bot_Live_Orders` because the database contract did not yet allow the order-log update; fixed in commit `6b39ffa`, pulled and restarted, runtime healthy and still PAPER. No Bitvavo keys are saved and live is off. The public Bitvavo API was checked (BTC-EUR trading, minimum order EUR 5).
+
+---
+
+### Date
+
+2026-12-19
+
+### Event Type
+
 Code Change / live trading preparation (not deployed)
 
 ### Description

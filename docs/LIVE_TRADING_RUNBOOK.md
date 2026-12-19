@@ -17,12 +17,11 @@ a small amount and watch the first trades (see "First live session").
 
 ## Safety layers (all must allow live)
 
-1. `ENABLE_LIVE_TRADING=true` and valid `BITVAVO_API_KEY` / `BITVAVO_API_SECRET` in the Pi `.env`
-   (secrets are never entered in the dashboard). Without both, the runtime creates no exchange client.
+1. Bitvavo API key and secret saved on **Settings → Trading mode → Bitvavo connection**. They are written to an owner-only file on the Pi (`~/.cryptopulse/live-credentials.json`, or `LIVE_CREDENTIALS_FILE`), never to the database, git, the browser or the logs. The secret cannot be read back. Without saved keys no order can be sent. (`BITVAVO_*` in the Pi `.env` still works as a fallback; `ENABLE_LIVE_TRADING` is no longer needed.)
 2. The operator switches the mode on **Settings → Trading mode**: typed phrase `START LIVE TRADING`, a
    risk acknowledgement, and a Bitvavo balance check. Each switch is stored append-only in
    `AI_Crypto_Bot_Trading_Mode`. No row, or any read problem, means PAPER.
-3. Hard caps from the `.env`: `LIVE_MAX_CAPITAL_EUR` (start capital) and `LIVE_MAX_ORDER_EUR` (single order).
+3. Hard caps entered on the same Settings card: largest live capital (default 250) and largest single order (default 50). The Pi enforces them.
 4. Per order: market must be tradable, order ≥ Bitvavo's minimum, Bitvavo EUR balance must cover it, and
    every sell checks that Bitvavo really holds the coins.
 5. Every order is logged in `AI_Crypto_Bot_Live_Orders` **before** it is sent. An order whose outcome is
@@ -30,18 +29,18 @@ a small amount and watch the first trades (see "First live session").
    any order in that market) until you reconcile it.
 6. Emergency stop, pause, daily 5% and portfolio 15% drawdown limits apply unchanged.
 
-## One-time setup on the Pi
+## Setup (no .env editing)
 
-1. Create a Bitvavo API key: rights **view + trade**, **no withdrawals**, allow-list the Pi's public IP.
-2. Apply the migration `raspberry-pi/migrations/phase-8.35-live-trading-preparation.sql` as the table owner
-   (see `raspberry-pi/docs/database-migrations-on-pi.md`, section Phase 8.35). It needs
-   `-c cryptopulse.paper_database_user=<PAPER_DATABASE_USER>`. It creates the mode table, the order log,
-   the live profile and its empty portfolio, and grants. **Take a backup first.**
-3. `git pull`, then edit the Pi `.env`: `ENABLE_LIVE_TRADING=true`, `BITVAVO_API_KEY`, `BITVAVO_API_SECRET`,
-   optionally `BITVAVO_OPERATOR_ID`, `LIVE_MAX_CAPITAL_EUR`, `LIVE_MAX_ORDER_EUR`. Restart the service.
-   Startup refuses `ENABLE_LIVE_TRADING=true` without valid keys and without the separate paper DB role.
-4. Deploy the Vercel dashboard (the proxy now also forwards `PUT /api/v1/trading-mode`).
-5. Open Settings → Trading mode. It must show your Bitvavo EUR balance and no blockers. The mode is still PAPER.
+Done on 2026-12-19: migration 8.35 is applied on the Pi and the new code runs there (still PAPER).
+What you do:
+
+1. Create a Bitvavo API key (Bitvavo → Settings → API): rights **View** and **Trade**, **never Withdraw**. If you restrict IP addresses, allow the Pi's public IP (84.197.75.210 on 2026-12-19; it can change).
+2. Open the dashboard → **Settings → Trading mode → Bitvavo connection**, paste key and secret, adjust the two limits if you want, **Save**, then **Test connection** (read only, no order). It must show your EUR balance.
+3. Go on with "Going live".
+
+## How the "separate portfolio" works (Bitvavo has only one wallet per account)
+
+Bitvavo has one real wallet per account; the bot's *portfolios* are bookkeeping inside the Pi database. The paper portfolio is pure simulation. The live portfolio is the bot's own ledger of **what it bought and sold with real orders**, starting from the EUR amount you give it ("starting capital", at most the EUR available on Bitvavo and the capital limit). The bot only trades with that amount and only sells coins it bought itself. Everything else on your Bitvavo account (other coins, the rest of your euros) is never touched, but a sell order refuses to run if Bitvavo does not hold the coins. Reset = write a new starting capital from your current Bitvavo EUR; it does not move money. If you trade by hand on the same account at the same time, the two get mixed, so keep manual trading to other coins or do it while the bot is on PAPER.
 
 ## Going live
 
