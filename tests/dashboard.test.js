@@ -513,13 +513,15 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   );
   assert.match(
     elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].textContent,
-    /OPENED BY: 3\.2\.0-inventory-scalper · CURRENT SIGNAL: SELL · current-signal-v1.*Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?100\.00 · Opened .*Net target 0\.5% · Target €\s?0\.06 · Stop €\s?0\.0045/s
+    /OPENED BY: 3\.2\.0-inventory-scalperCURRENT SIGNAL: SELL \(current-signal-v1\).*Entry €\s?0\.00454Current €\s?0\.05671P&L €\s?100\.00Opened .*Net target 0\.5%Target €\s?0\.06Stop €\s?0\.0045/s
   );
   // The money put in (units × entry price) is shown, not only the price.
   assert.match(
     elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].textContent,
-    /Invested €\s?[\d,.]+ · Entry €/
+    /Invested €\s?[\d,.]+Entry €/
   );
+  // The facts under a position are a bullet list.
+  assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.length > 5);
   assert.match(
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].textContent,
     /SELL · Quantity: 1\n[\s\S]*Invested: €\s?[\d,.]+\nEntry: €/
@@ -528,11 +530,11 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
     elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1].textContent,
     /BUY · Quantity: 16\.35M\nInvested: €\s?[\d,.]+\nEntry: €/
   );
-  assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.some((child) => (
+  assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
     child && child.dataset && child.dataset.valueTone === "positive"
       && child.textContent === "P&L €100.00"
   )));
-  assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[1].children[1].children.some((child) => (
+  assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[1].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
     child && child.dataset && child.dataset.valueTone === "negative"
       && child.textContent === "P&L -€125.78"
   )));
@@ -1202,8 +1204,9 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   const listSection = html.match(
     /<section class="dashboard-grid dashboard-grid-lists"[^>]*>([\s\S]*?)<\/section>/
   );
+  // Open Positions now sits directly under the AI Trader panel, so all list panels are read from the page.
   const panels = listSection
-    ? [...listSection[1].matchAll(/<details class="dashboard-panel dashboard-list-panel">([\s\S]*?)<\/details>/g)]
+    ? [...html.matchAll(/<details class="dashboard-panel dashboard-list-panel">([\s\S]*?)<\/details>/g)]
     : [];
   assert.equal(panels.length, 3);
   assert.deepEqual(panels.map(([, panel]) => panel.match(/<p class="eyebrow">([^<]+)<\/p>/)[1]), [
@@ -1211,6 +1214,8 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     "Activity",
     "Latest AI signal"
   ]);
+  assert.ok(html.indexOf("data-ai-panel>") < html.indexOf('data-dashboard-list="positions"'));
+  assert.ok(html.indexOf('data-dashboard-list="positions"') < html.indexOf("data-crash-watch"));
   assert.doesNotMatch(html, /Market universe|data-dashboard-list="markets"/);
   assert.doesNotMatch(listSection[1], /<details\b[^>]*\bopen(?:\s|>)/);
   assert.doesNotMatch(html, /Near Buy|data-dashboard-list="near-buy-markets"/);
@@ -1220,14 +1225,14 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Current signals for open positions", "openPositionAiStatus"]
   ]) {
     assert.match(
-      listSection[1],
+      html,
       new RegExp(`<h2>${title} <span class="dashboard-panel-count">\\(<span data-dashboard-value="${value}">0<\\/span>\\)<\\/span><\\/h2>`)
     );
   }
   assert.doesNotMatch(listSection[1], /class="count-pill"/);
   assert.match(styles, /\.dashboard-shell\s*\{[^}]*padding-block:\s*16px 64px;/s);
   for (const listName of ["positions", "trades", "position-ai-status"]) {
-    assert.match(listSection[1], new RegExp(`data-dashboard-list="${listName}"`));
+    assert.match(html, new RegExp(`data-dashboard-list="${listName}"`));
   }
   assert.doesNotMatch(listSection[1], /Recent AI Decisions/);
   assert.match(listSection[1], /href="\/history\.html">View history<\/a>/);

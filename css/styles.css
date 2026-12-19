@@ -3601,4 +3601,21 @@ body[data-trading-mode="unknown"] .site-header {
 .settings-collapsible[open] > summary { margin-bottom: 12px; }
 .settings-collapsible-inner > summary h3 { margin: 0; }
 .settings-collapsible-inner { margin-bottom: 12px; }
-.dashboard-sell-now { justify-self: start; margin-top: 6px; padding: 4px 12px; font-size: 0.85rem; }
+.position-facts { margin: 0; padding: 0 0 0 18px; display: grid; gap: 2px; list-style: disc; }
+.dashboard-list li.position-fact-host, .position-facts > li { display: list-item; padding: 0; border: 0; }
+.dashboard-sell-now {
+  --sell-tone: var(--muted);
+  justify-self: start; margin-top: 8px; padding: 6px 14px; font-size: 0.85rem; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  color: var(--sell-tone);
+  background: color-mix(in srgb, var(--sell-tone) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sell-tone) 35%, transparent);
+  border-radius: 999px;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.dashboard-sell-now::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sell-tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sell-tone) 18%, transparent); }
+.dashboard-sell-now[data-tone="positive"] { --sell-tone: var(--positive); }
+.dashboard-sell-now[data-tone="negative"] { --sell-tone: var(--negative); }
+.dashboard-sell-now:hover:not(:disabled) { background: color-mix(in srgb, var(--sell-tone) 20%, transparent); border-color: color-mix(in srgb, var(--sell-tone) 60%, transparent); }
+.dashboard-sell-now:active:not(:disabled) { transform: scale(0.98); }
+.dashboard-sell-now:disabled { opacity: 0.55; cursor: progress; }

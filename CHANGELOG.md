@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dashboard: the Open Positions panel now sits directly under the AI Trader panel. The facts under each position (opened by, current signal, invested, entry, current price, P&L, opened, targets) are a bullet list. The "Sell now" button is a soft tinted pill with a dot and shows the result of selling now after the exit fee (0.25%) and slippage (0.10%): green when it is positive, red when negative. Display only.
+
 - OneSignal: SELL notifications mark the result in colour. A profit reads "🟢 SELL 𝗣𝗥𝗢𝗙𝗜𝗧" and a loss "🔴 SELL 𝗟𝗢𝗦𝗦" (bold letters; push text cannot carry real colour), and Android also gets a green or red notification accent colour (`android_accent_color`). Break-even is unchanged.
 
 - Settings → Trade size: the euro size of one position (default EUR 150) is set separately for paper and live (`GET/PUT /api/v1/trade-size`, allow-listed in the Vercel proxy, file `~/.cryptopulse/trade-size.json`). In live it is also the largest single order, so the old "Largest single order" field and the "Largest live capital" cap were removed from the Bitvavo block: live trades with the Bitvavo EUR balance (or a smaller amount you type). A position smaller than a third of the trade size is not opened. The bot still decides by itself how many positions it opens, from the usable capital.

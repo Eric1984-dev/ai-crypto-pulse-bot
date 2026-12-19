@@ -480,11 +480,19 @@
         : formatters.getOpenPositionMetrics(item);
       const unrealizedPnl = metrics ? metrics.unrealizedPnl : item.unrealized_pnl;
       const currentSignal = item.latest_ai_decision
-        ? `${item.latest_ai_decision} · ${item.latest_ai_strategy_version || "Unversioned"}`
+        ? `${item.latest_ai_decision} (${item.latest_ai_strategy_version || "Unversioned"})`
         : "No current signal";
       const scalperExitDetails = item.opened_by_strategy_version === "3.2.0-inventory-scalper"
         ? ` · Net target ${formatPercent(item.target_net_profit_pct)} · Target ${formatters.formatPrice(item.target_price)} · Stop ${formatters.formatPrice(item.stop_price)} · Expires ${formatters.formatTimestamp(item.expiry_timestamp)}`
         : "";
+      // Result of selling right now: exit fee and slippage come off the proceeds; the entry price
+      // already contains the entry fee.
+      const sellAmount = Number(item.amount);
+      const sellPrice = Number(currentPrice);
+      const sellEntry = Number(item.entry_price);
+      const netIfSold = sellAmount > 0 && sellPrice > 0 && sellEntry > 0
+        ? sellAmount * sellPrice * (1 - POSITION_EXIT_COST_RATE) - sellAmount * sellEntry
+        : null;
       return [
         `${item.symbol || "—"} · ${formatters.formatQuantity(item.amount)} units`,
         `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Invested ${formatInvestedAmount(item.amount, item.entry_price)} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
@@ -492,7 +500,8 @@
         undefined,
         undefined,
         undefined,
-        item.id
+        item.id,
+        netIfSold
       ];
     });
     renderCollection(documentRef, "trades", recentTrades.items, (item) => [
@@ -732,6 +741,8 @@
     };
   }
 
+  const POSITION_EXIT_COST_RATE = 0.0025 + 0.001;
+
   function renderCollection(documentRef, name, items, describeItem) {
     const list = documentRef.querySelector(`[data-dashboard-list="${name}"]`);
     const emptyState = documentRef.querySelector(`[data-dashboard-empty="${name}"]`);
@@ -741,12 +752,13 @@
       list.hidden = safeItems.length === 0;
       list.dataset.scrollable = String(safeItems.length > dashboardListVisibleItemCount);
       for (const item of safeItems) {
-        const [primaryText, secondaryText, marketSymbol, tradeAction, trade, priceText, sellPositionId] = describeItem(item);
+        const [primaryText, secondaryText, marketSymbol, tradeAction, trade, priceText, sellPositionId, netIfSold] = describeItem(item);
         const row = documentRef.createElement("li");
         const primary = documentRef.createElement("span");
-        const secondary = documentRef.createElement("span");
+        const asBullets = name === "positions";
+        const secondary = documentRef.createElement(asBullets ? "ul" : "span");
         primary.className = "dashboard-row-primary";
-        secondary.className = "dashboard-row-secondary";
+        secondary.className = asBullets ? "dashboard-row-secondary position-facts" : "dashboard-row-secondary";
         if (marketSymbol || tradeAction) {
           formatters.setMarketAndTradeText(
             documentRef,
@@ -772,6 +784,12 @@
           } else {
             formatters.setTradeActionText(documentRef, secondary, secondaryText, tradeAction);
           }
+        } else if (asBullets) {
+          for (const fact of String(secondaryText).split(" · ")) {
+            const bullet = documentRef.createElement("li");
+            formatters.setTradeDetailsText(documentRef, bullet, fact);
+            secondary.append(bullet);
+          }
         } else {
           formatters.setTradeDetailsText(documentRef, secondary, secondaryText);
         }
@@ -780,7 +798,12 @@
           const sell = documentRef.createElement("button");
           sell.type = "button";
           sell.className = "button-link dashboard-sell-now";
-          sell.textContent = "Sell now";
+          const tone = Number.isFinite(netIfSold) ? (netIfSold >= 0 ? "positive" : "negative") : "neutral";
+          sell.dataset.tone = tone;
+          sell.textContent = Number.isFinite(netIfSold)
+            ? `Sell now · ${netIfSold >= 0 ? "+" : "−"}${formatCurrency(Math.abs(netIfSold))}`
+            : "Sell now";
+          sell.title = "Result if sold now, after the exit fee and slippage";
           sell.dataset.sellNow = "";
           sell.dataset.positionId = sellPositionId;
           sell.dataset.symbol = marketSymbol || "";

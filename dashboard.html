@@ -357,6 +357,14 @@
         <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
       </details>
 
+      <details class="dashboard-panel dashboard-list-panel">
+        <summary class="panel-heading">
+          <div><p class="eyebrow">Portfolio</p><h2>Open Positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositions">0</span>)</span></h2></div>
+        </summary>
+        <ul class="dashboard-list" data-dashboard-list="positions" hidden></ul>
+        <p class="dashboard-empty" data-dashboard-empty="positions">No open positions.</p>
+      </details>
+
       <details class="dashboard-panel dashboard-list-panel crash-watch-panel buy-watch-panel" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
         <summary class="panel-heading">
           <div>
@@ -527,13 +535,6 @@
           </ul>
           <p class="dashboard-muted" data-live-rewrite>Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions. Crash Rebound and Trend Pullback read closed 1-hour candles; Deep Dip reads closed 15-minute candles; Squeeze Breakout reads closed daily candles. The exit monitor checks their hard stops (10%, 15%, 6%, 6% and 8%) on 1-minute candles. Crash Rebound and Deep Dip wait for sharp drops; Trend Pullback trades in rising markets, about once a week, and stays quiet while Bitcoin falls.</p>
           <a class="dashboard-link" href="/analytics.html">View strategy results in Analytics</a>
-        </details>
-        <details class="dashboard-panel dashboard-list-panel">
-          <summary class="panel-heading">
-            <div><p class="eyebrow">Portfolio</p><h2>Open Positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositions">0</span>)</span></h2></div>
-          </summary>
-          <ul class="dashboard-list" data-dashboard-list="positions" hidden></ul>
-          <p class="dashboard-empty" data-dashboard-empty="positions">No open positions.</p>
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
