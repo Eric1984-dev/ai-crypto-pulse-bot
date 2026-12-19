@@ -3619,3 +3619,18 @@ body[data-trading-mode="unknown"] .site-header {
 .dashboard-sell-now:hover:not(:disabled) { background: color-mix(in srgb, var(--sell-tone) 20%, transparent); border-color: color-mix(in srgb, var(--sell-tone) 60%, transparent); }
 .dashboard-sell-now:active:not(:disabled) { transform: scale(0.98); }
 .dashboard-sell-now:disabled { opacity: 0.55; cursor: progress; }
+
+.dashboard-market-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.dashboard-market-badges .market-badges-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}

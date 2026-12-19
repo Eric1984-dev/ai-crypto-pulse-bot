@@ -12,6 +12,7 @@
     "ingest:market-data": "node --env-file=.env src/ingest-market-data.mjs",
     "ai:analyze": "node --env-file=.env src/analyze-ai.mjs",
     "analytics:generate": "node --env-file=.env src/generate-analytics.mjs",
+    "report:ai-trail": "node --env-file=.env src/report-ai-trader-trail-shadow.mjs",
     "auth:hash-password": "node scripts/hash-dashboard-password.mjs",
     "test": "node --test"
   },

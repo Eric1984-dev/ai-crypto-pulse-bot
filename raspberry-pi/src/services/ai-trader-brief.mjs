@@ -11,7 +11,10 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
   maxQuoteAgeMs: 15 * 60 * 1000,
   maxEntriesPerCall: 3,
   minConfidence: 70,
+  // The prompt asks for 1.5; the validator accepts 1.4 so a proposal at 1.47 is not thrown away
+  // over a rounding-sized gap (8 of 49 proposals in the first three days).
   minRewardRisk: 1.5,
+  minRewardRiskAccepted: 1.4,
   minReviewMinutes: 15,
   maxReviewMinutes: 120,
   maxThesisLength: 400,
@@ -162,7 +165,7 @@ export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [] }) {
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
@@ -206,6 +209,14 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
     .map(({ symbol }) => symbol);
   if (others.length) {
     lines.push(`Markets occupied by other strategies (cannot be bought): ${others.join(", ")}`);
+  }
+  if (cooldowns.length) {
+    const left = (item) => {
+      const minutes = Math.max(1, Math.round((item.until.getTime() - now.getTime()) / 60000));
+      return minutes < 90 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
+    };
+    lines.push("Markets in cooldown after a recent trade (cannot be bought now, do not propose them): "
+      + cooldowns.slice(0, 40).map((item) => `${item.symbol} (free in ${left(item)})`).join(", "));
   }
   lines.push("", "Candidate markets (percent changes are versus now; r1h/r4h/r24h from hourly closes):");
   for (const item of candidates) {
@@ -262,12 +273,13 @@ export function validateModelOutput(text, context) {
       const reason = !price ? "UNKNOWN_SYMBOL"
         : !context.entriesAllowed ? "ENTRIES_NOT_ALLOWED"
           : context.occupied.has(action.symbol) ? "MARKET_OCCUPIED"
+            : context.cooldownSymbols?.has(action.symbol) ? "MARKET_IN_COOLDOWN"
             : entries >= Math.min(limits.maxEntriesPerCall, context.slotsFree) ? "NO_FREE_SLOT"
               : !inRange(action.confidence, context.minConfidence ?? limits.minConfidence, 100) ? "LOW_CONFIDENCE"
                 : !inRange(target, AI_TRADER_RULES.minTargetPct, AI_TRADER_RULES.maxTargetPct) ? "TARGET_OUT_OF_RANGE"
                   : !inRange(stop, AI_TRADER_RULES.minStopPct, AI_TRADER_RULES.maxStopPct) ? "STOP_OUT_OF_RANGE"
                     : !inRange(action.max_hold_hours, AI_TRADER_RULES.minHoldHours, AI_TRADER_RULES.maxHoldHours) ? "HOLD_OUT_OF_RANGE"
-                      : (target - 0.7) / stop < limits.minRewardRisk ? "REWARD_RISK_TOO_LOW"
+                      : (target - 0.7) / stop < limits.minRewardRiskAccepted ? "REWARD_RISK_TOO_LOW"
                         : null;
       if (reason) {
         record(action, "REJECTED", reason);

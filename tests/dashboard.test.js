@@ -2451,3 +2451,31 @@ test("the AI panel shows requests and tokens against their limits, timing and 7-
   dashboard.renderAiTraderPanel(documentRef, { unavailable: true }, []);
   assert.equal(text("[data-ai-panel-status]"), "NO DATA");
 });
+
+test("the market badges show the situation and whether the push is paused", () => {
+  const badge = (documentRef, name) => documentRef.nodes.get(`[data-market-badge="${name}"]`);
+  const gate = (extra) => ({ enabled: true, aiTrader: true, limit: 55, markets: 120, evaluatedAt: "2026-12-19T12:00:00.000Z", reason: null, paused: false, ...extra });
+  const render = (status, switches = []) => {
+    const documentRef = createAiWatchDocument();
+    dashboard.renderMarketBadges(documentRef, status, switches);
+    return documentRef;
+  };
+  const strong = render({ enabled: true, pushGate: gate({ downPercent: 14, situation: "STRONG" }) });
+  assert.deepEqual([badge(strong, "situation").dataset.state, badge(strong, "situation").textContent], ["active", "STRONG · 14% down"]);
+  assert.deepEqual([badge(strong, "push").dataset.state, badge(strong, "push").textContent], ["active", "PUSH ACTIVE"]);
+  const mixed = render({ enabled: true, pushGate: gate({ downPercent: 47, situation: "MIXED" }) });
+  assert.equal(badge(mixed, "situation").dataset.state, "paused");
+  const weak = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", paused: true, reason: "62% of 120 liquid markets are down over 24h (limit 55%)" }) });
+  assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["error", "WEAK · 62% down"]);
+  assert.deepEqual([badge(weak, "push").dataset.state, badge(weak, "push").textContent], ["paused", "PUSH PAUSED"]);
+  assert.match(badge(weak, "push").title, /62% of 120 liquid markets/);
+  const off = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", enabled: false }) });
+  assert.equal(badge(off, "push").textContent, "PUSH GATE OFF");
+  const unknown = render({ enabled: true });
+  assert.deepEqual([badge(unknown, "situation").textContent, badge(unknown, "push").textContent], ["—", "PUSH —"]);
+  const switchedOff = render({ enabled: true, pushGate: gate({ downPercent: 5, situation: "STRONG" }) }, [{ key: "ai-trader", enabled: false }]);
+  assert.equal(badge(switchedOff, "push").textContent, "AI OFF");
+  const unavailable = render({ unavailable: true });
+  assert.equal(badge(unavailable, "push").textContent, "AI OFF");
+  assert.doesNotThrow(() => dashboard.renderMarketBadges({ querySelector: () => null }, {}, []));
+});

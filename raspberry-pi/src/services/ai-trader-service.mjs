@@ -17,6 +17,7 @@ import {
   createClaudeCliProvider
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
+import { createPushGateState, describeMarketSituation, evaluatePushGate } from "./ai-trader-push-gate.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
 const MINUTE_MS = 60_000;
@@ -68,7 +69,9 @@ export function readAiTraderConfig(env = process.env) {
     minConfidence: readNumber(env.AI_TRADER_MIN_CONFIDENCE, 60, { min: 50, max: 90 }),
     // After this many consecutive reviews without a bought position the brief asks for the best
     // moderate-conviction pick (an experiment, marked as such). 0 = never.
-    forceAfterScans: readNumber(env.AI_TRADER_FORCE_AFTER_SCANS, 3, { min: 0, max: 20 })
+    forceAfterScans: readNumber(env.AI_TRADER_FORCE_AFTER_SCANS, 3, { min: 0, max: 20 }),
+    // The push is paused while this percentage of the liquid markets is down over 24 h (0 = gate off).
+    pushPauseDownPercent: readNumber(env.AI_TRADER_PUSH_PAUSE_DOWN_PERCENT, 55, { min: 0, max: 100 })
   };
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
     return disabled("An AI_TRADER_* setting is invalid");
@@ -99,7 +102,8 @@ export function describeAiTraderConfig(config) {
     planStopPercent: config.planStopPercent ?? null,
     planNotifyPercent: config.planNotifyPercent ?? null,
     minConfidence: config.minConfidence ?? null,
-    forceAfterScans: config.forceAfterScans ?? null
+    forceAfterScans: config.forceAfterScans ?? null,
+    pushPauseDownPercent: config.pushPauseDownPercent ?? null
   });
 }
 
@@ -191,7 +195,8 @@ export function createAiTraderService({
         ? createAnthropicProvider({ apiKey: config.apiKey, model: config.model, timeoutMs: config.timeoutMs })
         : createClaudeCliProvider({ command: config.cliCommand, model: config.model, timeoutMs: config.timeoutMs });
   const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
-  const state = { thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
+  const pushGate = createPushGateState();
+  const state = { gate: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   // One push per window and reset period (kept in memory: a restart may repeat one).
   const notifiedWindows = new Set();
@@ -223,10 +228,13 @@ export function createAiTraderService({
   }));
 
   async function gather(entriesAllowedHint) {
-    const [quotes, hourly, daily, positions, signals] = await Promise.all([
+    const [quotes, hourly, daily, positions, signals, cooldowns] = await Promise.all([
       market.readQuotes(), market.readCandles("1h", 50), market.readCandles("1d", 14),
       market.readOpenPositions(),
-      paper.readAiTraderSignals({ since: new Date(now().getTime() - AI_TRADER_SIGNAL_LOOKBACK_MS) })
+      paper.readAiTraderSignals({ since: new Date(now().getTime() - AI_TRADER_SIGNAL_LOOKBACK_MS) }),
+      // A failed read must not stop a review: the Risk Manager still enforces the cooldown.
+      Promise.resolve().then(() => market.readCooldowns?.(now()))
+        .then((list) => (Array.isArray(list) ? list : [])).catch(() => [])
     ]);
     const current = now();
     const fresh = quotes.filter((quote) =>
@@ -237,7 +245,7 @@ export function createAiTraderService({
     const heldAi = new Set(positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION)
       .map(({ symbol }) => symbol));
     const candidates = selectCandidates(features, { heldSymbols: heldAi, now: current });
-    return { features, candidates, positions, plans, heldAi, current, entriesAllowedHint };
+    return { features, candidates, positions, plans, heldAi, current, entriesAllowedHint, cooldowns };
   }
 
   async function tick({ force = false } = {}) {
@@ -304,10 +312,17 @@ export function createAiTraderService({
     const minConfidence = config.minConfidence ?? 60;
     const recent = (await paper.readAiTraderRuns({ limit: 8 }).catch(() => [])) ?? [];
     const completed = recent.filter(({ status }) => status === "COMPLETED");
-    const tradeDrive = allowEntries && config.forceAfterScans > 0 && completed.length >= config.forceAfterScans
+    const breadth = marketBreadth(data.features);
+    const gate = evaluatePushGate(pushGate, { breadth, pausePercent: config.pushPauseDownPercent ?? 0, nowMs: data.current.getTime() });
+    // Kept for the dashboard badges: the market situation and whether the push is paused, as of this review.
+    state.gate = { evaluatedAt: data.current.toISOString(), paused: gate.paused, reason: gate.reason ?? null,
+      downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null, limit: config.pushPauseDownPercent ?? 0 };
+    const wantedDrive = allowEntries && config.forceAfterScans > 0 && completed.length >= config.forceAfterScans
       && completed.slice(0, config.forceAfterScans).every((run) => !(Array.isArray(run.actions) ? run.actions : [])
         .some((action) => action?.type === "BUY" && action?.status === "ACCEPTED"))
       ? { scans: config.forceAfterScans, minConfidence } : null;
+    // A weak market takes the push away; the model is still asked and may propose a buy by itself.
+    const tradeDrive = gate.paused ? null : wantedDrive;
     const previous = completed[0] ?? null;
     const previousRun = previous ? {
       at: new Date(previous.started_at),
@@ -318,7 +333,7 @@ export function createAiTraderService({
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
-      breadth: marketBreadth(data.features)
+      breadth, cooldowns: data.cooldowns
     });
     const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
     const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));
@@ -343,9 +358,14 @@ export function createAiTraderService({
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
         plans: data.plans, entryPrices, entriesAllowed: allowEntries, slotsFree, now: data.current,
-        validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null
+        validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null,
+        cooldownSymbols: new Set(data.cooldowns.map(({ symbol }) => symbol))
       });
       run.actions = checked.actions;
+      if (wantedDrive && gate.paused) {
+        // Logged so a pause can be judged later: the push was due but the market was too weak.
+        run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push paused: ${gate.reason}`.slice(0, 200) });
+      }
       run.marketView = checked.marketView || null;
       run.nextReviewMinutes = checked.nextReviewMinutes;
       if (checked.ok) {
@@ -499,7 +519,15 @@ export function createAiTraderService({
       nextReviewMinutes: runs[0]?.next_review_minutes ?? null,
       recentRuns: runs.map(compact),
       positionVerdicts,
-      positionPlans
+      positionPlans,
+      // Display only. Null until the first review after a restart.
+      pushGate: state.gate ? {
+        enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,
+        downPercent: state.gate.downPercent, markets: state.gate.markets,
+        situation: describeMarketSituation(state.gate.downPercent, state.gate.limit),
+        reason: typeof state.gate.reason === "string" ? state.gate.reason.slice(0, 200) : null,
+        evaluatedAt: state.gate.evaluatedAt
+      } : null
     });
   }
 

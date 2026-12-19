@@ -255,3 +255,13 @@ The dashboard's Shadow Exit Scenarios are prospective simulations, not risk cont
 ## Capital model (operator decision 2026-12-19)
 
 Paper and live use the same rule. The bot may use the whole starting capital of the active portfolio, in positions of the trade size set on the Settings page (default EUR 150, separate for paper and live; minimum a third of it), and is limited only by usable capital. Realized profit is never used: usable capital = starting capital - invested cost, capped by the cash that exists. The earlier 15% position size, the 32 open-position maximum, the per-strategy slot limits and the separate strategy budgets no longer apply; the daily 5% / portfolio 15% drawdown limits, cooldowns, emergency states and the 60-position safety ceiling do. In live the trade size is also the largest single order.
+
+## AI Trader entry rules added 2026-12-19
+
+These rules only make the AI Trader more careful or save it from wasted proposals; the Risk Manager limits above are unchanged and still have the last word.
+
+- **Weak-market gate for the experiment push.** While at least 55% of the liquid watched markets are down over 24 hours (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT`, 0 = off) the brief no longer asks the model for a moderate-conviction pick after three reviews without a buy. It resumes after 3 hours below the limit; unknown breadth pauses it. The model may still propose a buy by itself. Paper and live behave the same. Each pause is logged as a `PUSH` item.
+- **Cooldown markets** (any trade within 1 hour, a losing sell within 24 hours) are listed in the brief and rejected as `MARKET_IN_COOLDOWN`.
+- **Reward/risk** (target minus 0.7% costs, divided by the stop) must be at least 1.4 (the prompt still asks for 1.5).
+
+Evidence and limits of that evidence: [AI_TRADER_ANALYSIS_AND_FALLING_MARKET_TEST_2026-12-19.md](reports/AI_TRADER_ANALYSIS_AND_FALLING_MARKET_TEST_2026-12-19.md). The gate was tuned on a replay with a stand-in that has no skill; no falling week with the real AI exists yet.

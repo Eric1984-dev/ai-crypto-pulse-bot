@@ -39,6 +39,26 @@ const OPEN_POSITIONS_SQL = `
   LIMIT 50
 `;
 
+// Markets the Risk Manager would refuse to buy because of a cooldown: any trade within the last
+// hour, or a losing sell within the last 24 hours (same rules as PAPER_TRADING_RULES).
+const COOLDOWNS_SQL = `
+  SELECT trade.symbol,
+         MAX(trade.created_at) AS latest_trade_at,
+         MAX(trade.created_at) FILTER (
+           WHERE trade.side = 'SELL' AND trade.realized_pnl < 0
+         ) AS latest_loss_exit_at
+  FROM public."AI_Crypto_Bot_Trades" AS trade
+  WHERE trade.portfolio_id IN (
+      SELECT id FROM public."AI_Crypto_Bot_Portfolios" WHERE user_id = $1::uuid
+    )
+    AND trade.created_at >= NOW() - INTERVAL '24 hours'
+  GROUP BY trade.symbol
+  ORDER BY trade.symbol ASC
+  LIMIT 200
+`;
+const COOLDOWN_MS = 60 * 60 * 1000;
+const LOSS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
 export class AiTraderRepository {
   constructor(pool, { logger = console, readTradingMode = null } = {}) {
     this.pool = pool;
@@ -104,5 +124,25 @@ export class AiTraderRepository {
       current_price: readFiniteNumber(row.current_price, "current price"),
       created_at: readTimestamp(row.created_at, "position opened at")
     }));
+  }
+
+  // [{ symbol, until: Date }] for markets that cannot be bought right now.
+  async readCooldowns(now = new Date()) {
+    const mode = this.readTradingMode ? await this.readTradingMode() : "PAPER";
+    const result = await queryReadOnly(this.pool, COOLDOWNS_SQL, [profileIdForMode(mode)], {
+      logger: this.logger,
+      operationName: "ai_trader_cooldowns"
+    });
+    const cooldowns = [];
+    for (const row of result.rows) {
+      const latest = new Date(readTimestamp(row.latest_trade_at, "latest trade")).getTime();
+      const loss = row.latest_loss_exit_at === null || row.latest_loss_exit_at === undefined
+        ? 0 : new Date(readTimestamp(row.latest_loss_exit_at, "latest loss exit")).getTime();
+      const untilMs = Math.max(latest + COOLDOWN_MS, loss > 0 ? loss + LOSS_COOLDOWN_MS : 0);
+      if (untilMs > now.getTime()) {
+        cooldowns.push({ symbol: row.symbol, until: new Date(untilMs) });
+      }
+    }
+    return cooldowns;
   }
 }

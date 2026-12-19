@@ -412,20 +412,27 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
     ["AAA-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))]]);
   const candles1d = new Map([["BTC-EUR", Array.from({ length: 14 }, () => ({ close: 100, high: 101, low: 99, volume: 50000 }))],
     ["AAA-EUR", Array.from({ length: 14 }, () => ({ close: 100, high: 101, low: 99, volume: 50000 }))]]);
+  const extra = breadthDownOf === null ? [] : Array.from({ length: 24 }, (_, i) => `M${i}-EUR`);
+  for (const [i, symbol] of extra.entries()) {
+    const past = i < breadthDownOf ? 110 : 90;
+    candles1h.set(symbol, Array.from({ length: 50 }, () => ({ close: past, volume: 10 })));
+    candles1d.set(symbol, Array.from({ length: 14 }, () => ({ close: 100, high: 101, low: 99, volume: 50000 })));
+  }
   const quote = (symbol) => ({ symbol, price: 100, bid: 99.95, ask: 100.05, volume: 1, dailyChange: 0,
     high24h: 101, low24h: 99, capturedAt: new Date(NOW.getTime() - 60_000).toISOString() });
   const service = createAiTraderService({
-    config: { ...CONFIG, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
+    config: { ...config, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
     notifyPlanUsage: notify,
-    providerFactory: () => ({ name: "fake", model: "fake-model", complete: async () => {
+    providerFactory: () => ({ name: "fake", model: "fake-model", complete: async ({ user }) => {
       calls += 1;
+      onBrief?.(user);
       if (failProvider) {
         throw Object.assign(new Error("x"), { code: "AI_TRADER_PROVIDER_TIMEOUT" });
       }
@@ -433,9 +440,10 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
         inputTokens: 2000, outputTokens: 400, reportedCostUsd: null, planUsage: plan };
     } }),
     market: {
-      readQuotes: async () => [quote("BTC-EUR"), quote("AAA-EUR")],
+      readQuotes: async () => [quote("BTC-EUR"), quote("AAA-EUR"), ...extra.map(quote)],
       readCandles: async (interval) => (interval === "1d" ? candles1d : candles1h),
-      readOpenPositions: async () => positions
+      readOpenPositions: async () => positions,
+      ...(cooldowns === undefined ? {} : { readCooldowns: async () => { if (cooldowns instanceof Error) throw cooldowns; return cooldowns; } })
     },
     paper: {
       readStrategySwitches: async () => switches,
@@ -742,4 +750,101 @@ test("the brief states the market breadth and the prompt asks for a verdict per 
   assert.match(prompt, /never sells anything/);
   assert.doesNotMatch(buildBrief({ now: NOW, btc: null, candidates: [], positions: [], plans: new Map(),
     entriesAllowed: false, slotsFree: 0, budgetRemainingEur: 0 }), /Market breadth/);
+});
+
+test("markets in cooldown are listed in the brief and rejected when proposed", () => {
+  const base = { now: NOW, btc: null, candidates: [], positions: [], plans: new Map(), entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 400 };
+  assert.doesNotMatch(buildBrief(base), /cooldown/);
+  const text = buildBrief({ ...base, cooldowns: [
+    { symbol: "MON-EUR", until: new Date(NOW.getTime() + 25 * 60_000) },
+    { symbol: "TAO-EUR", until: new Date(NOW.getTime() + 20 * 3_600_000) }] });
+  assert.match(text, /in cooldown.*MON-EUR \(free in 25 min\), TAO-EUR \(free in 20 h\)/);
+  const result = validateModelOutput(reply([buy()]), ctx({ cooldownSymbols: new Set(["AAA-EUR"]) }));
+  assert.equal(result.actions[0].detail, "MARKET_IN_COOLDOWN");
+  assert.deepEqual(result.signals, []);
+});
+
+test("the reward/risk check accepts a proposal just under 1.5 but not a clearly weak one", () => {
+  const detail = (target, stop) => validateModelOutput(reply([buy({ target_pct: target, stop_pct: stop })]), ctx()).actions[0];
+  assert.equal(detail(6, 3.6).status, "ACCEPTED");
+  assert.equal(detail(6, 3.8).detail, "REWARD_RISK_TOO_LOW");
+  assert.equal(detail(6, 4).detail, "REWARD_RISK_TOO_LOW");
+});
+
+test("a review sends the cooldown list to the model and survives a failed cooldown read", async () => {
+  let brief = "";
+  const withList = serviceFixture({ cooldowns: [{ symbol: "AAA-EUR", until: new Date(NOW.getTime() + 30 * 60_000) }], onBrief: (text) => { brief = text; } });
+  const result = await withList.service.tick();
+  assert.match(brief, /Markets in cooldown.*AAA-EUR \(free in 30 min\)/);
+  assert.equal(result.signals, 0);
+  assert.equal(withList.stored[0].run.actions.find((a) => a.type === "BUY").detail, "MARKET_IN_COOLDOWN");
+  const failing = serviceFixture({ cooldowns: new Error("db down") });
+  assert.deepEqual([(await failing.service.tick()).status, failing.stored[0].signals.length], ["COMPLETED", 1]);
+});
+
+// ---- push gate -------------------------------------------------------------------------------
+
+import { createPushGateState, evaluatePushGate } from "../src/services/ai-trader-push-gate.mjs";
+
+test("the push gate pauses at the limit and resumes only after three hours below it", () => {
+  const state = createPushGateState();
+  const breadth = (down) => ({ markets: 120, h24: { count: 120, downPercent: down } });
+  const at = (hours) => NOW.getTime() + hours * 3_600_000;
+  assert.equal(evaluatePushGate(state, { breadth: breadth(40), pausePercent: 55, nowMs: at(0) }).paused, false);
+  const paused = evaluatePushGate(state, { breadth: breadth(55), pausePercent: 55, nowMs: at(1) });
+  assert.deepEqual([paused.paused, /55% of 120/.test(paused.reason)], [true, true]);
+  assert.equal(evaluatePushGate(state, { breadth: breadth(50), pausePercent: 55, nowMs: at(2) }).paused, true);
+  assert.equal(evaluatePushGate(state, { breadth: breadth(50), pausePercent: 55, nowMs: at(4.9) }).paused, true);
+  assert.equal(evaluatePushGate(state, { breadth: breadth(50), pausePercent: 55, nowMs: at(5.1) }).paused, false);
+  evaluatePushGate(state, { breadth: breadth(70), pausePercent: 55, nowMs: at(6) });
+  evaluatePushGate(state, { breadth: breadth(50), pausePercent: 55, nowMs: at(7) });
+  assert.equal(evaluatePushGate(state, { breadth: breadth(60), pausePercent: 55, nowMs: at(9) }).paused, true, "a new weak reading restarts the wait");
+  assert.equal(evaluatePushGate(state, { breadth: breadth(10), pausePercent: 0, nowMs: at(10) }).paused, false, "0 switches the gate off");
+  const unknown = evaluatePushGate(createPushGateState(), { breadth: null, pausePercent: 55, nowMs: at(0) });
+  assert.deepEqual([unknown.paused, unknown.reason], [true, "market breadth unknown"]);
+});
+
+test("a weak market takes the experiment push away, logs it, and still asks the model", async () => {
+  const quiet = { type: "BUY", status: "REJECTED" };
+  const runs = Array.from({ length: 3 }, (_, i) => ({ status: "COMPLETED", started_at: new Date(NOW.getTime() - (i + 1) * 3_600_000), actions: [quiet], watchlist: [] }));
+  const withBreadth = (down) => {
+    let brief = "";
+    const config = { ...CONFIG, pushPauseDownPercent: 55, forceAfterScans: 3 };
+    const fixture = serviceFixture({ runs, breadthDownOf: down, onBrief: (text) => { brief = text; }, config });
+    return { fixture, brief: () => brief };
+  };
+  const strong = withBreadth(5);
+  await strong.fixture.service.tick({ force: true });
+  assert.match(strong.brief(), /Paper-trading experiment/);
+  assert.ok(!strong.fixture.stored[0].run.actions.some((a) => a.type === "PUSH"));
+  const weak = withBreadth(20);
+  const result = await weak.fixture.service.tick({ force: true });
+  assert.equal(result.status, "COMPLETED");
+  assert.doesNotMatch(weak.brief(), /Paper-trading experiment/);
+  const note = weak.fixture.stored[0].run.actions.find((a) => a.type === "PUSH");
+  assert.match(note.detail, /Push paused: 8\d% of 24? ?liquid|Push paused: \d+% of \d+ liquid markets/);
+  assert.equal(weak.fixture.stored[0].signals.length, 1, "the model may still propose a buy on its own");
+  const off = serviceFixture({ runs, breadthDownOf: 20, config: { ...CONFIG, pushPauseDownPercent: 0, forceAfterScans: 3 }, onBrief: () => {} });
+  await off.service.tick({ force: true });
+  assert.ok(!off.stored[0].run.actions.some((a) => a.type === "PUSH"), "gate off: no pause note");
+});
+
+test("the push gate setting has a default of 55 and is read from the environment", () => {
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).pushPauseDownPercent, 55);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_PUSH_PAUSE_DOWN_PERCENT: "0" }).pushPauseDownPercent, 0);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_PUSH_PAUSE_DOWN_PERCENT: "150" }).enabled, false);
+});
+
+test("the status carries the push gate and the market situation for the dashboard badges", async () => {
+  const runs = Array.from({ length: 3 }, (_, i) => ({ status: "COMPLETED", started_at: new Date(NOW.getTime() - (i + 1) * 3_600_000), actions: [{ type: "BUY", status: "REJECTED" }] }));
+  const config = { ...CONFIG, pushPauseDownPercent: 55, forceAfterScans: 3 };
+  const fixture = serviceFixture({ runs, breadthDownOf: 20, config });
+  assert.equal((await fixture.service.readStatus()).pushGate, null, "unknown until the first review");
+  await fixture.service.tick({ force: true });
+  const gate = (await fixture.service.readStatus()).pushGate;
+  assert.deepEqual([gate.enabled, gate.paused, gate.situation, gate.limit], [true, true, "WEAK", 55]);
+  assert.ok(gate.downPercent >= 55 && gate.markets >= 20);
+  const calm = serviceFixture({ runs, breadthDownOf: 2, config });
+  await calm.service.tick({ force: true });
+  assert.deepEqual([(await calm.service.readStatus()).pushGate.situation, (await calm.service.readStatus()).pushGate.paused], ["STRONG", false]);
 });

@@ -539,6 +539,7 @@
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
+    renderMarketBadges(documentRef, view.aiTrader, view.strategySwitches);
     renderAiTraderPositions(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
     const chart = renderPortfolioChart(
@@ -1920,6 +1921,46 @@
 
   // Clear overview of what the AI costs: requests and tokens against their limits, cost, timing,
   // a 7-day history, and a pointer to the Settings page where the limits can be changed.
+  // Small badges at the top: how weak or strong the market is (share of liquid markets down over 24 h,
+  // as of the last AI review) and whether the AI Trader's experiment push is paused. Display only.
+  function renderMarketBadges(documentRef, status, switches) {
+    const situation = documentRef.querySelector('[data-market-badge="situation"]');
+    const push = documentRef.querySelector('[data-market-badge="push"]');
+    if (!situation || !push) {
+      return;
+    }
+    const set = (element, state, text, title) => {
+      element.dataset.state = state;
+      element.textContent = text;
+      if (title) {
+        element.title = title;
+      }
+    };
+    const data = status && typeof status === "object" ? status : {};
+    const gate = data.pushGate && typeof data.pushGate === "object" ? data.pushGate : null;
+    const switchedOff = (Array.isArray(switches) ? switches : []).some((item) => item && item.key === "ai-trader" && item.enabled === false);
+    if (!gate || data.unavailable) {
+      set(situation, "unknown", "—", "Known after the next AI review.");
+    } else {
+      const down = Number.isFinite(gate.downPercent) ? `${Math.round(gate.downPercent)}% down` : "breadth unknown";
+      const when = typeof gate.evaluatedAt === "string" ? new Date(gate.evaluatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+      const states = { STRONG: "active", MIXED: "paused", WEAK: "error" };
+      set(situation, states[gate.situation] || "unknown", `${gate.situation || "UNKNOWN"} · ${down}`,
+        `${down} of ${gate.markets ?? "?"} liquid markets over 24 h, as of the AI review at ${when}.`);
+    }
+    if (data.unavailable || data.enabled === false || switchedOff) {
+      set(push, "stopped", "AI OFF", "The AI Trader is switched off, so there is no push.");
+    } else if (!gate) {
+      set(push, "unknown", "PUSH —", "Known after the next AI review.");
+    } else if (gate.enabled === false) {
+      set(push, "stopped", "PUSH GATE OFF", "The weak-market gate is switched off (AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=0).");
+    } else if (gate.paused) {
+      set(push, "paused", "PUSH PAUSED", `Weak market: ${gate.reason || "the experiment push is paused"}. The AI may still buy on its own.`);
+    } else {
+      set(push, "active", "PUSH ACTIVE", `The market is not weak (limit ${gate.limit}% down): the AI is nudged to pick after reviews without a buy.`);
+    }
+  }
+
   function renderAiTraderPanel(documentRef, status, switches) {
     const data = status && typeof status === "object" ? status : {};
     const set = (selector, text) => {
@@ -3107,6 +3148,7 @@
     renderSqueezeBreakoutWatch,
     renderAiTraderWatch,
     renderAiTraderPanel,
+    renderMarketBadges,
     renderAiTraderPositions,
     applyStrategySwitches,
     requestAgentStatus,

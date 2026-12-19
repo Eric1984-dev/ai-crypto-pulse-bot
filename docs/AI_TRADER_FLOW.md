@@ -87,3 +87,15 @@ The engine checks every open AI position each analysis cycle, without a model ca
 
 Otherwise the position is held. A SELL goes through the Risk Manager and the paper executor like a BUY.
 At a review the AI may also ADJUST target or stop, or request EXIT.
+
+## Cooldown list and reward/risk tolerance (2026-12-19)
+
+The brief carries a line "Markets in cooldown after a recent trade" (any trade in the last hour, a losing sell in the last 24 hours, with the time left). The same list makes the validator reject a proposal as `MARKET_IN_COOLDOWN`. The Risk Manager still enforces the real cooldown. The validator accepts a reward/risk of 1.4 or better, computed as (target - 0.7) / stop; the prompt still asks for 1.5.
+
+## Shadow test: trailing stop after the target
+
+`npm run report:ai-trail` (read-only, run on the Pi) replays every sale at the target with a trailing stop that would have followed the price instead, and prints the money difference. It changes nothing. Judge it after at least 30 target sales, including a falling week, before any real change.
+
+## Weak-market gate for the push (2026-12-19)
+
+The experiment push is paused while at least `AI_TRADER_PUSH_PAUSE_DOWN_PERCENT` (default 55) percent of the liquid watched markets are down over 24 hours (the same breadth the brief shows). It resumes after 3 hours below the limit; unknown breadth pauses it; 0 switches the gate off. The model is still asked every review and may propose a buy by itself. A pause that blocked a due push is logged as a `PUSH` item in the run. Same behaviour in paper and live; the Risk Manager is unchanged. Code: `raspberry-pi/src/services/ai-trader-push-gate.mjs`.
