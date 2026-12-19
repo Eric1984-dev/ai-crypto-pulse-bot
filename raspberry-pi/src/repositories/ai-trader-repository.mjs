@@ -1,4 +1,5 @@
 import { queryReadOnly, readFiniteNumber, readTimestamp } from "./postgres-read.mjs";
+import { profileIdForMode } from "../services/trading-mode.mjs";
 
 // Read-only market data for the AI Trader brief (API pool). Writes go through the paper role.
 const QUOTES_SQL = `
@@ -31,14 +32,18 @@ const OPEN_POSITIONS_SQL = `
   SELECT symbol, strategy_version, entry_price, amount, current_price, created_at
   FROM public."AI_Crypto_Bot_Positions"
   WHERE status = 'OPEN'
+    AND portfolio_id IN (
+      SELECT id FROM public."AI_Crypto_Bot_Portfolios" WHERE user_id = $1::uuid
+    )
   ORDER BY created_at ASC
   LIMIT 50
 `;
 
 export class AiTraderRepository {
-  constructor(pool, { logger = console } = {}) {
+  constructor(pool, { logger = console, readTradingMode = null } = {}) {
     this.pool = pool;
     this.logger = logger;
+    this.readTradingMode = readTradingMode;
   }
 
   async readQuotes() {
@@ -85,7 +90,9 @@ export class AiTraderRepository {
   }
 
   async readOpenPositions() {
-    const result = await queryReadOnly(this.pool, OPEN_POSITIONS_SQL, [], {
+    // The AI Trader manages the positions of the ACTIVE mode only (paper or live portfolio).
+    const mode = this.readTradingMode ? await this.readTradingMode() : "PAPER";
+    const result = await queryReadOnly(this.pool, OPEN_POSITIONS_SQL, [profileIdForMode(mode)], {
       logger: this.logger,
       operationName: "ai_trader_open_positions"
     });

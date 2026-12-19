@@ -114,7 +114,7 @@ test("all paper/simulated wording is either mode-aware or neutral after the live
       .replace(/<[^>]*data-text-live[^>]*>[^<]*<\/\w+>/g, "")
       .replace(/<[^>]+>/g, (tag) => (/data-live-rewrite|data-text-live/.test(tag) ? tag : ""));
     // The index page is public (mode unknown) and the settings card explains both modes.
-    const allowed = /PAPER MODE|real orders|paper or live|paper \(simulated\)|paper-trade executions|settings-trading-mode|trading-mode-|PAPER \(simulated\)|Switch back to PAPER|paper means|<strong>paper<\/strong>|Back to paper/i;
+    const allowed = /PAPER MODE|real orders|paper or live|paper \(simulated\)|paper-trade executions|settings-trading-mode|trading-mode-|PAPER \(simulated\)|Switch back to PAPER|paper means|<strong>paper<\/strong>|Back to paper|Paper trading \(simulated\)|Live trading \(real money\)/i;
     for (const line of visible.split("\n")) {
       if (/paper|simulat/i.test(line) && !allowed.test(line)) {
         assert.fail(`${file}: untagged paper wording: ${line.trim().slice(0, 120)}`);

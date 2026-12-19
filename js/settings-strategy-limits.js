@@ -43,6 +43,9 @@
 
   function start({ documentRef, fetchImpl, auth, runtimeApi, authReady = Promise.resolve(), confirmImpl = () => true }) {
     const status = documentRef.querySelector("[data-strategy-limits-status]");
+    const modeSelect = documentRef.querySelector("[data-strategy-limits-mode]");
+    let all = null;
+    const show = () => render(documentRef, all[modeSelect.value]);
     const form = documentRef.querySelector("[data-strategy-limits-form]");
     const setStatus = (message, state = "info") => {
       status.textContent = message;
@@ -69,7 +72,7 @@
       } catch {
         payload = null;
       }
-      if (!response.ok || !payload?.data?.strategyLimits) {
+      if (!response.ok || !payload?.data?.strategyLimits?.PAPER) {
         throw new Error(payload?.error?.message || "The position limits are unavailable.");
       }
       return payload.data.strategyLimits;
@@ -78,7 +81,8 @@
     async function run(method, body, doneMessage) {
       try {
         setStatus("Saving…");
-        render(documentRef, await call(method, body));
+        all = await call(method, body);
+        show();
         setStatus(doneMessage, "ok");
       } catch (error) {
         setStatus(error.message || "The request failed.", "error");
@@ -91,17 +95,24 @@
       for (const input of documentRef.querySelectorAll("[data-strategy-limit]")) {
         limits[input.dataset.strategyLimit] = input.value.trim();
       }
-      void run("PUT", { limits }, "Saved. The next trading cycle uses these limits.");
+      void run("PUT", { mode: modeSelect.value, limits }, `Saved for ${modeSelect.value === "LIVE" ? "live" : "paper"} trading. The next trading cycle uses these limits.`);
     });
     documentRef.querySelector("[data-strategy-limits-reset]").addEventListener("click", () => {
-      if (confirmImpl("Restore the standard position limits?")) {
-        void run("PUT", { reset: true }, "Standard limits restored.");
+      if (confirmImpl("Restore the standard position limits for this mode?")) {
+        void run("PUT", { mode: modeSelect.value, reset: true }, "Standard limits restored.");
       }
     });
 
+    modeSelect.addEventListener("change", () => { if (all) { show(); } });
+
     return Promise.resolve(authReady)
       .then(() => call("GET"))
-      .then((view) => { render(documentRef, view); setStatus(""); })
+      .then((view) => {
+        all = view;
+        modeSelect.value = view.activeMode === "LIVE" ? "LIVE" : "PAPER";
+        show();
+        setStatus("");
+      })
       .catch((error) => setStatus(error.message || "The position limits are unavailable.", "error"));
   }
 

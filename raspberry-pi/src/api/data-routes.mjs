@@ -538,7 +538,7 @@ export function registerDataRoutes(router, repositories, {
     if (typeof repositories.strategyLimits?.read !== "function") {
       throw new ApiError(503, "STRATEGY_LIMITS_UNAVAILABLE", "The strategy limits are not available.");
     }
-    sendJson(context, 200, { data: { strategyLimits: repositories.strategyLimits.read() } });
+    sendJson(context, 200, { data: { strategyLimits: await repositories.strategyLimits.read() } });
   });
 
   router.register("PUT", DATA_PATHS.strategyLimits, async (context) => {
@@ -553,10 +553,12 @@ export function registerDataRoutes(router, repositories, {
     const body = await readSmallJsonBody(context.request);
     const changedBy = String(context.auth.principal.subject).slice(0, 100);
     try {
-      const strategyLimits = body?.reset === true
-        ? repositories.strategyLimits.reset(changedBy)
-        : repositories.strategyLimits.save(body?.limits, changedBy);
-      sendJson(context, 200, { data: { strategyLimits } });
+      if (body?.reset === true) {
+        await repositories.strategyLimits.reset(body?.mode, changedBy);
+      } else {
+        await repositories.strategyLimits.save(body?.mode, body?.limits, changedBy);
+      }
+      sendJson(context, 200, { data: { strategyLimits: await repositories.strategyLimits.read() } });
     } catch (error) {
       if (error?.name === "StrategyLimitsError") {
         throw new ApiError(400, error.code, error.message);

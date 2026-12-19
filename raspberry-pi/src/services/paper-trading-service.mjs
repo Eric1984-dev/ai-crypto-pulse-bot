@@ -147,9 +147,9 @@ export function createPaperTradingService({
     return buildTradingModeView(await repository.readTradingMode()).mode;
   }
 
-  function readStrategyLimits() {
+  function readStrategyLimits(mode = "PAPER") {
     try {
-      return strategyLimits?.limits() ?? DEFAULT_STRATEGY_LIMITS;
+      return strategyLimits?.limits(mode) ?? DEFAULT_STRATEGY_LIMITS;
     } catch {
       return DEFAULT_STRATEGY_LIMITS;
     }
@@ -640,7 +640,7 @@ export function createPaperTradingService({
                   cooldownAt: cooldowns.get(decision.symbol),
                   lossExitAt: lossExitCooldowns.get(decision.symbol),
                   state,
-                  limits: readStrategyLimits(),
+                  limits: readStrategyLimits(isLive ? "LIVE" : "PAPER"),
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
                 }) || (isLive && unresolvedLiveSymbols.size > 0 ? "UNRESOLVED_LIVE_ORDERS" : null);

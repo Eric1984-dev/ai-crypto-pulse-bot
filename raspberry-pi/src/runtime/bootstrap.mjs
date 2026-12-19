@@ -292,9 +292,9 @@ export async function startRuntime(config, {
     // the analysis cycle. Without AI_TRADER_ENABLED=true it makes no call and uses no tokens.
     const aiTrader = createAiTraderService({
       config: readAiTraderConfig(env),
-      market: new AiTraderRepository(pool, { logger }),
+      market: new AiTraderRepository(pool, { logger, readTradingMode }),
       paper: paperRepository,
-      positionLimit: () => strategyLimits.limits()["ai-trader"],
+      positionLimit: async () => strategyLimits.limits(await readTradingMode())["ai-trader"],
       notifyPlanUsage: createOneSignalPlanUsageNotifier({
         enabled: config.pushNotifications.enabled,
         appId: config.pushNotifications.oneSignalAppId,
@@ -543,16 +543,18 @@ export async function startRuntime(config, {
         saveSettings: (change, changedBy) => aiTrader.saveSettings(change, changedBy)
       }),
       strategyLimits: Object.freeze({
-        read: () => strategyLimits.view(),
-        save: (limits, changedBy) => {
-          strategyLimits.save(limits, changedBy);
-          logger.warn?.(JSON.stringify({ event: "strategy_limits_changed", component: "strategy-limits", changedBy }));
-          return strategyLimits.view();
+        read: async () => ({
+          activeMode: await readTradingMode().catch(() => "PAPER"),
+          PAPER: strategyLimits.view("PAPER"),
+          LIVE: strategyLimits.view("LIVE")
+        }),
+        save: (mode, limits, changedBy) => {
+          strategyLimits.save(mode, limits, changedBy);
+          logger.warn?.(JSON.stringify({ event: "strategy_limits_changed", component: "strategy-limits", mode, changedBy }));
         },
-        reset: (changedBy) => {
-          strategyLimits.reset();
-          logger.warn?.(JSON.stringify({ event: "strategy_limits_reset", component: "strategy-limits", changedBy }));
-          return strategyLimits.view();
+        reset: (mode, changedBy) => {
+          strategyLimits.reset(mode);
+          logger.warn?.(JSON.stringify({ event: "strategy_limits_reset", component: "strategy-limits", mode, changedBy }));
         }
       }),
       strategySwitches: Object.freeze({

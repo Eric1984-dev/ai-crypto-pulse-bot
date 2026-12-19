@@ -35,6 +35,16 @@ export const DEFAULT_STRATEGY_LIMITS = Object.freeze(Object.fromEntries(
   STRATEGY_LIMIT_DEFINITIONS.map(({ key, defaultValue }) => [key, defaultValue])
 ));
 
+const MODES = Object.freeze(["PAPER", "LIVE"]);
+
+function requireMode(mode) {
+  if (!MODES.includes(mode)) {
+    throw new StrategyLimitsError("INVALID_STRATEGY_LIMITS", "The trading mode must be PAPER or LIVE.");
+  }
+  return mode;
+}
+
+// Paper and live have their own limits. A file from before the split ({limits}) counts as PAPER.
 export function createStrategyLimitsStore({ filePath } = {}) {
   if (typeof filePath !== "string" || filePath.trim() === "") {
     throw new TypeError("A strategy limits file path is required.");
@@ -47,20 +57,46 @@ export function createStrategyLimitsStore({ filePath } = {}) {
       return {};
     }
   }
-  function current() {
-    const file = readFile();
+  function entryFor(file, mode) {
+    return file.modes?.[mode] ?? (mode === "PAPER" && file.limits ? file : {});
+  }
+  function current(mode) {
+    const entry = entryFor(readFile(), mode);
     const limits = {};
     for (const { key, defaultValue, max } of STRATEGY_LIMIT_DEFINITIONS) {
-      const value = file.limits?.[key];
+      const value = entry.limits?.[key];
       limits[key] = Number.isSafeInteger(value) && value >= 0 && value <= max ? value : defaultValue;
     }
-    return { limits, changedAt: file.changedAt ?? null, changedBy: file.changedBy ?? null };
+    return { limits, changedAt: entry.changedAt ?? null, changedBy: entry.changedBy ?? null };
+  }
+  function write(file) {
+    if (!file.modes?.PAPER && !file.modes?.LIVE) {
+      rmSync(filePath, { force: true });
+      return;
+    }
+    mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
+    const temporary = `${filePath}.tmp`;
+    writeFileSync(temporary, JSON.stringify(file), { mode: 0o600 });
+    renameSync(temporary, filePath);
+  }
+  // The file as {modes:{PAPER,LIVE}}, migrating an old single-set file.
+  function normalized() {
+    const file = readFile();
+    const modes = {};
+    for (const mode of MODES) {
+      const entry = entryFor(file, mode);
+      if (entry.limits) {
+        modes[mode] = { limits: entry.limits, changedAt: entry.changedAt, changedBy: entry.changedBy };
+      }
+    }
+    return { modes };
   }
   return Object.freeze({
-    limits: () => Object.freeze(current().limits),
-    view() {
-      const { limits, changedAt, changedBy } = current();
+    limits: (mode = "PAPER") => Object.freeze(current(requireMode(mode)).limits),
+    view(mode = "PAPER") {
+      const { limits, changedAt, changedBy } = current(requireMode(mode));
       return {
+        mode,
         strategies: STRATEGY_LIMIT_DEFINITIONS.map(({ key, name, defaultValue, max }) => ({
           key, name, value: limits[key], defaultValue, max
         })),
@@ -68,11 +104,12 @@ export function createStrategyLimitsStore({ filePath } = {}) {
         changedBy
       };
     },
-    save(input, changedBy) {
+    save(mode, input, changedBy) {
+      requireMode(mode);
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         throw new StrategyLimitsError("INVALID_STRATEGY_LIMITS", "The limits are not valid.");
       }
-      const next = { ...current().limits };
+      const next = { ...current(mode).limits };
       for (const [key, raw] of Object.entries(input)) {
         const definition = STRATEGY_LIMIT_DEFINITIONS.find((item) => item.key === key);
         if (!definition) {
@@ -85,16 +122,18 @@ export function createStrategyLimitsStore({ filePath } = {}) {
         }
         next[key] = value;
       }
-      mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-      const temporary = `${filePath}.tmp`;
-      writeFileSync(temporary, JSON.stringify({
+      const file = normalized();
+      file.modes[mode] = {
         limits: next, changedAt: new Date().toISOString(), changedBy: String(changedBy ?? "operator").slice(0, 100)
-      }), { mode: 0o600 });
-      renameSync(temporary, filePath);
+      };
+      write(file);
       return next;
     },
-    reset() {
-      rmSync(filePath, { force: true });
+    reset(mode) {
+      requireMode(mode);
+      const file = normalized();
+      delete file.modes[mode];
+      write(file);
     }
   });
 }

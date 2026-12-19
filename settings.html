@@ -120,6 +120,12 @@
         <h2 id="settings-strategy-limits-heading">Open positions per strategy</h2>
         <p class="card-description">The most positions each strategy may keep open at once, plus an overall limit. 0 stops new positions for that strategy. Lowering a limit never closes positions that are already open; it only blocks new ones. A strategy may still open fewer than its limit if its own rules find fewer chances, and shared cash and the drawdown limits keep applying.</p>
         <form class="ai-settings-form" data-strategy-limits-form>
+          <label>Limits for
+            <select data-strategy-limits-mode>
+              <option value="PAPER">Paper trading (simulated)</option>
+              <option value="LIVE">Live trading (real money)</option>
+            </select>
+          </label>
           <div data-strategy-limits-list></div>
           <button type="submit" class="button-link">Save limits</button>
           <button type="button" class="button-link" data-strategy-limits-reset>Restore standard</button>
