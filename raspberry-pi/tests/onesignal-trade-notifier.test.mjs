@@ -49,8 +49,9 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
   assert.deepEqual(sellPayload, {
     app_id: CONFIG.appId,
     included_segments: ["Total Subscriptions"],
-    headings: { en: "SELL LOSS" },
+    headings: { en: "\u{1F534} SELL \u{1D5DF}\u{1D5E2}\u{1D5E6}\u{1D5E6}" },
     contents: { en: "BTC-EUR: -€9.67 realized P&L." },
+    android_accent_color: "FFDC2626",
     data: {
       tradeId: TRADE.tradeId,
       side: "SELL",
@@ -102,8 +103,8 @@ test("SELL notifications distinguish rounded profit, loss, and break-even withou
   await notify({ ...TRADE, realizedPnl: "0.004" });
 
   assert.deepEqual(requests.map(({ headings, contents }) => [headings.en, contents.en]), [
-    ["SELL PROFIT", "BTC-EUR: +€1.24 realized P&L."],
-    ["SELL LOSS", "BTC-EUR: -€0.01 realized P&L."],
+    ["\u{1F7E2} SELL \u{1D5E3}\u{1D5E5}\u{1D5E2}\u{1D5D9}\u{1D5DC}\u{1D5E7}", "BTC-EUR: +€1.24 realized P&L."],
+    ["\u{1F534} SELL \u{1D5DF}\u{1D5E2}\u{1D5E6}\u{1D5E6}", "BTC-EUR: -€0.01 realized P&L."],
     ["SELL BREAK-EVEN", "BTC-EUR: €0.00 realized P&L."]
   ]);
   assert.ok(requests.every(({ contents }) => !contents.en.includes("102.50")));

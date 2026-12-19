@@ -43,7 +43,7 @@ export function createOneSignalTradeNotifier(config, {
     await send({
       headings: {
         en: sellPnl
-          ? `${isLive ? "LIVE " : ""}SELL ${sellPnl.outcome}`
+          ? `${sellPnl.marker}${isLive ? "LIVE " : ""}SELL ${sellPnl.styledOutcome}`
           : isLive ? "LIVE · AI-Crypto-Pulse-Bot" : "AI-Crypto-Pulse-Bot"
       },
       contents: {
@@ -51,6 +51,7 @@ export function createOneSignalTradeNotifier(config, {
           ? `${isLive ? "REAL MONEY · " : ""}${trade.symbol}: ${sellPnl.amount} realized P&L.`
           : `${isLive ? "REAL MONEY · " : ""}A new Buy trade was executed: ${trade.symbol} at ${trade.executionPrice} EUR.`
       },
+      accentColor: sellPnl ? sellPnl.accentColor : null,
       data: {
         tradeId: trade.tradeId,
         side: trade.side,
@@ -77,10 +78,24 @@ function formatSellPnl(realizedPnl) {
   const cents = Math.round(Math.abs(value) * 100);
   const outcome = cents === 0 ? "BREAK-EVEN" : value > 0 ? "PROFIT" : "LOSS";
   const amount = EUR_AMOUNT_FORMATTER.format(cents / 100);
+  // Push text cannot carry real colour or markup, so the outcome gets a coloured marker and bold
+  // letters; Android additionally tints the notification accent green or red.
+  const isProfit = cents !== 0 && value > 0;
+  const isLoss = cents !== 0 && value < 0;
   return {
     outcome,
+    marker: isProfit ? "\u{1F7E2} " : isLoss ? "\u{1F534} " : "",
+    styledOutcome: isProfit || isLoss ? toBold(outcome) : outcome,
+    accentColor: isProfit ? "FF16A34A" : isLoss ? "FFDC2626" : null,
     amount: cents === 0 ? amount : `${value > 0 ? "+" : "-"}${amount}`
   };
+}
+
+function toBold(text) {
+  return Array.from(text, (character) => {
+    const code = character.charCodeAt(0);
+    return code >= 65 && code <= 90 ? String.fromCodePoint(0x1D5D4 + code - 65) : character;
+  }).join("");
 }
 
 export function createOneSignalBackendErrorNotifier(config, {
@@ -165,6 +180,7 @@ function createOneSignalSender(config, fetchImpl, logger) {
     headings,
     contents,
     data,
+    accentColor,
     event,
     logFields,
     description
@@ -180,7 +196,8 @@ function createOneSignalSender(config, fetchImpl, logger) {
         included_segments: ["Total Subscriptions"],
         headings,
         contents,
-        data
+        data,
+        ...(accentColor ? { android_accent_color: accentColor } : {})
       }),
       signal: AbortSignal.timeout(10000)
     });
