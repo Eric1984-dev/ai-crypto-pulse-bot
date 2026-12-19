@@ -60,7 +60,7 @@
     <main class="page-shell dashboard-shell">
       <div class="emergency-banner" data-emergency-banner role="alert" hidden>
         <p><strong data-emergency-banner-title>TRADING STOPPED</strong> <span data-emergency-banner-text>No strategy opens new positions. Candles and market data are still collected.</span></p>
-        <button type="button" class="button" data-emergency-action="resume">Resume trading</button>
+        <button type="button" class="button-link" data-emergency-action="resume">Resume trading</button>
       </div>
       <h1 class="visually-hidden">Dashboard</h1>
       <div class="dashboard-pi-health" data-dashboard-pi-health data-state="error" role="status" aria-live="polite" aria-label="Raspberry Pi system status">
@@ -573,9 +573,9 @@
           <p class="card-description">Emergency State is stored separately and does not change Agent Status.</p>
           <p class="card-description">Stop trading: no strategy (regular, Squeeze Breakout or AI Trader) opens a new position, in paper and in live. Candles and market data keep being collected, and open positions keep their stop-loss and exit rules.</p>
           <div class="emergency-actions">
-            <button type="button" class="button" data-emergency-action="stop">Stop all trading</button>
-            <button type="button" class="button" data-emergency-action="resume">Resume trading</button>
-            <button type="button" class="button emergency-danger" data-emergency-action="sell-all">Sell all open positions…</button>
+            <button type="button" class="button-link" data-emergency-action="stop">Stop all trading</button>
+            <button type="button" class="button-link" data-emergency-action="resume">Resume trading</button>
+            <button type="button" class="button-link button-danger" data-emergency-action="sell-all">Sell all open positions…</button>
           </div>
         </details>
         <dialog class="emergency-dialog" data-emergency-dialog aria-labelledby="emergency-dialog-title">
@@ -588,8 +588,8 @@
           <input type="text" data-emergency-phrase placeholder="SELL ALL" autocomplete="off" hidden>
           <p class="dashboard-muted">Trading stops first, so nothing is bought again. You can resume trading afterwards.</p>
           <div class="emergency-actions">
-            <button type="button" class="button" data-emergency-action="cancel">Cancel</button>
-            <button type="button" class="button emergency-danger" data-emergency-confirm data-emergency-action="confirm-sell-all">Stop trading and sell everything</button>
+            <button type="button" class="button-link" data-emergency-action="cancel">Cancel</button>
+            <button type="button" class="button-link button-danger" data-emergency-confirm data-emergency-action="confirm-sell-all">Stop trading and sell everything</button>
           </div>
         </dialog>
       </section>
