@@ -732,7 +732,9 @@ export function evaluatePaperTradingDatabaseContract(snapshot, expectedDatabaseN
       && !PAPER_TRADING_OPTIONAL_INSERT_TABLES.includes(table.relation_name)) {
       errors.push(`PAPER_TRADING_DATABASE_ROLE_UNSAFE_INSERT_PRIVILEGE:${table.relation_name}`);
     }
-    if (table.can_update && !PAPER_TRADING_UPDATE_TABLES.includes(table.relation_name)) {
+    // The live order log is updated as an order moves from SUBMITTING to BOOKED (Phase 8.35).
+    if (table.can_update && !PAPER_TRADING_UPDATE_TABLES.includes(table.relation_name)
+      && table.relation_name !== "AI_Crypto_Bot_Live_Orders") {
       errors.push(`PAPER_TRADING_DATABASE_ROLE_UNSAFE_UPDATE_PRIVILEGE:${table.relation_name}`);
     }
     if (table.can_delete || table.can_truncate) {
