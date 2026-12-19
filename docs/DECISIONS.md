@@ -372,3 +372,23 @@ Reden:
 Status:
 
 Accepted
+
+---
+
+## 2026-12-19
+
+### Emergency control, capital share and clean live view
+
+Besluit:
+
+- Stop all trading blocks new positions for every strategy (paper and live) but lets data collection and the exits of open positions continue; Sell all stops first and then sells, with a confirmation popup (LIVE also needs the typed phrase SELL ALL).
+- The AI Trader may hold 75% / 65% / 55% of the capital in a strong / mixed / weak market so the other strategies keep room; the percentages are fixed in code, not a setting; the position size stays the operator's Trade size setting.
+- In live mode the lists that are not tied to a portfolio start at the moment of going live.
+
+Reden:
+
+- The operator wants no new trades at all during a stop, room for the other strategies in their own market, and no paper data in the live view.
+
+Status:
+
+Accepted

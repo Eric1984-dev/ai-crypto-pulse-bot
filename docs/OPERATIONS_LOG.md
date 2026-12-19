@@ -463,6 +463,12 @@ performed. See the [incident report](reports/STRK_EUR_STALE_ENTRY_INVESTIGATION_
 
 ---
 
+### AI Trader improvements, emergency control, strategies and live preparation — 2026-12-19
+
+Date: 2026-12-19. Event type: Deployment and maintenance. Commits `1024faa` to `160f54e` pushed to git; the Pi was pulled to `6bbe637` and the runtime restarted (16:33 and 16:53 CET); the dashboard files were deployed by Vercel from git. One line was added to the Pi `.env` at the operator's request (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=55`). No database migration or production data write was made by the assistant; all database queries were read-only. Content: cooldown list and reward/risk tolerance for the AI Trader, weak-market gate for the push, trailing-stop shadow report, market/push badges in the header, capital share per market, emergency control (stop, resume, sell all), Strategies and Live Guide pages, clean live view, REAL MONEY footer badge. The Bitvavo connection test returned "Connected" (EUR 16.10 available); live trading was not started. Verification: the focused test sets listed in docs/TESTING.MD passed; the pages were not checked in a browser by the assistant.
+
+---
+
 ## Template
 
 ### Date

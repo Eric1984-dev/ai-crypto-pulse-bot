@@ -51,6 +51,15 @@
 - The optional archive-copy CLI still has a restricted Supabase source connection. It is not a trading/runtime dependency and was retained because its retirement was not confirmed.
 - Historical sections below describe issues from the former Supabase/Vercel runtime and are not statements about the current Pi deployment.
 
+## Live trading and 2026-12-19 changes
+
+- **Live trading has never placed a real order.** It is tested with mocked Bitvavo responses only. Start small and watch the first hours (see the Live Guide page).
+- **Adding money to a live portfolio needs a reset** (stop, close positions, deposit, "Start over with my current Bitvavo balance"). The reset button is only visible in live mode.
+- **Live view cut-off:** after live, paper, live again the cut-off is the latest switch to live, so earlier live-period AI decisions and reviews are hidden (live trades and positions stay visible).
+- **Emergency stop keeps exits running:** open positions still use their stop and exit rules while trading is stopped; use Sell all to close them.
+- The AI capital share is not shown as a setting and cannot be changed on the dashboard; change the percentages in `raspberry-pi/src/services/ai-capital-share.mjs`.
+- Restarting the runtime from this development machine needed `sudo` without a password, which was not always available; the operator restarts it when asked.
+
 ## Open Production Validation
 
 - Phase 14 local Chromium checks cover all 12 pages at 320px, 768px, and 1280px and pass without horizontal overflow. Physical iPhone/Android/desktop rendering, Chrome/Edge/Safari coverage, Lighthouse, and hosted production smoke checks remain unverified.

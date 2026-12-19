@@ -99,3 +99,11 @@ The brief carries a line "Markets in cooldown after a recent trade" (any trade i
 ## Weak-market gate for the push (2026-12-19)
 
 The experiment push is paused while at least `AI_TRADER_PUSH_PAUSE_DOWN_PERCENT` (default 55) percent of the liquid watched markets are down over 24 hours (the same breadth the brief shows). It resumes after 3 hours below the limit; unknown breadth pauses it; 0 switches the gate off. The model is still asked every review and may propose a buy by itself. A pause that blocked a due push is logged as a `PUSH` item in the run. Same behaviour in paper and live; the Risk Manager is unchanged. Code: `raspberry-pi/src/services/ai-trader-push-gate.mjs`.
+
+## Capital share per market (2026-12-19)
+
+The AI Trader may hold at most a share of the starting capital that depends on the market: 75% in a strong market (under 40% of the liquid markets down over 24 h), 65% in a mixed one and 55% in a weak one (push-pause limit, default 55%). The rest stays free for the other four strategies; the AI keeps the largest share and priority. The brief shows the remaining room as its budget, the Risk Manager refuses a purchase over the share with `STRATEGY_POSITION_LIMIT`, and a change of situation counts after 3 hours. Open positions are never sold because of it. The size per position is the Trade size from Settings. Code: `ai-capital-share.mjs`; status: `aiTrader.capitalShare`.
+
+## Live view (2026-12-19)
+
+In LIVE mode the status shows only reviews from the moment of going live (the `AI_Crypto_Bot_AI_Trader_Runs` table is not tied to a portfolio). In PAPER mode all reviews are shown.
