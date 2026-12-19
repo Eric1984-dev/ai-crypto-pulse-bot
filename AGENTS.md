@@ -1096,3 +1096,5 @@ Requirements:
 Function count must remain within platform limits.
 
 Operator decision (2026-12-19): live trading is prepared in code (Settings switch, live portfolio, Bitvavo client). It remains inactive until the operator applies migration 8.35, sets `ENABLE_LIVE_TRADING=true` and the Bitvavo keys on the Pi, and confirms with the typed phrase in the dashboard. The default stays `ENABLE_LIVE_TRADING=false`. See docs/LIVE_TRADING_RUNBOOK.md.
+
+Operator decision (2026-12-19, capital model): the maximum position size (15%) and maximum open positions (32, with the per-strategy slots) in section 9 are replaced by: whole starting capital usable, EUR 150 per position, realized profit locked (never used), 60 open positions as safety ceiling. See docs/RISK_MANAGEMENT.md.

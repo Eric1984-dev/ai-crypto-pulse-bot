@@ -193,7 +193,16 @@ function makeRepository(overrides = {}) {
   return repository;
 }
 
-function makeService(repository, logs = [], tradeNotifier = null, strategyLimits = null) {
+// The slot limits are unlimited in production now (the usable capital is the only limit); these tests
+// keep exercising the limit mechanism with the old counts.
+const LEGACY_LIMITS = {
+  limits: () => ({
+    "crash-rebound": 5, "deep-dip": 8, "trend-pullback": 8, "squeeze-breakout": 8, "ai-trader": 10,
+    "regular-total": 14, "portfolio-total": 32
+  })
+};
+
+function makeService(repository, logs = [], tradeNotifier = null, strategyLimits = LEGACY_LIMITS) {
   return createPaperTradingService({
     repository,
     tradeNotifier,
@@ -209,7 +218,7 @@ function makeService(repository, logs = [], tradeNotifier = null, strategyLimits
 
 
 
-test("strategies can use the full available balance within the shared entry budget", async () => {
+test("a position is 150 euro and comes from the usable capital", async () => {
   let quoteInput;
   const portfolioState = {
     startingBalance: "2000",
@@ -237,8 +246,54 @@ test("strategies can use the full available balance within the shared entry budg
 
   assert.equal(result.tradesExecuted, 1);
   assert.equal(quoteInput.availableBalance, "2000.000000000000");
-  assert.equal(quoteInput.maxNotional, "300.000000000000");
+  assert.equal(quoteInput.maxNotional, "150.000000000000");
   assert.equal(quoteInput.feeRate, 0.0025);
+});
+
+test("realized profit is locked: only the starting capital is ever usable", async () => {
+  let quoteInput;
+  // Started with 1500, made 15: 1515 in cash, but only 1500 may be used.
+  const repository = makeRepository({
+    refreshPortfolioState: async () => ({
+      startingBalance: "1500", availableBalance: "1515", portfolioValue: "1515",
+      peakValue: "1515", dailyStartValue: "1500", openPositions: 0
+    }),
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return { amount: "1", execution_price: "100", entry_price: "100", cash_required: "100", affordable: true };
+    }
+  });
+  await makeService(repository).run();
+  assert.equal(quoteInput.availableBalance, "1500.000000000000");
+  // With 1440 invested only 60 of the capital is left, even though 75 euro of cash exists.
+  const nearlyFull = makeRepository({
+    refreshPortfolioState: async () => ({
+      startingBalance: "1500", availableBalance: "75", portfolioValue: "1515",
+      peakValue: "1515", dailyStartValue: "1500", openPositions: 1
+    }),
+    listOpenPositions: async () => [{
+      id: "00000000-0000-4000-8000-0000000000c1", symbol: "HELD-EUR", amount: "144", entry_price: "10",
+      entry_cost_basis: "1440", current_price: "10", unrealized_pnl: "0", high_water_price: "10",
+      trailing_stop_price: null, strategy_version: "3.4.0-deep-dip"
+    }],
+    listMarketData: async (_client, symbols) => symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW })),
+    quoteBuy: async (_client, input) => {
+      quoteInput = input;
+      return { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
+    }
+  });
+  await makeService(nearlyFull).run();
+  assert.equal(quoteInput.availableBalance, "60.000000000000");
+  // After losses the cash is the limit: 1400 cash, nothing invested -> 1400 usable.
+  const afterLoss = makeRepository({
+    refreshPortfolioState: async () => ({
+      startingBalance: "1500", availableBalance: "20", portfolioValue: "1400",
+      peakValue: "1500", dailyStartValue: "1500", openPositions: 0
+    })
+  });
+  const result = await makeService(afterLoss).run();
+  assert.equal(result.tradesExecuted, 0, "20 euro of capital is below the minimum position");
+  assert.equal(afterLoss.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
 });
 
 
@@ -1443,7 +1498,7 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_POSITION_LIMIT");
   });
 
-  await t.test("a Squeeze Breakout buy still goes through, at 6% of the portfolio", async () => {
+  await t.test("a Squeeze Breakout buy still goes through, at 150 euro", async () => {
     let quoteInput = null;
     const repository = makeRepository({
       listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
@@ -1456,10 +1511,10 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
-    assert.equal(quoteInput.maxNotional, "600.000000000000");
+    assert.equal(quoteInput.maxNotional, "150.000000000000");
   });
 
-  await t.test("its positions do not use the shared budget of the other strategies", async () => {
+  await t.test("all strategies draw on the same capital", async () => {
     // 2 x 300 invested by Squeeze Breakout; the shared 2000 budget is still untouched.
     const squeezeHeld = [position("S1-EUR", 20, SQ, "30", "10"), position("S2-EUR", 21, SQ, "30", "10")];
     let quoteInput = null;
@@ -1474,12 +1529,11 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
-    // 15% of the portfolio is 1500, below the untouched shared budget of 2000 / 1.0025.
-    assert.equal(quoteInput.maxNotional, "1500.000000000000");
+    assert.equal(quoteInput.maxNotional, "150.000000000000");
   });
 
-  await t.test("it stops at its own 1000 euro budget", async () => {
-    const squeezeHeld = [position("S1-EUR", 30, SQ, "100", "10")];
+  await t.test("it stops when the whole starting capital is invested", async () => {
+    const squeezeHeld = [position("S1-EUR", 30, SQ, "1000", "10")];
     const repository = makeRepository({
       listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
       listOpenPositions: async () => squeezeHeld,
@@ -1545,7 +1599,7 @@ test("the AI Trader trades small positions from its own budget and slots", async
     symbols.map((symbol) => ({ symbol, price: "10", captured_at: NOW }));
   const quoteOk = { amount: "1", execution_price: "10", entry_price: "10", cash_required: "10", affordable: true };
 
-  await t.test("a buy is capped at 7.5% of the portfolio, within its own 1550 euro budget", async () => {
+  await t.test("a buy is 150 euro", async () => {
     let quoteInput = null;
     const repository = makeRepository({
       listLatestDecisions: async () => [aiDecision("ZZZ-EUR")], listMarketData: allMarkets,
@@ -1553,14 +1607,13 @@ test("the AI Trader trades small positions from its own budget and slots", async
     });
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 1);
-    // 7.5% of 10000 is 750, below the 1550 euro budget / 1.0025.
-    assert.equal(quoteInput.maxNotional, "750.000000000000");
+    assert.equal(quoteInput.maxNotional, "150.000000000000");
   });
 
-  await t.test("it stops at its own 1550 euro budget", async () => {
+  await t.test("it stops when the whole starting capital is invested", async () => {
     const repository = makeRepository({
       listLatestDecisions: async () => [aiDecision("ZZZ-EUR")],
-      listOpenPositions: async () => [position("S1-EUR", 1, AIV, "155", "10")],
+      listOpenPositions: async () => [position("S1-EUR", 1, AIV, "1000", "10")],
       listMarketData: allMarkets
     });
     const result = await makeService(repository).run();

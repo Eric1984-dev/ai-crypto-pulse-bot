@@ -42,6 +42,10 @@ What you do:
 
 Bitvavo has one real wallet per account; the bot's *portfolios* are bookkeeping inside the Pi database. The paper portfolio is pure simulation. The live portfolio is the bot's own ledger of **what it bought and sold with real orders**, starting from the EUR amount you give it ("starting capital", at most the EUR available on Bitvavo and the capital limit). The bot only trades with that amount and only sells coins it bought itself. Everything else on your Bitvavo account (other coins, the rest of your euros) is never touched, but a sell order refuses to run if Bitvavo does not hold the coins. Reset = write a new starting capital from your current Bitvavo EUR; it does not move money. If you trade by hand on the same account at the same time, the two get mixed, so keep manual trading to other coins or do it while the bot is on PAPER.
 
+## Sizing in live
+
+Same capital model as paper: EUR 150 per position, the whole starting capital, and realized profit is locked (never reinvested). Make sure the largest single order on Settings is at least 150, otherwise a position is cut to that order size.
+
 ## Going live
 
 1. Deposit EUR on Bitvavo (the grid bot's flow: **deposit first**, check it shows as available EUR).

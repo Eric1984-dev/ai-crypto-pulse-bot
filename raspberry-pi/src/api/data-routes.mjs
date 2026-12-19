@@ -63,7 +63,6 @@ export const DATA_PATHS = Object.freeze({
   aiTraderSettings: "/api/v1/ai-trader-settings",
   tradingMode: "/api/v1/trading-mode",
   liveCredentials: "/api/v1/live-credentials",
-  strategyLimits: "/api/v1/strategy-limits",
   positionSell: "/api/v1/position-sell"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
@@ -576,46 +575,6 @@ export function registerDataRoutes(router, repositories, {
         code: typeof error?.code === "string" ? error.code : "UNKNOWN"
       }));
       throw new ApiError(503, "POSITION_SELL_UNAVAILABLE", "The position could not be sold. Nothing was changed.");
-    }
-  });
-
-  router.register("GET", DATA_PATHS.strategyLimits, async (context) => {
-    validateQuery(context.request);
-    requireDashboardReadAccess(context);
-    if (typeof repositories.strategyLimits?.read !== "function") {
-      throw new ApiError(503, "STRATEGY_LIMITS_UNAVAILABLE", "The strategy limits are not available.");
-    }
-    sendJson(context, 200, { data: { strategyLimits: await repositories.strategyLimits.read() } });
-  });
-
-  router.register("PUT", DATA_PATHS.strategyLimits, async (context) => {
-    validateQuery(context.request);
-    requireAuthenticated(context);
-    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
-      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
-    }
-    if (typeof repositories.strategyLimits?.save !== "function") {
-      throw new ApiError(503, "STRATEGY_LIMITS_UNAVAILABLE", "The strategy limits are not available.");
-    }
-    const body = await readSmallJsonBody(context.request);
-    const changedBy = String(context.auth.principal.subject).slice(0, 100);
-    try {
-      if (body?.reset === true) {
-        await repositories.strategyLimits.reset(body?.mode, changedBy);
-      } else {
-        await repositories.strategyLimits.save(body?.mode, body?.limits, changedBy);
-      }
-      sendJson(context, 200, { data: { strategyLimits: await repositories.strategyLimits.read() } });
-    } catch (error) {
-      if (error?.name === "StrategyLimitsError") {
-        throw new ApiError(400, error.code, error.message);
-      }
-      logger?.error?.(JSON.stringify({
-        event: "strategy_limits_write_failed",
-        requestId: context.requestId,
-        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
-      }));
-      throw new ApiError(503, "STRATEGY_LIMITS_UNAVAILABLE", "The strategy limits could not be saved.");
     }
   });
 

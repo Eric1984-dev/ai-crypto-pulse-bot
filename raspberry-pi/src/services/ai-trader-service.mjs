@@ -178,8 +178,9 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
 
 export function createAiTraderService({
   config, market, paper, logger = console, now = () => new Date(), providerFactory = null, notifyPlanUsage = null,
-  // Positions the AI Trader may hold at once (Settings page); defaults to the built-in rule.
-  positionLimit = () => AI_TRADER_RULES.maxOpenPositions
+  // Euro the portfolio can still invest (starting capital minus invested, profit excluded). Without
+  // it the old fixed AI budget is used.
+  readUsableCapital = null
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -257,7 +258,7 @@ export function createAiTraderService({
       const effective = { ...config, ...resolveAiTraderSettings(config, settingsRow) };
       const switchEnabled = buildStrategySwitchView(switches).find(({ key }) => key === "ai-trader")?.enabled !== false;
       const aiPositions = positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
-      const slotsFree = (await positionLimit()) - aiPositions.length;
+      const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
       // The cheap pre-check (no model call, no tokens) runs before any market data is read.
       let btcMove = null;
       if (!force && switchEnabled) {
@@ -293,9 +294,11 @@ export function createAiTraderService({
     const startedAt = now();
     const data = await gather(entriesAllowed);
     const aiPositions = data.positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION);
-    const slotsFree = (await positionLimit()) - aiPositions.length;
+    const slotsFree = AI_TRADER_RULES.maxOpenPositions - aiPositions.length;
     const investedEur = aiPositions.reduce((sum, p) => sum + p.amount * p.entry_price, 0);
-    const budgetRemainingEur = Math.max(0, AI_TRADER_RULES.reserveEur - investedEur);
+    const budgetRemainingEur = readUsableCapital
+      ? Math.max(0, await readUsableCapital().catch(() => 0))
+      : Math.max(0, AI_TRADER_RULES.reserveEur - investedEur);
     const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
     const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
     const minConfidence = config.minConfidence ?? 60;

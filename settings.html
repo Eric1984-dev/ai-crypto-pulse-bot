@@ -22,7 +22,6 @@
     <script src="/js/settings-notifications.js" defer></script>
     <script src="/js/settings-trading-mode.js" defer></script>
     <script src="/js/settings-strategies.js" defer></script>
-    <script src="/js/settings-strategy-limits.js" defer></script>
     <script src="/js/settings-ai-trader.js" defer></script>
   </head>
   <body data-auth-page="protected">
@@ -118,24 +117,6 @@
         <p class="card-description" data-live-rewrite>Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time. Switching the AI Trader off also stops every model call, so it uses no tokens.</p>
         <ul class="strategy-switch-list" data-strategy-switch-list></ul>
         <p class="card-description" data-strategy-switch-status role="status" aria-live="polite">Loading strategies…</p>
-        </details>
-      </section>
-      <section class="placeholder-card settings-strategy-limits-card" id="settings-strategy-limits" aria-labelledby="settings-strategy-limits-heading">
-        <details class="settings-collapsible" data-settings-strategy-limits>
-        <summary><h2 id="settings-strategy-limits-heading">Open positions per strategy</h2></summary>
-        <p class="card-description">Each strategy has its own maximum. The last two lines are extra caps on top of that, not sums: a new position is only opened if every cap that applies still has room, so the lowest one decides. 0 stops new positions for that strategy. Lowering a limit never closes positions that are already open; it only blocks new ones. A strategy may still open fewer than its limit if its own rules find fewer chances, and shared cash and the drawdown limits keep applying.</p>
-        <form class="ai-settings-form" data-strategy-limits-form>
-          <label>Limits for
-            <select data-strategy-limits-mode>
-              <option value="PAPER">Paper trading (simulated)</option>
-              <option value="LIVE">Live trading (real money)</option>
-            </select>
-          </label>
-          <div data-strategy-limits-list></div>
-          <button type="submit" class="button-link">Save limits</button>
-          <button type="button" class="button-link" data-strategy-limits-reset>Restore standard</button>
-        </form>
-        <p class="card-description" data-strategy-limits-status role="status" aria-live="polite">Loading…</p>
         </details>
       </section>
       <section class="placeholder-card settings-ai-card" id="settings-ai-trader" aria-labelledby="settings-ai-heading">

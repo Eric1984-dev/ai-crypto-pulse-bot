@@ -1,6 +1,6 @@
 import { createApiServer } from "../api/server.mjs";
 import { homedir } from "node:os";
-import { createStrategyLimitsStore } from "../services/strategy-limits.mjs";
+import { computeCapital } from "../services/capital.mjs";
 import { join } from "node:path";
 import { createLiveExecutor } from "../services/live-execution.mjs";
 import { createLiveCredentialsStore, createManagedExchange } from "../services/live-credentials-store.mjs";
@@ -195,16 +195,11 @@ export async function startRuntime(config, {
         })
       }
       : null;
-    const strategyLimits = createStrategyLimitsStore({
-      filePath: env.STRATEGY_LIMITS_FILE?.trim()
-        || join(homedir(), ".cryptopulse", "strategy-limits.json")
-    });
     const paperTrading = createPaperTradingService({
       repository: paperRepository,
       tradeNotifier,
       logger,
-      live,
-      strategyLimits
+      live
     });
     const tradingModeService = createTradingModeService({
       repository: paperRepository,
@@ -297,7 +292,21 @@ export async function startRuntime(config, {
       config: readAiTraderConfig(env),
       market: new AiTraderRepository(pool, { logger, readTradingMode }),
       paper: paperRepository,
-      positionLimit: async () => strategyLimits.limits(await readTradingMode())["ai-trader"],
+      // Usable capital of the active portfolio (starting capital minus invested, never the profit).
+      readUsableCapital: async () => {
+        const mode = await readTradingMode();
+        return paperRepository.withTransaction(async (client) => {
+          const account = await paperRepository.getSystemPortfolio(client, mode);
+          if (!account || account.status !== "READY") {
+            return 0;
+          }
+          return computeCapital({
+            startingBalance: account.portfolio.starting_balance,
+            availableBalance: account.portfolio.available_balance,
+            openPositions: await paperRepository.listOpenPositions(client, account.portfolio.id)
+          }).usable;
+        });
+      },
       notifyPlanUsage: createOneSignalPlanUsageNotifier({
         enabled: config.pushNotifications.enabled,
         appId: config.pushNotifications.oneSignalAppId,
@@ -551,21 +560,6 @@ export async function startRuntime(config, {
           mode: await readTradingMode(), positionId, dryRun: true }),
         sell: async (positionId) => paperTrading.sellPositionsNow({
           mode: await readTradingMode(), positionId, dryRun: false })
-      }),
-      strategyLimits: Object.freeze({
-        read: async () => ({
-          activeMode: await readTradingMode().catch(() => "PAPER"),
-          PAPER: strategyLimits.view("PAPER"),
-          LIVE: strategyLimits.view("LIVE")
-        }),
-        save: (mode, limits, changedBy) => {
-          strategyLimits.save(mode, limits, changedBy);
-          logger.warn?.(JSON.stringify({ event: "strategy_limits_changed", component: "strategy-limits", mode, changedBy }));
-        },
-        reset: (mode, changedBy) => {
-          strategyLimits.reset(mode);
-          logger.warn?.(JSON.stringify({ event: "strategy_limits_reset", component: "strategy-limits", mode, changedBy }));
-        }
       }),
       strategySwitches: Object.freeze({
         read: () => paperTrading.readStrategySwitches(),

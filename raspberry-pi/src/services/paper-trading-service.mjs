@@ -26,6 +26,7 @@ import {
 } from "./strategy-switches.mjs";
 import { buildTradingModeView } from "./trading-mode.mjs";
 import { DEFAULT_STRATEGY_LIMITS, PORTFOLIO_POSITION_CEILING } from "./strategy-limits.mjs";
+import { MIN_POSITION_EUR, POSITION_SIZE_EUR, computeCapital } from "./capital.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
@@ -782,22 +783,19 @@ export function createPaperTradingService({
                   continue;
                 }
 
-                const budget = getStrategyBudget(openPositions, state);
-                const isSqueezeBuy = decision.strategy_version === SQUEEZE_BREAKOUT_STRATEGY_VERSION;
-                const isAiTraderBuy = decision.strategy_version === AI_TRADER_STRATEGY_VERSION;
+                // Whole starting capital, positions of 150 euro, never the realized profit.
+                const capital = computeCapital({
+                  startingBalance: state.startingBalance,
+                  availableBalance: state.availableBalance,
+                  openPositions
+                });
                 const maximumNotional = Math.min(
-                  Number(state.portfolioValue) * (isSqueezeBuy
-                    ? PAPER_TRADING_RULES.squeezeBreakoutPositionFraction
-                    : isAiTraderBuy
-                      ? PAPER_TRADING_RULES.aiTraderPositionFraction
-                      : PAPER_TRADING_RULES.maxPositionSizeFraction),
-                  (isSqueezeBuy ? budget.squeezeRemaining
-                    : isAiTraderBuy ? budget.aiTraderRemaining : budget.regularRemaining)
-                    / (1 + PAPER_TRADING_RULES.feeRate)
+                  POSITION_SIZE_EUR,
+                  capital.usable / (1 + PAPER_TRADING_RULES.feeRate)
                 );
                 const quote = await repository.quoteBuy(client, {
                   marketPrice: market.price,
-                  availableBalance: budget.regularAvailableBalance.toFixed(12),
+                  availableBalance: capital.usable.toFixed(12),
                   maxNotional: maximumNotional.toFixed(12),
                   feeRate: PAPER_TRADING_RULES.feeRate,
                   slippageRate: PAPER_TRADING_RULES.slippageRate
@@ -1210,9 +1208,12 @@ function getBuySkipReason({
       >= limits["regular-total"]) {
     return "REGULAR_STRATEGY_POSITION_LIMIT";
   }
-  const strategyBudget = getStrategyBudget(openPositions, state);
-  if ((isSqueezeBreakout ? strategyBudget.squeezeRemaining
-    : isAiTrader ? strategyBudget.aiTraderRemaining : strategyBudget.regularRemaining) <= 0) {
+  // No usable capital left (profit is locked and never used): no new position.
+  if (computeCapital({
+    startingBalance: state.startingBalance,
+    availableBalance: state.availableBalance,
+    openPositions
+  }).usable / (1 + PAPER_TRADING_RULES.feeRate) < MIN_POSITION_EUR) {
     return "REGULAR_STRATEGY_BUDGET_EXHAUSTED";
   }
   if (isInCooldown(cooldownAt, currentTime, PAPER_TRADING_RULES.cooldownMs)) {
