@@ -1,3 +1,4 @@
+import { DEFAULT_STRATEGY_LIMITS } from "../src/services/strategy-limits.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -192,10 +193,11 @@ function makeRepository(overrides = {}) {
   return repository;
 }
 
-function makeService(repository, logs = [], tradeNotifier = null) {
+function makeService(repository, logs = [], tradeNotifier = null, strategyLimits = null) {
   return createPaperTradingService({
     repository,
     tradeNotifier,
+    strategyLimits,
     now: () => NOW,
     logger: {
       error: (message) => logs.push(JSON.parse(message)),
@@ -1486,6 +1488,19 @@ test("Squeeze Breakout trades small positions from its own budget and slots", as
     const result = await makeService(repository).run();
     assert.equal(result.tradesExecuted, 0);
     assert.equal(repository.auditAttempts[0].reasonCode, "REGULAR_STRATEGY_BUDGET_EXHAUSTED");
+  });
+
+  await t.test("an operator limit of two positions blocks a third", async () => {
+    const two = [position("S1-EUR", 40, SQ, "1", "10"), position("S2-EUR", 41, SQ, "1", "10")];
+    const repository = makeRepository({
+      listLatestDecisions: async () => [squeezeDecision("ZZZ-EUR")],
+      listOpenPositions: async () => two,
+      listMarketData: allMarkets
+    });
+    const limits = { limits: () => ({ ...DEFAULT_STRATEGY_LIMITS, "squeeze-breakout": 2 }) };
+    const result = await makeService(repository, [], null, limits).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "STRATEGY_POSITION_LIMIT");
   });
 
   await t.test("it holds at most eight positions", async () => {

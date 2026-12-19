@@ -1,5 +1,6 @@
 import { createApiServer } from "../api/server.mjs";
 import { homedir } from "node:os";
+import { createStrategyLimitsStore } from "../services/strategy-limits.mjs";
 import { join } from "node:path";
 import { createLiveExecutor } from "../services/live-execution.mjs";
 import { createLiveCredentialsStore, createManagedExchange } from "../services/live-credentials-store.mjs";
@@ -194,11 +195,16 @@ export async function startRuntime(config, {
         })
       }
       : null;
+    const strategyLimits = createStrategyLimitsStore({
+      filePath: env.STRATEGY_LIMITS_FILE?.trim()
+        || join(homedir(), ".cryptopulse", "strategy-limits.json")
+    });
     const paperTrading = createPaperTradingService({
       repository: paperRepository,
       tradeNotifier,
       logger,
-      live
+      live,
+      strategyLimits
     });
     const tradingModeService = createTradingModeService({
       repository: paperRepository,
@@ -288,6 +294,7 @@ export async function startRuntime(config, {
       config: readAiTraderConfig(env),
       market: new AiTraderRepository(pool, { logger }),
       paper: paperRepository,
+      positionLimit: () => strategyLimits.limits()["ai-trader"],
       notifyPlanUsage: createOneSignalPlanUsageNotifier({
         enabled: config.pushNotifications.enabled,
         appId: config.pushNotifications.oneSignalAppId,
@@ -534,6 +541,19 @@ export async function startRuntime(config, {
       aiTrader: Object.freeze({
         status: () => aiTrader.readStatus(),
         saveSettings: (change, changedBy) => aiTrader.saveSettings(change, changedBy)
+      }),
+      strategyLimits: Object.freeze({
+        read: () => strategyLimits.view(),
+        save: (limits, changedBy) => {
+          strategyLimits.save(limits, changedBy);
+          logger.warn?.(JSON.stringify({ event: "strategy_limits_changed", component: "strategy-limits", changedBy }));
+          return strategyLimits.view();
+        },
+        reset: (changedBy) => {
+          strategyLimits.reset();
+          logger.warn?.(JSON.stringify({ event: "strategy_limits_reset", component: "strategy-limits", changedBy }));
+          return strategyLimits.view();
+        }
       }),
       strategySwitches: Object.freeze({
         read: () => paperTrading.readStrategySwitches(),

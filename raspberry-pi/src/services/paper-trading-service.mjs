@@ -25,6 +25,7 @@ import {
   disabledVersionsFrom
 } from "./strategy-switches.mjs";
 import { buildTradingModeView } from "./trading-mode.mjs";
+import { DEFAULT_STRATEGY_LIMITS, PORTFOLIO_POSITION_CEILING } from "./strategy-limits.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
@@ -119,7 +120,9 @@ export function createPaperTradingService({
   logger = console,
   // { executor } from live-execution.mjs. Present only when ENABLE_LIVE_TRADING=true with valid
   // exchange credentials; without it a LIVE mode row never trades (fail closed).
-  live = null
+  live = null,
+  // { limits() } from strategy-limits.mjs: positions each strategy may hold (Settings page).
+  strategyLimits = null
 } = {}) {
   if (!repository
     || typeof repository.withTransaction !== "function"
@@ -142,6 +145,14 @@ export function createPaperTradingService({
       return "PAPER";
     }
     return buildTradingModeView(await repository.readTradingMode()).mode;
+  }
+
+  function readStrategyLimits() {
+    try {
+      return strategyLimits?.limits() ?? DEFAULT_STRATEGY_LIMITS;
+    } catch {
+      return DEFAULT_STRATEGY_LIMITS;
+    }
   }
 
   return Object.freeze({
@@ -167,7 +178,7 @@ export function createPaperTradingService({
           client,
           systemAccount.portfolio.id
         );
-        if (positions.length > PAPER_TRADING_RULES.maxOpenPositions) {
+        if (positions.length > PORTFOLIO_POSITION_CEILING) {
           throw new PaperTradingServiceError(
             "PAPER_TRADING_POSITION_LIMIT_EXCEEDED",
             "The open-position count exceeds the configured monitor limit."
@@ -629,6 +640,7 @@ export function createPaperTradingService({
                   cooldownAt: cooldowns.get(decision.symbol),
                   lossExitAt: lossExitCooldowns.get(decision.symbol),
                   state,
+                  limits: readStrategyLimits(),
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
                 }) || (isLive && unresolvedLiveSymbols.size > 0 ? "UNRESOLVED_LIVE_ORDERS" : null);
@@ -1009,6 +1021,7 @@ function getBuySkipReason({
   cooldownAt,
   lossExitAt,
   state,
+  limits = DEFAULT_STRATEGY_LIMITS,
   strategyDisabled = false
 }) {
   if (emergencyStatus !== "NORMAL") {
@@ -1042,7 +1055,7 @@ function getBuySkipReason({
       ? "POSITION_ALREADY_OPEN"
       : "MARKET_OCCUPIED_BY_OTHER_STRATEGY";
   }
-  if (openPositions.length >= PAPER_TRADING_RULES.maxOpenPositions) {
+  if (openPositions.length >= limits["portfolio-total"]) {
     return "MAX_OPEN_POSITIONS";
   }
   const isCrashRebound = decision.strategy_version === CRASH_REBOUND_STRATEGY_VERSION;
@@ -1054,22 +1067,22 @@ function getBuySkipReason({
   if (strategyFamily === null || openPositions.filter(({ strategy_version: version }) =>
     getPaperStrategyFamily(version) === strategyFamily
   ).length >= (isCrashRebound
-    ? PAPER_TRADING_RULES.crashReboundMaxOpenPositions
+    ? limits["crash-rebound"]
     : isDeepDip
-      ? PAPER_TRADING_RULES.deepDipMaxOpenPositions
+      ? limits["deep-dip"]
       : isTrendPullback
-        ? PAPER_TRADING_RULES.trendPullbackMaxOpenPositions
+        ? limits["trend-pullback"]
         : isSqueezeBreakout
-          ? PAPER_TRADING_RULES.squeezeBreakoutMaxOpenPositions
+          ? limits["squeeze-breakout"]
           : isAiTrader
-            ? PAPER_TRADING_RULES.aiTraderMaxOpenPositions
+            ? limits["ai-trader"]
             : PAPER_TRADING_RULES.maxOpenPositionsPerStrategy)) {
     return "STRATEGY_POSITION_LIMIT";
   }
   // Squeeze Breakout and the AI Trader have their own budget and are outside the regular slot limit.
   if (!isSqueezeBreakout && !isAiTrader
     && openPositions.filter(isRegularPosition).length
-      >= PAPER_TRADING_RULES.regularMaxOpenPositions) {
+      >= limits["regular-total"]) {
     return "REGULAR_STRATEGY_POSITION_LIMIT";
   }
   const strategyBudget = getStrategyBudget(openPositions, state);

@@ -251,3 +251,7 @@ The AI Agent may not bypass risk controls.
 ## Shadow Exit Scenarios
 
 The dashboard's Shadow Exit Scenarios are prospective simulations, not risk controls or executable orders. Their experimental take-profit/trailing-stop rules cannot invoke the AI SELL path or paper-trading executor and do not change positions, actual trades, balances, risk checks, or portfolio metrics. They use only fresh stored market marks; stale or invalid marks cannot trigger a scenario. The observed mark-based fill estimate applies the configured 0.10% adverse slippage and 0.25% exit fee, but historical bid/ask spread is unavailable and the estimate is not a guaranteed fill. No shadow candidate is selected or recommended from these outcomes.
+
+## Operator position limits (2026-12-19)
+
+The maximum open positions per strategy and overall (defaults 3-10 per strategy, 14 regular, 32 total) can be changed on the Settings page (`docs/API.md`, `/api/v1/strategy-limits`). The Risk Manager enforces the saved values from the next cycle; shared cash and the drawdown limits stay in force. A hard ceiling of 60 positions applies to the position monitor.
