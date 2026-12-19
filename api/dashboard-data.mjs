@@ -52,7 +52,8 @@ export function createHandler({
 const ALLOWED_WRITE_PATHS = new Set([
   "/api/v1/strategy-switches",
   "/api/v1/ai-trader-settings",
-  "/api/v1/trading-mode"
+  "/api/v1/trading-mode",
+  "/api/v1/live-credentials"
 ]);
 
 function serializeJsonBody(raw) {

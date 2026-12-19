@@ -128,7 +128,7 @@ test("the settings card shows why LIVE cannot start and enables the button only 
   const make = (name, extra = {}) => (elements[name] = { textContent: "", dataset: {}, hidden: false, disabled: false, value: "", checked: false, listeners: {}, children: [],
     replaceChildren() { this.children = []; }, append(...c) { this.children.push(...c); },
     addEventListener(event, fn) { this.listeners[event] = fn; }, ...extra });
-  for (const name of ["pill", "since", "blockers", "facts", "form", "active", "ackwrap", "capwrap", "resetdetails", "note", "phrase", "ack", "resetphrase", "start", "reset", "paperswitch", "paperack", "capital", "status"]) make(name);
+  for (const name of ["pill", "since", "blockers", "facts", "form", "active", "ackwrap", "capwrap", "resetdetails", "note", "phrase", "ack", "resetphrase", "start", "reset", "paperswitch", "paperack", "capital", "status", "bform", "bsaved", "bkey", "bsecret", "bcap", "border", "bsave", "btest", "bclear", "bresult"]) make(name);
   const map = {
     "[data-trading-mode-pill]": "pill", "[data-trading-mode-since]": "since", "[data-trading-mode-blockers]": "blockers",
     "[data-trading-mode-facts]": "facts", "[data-trading-live-form]": "form", "[data-trading-live-active]": "active",
@@ -136,7 +136,10 @@ test("the settings card shows why LIVE cannot start and enables the button only 
     "[data-live-start-note]": "note", "[data-live-phrase]": "phrase", "[data-live-ack]": "ack",
     "[data-live-reset-phrase]": "resetphrase", "[data-live-start]": "start", "[data-live-reset]": "reset",
     "[data-paper-switch]": "paperswitch", "[data-paper-ack]": "paperack", "[data-live-capital]": "capital",
-    "[data-trading-mode-status]": "status"
+    "[data-trading-mode-status]": "status", "[data-bitvavo-form]": "bform", "[data-bitvavo-saved]": "bsaved",
+    "[data-bitvavo-key]": "bkey", "[data-bitvavo-secret]": "bsecret", "[data-bitvavo-max-capital]": "bcap",
+    "[data-bitvavo-max-order]": "border", "[data-bitvavo-save]": "bsave", "[data-bitvavo-test]": "btest",
+    "[data-bitvavo-clear]": "bclear", "[data-bitvavo-result]": "bresult"
   };
   const documentRef = {
     querySelector: (s) => elements[map[s]] || null,
@@ -147,6 +150,7 @@ test("the settings card shows why LIVE cannot start and enables the button only 
     mode: "PAPER", changedAt: null, liveInactive: false, liveAvailable: true, confirmationPhrase: "START LIVE TRADING",
     blockers: [], limits: { minCapitalEur: 20, maxCapitalEur: 250, maxOrderEur: 50 },
     exchange: { configured: true, reachable: true, eurAvailable: 120 },
+    credentials: { configured: true, keyHint: "AB12", maxCapitalEur: 250, maxOrderEur: 50 },
     live: { provisioned: true, funded: false, openPositions: 0, trades: 0, portfolioValue: null }
   };
   const calls = [];
@@ -170,4 +174,13 @@ test("the settings card shows why LIVE cannot start and enables the button only 
   const put = calls.find((c) => c.method === "PUT");
   assert.deepEqual(JSON.parse(put.body), { mode: "LIVE", confirmation: "START LIVE TRADING", acknowledgeRisk: true, capitalEur: 100 });
   assert.equal(put.headers["x-csrf-token"], "csrf");
+  assert.match(elements.bsaved.textContent, /AB12/);
+  assert.equal(elements.bkey.value, "");
+  elements.bkey.value = " K ";
+  elements.bsecret.value = "S";
+  elements.bform.listeners.submit({ preventDefault() {} });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const credentialPut = calls.filter((c) => c.method === "PUT")[1];
+  assert.deepEqual(JSON.parse(credentialPut.body), { action: "save", apiKey: "K", apiSecret: "S", maxCapitalEur: "250", maxOrderEur: "50" });
+  assert.equal(elements.bsecret.value, "", "the secret field is cleared after saving");
 });

@@ -59,6 +59,29 @@
         <p class="trading-mode-current"><span class="status-pill" data-trading-mode-pill data-state="idle">Loading…</span> <span data-trading-mode-since></span></p>
         <ul class="trading-mode-blockers" data-trading-mode-blockers hidden></ul>
         <dl class="trading-mode-facts" data-trading-mode-facts></dl>
+        <form class="trading-mode-form" data-bitvavo-form autocomplete="off">
+          <h3>Bitvavo connection</h3>
+          <p class="card-description" data-bitvavo-saved>Loading…</p>
+          <p class="card-description">Create an API key in Bitvavo (Settings, API) with the rights <strong>View</strong> and <strong>Trade</strong> and <strong>no Withdraw</strong>. The key and secret are stored only on the Raspberry Pi, in a file only the bot can read; the secret is never shown again.</p>
+          <label>API key
+            <input type="text" autocomplete="off" spellcheck="false" data-bitvavo-key placeholder="Paste the API key">
+          </label>
+          <label>API secret
+            <input type="password" autocomplete="new-password" spellcheck="false" data-bitvavo-secret placeholder="Paste the API secret">
+          </label>
+          <label>Largest live capital (EUR)
+            <input type="number" inputmode="decimal" step="1" min="20" data-bitvavo-max-capital>
+          </label>
+          <label>Largest single order (EUR)
+            <input type="number" inputmode="decimal" step="1" min="5" data-bitvavo-max-order>
+          </label>
+          <div class="trading-mode-actions">
+            <button type="submit" class="button-link" data-bitvavo-save>Save</button>
+            <button type="button" class="button-link" data-bitvavo-test>Test connection</button>
+            <button type="button" class="button-link" data-bitvavo-clear>Remove keys</button>
+          </div>
+          <p class="card-description" data-bitvavo-result role="status" aria-live="polite"></p>
+        </form>
         <form class="trading-mode-form" data-trading-live-form hidden>
           <h3>Start live trading</h3>
           <label data-live-capital-wrap>Capital to trade with (EUR, optional)

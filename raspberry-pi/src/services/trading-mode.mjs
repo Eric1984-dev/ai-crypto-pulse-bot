@@ -129,16 +129,16 @@ export function liveStartBlockers({
   emergencyState
 }) {
   const blockers = [];
-  if (!liveTradingEnabled) {
+  if (!liveTradingEnabled && exchangeConfigured) {
     blockers.push({
       code: "LIVE_TRADING_DISABLED",
-      message: "ENABLE_LIVE_TRADING is not true in the Raspberry Pi .env."
+      message: "Live trading is switched off on the Raspberry Pi."
     });
   }
   if (!exchangeConfigured) {
     blockers.push({
       code: "EXCHANGE_NOT_CONFIGURED",
-      message: "BITVAVO_API_KEY and BITVAVO_API_SECRET are not configured on the Raspberry Pi."
+      message: "No Bitvavo API key is saved yet. Enter it under Bitvavo connection."
     });
   } else if (exchangeReachable === false) {
     blockers.push({

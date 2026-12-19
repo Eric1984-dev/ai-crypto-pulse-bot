@@ -24,6 +24,7 @@
   }
 })(globalThis, function createTradingModeSettingsApi() {
   const MODE_PATH = "/api/v1/trading-mode";
+  const CREDENTIALS_PATH = "/api/v1/live-credentials";
   const eur = (value) => Number.isFinite(value)
     ? new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(value)
     : "—";
@@ -56,7 +57,7 @@
     const rows = [
       ["Bitvavo EUR available", status.exchange.configured
         ? (status.exchange.reachable ? eur(status.exchange.eurAvailable) : "Not reachable")
-        : "Not configured on the Pi"],
+        : "Save the Bitvavo keys below first"],
       ["Live portfolio value", status.live.funded ? eur(status.live.portfolioValue) : "Not started"],
       ["Open live positions", String(status.live.openPositions)],
       ["Largest single order", eur(status.limits.maxOrderEur)],
@@ -70,6 +71,22 @@
       detail.textContent = value;
       facts.append(term, detail);
     }
+
+    const saved = status.credentials;
+    $("[data-bitvavo-saved]").textContent = saved?.configured
+      ? `Keys saved (API key ending …${saved.keyHint}).`
+      : "No Bitvavo keys saved yet.";
+    for (const [selector, value] of [
+      ["[data-bitvavo-max-capital]", status.limits.maxCapitalEur],
+      ["[data-bitvavo-max-order]", status.limits.maxOrderEur]
+    ]) {
+      const input = $(selector);
+      if (documentRef.activeElement !== input && input.value === "") {
+        input.value = String(value);
+      }
+    }
+    $("[data-bitvavo-test]").hidden = !saved?.configured;
+    $("[data-bitvavo-clear]").hidden = !saved?.configured || isLive;
 
     startForm.hidden = isLive;
     activePanel.hidden = !isLive;
@@ -139,6 +156,77 @@
         updateStartButton();
       }
     }
+
+    async function sendCredentials(body, busyMessage) {
+      const result = $("[data-bitvavo-result]");
+      result.textContent = busyMessage;
+      for (const button of documentRef.querySelectorAll("[data-bitvavo-form] button")) {
+        button.disabled = true;
+      }
+      try {
+        const session = await auth.getSession();
+        if (!session) {
+          throw new Error("Your session has expired. Sign in again.");
+        }
+        const response = await fetchImpl(runtimeApi.url(CREDENTIALS_PATH), {
+          method: "PUT",
+          credentials: "same-origin",
+          headers: { accept: "application/json", "content-type": "application/json", "x-csrf-token": session.csrfToken },
+          body: JSON.stringify(body),
+          cache: "no-store"
+        });
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+        if (!response.ok) {
+          throw new Error(payload?.error?.message || "The request failed.");
+        }
+        if (payload?.data?.tradingMode) {
+          status = payload.data.tradingMode;
+        }
+        const test = payload?.data?.test;
+        result.textContent = test
+          ? (test.ok
+            ? `Connected. EUR available: ${eur(test.eurAvailable)}${test.otherAssets.length ? `; other coins on the account: ${test.otherAssets.join(", ")} (the bot never touches these)` : ""}. BTC-EUR tradable: ${test.btcEurTradable ? "yes" : "no"}.`
+            : test.message)
+          : (body.action === "clear" ? "Keys removed." : "Saved.");
+        $("[data-bitvavo-key]").value = "";
+        $("[data-bitvavo-secret]").value = "";
+        render(documentRef, status);
+      } catch (error) {
+        result.textContent = error.message || "The request failed.";
+      } finally {
+        for (const button of documentRef.querySelectorAll("[data-bitvavo-form] button")) {
+          button.disabled = false;
+        }
+        if (status) {
+          render(documentRef, status);
+          updateStartButton();
+        }
+      }
+    }
+
+    $("[data-bitvavo-form]").addEventListener("submit", (event) => {
+      event.preventDefault();
+      void sendCredentials({
+        action: "save",
+        apiKey: $("[data-bitvavo-key]").value.trim(),
+        apiSecret: $("[data-bitvavo-secret]").value.trim(),
+        maxCapitalEur: $("[data-bitvavo-max-capital]").value.trim(),
+        maxOrderEur: $("[data-bitvavo-max-order]").value.trim()
+      }, "Saving…");
+    });
+    $("[data-bitvavo-test]").addEventListener("click", () => {
+      void sendCredentials({ action: "test" }, "Testing the connection (read only, no order)…");
+    });
+    $("[data-bitvavo-clear]").addEventListener("click", () => {
+      if (confirmImpl("Remove the saved Bitvavo keys from the Raspberry Pi?")) {
+        void sendCredentials({ action: "clear" }, "Removing…");
+      }
+    });
 
     function phraseOk(input) {
       return input.value === (status?.confirmationPhrase || "START LIVE TRADING");

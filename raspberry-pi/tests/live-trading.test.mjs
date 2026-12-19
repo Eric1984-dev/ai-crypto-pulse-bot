@@ -153,7 +153,7 @@ test("live start blockers list every missing precondition", () => {
     unresolvedLiveOrders: 2, emergencyState: "EMERGENCY_STOP"
   }).map(({ code }) => code);
   assert.deepEqual(codes, [
-    "LIVE_TRADING_DISABLED", "EXCHANGE_NOT_CONFIGURED", "UNRESOLVED_LIVE_ORDERS", "EMERGENCY_STOP_ACTIVE"
+    "EXCHANGE_NOT_CONFIGURED", "UNRESOLVED_LIVE_ORDERS", "EMERGENCY_STOP_ACTIVE"
   ]);
 });
 
@@ -194,7 +194,7 @@ test("going live refuses more than the account holds, a disabled flag and unreco
   await assert.rejects(tooRich.switchMode(request, "op"), { code: "LIVE_CAPITAL_TOO_HIGH" });
   const disabled = createTradingModeService({
     repository: makeModeRepository(), exchange: null, config: { enabled: false }, logger: quiet });
-  await assert.rejects(disabled.switchMode(request, "op"), { code: "LIVE_TRADING_DISABLED" });
+  await assert.rejects(disabled.switchMode(request, "op"), { code: "EXCHANGE_NOT_CONFIGURED" });
   const unresolved = createTradingModeService({
     repository: makeModeRepository({ unresolved: 1 }), exchange: richExchange(500), config: LIVE_CONFIG, logger: quiet });
   await assert.rejects(unresolved.switchMode(request, "op"), { code: "UNRESOLVED_LIVE_ORDERS" });
@@ -473,4 +473,60 @@ test("a live exit that the exchange cannot fill keeps the position open", async 
   assert.equal(sold, 1, "the 20% loss exit must be attempted");
   assert.equal(result.automaticExits, 0);
   assert.equal(createPositionExitIdempotencyKey(PORTFOLIO_ID, position.id).length, 36);
+});
+
+// ---- Credentials saved on the Settings page ----
+import { mkdtempSync, readFileSync as readTestFile, statSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
+import { createLiveCredentialsStore, createManagedExchange } from "../src/services/live-credentials-store.mjs";
+
+test("credentials store saves, hides the secret, keeps limits and clears", async () => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "cp-live-"));
+  const file = joinPath(dir, "sub", "live.json");
+  const store = createLiveCredentialsStore({ filePath: file });
+  assert.equal(store.summary().configured, false);
+  assert.throws(() => store.save({ maxOrderEur: 20 }), /Enter the Bitvavo API key/);
+  assert.throws(() => store.save({ apiKey: "short", apiSecret: "x" }), /looks wrong/);
+  store.save({ apiKey: "A".repeat(64), apiSecret: "b".repeat(128), maxCapitalEur: "300", maxOrderEur: 40 });
+  const summary = store.summary();
+  assert.equal(summary.configured, true);
+  assert.equal(summary.keyHint, "AAAA");
+  assert.equal(JSON.stringify(summary).includes("b".repeat(20)), false);
+  assert.deepEqual(store.limits(), { maxCapitalEur: 300, maxOrderEur: 40 });
+  // Limits can change later without re-entering the keys.
+  store.save({ maxOrderEur: 25 });
+  assert.equal(store.limits().maxOrderEur, 25);
+  assert.equal(store.credentials().apiSecret, "b".repeat(128));
+  assert.throws(() => store.save({ maxOrderEur: 1 }), /between/);
+  if (process.platform !== "win32") {
+    assert.equal(statSync(file).mode & 0o077, 0);
+  }
+  assert.match(readTestFile(file, "utf8"), /apiSecret/);
+  store.clear();
+  assert.equal(existsSync(file), false);
+  assert.equal(store.summary().configured, false);
+});
+
+test("managed exchange refuses without keys and rebuilds after a save", async () => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "cp-live-"));
+  const store = createLiveCredentialsStore({ filePath: joinPath(dir, "live.json") });
+  const calls = [];
+  const exchange = createManagedExchange({
+    store,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, key: init.headers["Bitvavo-Access-Key"] });
+      return new Response(JSON.stringify([{ symbol: "EUR", available: "12.5", inOrder: "0" }]), { status: 200 });
+    }
+  });
+  assert.equal(exchange.isConfigured(), false);
+  await assert.rejects(() => exchange.getBalances("EUR"), { code: "LIVE_NOT_CONFIGURED" });
+  store.save({ apiKey: "K".repeat(64), apiSecret: "s".repeat(128) });
+  assert.equal(exchange.isConfigured(), true);
+  const balances = await exchange.getBalances("EUR");
+  assert.equal(balances.get("EUR").available, 12.5);
+  assert.equal(calls[0].key, "K".repeat(64));
+  store.save({ apiKey: "Q".repeat(64), apiSecret: "s".repeat(128) });
+  await exchange.getBalances("EUR");
+  assert.equal(calls[1].key, "Q".repeat(64));
 });

@@ -34,6 +34,7 @@ const REPOSITORY_ERRORS = Object.freeze({
 export function createTradingModeService({
   repository,
   exchange = null,
+  store = null,
   config,
   now = () => Date.now(),
   logger = console
@@ -42,13 +43,18 @@ export function createTradingModeService({
     || typeof repository.switchTradingMode !== "function") {
     throw new TypeError("A trading-mode repository is required.");
   }
-  const liveEnabled = config?.enabled === true;
-  const maxCapitalEur = config?.maxCapitalEur ?? LIVE_DEFAULT_MAX_CAPITAL_EUR;
-  const maxOrderEur = config?.maxOrderEur ?? LIVE_DEFAULT_MAX_ORDER_EUR;
+  // Live is available as soon as Bitvavo credentials are saved (Settings page) and stay available
+  // only while they exist. The limits come from the same store, so no .env edit is ever needed.
+  const isLiveEnabled = () => (typeof exchange?.isConfigured === "function"
+    ? exchange.isConfigured() : config?.enabled === true);
+  const limitsNow = () => ({
+    maxCapitalEur: store?.limits().maxCapitalEur ?? config?.maxCapitalEur ?? LIVE_DEFAULT_MAX_CAPITAL_EUR,
+    maxOrderEur: store?.limits().maxOrderEur ?? config?.maxOrderEur ?? LIVE_DEFAULT_MAX_ORDER_EUR
+  });
   let cached = null;
 
   async function readExchange({ fresh }) {
-    if (!liveEnabled || !exchange) {
+    if (!isLiveEnabled() || !exchange) {
       return Object.freeze({ configured: false, reachable: null, eurAvailable: null });
     }
     if (!fresh && cached && now() - cached.at < EXCHANGE_CACHE_MS) {
@@ -91,6 +97,8 @@ export function createTradingModeService({
       modeReadable = false;
     }
     const view = buildTradingModeView(row);
+    const liveEnabled = isLiveEnabled();
+    const { maxCapitalEur, maxOrderEur } = limitsNow();
     const [liveSummary, unresolved, emergencyState, exchangeInfo] = await Promise.all([
       safe(() => repository.readLiveSummary(), null),
       safe(() => repository.countUnresolvedLiveOrders(), 0),
@@ -119,6 +127,7 @@ export function createTradingModeService({
       limits: Object.freeze({
         minCapitalEur: LIVE_MIN_CAPITAL_EUR, maxCapitalEur, maxOrderEur
       }),
+      credentials: store ? Object.freeze(store.summary()) : null,
       exchange: Object.freeze({
         configured: exchangeInfo.configured,
         reachable: exchangeInfo.reachable,
@@ -143,6 +152,7 @@ export function createTradingModeService({
       throw new TradingModeError("TRADING_MODE_UNAVAILABLE", "The trading mode could not be read.", 503);
     }
     let capitalEur = null;
+    const { maxCapitalEur } = limitsNow();
     if (request.mode === "LIVE") {
       if (!current.live.provisioned) {
         throw new TradingModeError(
@@ -201,5 +211,71 @@ export function createTradingModeService({
     return status({ fresh: true });
   }
 
-  return Object.freeze({ status, switchMode });
+  async function saveCredentials(input) {
+    if (!store) {
+      throw new TradingModeError("LIVE_SETTINGS_UNAVAILABLE", "Saving Bitvavo settings is not available.", 503);
+    }
+    try {
+      store.save(input);
+    } catch (error) {
+      if (error?.name === "LiveCredentialsError") {
+        throw new TradingModeError(error.code, error.message, 400);
+      }
+      logger.error?.(JSON.stringify({
+        event: "live_credentials_save_failed", component: "trading-mode-service",
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new TradingModeError(
+        "LIVE_SETTINGS_UNAVAILABLE", "The Bitvavo settings could not be saved on the Pi.", 503);
+    }
+    cached = null;
+    logger.warn?.(JSON.stringify({ event: "live_credentials_saved", component: "trading-mode-service" }));
+    return status({ fresh: true });
+  }
+
+  async function clearCredentials() {
+    const current = await status();
+    if (current.mode === "LIVE") {
+      throw new TradingModeError(
+        "LIVE_ACTIVE", "Switch back to paper trading before removing the Bitvavo keys.");
+    }
+    try {
+      store?.clear();
+    } catch {
+      throw new TradingModeError(
+        "LIVE_SETTINGS_UNAVAILABLE", "The Bitvavo settings could not be removed on the Pi.", 503);
+    }
+    cached = null;
+    logger.warn?.(JSON.stringify({ event: "live_credentials_cleared", component: "trading-mode-service" }));
+    return status({ fresh: true });
+  }
+
+  // Read-only check of the saved keys: balance call plus the rules of one market. Places no order.
+  async function testConnection() {
+    if (!isLiveEnabled() || !exchange) {
+      throw new TradingModeError("LIVE_NOT_CONFIGURED", "Save the Bitvavo API key and secret first.");
+    }
+    try {
+      const balances = await exchange.getBalances();
+      const rules = await exchange.getMarketRules("BTC-EUR");
+      cached = null;
+      return Object.freeze({
+        ok: true,
+        eurAvailable: balances.get("EUR")?.available ?? 0,
+        eurInOrder: balances.get("EUR")?.inOrder ?? 0,
+        otherAssets: [...balances.entries()]
+          .filter(([symbol, value]) => symbol !== "EUR" && value.available + value.inOrder > 0)
+          .map(([symbol]) => symbol).slice(0, 20),
+        btcEurTradable: rules.tradable === true
+      });
+    } catch (error) {
+      const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+      const hint = code === "EXCHANGE_AUTH_FAILED"
+        ? "Bitvavo rejected the keys. Check the key and secret, the IP restriction of the key (the Pi's public IP must be allowed, or leave it unrestricted) and that the 'view' and 'trade' rights are on."
+        : "Bitvavo could not be reached or answered unexpectedly.";
+      return Object.freeze({ ok: false, code, message: hint });
+    }
+  }
+
+  return Object.freeze({ status, switchMode, saveCredentials, clearCredentials, testConnection });
 }

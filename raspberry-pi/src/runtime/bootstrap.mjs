@@ -1,6 +1,8 @@
 import { createApiServer } from "../api/server.mjs";
-import { createBitvavoPrivateClient } from "../services/bitvavo-private-client.mjs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createLiveExecutor } from "../services/live-execution.mjs";
+import { createLiveCredentialsStore, createManagedExchange } from "../services/live-credentials-store.mjs";
 import { createTradingModeService } from "../services/trading-mode-service.mjs";
 import { createPersistentSessionStore } from "../auth/persistent-session-store.mjs";
 import { createPostgresPool } from "../database/pool.mjs";
@@ -153,7 +155,7 @@ export async function startRuntime(config, {
     // Live trading logs each real order in its own short transaction while the trade transaction is
     // open, so the paper pool needs a second connection then.
     paperPool = createPostgresPool(
-      withPoolMax(paperConfig, config.liveTradingEnabled ? 2 : 1), { Pool, logger }
+      withPoolMax(paperConfig, 2), { Pool, logger }
     );
     const paperValidation = await validatePaperContracts(paperPool, paperConfig, { logger });
     const paperRepository = new PaperTradingRepository(paperPool, { logger });
@@ -169,19 +171,21 @@ export async function startRuntime(config, {
     }, { fetchImpl, logger });
     // The signed exchange client exists only with ENABLE_LIVE_TRADING=true and valid credentials
     // (the config refuses to start otherwise). Without it, a LIVE mode row can never place an order.
-    const exchange = config.liveTradingEnabled
-      ? createBitvavoPrivateClient({
-        apiKey: config.liveTrading.apiKey,
-        apiSecret: config.liveTrading.apiSecret,
-        operatorId: config.liveTrading.operatorId,
-        fetchImpl
-      })
-      : null;
+    // Credentials and limits are entered on the Settings page and kept in an owner-only file on the
+    // Pi (LIVE_CREDENTIALS_FILE); BITVAVO_* in the .env still works as a fallback. Without keys the
+    // exchange client throws, a LIVE row cannot trade, and the mode can only be PAPER.
+    const credentialsStore = createLiveCredentialsStore({
+      filePath: env.LIVE_CREDENTIALS_FILE?.trim()
+        || join(homedir(), ".cryptopulse", "live-credentials.json"),
+      fallback: config.liveTradingEnabled ? config.liveTrading : null,
+      defaults: config.liveTrading
+    });
+    const exchange = createManagedExchange({ store: credentialsStore, fetchImpl });
     const live = exchange
       ? {
         executor: createLiveExecutor({
           exchange,
-          maxOrderEur: config.liveTrading.maxOrderEur,
+          maxOrderEur: () => credentialsStore.limits().maxOrderEur,
           logger,
           orderLog: {
             begin: (order) => paperRepository.beginLiveOrder(order),
@@ -199,6 +203,7 @@ export async function startRuntime(config, {
     const tradingModeService = createTradingModeService({
       repository: paperRepository,
       exchange,
+      store: credentialsStore,
       config: config.liveTrading,
       logger
     });
@@ -520,7 +525,10 @@ export async function startRuntime(config, {
       dashboard: new DashboardRepository(pool, { logger, readTradingMode }),
       tradingMode: Object.freeze({
         status: () => tradingModeService.status(),
-        switchMode: (change, changedBy) => tradingModeService.switchMode(change, changedBy)
+        switchMode: (change, changedBy) => tradingModeService.switchMode(change, changedBy),
+        saveCredentials: (input) => tradingModeService.saveCredentials(input),
+        clearCredentials: () => tradingModeService.clearCredentials(),
+        testConnection: () => tradingModeService.testConnection()
       }),
       runtimeStatus: new RuntimeStatusRepository(pool, { logger }),
       aiTrader: Object.freeze({

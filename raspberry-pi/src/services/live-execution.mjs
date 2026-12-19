@@ -39,7 +39,8 @@ export function createLiveExecutor({
   if (!orderLog || typeof orderLog.begin !== "function" || typeof orderLog.update !== "function") {
     throw new TypeError("A live order log is required.");
   }
-  if (!Number.isFinite(maxOrderEur) || maxOrderEur < 5) {
+  const readMaxOrder = typeof maxOrderEur === "function" ? maxOrderEur : () => maxOrderEur;
+  if (!Number.isFinite(readMaxOrder()) || readMaxOrder() < 5) {
     throw new RangeError("A maximum live order size of at least EUR 5 is required.");
   }
 
@@ -121,7 +122,7 @@ export function createLiveExecutor({
       if (!rules.tradable) {
         return { ok: false, reason: "LIVE_MARKET_NOT_TRADABLE", code: "MARKET_NOT_TRADABLE" };
       }
-      const spend = Math.floor(Math.min(notionalEur, maxOrderEur) * 100) / 100;
+      const spend = Math.floor(Math.min(notionalEur, readMaxOrder()) * 100) / 100;
       if (!(spend >= rules.minOrderInQuoteAsset)) {
         return { ok: false, reason: "LIVE_ORDER_TOO_SMALL", code: "BELOW_EXCHANGE_MINIMUM" };
       }

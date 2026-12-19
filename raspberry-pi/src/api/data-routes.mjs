@@ -61,7 +61,8 @@ export const DATA_PATHS = Object.freeze({
   monitoring: "/api/v1/monitoring",
   strategySwitches: "/api/v1/strategy-switches",
   aiTraderSettings: "/api/v1/ai-trader-settings",
-  tradingMode: "/api/v1/trading-mode"
+  tradingMode: "/api/v1/trading-mode",
+  liveCredentials: "/api/v1/live-credentials"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -482,6 +483,51 @@ export function registerDataRoutes(router, repositories, {
       }));
       throw new ApiError(503, "TRADING_MODE_UNAVAILABLE",
         "The trading mode could not be changed. Has the Phase 8.35 migration been applied?");
+    }
+  });
+
+  // Bitvavo keys and live limits, entered on the Settings page. One PUT route with an action so the
+  // Vercel proxy needs a single allow-listed path. The secret is write-only: no response carries it.
+  router.register("PUT", DATA_PATHS.liveCredentials, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    const service = repositories.tradingMode;
+    if (typeof service?.saveCredentials !== "function") {
+      throw new ApiError(503, "TRADING_MODE_UNAVAILABLE", "Bitvavo settings are not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    const action = body?.action;
+    try {
+      if (action === "save") {
+        const { apiKey, apiSecret, operatorId, maxCapitalEur, maxOrderEur } = body;
+        sendJson(context, 200, {
+          data: { tradingMode: await service.saveCredentials({
+            apiKey, apiSecret, operatorId, maxCapitalEur, maxOrderEur
+          }) }
+        });
+      } else if (action === "clear") {
+        sendJson(context, 200, { data: { tradingMode: await service.clearCredentials() } });
+      } else if (action === "test") {
+        sendJson(context, 200, { data: { test: await service.testConnection() } });
+      } else {
+        throw new ApiError(400, "INVALID_LIVE_SETTINGS_ACTION", "The action is not valid.");
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      if (error instanceof TradingModeError) {
+        throw new ApiError(error.httpStatus, error.code, error.message);
+      }
+      logger?.error?.(JSON.stringify({
+        event: "live_credentials_request_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "TRADING_MODE_UNAVAILABLE", "The Bitvavo settings request failed.");
     }
   });
 
