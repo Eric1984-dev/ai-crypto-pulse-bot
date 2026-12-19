@@ -61,7 +61,8 @@
         <ul class="trading-mode-blockers" data-trading-mode-blockers hidden></ul>
         <dl class="trading-mode-facts" data-trading-mode-facts></dl>
         <form class="trading-mode-form" data-bitvavo-form autocomplete="off">
-          <h3>Bitvavo connection</h3>
+          <details class="settings-collapsible settings-collapsible-inner" data-bitvavo-details>
+          <summary><h3>Bitvavo connection</h3></summary>
           <p class="card-description" data-bitvavo-saved>Loading…</p>
           <p class="card-description">Create an API key in Bitvavo (Settings, API) with the rights <strong>View</strong> and <strong>Trade</strong> and <strong>no Withdraw</strong>. The key and secret are stored only on the Raspberry Pi, in a file only the bot can read; the secret is never shown again.</p>
           <label>API key
@@ -82,6 +83,7 @@
             <button type="button" class="button-link" data-bitvavo-clear>Remove keys</button>
           </div>
           <p class="card-description" data-bitvavo-result role="status" aria-live="polite"></p>
+          </details>
         </form>
         <form class="trading-mode-form" data-trading-live-form hidden>
           <h3>Start live trading</h3>
@@ -119,8 +121,9 @@
         </details>
       </section>
       <section class="placeholder-card settings-strategy-limits-card" id="settings-strategy-limits" aria-labelledby="settings-strategy-limits-heading">
-        <h2 id="settings-strategy-limits-heading">Open positions per strategy</h2>
-        <p class="card-description">The most positions each strategy may keep open at once, plus an overall limit. 0 stops new positions for that strategy. Lowering a limit never closes positions that are already open; it only blocks new ones. A strategy may still open fewer than its limit if its own rules find fewer chances, and shared cash and the drawdown limits keep applying.</p>
+        <details class="settings-collapsible" data-settings-strategy-limits>
+        <summary><h2 id="settings-strategy-limits-heading">Open positions per strategy</h2></summary>
+        <p class="card-description">Each strategy has its own maximum. The last two lines are extra caps on top of that, not sums: a new position is only opened if every cap that applies still has room, so the lowest one decides. 0 stops new positions for that strategy. Lowering a limit never closes positions that are already open; it only blocks new ones. A strategy may still open fewer than its limit if its own rules find fewer chances, and shared cash and the drawdown limits keep applying.</p>
         <form class="ai-settings-form" data-strategy-limits-form>
           <label>Limits for
             <select data-strategy-limits-mode>
@@ -133,9 +136,11 @@
           <button type="button" class="button-link" data-strategy-limits-reset>Restore standard</button>
         </form>
         <p class="card-description" data-strategy-limits-status role="status" aria-live="polite">Loading…</p>
+        </details>
       </section>
       <section class="placeholder-card settings-ai-card" id="settings-ai-trader" aria-labelledby="settings-ai-heading">
-        <h2 id="settings-ai-heading">AI Trader limits</h2>
+        <details class="settings-collapsible" data-settings-ai-limits>
+        <summary><h2 id="settings-ai-heading">AI Trader limits</h2></summary>
         <p class="card-description">Control how often the AI is asked. Every request uses tokens, so lower these numbers if usage runs high. The on/off switch is in the Strategies list above (off = no requests at all). The daily token cap and the API key stay in the Raspberry Pi configuration.</p>
         <p class="card-description" data-ai-settings-usage>Loading…</p>
         <form class="ai-settings-form" data-ai-settings-form>
@@ -151,6 +156,7 @@
           <button type="submit" class="button-link">Save limits</button>
         </form>
         <p class="card-description" data-ai-settings-status role="status" aria-live="polite"></p>
+        </details>
       </section>
       <section class="placeholder-card settings-push-card" aria-labelledby="settings-placeholder">
         <h2 id="settings-placeholder" data-live-rewrite>Paper-trade and backend alerts</h2>

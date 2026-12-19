@@ -26,8 +26,11 @@
     const list = documentRef.querySelector("[data-strategy-limits-list]");
     list.replaceChildren();
     for (const item of view.strategies) {
+      const isCap = item.key === "regular-total" || item.key === "portfolio-total";
       const label = documentRef.createElement("label");
-      label.textContent = `${item.name} (0–${item.max}, standard ${item.defaultValue})`;
+      label.textContent = isCap
+        ? `Extra cap: ${item.name.toLowerCase()} (0–${item.max}, standard ${item.defaultValue})`
+        : `${item.name} (0–${item.max}, standard ${item.defaultValue})`;
       const input = documentRef.createElement("input");
       input.type = "number";
       input.inputMode = "numeric";
@@ -38,6 +41,26 @@
       input.dataset.strategyLimit = item.key;
       label.append(input);
       list.append(label);
+    }
+    const hint = documentRef.createElement("p");
+    hint.className = "card-description";
+    hint.dataset.strategyLimitsSums = "";
+    list.append(hint);
+    const update = () => updateSums(documentRef);
+    for (const input of list.querySelectorAll("[data-strategy-limit]")) {
+      input.addEventListener("input", update);
+    }
+    update();
+  }
+
+  // The two "together" lines are caps, not sums; show what the single limits add up to.
+  function updateSums(documentRef) {
+    const value = (key) => Number(documentRef.querySelector(`[data-strategy-limit="${key}"]`)?.value) || 0;
+    const regular = value("crash-rebound") + value("deep-dip") + value("trend-pullback");
+    const all = regular + value("squeeze-breakout") + value("ai-trader");
+    const hint = documentRef.querySelector("[data-strategy-limits-sums]");
+    if (hint) {
+      hint.textContent = `The limits above add up to ${regular} for the first three strategies and ${all} for all. The extra caps only matter when they are lower than these sums.`;
     }
   }
 
