@@ -24,6 +24,7 @@ import {
   buildStrategySwitchView,
   disabledVersionsFrom
 } from "./strategy-switches.mjs";
+import { buildTradingModeView } from "./trading-mode.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
@@ -115,7 +116,10 @@ export function createPaperTradingService({
   repository,
   tradeNotifier = null,
   now = () => new Date(),
-  logger = console
+  logger = console,
+  // { executor } from live-execution.mjs. Present only when ENABLE_LIVE_TRADING=true with valid
+  // exchange credentials; without it a LIVE mode row never trades (fail closed).
+  live = null
 } = {}) {
   if (!repository
     || typeof repository.withTransaction !== "function"
@@ -131,10 +135,24 @@ export function createPaperTradingService({
     throw new TypeError("A paper-trading repository and clock are required.");
   }
 
+  // PAPER unless the newest trading-mode row says exactly LIVE. A missing table is PAPER; any other
+  // read error propagates, so the cycle fails instead of guessing.
+  async function readTradingMode() {
+    if (typeof repository.readTradingMode !== "function") {
+      return "PAPER";
+    }
+    return buildTradingModeView(await repository.readTradingMode()).mode;
+  }
+
   return Object.freeze({
+    readTradingMode,
     async listOpenPositionSymbols() {
+      const tradingMode = await readTradingMode();
+      if (tradingMode === "LIVE" && !live?.executor) {
+        return Object.freeze({ status: "LIVE_TRADING_UNAVAILABLE", symbols: Object.freeze([]) });
+      }
       return repository.withTransaction(async (client) => {
-        const systemAccount = await repository.getSystemPortfolio(client);
+        const systemAccount = await repository.getSystemPortfolio(client, tradingMode);
         if (!systemAccount
           || !["READY", "PROFILE_MISSING", "PORTFOLIO_MISSING"].includes(systemAccount.status)) {
           throw new PaperTradingServiceError(
@@ -196,6 +214,17 @@ export function createPaperTradingService({
         }
       }
       try {
+        const tradingMode = await readTradingMode();
+        const isLive = tradingMode === "LIVE";
+        if (isLive && !live?.executor) {
+          // The mode row says LIVE but this process cannot place real orders (flag or credentials
+          // removed). Do nothing, loudly: existing live positions stay untouched on the exchange.
+          logger.error(JSON.stringify({
+            event: "live_trading_unavailable",
+            component: "paper-trading-service"
+          }));
+          return skipped("LIVE_TRADING_UNAVAILABLE");
+        }
         const tradingResult = await repository.withTransaction(async (client) => {
           if (!await repository.tryAcquireRunLock(client)) {
             return skipped("RUN_IN_PROGRESS");
@@ -211,7 +240,7 @@ export function createPaperTradingService({
             return skipped("AI_ANALYSIS_IN_PROGRESS");
           }
 
-          const systemAccount = await repository.getSystemPortfolio(client);
+          const systemAccount = await repository.getSystemPortfolio(client, tradingMode);
           if (!systemAccount
             || !["READY", "PROFILE_MISSING", "PORTFOLIO_MISSING"].includes(systemAccount.status)) {
             throw new PaperTradingServiceError(
@@ -219,6 +248,11 @@ export function createPaperTradingService({
               "The system profile repository returned an invalid state."
             );
           }
+          // Live: symbols with an unreconciled real order. No new order on them, and no new BUY at
+          // all while any exists.
+          const unresolvedLiveSymbols = isLive
+            ? new Set(await repository.listUnresolvedLiveOrderSymbols(client))
+            : new Set();
           if (systemAccount.status !== "READY") {
             const code = systemAccount.status === "PROFILE_MISSING"
               ? "SYSTEM_PROFILE_NOT_PROVISIONED"
@@ -307,7 +341,9 @@ export function createPaperTradingService({
               emergencyReasonCode = "EMERGENCY_DRAWDOWN_STOP";
               effectiveAgentStatus = await repository.updateStatusInTransaction(client, {
                 status: "STOPPED",
-                errorMessage: "Paper portfolio emergency drawdown threshold reached.",
+                errorMessage: isLive
+                  ? "Live portfolio emergency drawdown threshold reached."
+                  : "Paper portfolio emergency drawdown threshold reached.",
                 lastRunAt: null,
                 updatedAt: currentTime
               });
@@ -437,11 +473,35 @@ export function createPaperTradingService({
               const triggerSource = delayedCandleExit
                 ? "DELAYED_1M_CANDLE"
                 : assessment.triggerSource;
-              const quote = await repository.quoteSell(client, {
-                marketPrice: exitPrice,
-                amount: position.amount,
-                entryCostBasis: position.entry_cost_basis
-              });
+              let quote;
+              let liveClientOrderId = null;
+              if (isLive) {
+                if (unresolvedLiveSymbols.has(position.symbol)) {
+                  logLiveSkip(logger, position.symbol, "UNRESOLVED_LIVE_ORDERS");
+                  continue;
+                }
+                liveClientOrderId = randomUUID();
+                const sold = await live.executor.sell({
+                  portfolioId: portfolio.id,
+                  symbol: position.symbol,
+                  positionAmount: position.amount,
+                  entryCostBasis: position.entry_cost_basis,
+                  marketPrice: exitPrice,
+                  clientOrderId: liveClientOrderId
+                });
+                if (!sold.ok) {
+                  // The position stays open; the exit is retried next cycle.
+                  logLiveSkip(logger, position.symbol, sold.code || sold.reason);
+                  continue;
+                }
+                quote = sold.quote;
+              } else {
+                quote = await repository.quoteSell(client, {
+                  marketPrice: exitPrice,
+                  amount: position.amount,
+                  entryCostBasis: position.entry_cost_basis
+                });
+              }
               const tradeState = await repository.insertSell(client, {
                 portfolioId: portfolio.id,
                 decisionId: null,
@@ -456,6 +516,9 @@ export function createPaperTradingService({
                 strategyVersion: position.strategy_version,
                 executionReason: assessment.exitReason
               });
+              if (liveClientOrderId) {
+                await repository.markLiveOrderBooked(client, liveClientOrderId, tradeState.tradeId);
+              }
               await saveExitEvaluation({
                 outcome: "EXECUTED",
                 reasonCode: assessment.exitReason,
@@ -465,6 +528,7 @@ export function createPaperTradingService({
               });
               executedTrades.push({
                 tradeId: tradeState.tradeId,
+                mode: tradingMode,
                 side: "SELL",
                 symbol: position.symbol,
                 strategyVersion: position.strategy_version,
@@ -567,7 +631,7 @@ export function createPaperTradingService({
                   state,
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
-                });
+                }) || (isLive && unresolvedLiveSymbols.size > 0 ? "UNRESOLVED_LIVE_ORDERS" : null);
                 if (skipReason) {
                   result.skipped += 1;
                   await recordAttempt({
@@ -613,31 +677,62 @@ export function createPaperTradingService({
                   });
                   continue;
                 }
+                let buyQuote = quote;
+                let liveBuyOrderId = null;
+                if (isLive) {
+                  // Sizing and every limit above came from the Risk Manager; the exchange now
+                  // executes that size and the REAL fill is what gets booked.
+                  liveBuyOrderId = randomUUID();
+                  const bought = await live.executor.buy({
+                    portfolioId: portfolio.id,
+                    symbol: decision.symbol,
+                    notionalEur: Number(quote.notional),
+                    marketPrice: Number(market.price),
+                    clientOrderId: liveBuyOrderId
+                  });
+                  if (!bought.ok) {
+                    result.skipped += 1;
+                    await recordAttempt({
+                      evaluationRunId,
+                      portfolioId: portfolio.id,
+                      decision,
+                      evaluatedAt: currentTime,
+                      outcome: "SKIPPED",
+                      reasonCode: LIVE_SKIP_REASONS.has(bought.reason) ? bought.reason : "LIVE_ORDER_FAILED"
+                    });
+                    continue;
+                  }
+                  buyQuote = bought.quote;
+                }
                 const buyResult = await repository.insertBuy(client, {
                   portfolioId: portfolio.id,
                   decisionId: decision.id,
                   idempotencyKey,
                   symbol: decision.symbol,
                   strategyVersion: decision.strategy_version,
-                  quote,
+                  quote: buyQuote,
                   marketPrice: market.price
                 });
                 const { tradeId, positionId, ...tradeState } = buyResult;
+                if (liveBuyOrderId) {
+                  await repository.markLiveOrderBooked(client, liveBuyOrderId, tradeId);
+                }
                 executedTrades.push({
                   tradeId,
+                  mode: tradingMode,
                   side: "BUY",
                   symbol: decision.symbol,
                   strategyVersion: decision.strategy_version,
-                  executionPrice: quote.execution_price,
-                  quantity: quote.amount,
+                  executionPrice: buyQuote.execution_price,
+                  quantity: buyQuote.amount,
                   executionReason: "AI_DECISION"
                 });
                 state = Object.freeze({ ...state, ...tradeState });
                 openPositions.push({
                   id: positionId,
                   symbol: decision.symbol,
-                  amount: quote.amount,
-                  entry_price: quote.entry_price,
+                  amount: buyQuote.amount,
+                  entry_price: buyQuote.entry_price,
                   current_price: market.price,
                   strategy_version: decision.strategy_version,
                   last_exit_checked_at: currentTime,
@@ -676,11 +771,50 @@ export function createPaperTradingService({
                   portfolio.id,
                   decision.symbol
                 );
-                const quote = await repository.quoteSell(client, {
-                  marketPrice: market.price,
-                  amount: positionTotals.amount,
-                  entryCostBasis: positionTotals.entryCostBasis
-                });
+                let quote;
+                let liveSellOrderId = null;
+                if (isLive) {
+                  if (unresolvedLiveSymbols.has(decision.symbol)) {
+                    result.skipped += 1;
+                    await recordAttempt({
+                      evaluationRunId,
+                      portfolioId: portfolio.id,
+                      decision,
+                      evaluatedAt: currentTime,
+                      outcome: "SKIPPED",
+                      reasonCode: "UNRESOLVED_LIVE_ORDERS"
+                    });
+                    continue;
+                  }
+                  liveSellOrderId = randomUUID();
+                  const sold = await live.executor.sell({
+                    portfolioId: portfolio.id,
+                    symbol: decision.symbol,
+                    positionAmount: positionTotals.amount,
+                    entryCostBasis: positionTotals.entryCostBasis,
+                    marketPrice: Number(market.price),
+                    clientOrderId: liveSellOrderId
+                  });
+                  if (!sold.ok) {
+                    result.skipped += 1;
+                    await recordAttempt({
+                      evaluationRunId,
+                      portfolioId: portfolio.id,
+                      decision,
+                      evaluatedAt: currentTime,
+                      outcome: "SKIPPED",
+                      reasonCode: LIVE_SKIP_REASONS.has(sold.reason) ? sold.reason : "LIVE_ORDER_FAILED"
+                    });
+                    continue;
+                  }
+                  quote = sold.quote;
+                } else {
+                  quote = await repository.quoteSell(client, {
+                    marketPrice: market.price,
+                    amount: positionTotals.amount,
+                    entryCostBasis: positionTotals.entryCostBasis
+                  });
+                }
                 const sellResult = await repository.insertSell(client, {
                   portfolioId: portfolio.id,
                   decisionId: decision.id,
@@ -692,8 +826,12 @@ export function createPaperTradingService({
                   strategyVersion: decision.strategy_version
                 });
                 const { tradeId, ...tradeState } = sellResult;
+                if (liveSellOrderId) {
+                  await repository.markLiveOrderBooked(client, liveSellOrderId, tradeId);
+                }
                 executedTrades.push({
                   tradeId,
+                  mode: tradingMode,
                   side: "SELL",
                   symbol: decision.symbol,
                   strategyVersion: decision.strategy_version,
@@ -1105,6 +1243,19 @@ function logPositionExitExecuted(logger, position, marketPrice, exitState, quote
     trailingStopPrice: exitState.trailingStopPrice,
     exitReason: exitState.exitReason,
     realizedPnl: quote.realized_pnl
+  }));
+}
+
+const LIVE_SKIP_REASONS = new Set([
+  "LIVE_ORDER_FAILED", "LIVE_ORDER_TOO_SMALL", "LIVE_MARKET_NOT_TRADABLE", "INSUFFICIENT_FUNDS"
+]);
+
+function logLiveSkip(logger, symbol, code) {
+  logger.error(JSON.stringify({
+    event: "live_exit_not_executed",
+    component: "paper-trading-service",
+    symbol,
+    code: typeof code === "string" ? code.slice(0, 64) : "UNKNOWN"
   }));
 }
 

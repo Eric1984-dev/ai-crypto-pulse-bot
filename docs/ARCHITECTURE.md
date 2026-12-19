@@ -784,3 +784,7 @@ Future live trading must reuse existing:
 - Strategy Evaluation
 
 without major architectural rewrites.
+
+## Live execution path (prepared 2026-12-19)
+
+The chain is unchanged (AI engine, Risk Manager, executor). In LIVE the executor in `paper-trading-service.mjs` asks `live-execution.mjs` (using `bitvavo-private-client.mjs`) to place a market order and books the real fill in the same quote shape, inside the same transaction and advisory lock. Orders are written to `AI_Crypto_Bot_Live_Orders` before they are sent. `trading-mode.mjs` / `trading-mode-service.mjs` own the mode, validation, funding and reset; dashboard, analytics and AI strategy context follow the active portfolio. The frontend reads `/api/v1/trading-mode` (`js/trading-mode.js`) and shows a banner, badge, frame and wording swaps. Everything stays on the Pi.

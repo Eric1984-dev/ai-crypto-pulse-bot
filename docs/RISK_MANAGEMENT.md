@@ -244,7 +244,7 @@ exports.
 
 ## Risk Manager Authority
 
-The Risk Manager always has final authority. No paper-trading control enables or routes to live trading; `ENABLE_LIVE_TRADING=false` remains the required environment default.
+The Risk Manager always has final authority. Live trading is only reachable through the explicit Settings switch (flag, keys, typed phrase, risk acknowledgement; see [LIVE_TRADING_RUNBOOK.md](LIVE_TRADING_RUNBOOK.md)); `ENABLE_LIVE_TRADING=false` remains the environment default. In LIVE the Risk Manager still decides first, and live additionally enforces `LIVE_MAX_CAPITAL_EUR` (250), `LIVE_MAX_ORDER_EUR` (50), the Bitvavo minimum order size and balance, and blocks buys while a live order is unresolved. A failed live exit leaves the position open and retries. Previously: no control enabled live trading; `ENABLE_LIVE_TRADING=false` was the required environment default.
 
 The AI Agent may not bypass risk controls.
 

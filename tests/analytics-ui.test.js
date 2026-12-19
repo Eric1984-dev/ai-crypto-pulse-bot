@@ -320,7 +320,7 @@ test("analytics tables have accessible captions and scoped column headers", () =
 
   assert.equal(tables.length, 10);
   for (const [table] of tables) {
-    assert.match(table, /<caption class="visually-hidden">[^<]+<\/caption>/);
+    assert.match(table, /<caption class="visually-hidden"[^>]*>[^<]+<\/caption>/);
     const headers = [...table.matchAll(/<th\b[^>]*>/g)];
     assert.ok(headers.length > 0);
     assert.ok(headers.every(([header]) => /\bscope="col"/.test(header)));

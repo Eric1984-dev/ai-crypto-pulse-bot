@@ -106,3 +106,7 @@ The tests are local checks only. They do not constitute a Pi deployment, product
 Earlier platform-phase descriptions and reports preserve the pre-migration Supabase/Vercel implementation history. They are not instructions for the current production runtime. The current migration state and retained historical materials are summarized in the [roadmap](ROADMAP.md) and [cleanup report](docs/post-migration-cleanup-report.md).
 
 Historical reports remain as point-in-time evidence. Their references to retired source files are descriptive history, not current implementation links; use the current code and operational documentation for present behavior.
+
+## Live trading (prepared, off by default)
+
+The default is paper trading. Switching to real money on Bitvavo is prepared behind a Settings card and `ENABLE_LIVE_TRADING`; see [docs/LIVE_TRADING_RUNBOOK.md](docs/LIVE_TRADING_RUNBOOK.md). It has not been verified against the real exchange.

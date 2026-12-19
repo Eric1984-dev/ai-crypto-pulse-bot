@@ -18,7 +18,9 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/settings-notifications.js" defer></script>
+    <script src="/js/settings-trading-mode.js" defer></script>
     <script src="/js/settings-strategies.js" defer></script>
     <script src="/js/settings-ai-trader.js" defer></script>
   </head>
@@ -51,9 +53,42 @@
       <p class="eyebrow">Configuration</p>
       <h1>Settings</h1>
       <p class="page-description">Manage strategies and push notifications for this dashboard installation.</p>
+      <section class="placeholder-card settings-trading-mode-card" id="settings-trading-mode" aria-labelledby="settings-trading-mode-heading" data-trading-mode-card>
+        <h2 id="settings-trading-mode-heading">Trading mode</h2>
+        <p class="card-description">CryptoPulse trades either on <strong>paper</strong> (simulated money) or <strong>live</strong> with real money on your Bitvavo account. In live mode the same strategies and the same Risk Manager decide, but every BUY and SELL becomes a real market order. The whole dashboard shows a red LIVE banner while real money is in use.</p>
+        <p class="trading-mode-current"><span class="status-pill" data-trading-mode-pill data-state="idle">Loading…</span> <span data-trading-mode-since></span></p>
+        <ul class="trading-mode-blockers" data-trading-mode-blockers hidden></ul>
+        <dl class="trading-mode-facts" data-trading-mode-facts></dl>
+        <form class="trading-mode-form" data-trading-live-form hidden>
+          <h3>Start live trading</h3>
+          <label data-live-capital-wrap>Capital to trade with (EUR, optional)
+            <input type="number" inputmode="decimal" step="0.01" min="20" data-live-capital placeholder="My available Bitvavo balance" autocomplete="off">
+          </label>
+          <p class="card-description" data-live-start-note></p>
+          <label>Type <strong>START LIVE TRADING</strong> to confirm
+            <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-live-phrase>
+          </label>
+          <label class="trading-mode-check"><input type="checkbox" data-live-ack> I understand that the bot places real orders on my Bitvavo account without asking per trade, and that I can lose real money.</label>
+          <button type="submit" class="button-link button-danger" data-live-start disabled>Start LIVE trading (real money)</button>
+        </form>
+        <div class="trading-mode-form" data-trading-live-active hidden>
+          <h3>Live trading is on</h3>
+          <label class="trading-mode-check" data-paper-ack-wrap hidden><input type="checkbox" data-paper-ack> Live positions are still open. Switching to paper means the bot no longer manages or closes them; I will do that myself on Bitvavo.</label>
+          <button type="button" class="button-link" data-paper-switch>Switch back to PAPER (simulated)</button>
+          <details class="trading-mode-reset" data-live-reset-details>
+            <summary>Start over with my current Bitvavo balance</summary>
+            <p class="card-description">Takes over the EUR currently available on Bitvavo as the new starting capital of the live portfolio (capped at the largest live capital). The live trade history stays; profit and loss start again from this amount. Only possible while no live position is open.</p>
+            <label>Type <strong>START LIVE TRADING</strong> to confirm
+              <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-live-reset-phrase>
+            </label>
+            <button type="button" class="button-link button-danger" data-live-reset disabled>Reset live portfolio</button>
+          </details>
+        </div>
+        <p class="card-description" data-trading-mode-status role="status" aria-live="polite">Loading trading mode…</p>
+      </section>
       <section class="placeholder-card settings-strategies-card" aria-labelledby="settings-strategies">
         <h2 id="settings-strategies">Strategies</h2>
-        <p class="card-description">Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time. Switching the AI Trader off also stops every model call, so it uses no tokens.</p>
+        <p class="card-description" data-live-rewrite>Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time. Switching the AI Trader off also stops every model call, so it uses no tokens.</p>
         <ul class="strategy-switch-list" data-strategy-switch-list></ul>
         <p class="card-description" data-strategy-switch-status role="status" aria-live="polite">Loading strategies…</p>
       </section>
@@ -76,8 +111,8 @@
         <p class="card-description" data-ai-settings-status role="status" aria-live="polite"></p>
       </section>
       <section class="placeholder-card settings-push-card" aria-labelledby="settings-placeholder">
-        <h2 id="settings-placeholder">Paper-trade and backend alerts</h2>
-        <p class="card-description">Receive notifications after a paper BUY or SELL is committed, including automatic ATR trailing exits, and when the backend enters ERROR. Notifications do not indicate real-money trades.</p>
+        <h2 id="settings-placeholder" data-live-rewrite>Paper-trade and backend alerts</h2>
+        <p class="card-description" data-text-live="Receive notifications after a LIVE BUY or SELL (real money) is committed, including automatic ATR trailing exits, and when the backend enters ERROR. Live notifications are marked LIVE · REAL MONEY.">Receive notifications after a paper BUY or SELL is committed, including automatic ATR trailing exits, and when the backend enters ERROR. Notifications do not indicate real-money trades.</p>
         <p class="card-description" data-push-status role="status" aria-live="polite">Checking push notification support…</p>
         <button class="button-link" data-push-enable type="button" disabled>Enable push notifications</button>
         <button class="button-link" data-push-disable type="button" hidden>Disable push notifications</button>
@@ -85,7 +120,7 @@
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p>No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
     </footer>
   </body>
 </html>

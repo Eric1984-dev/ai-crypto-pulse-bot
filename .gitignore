@@ -14,3 +14,6 @@ dist/
 archive-server/.env
 /AI-Analysis Exports/
 /.local-postgresql-auth.txt
+
+# Reference copy of the ETH grid bot - never commit (operator decision 2026-12-19)
+/ETH-Grid-Bot/

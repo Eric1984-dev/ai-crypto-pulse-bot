@@ -377,6 +377,7 @@ test("executed BUY notifications are sent after the paper-trading transaction co
       type: "notification",
       trade: {
         tradeId: "00000000-0000-4000-8000-000000000010",
+        mode: "PAPER",
         side: "BUY",
         symbol: SYMBOL,
         strategyVersion: DEFAULT_VERSION,
@@ -575,6 +576,7 @@ test("the hard stop closes one position and records an automatic SELL", async ()
   assert.deepEqual(repository.calls, ["sell"]);
   assert.deepEqual(notifications, [{
     tradeId: "00000000-0000-4000-8000-000000000012",
+    mode: "PAPER",
     side: "SELL",
     symbol: SYMBOL,
     strategyVersion: DEFAULT_VERSION,

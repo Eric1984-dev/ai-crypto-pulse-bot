@@ -1639,3 +1639,112 @@ test("AI Trader tables: runs and signals are stored together and read back; miss
     await empty.close();
   }
 });
+
+test("live trading preparation: mode switch, funding, order log and open-position guards (Phase 8.35 SQL)", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`
+      CREATE TABLE public."AI_Crypto_Bot_Profiles" (id uuid PRIMARY KEY, email text);
+      CREATE TABLE public."AI_Crypto_Bot_Portfolios" (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL,
+        starting_balance numeric NOT NULL, available_balance numeric NOT NULL DEFAULT 0,
+        portfolio_value numeric NOT NULL DEFAULT 0, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+      CREATE TABLE public."AI_Crypto_Bot_Positions" (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), portfolio_id uuid NOT NULL, status text NOT NULL DEFAULT 'OPEN');
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), portfolio_id uuid NOT NULL);
+      CREATE TABLE public."AI_Crypto_Bot_Portfolio_Snapshots" (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), portfolio_id uuid NOT NULL, portfolio_value numeric,
+        available_balance numeric, open_positions integer, captured_at timestamptz DEFAULT now());
+    `);
+    const migration = await readFile(
+      new URL("../migrations/phase-8.35-live-trading-preparation.sql", import.meta.url), "utf8");
+    await database.exec(migration.slice(
+      migration.indexOf('CREATE TABLE public."AI_Crypto_Bot_Trading_Mode"'),
+      migration.indexOf("-- The audit may now record")
+    ));
+    const pool = {
+      connect: async () => ({ query: database.query.bind(database), release() {} }),
+      query: database.query.bind(database)
+    };
+    const repository = new PaperTradingRepository(pool, { logger: { error() {}, warn() {}, info() {} } });
+    const orderId = "11111111-1111-4111-8111-111111111111";
+
+    assert.equal(await repository.readTradingMode(), null, "no row means PAPER");
+    const empty = await repository.readLiveSummary();
+    assert.equal(empty.startingBalance, 0);
+    assert.equal(empty.openPositions, 0);
+
+    // Unfunded live portfolio needs a capital amount.
+    await assert.rejects(repository.switchTradingMode({ mode: "LIVE", capitalEur: null, changedBy: "t" }),
+      { code: "LIVE_CAPITAL_REQUIRED" });
+    const started = await repository.switchTradingMode({ mode: "LIVE", capitalEur: 120.5, changedBy: "tester" });
+    assert.deepEqual({ ...started }, { mode: "LIVE", funded: true });
+    assert.equal((await repository.readTradingMode()).mode, "LIVE");
+    const funded = await repository.readLiveSummary();
+    assert.equal(funded.startingBalance, 120.5);
+    assert.equal(funded.availableBalance, 120.5);
+    const snapshots = await database.query('SELECT portfolio_value::float AS v FROM public."AI_Crypto_Bot_Portfolio_Snapshots"');
+    assert.equal(snapshots.rows[0].v, 120.5);
+
+    // Resuming a funded portfolio does not touch the balance.
+    await repository.switchTradingMode({ mode: "PAPER", changedBy: "tester" });
+    assert.equal((await repository.readTradingMode()).mode, "PAPER");
+    assert.equal((await repository.switchTradingMode({ mode: "LIVE", capitalEur: 999, changedBy: "t" })).funded, false);
+    assert.equal((await repository.readLiveSummary()).startingBalance, 120.5);
+
+    // An order that is not reconciled blocks starting and is listed per symbol.
+    await repository.beginLiveOrder({
+      portfolioId: funded.portfolioId, clientOrderId: orderId, symbol: "BTC-EUR", side: "BUY",
+      requestedQuoteEur: 25, requestedAmount: null });
+    assert.equal(await repository.countUnresolvedLiveOrders(), 1, "SUBMITTING counts as unresolved");
+    await assert.rejects(repository.switchTradingMode({ mode: "LIVE", capitalEur: 50, changedBy: "t" }),
+      { code: "UNRESOLVED_LIVE_ORDERS" });
+    await repository.updateLiveOrder(orderId, {
+      status: "FILLED_UNBOOKED", exchangeOrderId: "22222222-2222-4222-8222-222222222222",
+      filledAmount: 0.001, filledQuote: 24.9, feeEur: 0.06, resolved: false });
+    assert.equal(await repository.countUnresolvedLiveOrders(), 1);
+    await database.query('BEGIN');
+    assert.deepEqual(await repository.listUnresolvedLiveOrderSymbols({ query: database.query.bind(database) }), ["BTC-EUR"]);
+    // Booking inside the trade transaction resolves it.
+    await repository.markLiveOrderBooked({ query: database.query.bind(database) },
+      orderId, "33333333-3333-4333-8333-333333333333");
+    await database.query('COMMIT');
+    assert.equal(await repository.countUnresolvedLiveOrders(), 0);
+
+    // Open live positions: switching to paper needs an explicit acknowledgement; a reset is refused.
+    await database.query(`INSERT INTO public."AI_Crypto_Bot_Positions" (portfolio_id) VALUES ($1)`, [funded.portfolioId]);
+    await assert.rejects(repository.switchTradingMode({ mode: "PAPER", changedBy: "t" }), { code: "LIVE_POSITIONS_OPEN" });
+    await assert.rejects(repository.switchTradingMode({ mode: "LIVE", capitalEur: 80, resetLivePortfolio: true, changedBy: "t" }),
+      { code: "LIVE_POSITIONS_OPEN" });
+    await repository.switchTradingMode({ mode: "PAPER", acknowledgeOpenPositions: true, changedBy: "t" });
+    assert.equal((await repository.readTradingMode()).mode, "PAPER");
+
+    // Reset takes the new amount once no position is open.
+    await database.query(`UPDATE public."AI_Crypto_Bot_Positions" SET status = 'CLOSED'`);
+    await repository.switchTradingMode({ mode: "LIVE", capitalEur: 80, resetLivePortfolio: true, changedBy: "t" });
+    assert.equal((await repository.readLiveSummary()).startingBalance, 80);
+
+    // The live profile cannot get a second portfolio, and the mode row is validated.
+    await assert.rejects(database.query(
+      `INSERT INTO public."AI_Crypto_Bot_Portfolios" (user_id, starting_balance) VALUES ('00000000-0000-4000-8000-000000000101', 1)`));
+    await assert.rejects(database.query(
+      `INSERT INTO public."AI_Crypto_Bot_Trading_Mode" (mode, changed_by) VALUES ('BOTH', 'x')`));
+  } finally {
+    await database.close();
+  }
+});
+
+test("the trading mode reads as PAPER while the Phase 8.35 migration is not applied", async () => {
+  const database = new PGlite();
+  try {
+    const repository = new PaperTradingRepository({
+      connect: async () => ({ query: database.query.bind(database), release() {} }),
+      query: database.query.bind(database)
+    }, { logger: { error() {}, warn() {}, info() {} } });
+    assert.equal(await repository.readTradingMode(), null);
+    assert.equal(await repository.countUnresolvedLiveOrders(), 0);
+    assert.equal(await repository.readLiveSummary(), null);
+  } finally {
+    await database.close();
+  }
+});

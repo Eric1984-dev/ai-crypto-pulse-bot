@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Review advisory recommendations based on historical paper-trading and portfolio performance.">
+    <meta name="description" content="Review advisory recommendations based on historical trading and portfolio performance.">
     <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -18,6 +18,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/realtime.js" defer></script>
     <script src="/js/recommendations.js" defer></script>
   </head>
@@ -49,7 +50,7 @@
       <p data-auth-message role="status" aria-live="polite"></p>
       <p class="eyebrow">Advisory analysis</p>
       <h1>AI Recommendations</h1>
-      <p class="page-description">Review evidence-based suggestions derived from historical paper-trading and portfolio data. Recommendations are informational only and never change strategies, risk settings, markets, portfolios, or trades.</p>
+      <p class="page-description" data-live-rewrite>Review evidence-based suggestions derived from historical paper-trading and portfolio data. Recommendations are informational only and never change strategies, risk settings, markets, portfolios, or trades.</p>
       <p class="dashboard-muted realtime-status" data-realtime-status role="status" aria-live="polite" hidden></p>
       <div class="analytics-toolbar">
         <label class="export-filter">
@@ -104,7 +105,7 @@
     </main>
     <footer class="site-footer">
       <div class="footer-inner">
-        <span>CryptoPulse · Paper Trading</span>
+        <span data-live-rewrite>CryptoPulse · Paper Trading</span>
         <span>© <span data-current-year></span> CryptoPulse</span>
       </div>
     </footer>

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 require("./helpers/runtime-api.js");
+const tradingMode = require("../js/trading-mode.js");
 const history = require("../js/history.js");
 const formatters = require("../js/formatters.js");
 const rootDirectory = path.resolve(__dirname, "..");
@@ -43,7 +44,20 @@ test("trade history query construction preserves search, filter, sort, and page 
   });
 });
 
+test("trade rows are labelled Paper Trade in paper mode and LIVE Trade in live mode", () => {
+  const documentRef = { body: { dataset: {}, prepend() {} }, title: "History", querySelectorAll: () => [], getElementById: () => null, createElement: () => ({ setAttribute() {} }) };
+  tradingMode.applyMode(documentRef, "PAPER");
+  assert.equal(tradingMode.tradeKind(), "Paper Trade");
+  tradingMode.applyMode(documentRef, "LIVE");
+  assert.equal(tradingMode.tradeKind(), "LIVE Trade");
+  tradingMode.applyMode(documentRef, "something-else");
+  assert.equal(tradingMode.tradeKind(), "Trade");
+  assert.equal(tradingMode.mode(), "UNKNOWN");
+  tradingMode.applyMode(documentRef, "PAPER");
+});
+
 test("trade history renders all required fields as text and treats buys as unrealized", () => {
+  tradingMode.applyMode({ body: { dataset: {}, prepend() {} }, title: "", querySelectorAll: () => [], getElementById: () => null, createElement: () => ({ setAttribute() {} }) }, "PAPER");
   const values = [
     "winningTrades",
     "losingTrades",

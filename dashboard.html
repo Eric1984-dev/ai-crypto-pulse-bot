@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="CryptoPulse paper portfolio and agent status dashboard.">
+    <meta name="description" content="CryptoPulse portfolio and agent status dashboard.">
     <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -19,6 +19,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/realtime.js" defer></script>
     <script src="/js/formatters.js" defer></script>
     <script src="/js/plain-language.js" defer></script>
@@ -92,7 +93,7 @@
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Portfolio Value" aria-controls="kpi-info-portfolio-value" aria-describedby="kpi-info-portfolio-value" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-portfolio-value" role="tooltip" hidden>The combined current value of your simulated portfolios, including available cash and open positions.</span>
+              <span class="kpi-info-popover" id="kpi-info-portfolio-value" role="tooltip" hidden data-live-rewrite>The combined current value of your simulated portfolios, including available cash and open positions.</span>
             </dt>
             <dd data-dashboard-value="portfolioValue">—</dd>
           </div>
@@ -102,7 +103,7 @@
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Total P&amp;L" aria-controls="kpi-info-total-pnl" aria-describedby="kpi-info-total-pnl" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-total-pnl" role="tooltip" hidden>Your total profit or loss compared with the starting balance of your simulated portfolios.</span>
+              <span class="kpi-info-popover" id="kpi-info-total-pnl" role="tooltip" hidden data-live-rewrite>Your total profit or loss compared with the starting balance of your simulated portfolios.</span>
             </dt>
             <dd data-dashboard-value="totalPnl">—</dd>
           </div>
@@ -132,7 +133,7 @@
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Open Positions" aria-controls="kpi-info-open-positions" aria-describedby="kpi-info-open-positions" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-open-positions" role="tooltip" hidden>The number of positions currently open in your simulated portfolios.</span>
+              <span class="kpi-info-popover" id="kpi-info-open-positions" role="tooltip" hidden data-live-rewrite>The number of positions currently open in your simulated portfolios.</span>
             </dt>
             <dd data-dashboard-value="openPositions">—</dd>
           </div>
@@ -158,11 +159,11 @@
           </div>
           <div class="metric-card metric-card-mobile-only">
             <dt>
-              <span class="metric-label">Paper Trades</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" aria-controls="kpi-info-paper-trades-mobile" aria-describedby="kpi-info-paper-trades-mobile" aria-expanded="false">
+              <span class="metric-label" data-live-rewrite>Paper Trades</span>
+              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" data-aria-live="Explain Live Trades" aria-controls="kpi-info-paper-trades-mobile" aria-describedby="kpi-info-paper-trades-mobile" aria-expanded="false">
                 <span aria-hidden="true">ⓘ</span>
               </button>
-              <span class="kpi-info-popover" id="kpi-info-paper-trades-mobile" role="tooltip" hidden>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit. A BUY signal is not the same as an executed paper entry.</span>
+              <span class="kpi-info-popover" id="kpi-info-paper-trades-mobile" role="tooltip" hidden data-live-rewrite>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit. A BUY signal is not the same as an executed paper entry.</span>
             </dt>
             <dd data-dashboard-value="paperTrades">—</dd>
           </div>
@@ -176,17 +177,17 @@
                 <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Available Balance" aria-controls="kpi-info-available-balance" aria-describedby="kpi-info-available-balance" aria-expanded="false">
                   <span aria-hidden="true">ⓘ</span>
                 </button>
-                <span class="kpi-info-popover" id="kpi-info-available-balance" role="tooltip" hidden>Cash currently available in your simulated portfolios.</span>
+                <span class="kpi-info-popover" id="kpi-info-available-balance" role="tooltip" hidden data-live-rewrite>Cash currently available in your simulated portfolios.</span>
               </dt>
               <dd data-dashboard-value="availableBalance">—</dd>
             </div>
             <div class="metric-card">
               <dt>
-                <span class="metric-label">Paper Trades</span>
-                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" aria-controls="kpi-info-paper-trades" aria-describedby="kpi-info-paper-trades" aria-expanded="false">
+                <span class="metric-label" data-live-rewrite>Paper Trades</span>
+                <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Paper Trades" data-aria-live="Explain Live Trades" aria-controls="kpi-info-paper-trades" aria-describedby="kpi-info-paper-trades" aria-expanded="false">
                   <span aria-hidden="true">ⓘ</span>
                 </button>
-                <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit; recent trade lists still show each execution row. A BUY signal is not the same as an executed paper entry.</span>
+                <span class="kpi-info-popover" id="kpi-info-paper-trades" role="tooltip" hidden data-live-rewrite>Counts each BUY entry and one SELL exit per position. Multiple SELL execution rows for a position count as one exit; recent trade lists still show each execution row. A BUY signal is not the same as an executed paper entry.</span>
               </dt>
               <dd data-dashboard-value="paperTrades">—</dd>
             </div>
@@ -456,7 +457,7 @@
             </dd>
           </div>
           <div>
-            <dt>Paper-trading run</dt>
+            <dt data-live-rewrite>Paper-trading run</dt>
             <dd>
               <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
               <time data-dashboard-activity="paper-trading-run">—</time>
@@ -467,7 +468,7 @@
             <dd><time data-dashboard-activity="market-data">—</time></dd>
           </div>
           <div>
-            <dt>Last paper trade</dt>
+            <dt data-live-rewrite>Last paper trade</dt>
             <dd><time data-dashboard-activity="paper-trade">—</time></dd>
           </div>
           <div>
@@ -478,7 +479,7 @@
             </dd>
           </div>
         </dl>
-        <p class="activity-note">AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
+        <p class="activity-note" data-live-rewrite>AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
       </details>
 
       <details class="dashboard-panel dashboard-list-panel chart-panel" data-dashboard-chart-panel>
@@ -498,7 +499,7 @@
         <details class="dashboard-panel dashboard-list-panel" aria-labelledby="paper-strategies-heading">
           <summary class="panel-heading">
             <div>
-              <p class="eyebrow">Active paper strategies</p>
+              <p class="eyebrow" data-live-rewrite>Active paper strategies</p>
               <h2 id="paper-strategies-heading">Current strategies</h2>
             </div>
           </summary>
@@ -507,9 +508,9 @@
             <li class="strategy-item strategy-item-dip"><strong>Deep Dip 15m · 3.4.0-deep-dip</strong><span>Buys a single liquid coin whose 15-minute close is at least 18% below its price of 12 hours earlier, at most four at a time. When more than four coins trigger together it stands aside, because a market-wide crash is Crash Rebound's job. Positions close at a 6% profit (closed 15-minute candle), after 48 hours, or at a 15% hard stop. Replayed with the real engine: 13 trades and +€124 over the last year, 27 trades and +€146 over the year before.</span></li>
             <li class="strategy-item strategy-item-pullback"><strong>Trend Pullback 1h · 3.5.1-trend-pullback</strong><span>Buys a short dip in a coin that rose at least 8% over seven days and still trades above its 20-day average: the hourly RSI falls to 38 or lower. It only buys while Bitcoin trades above its 144-hour average, at most five positions at a time. Positions close on a 4% trailing stop on hourly closes, after six days, or at a 6% hard stop. Many trades end with a small loss; the profit comes from the coins that keep running. Replayed with the real engine: 63 trades and +€176 over the last year, 66 trades and +€133 over the year before.</span></li>
             <li class="strategy-item strategy-item-squeeze"><strong>Squeeze Breakout 1d · 3.6.0-squeeze-breakout</strong><span>Waits for Bitcoin to trade in a tight range (its last seven daily candles within 6%) and then close above its five-day high. In the first hour after that daily close it buys the five most-traded coins, at most five positions of 6% each, paid from their own €650 reserve, so the other strategies are not affected. Positions close after 10 days or at a 6% hard stop. It fires only a few times a year. Replayed with the real engine alongside the other three: positive in both test years, but the result leans on a few large breakouts, so it is kept small.</span></li>
-            <li class="strategy-item strategy-item-ai"><strong>AI Trader (LLM) · 4.0.0-ai-trader</strong><span>A language model reads a compact market overview every hour or so and proposes paper trades, each with its own target, stop and maximum holding time, and manages them by tightening stops or exiting. Its proposals are checked against the live market and then pass the same Risk Manager as every other strategy: about €150 positions (7.5%) from its own €1,550 budget, at most ten at a time. It is off until it is configured on the Raspberry Pi, makes no model call (and uses no tokens) while switched off in Settings, and stays inside daily call and token limits.</span></li>
+            <li class="strategy-item strategy-item-ai"><strong>AI Trader (LLM) · 4.0.0-ai-trader</strong><span data-live-rewrite>A language model reads a compact market overview every hour or so and proposes paper trades, each with its own target, stop and maximum holding time, and manages them by tightening stops or exiting. Its proposals are checked against the live market and then pass the same Risk Manager as every other strategy: about €150 positions (7.5%) from its own €1,550 budget, at most ten at a time. It is off until it is configured on the Raspberry Pi, makes no model call (and uses no tokens) while switched off in Settings, and stays inside daily call and token limits.</span></li>
           </ul>
-          <p class="dashboard-muted">Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions. Crash Rebound and Trend Pullback read closed 1-hour candles; Deep Dip reads closed 15-minute candles; Squeeze Breakout reads closed daily candles. The exit monitor checks their hard stops (10%, 15%, 6%, 6% and 8%) on 1-minute candles. Crash Rebound and Deep Dip wait for sharp drops; Trend Pullback trades in rising markets, about once a week, and stays quiet while Bitcoin falls.</p>
+          <p class="dashboard-muted" data-live-rewrite>Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions. Crash Rebound and Trend Pullback read closed 1-hour candles; Deep Dip reads closed 15-minute candles; Squeeze Breakout reads closed daily candles. The exit monitor checks their hard stops (10%, 15%, 6%, 6% and 8%) on 1-minute candles. Crash Rebound and Deep Dip wait for sharp drops; Trend Pullback trades in rising markets, about once a week, and stays quiet while Bitcoin falls.</p>
           <a class="dashboard-link" href="/analytics.html">View strategy results in Analytics</a>
         </details>
         <details class="dashboard-panel dashboard-list-panel">
@@ -527,13 +528,13 @@
             <a class="dashboard-link" href="/history.html">View history</a>
           </div>
           <ul class="dashboard-list" data-dashboard-list="trades" hidden></ul>
-          <p class="dashboard-empty" data-dashboard-empty="trades">No paper trades recorded.</p>
+          <p class="dashboard-empty" data-dashboard-empty="trades" data-live-rewrite>No paper trades recorded.</p>
         </details>
         <details class="dashboard-panel dashboard-list-panel">
           <summary class="panel-heading">
             <div>            <p class="eyebrow">Latest AI signal</p><h2>Current signals for open positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositionAiStatus">0</span>)</span></h2></div>
           </summary>
-          <p class="dashboard-muted">Latest stored signal for this market, not necessarily the signal that opened the position. Paper BUY/SELL execution is handled separately and remains subject to risk checks.</p>
+          <p class="dashboard-muted" data-live-rewrite>Latest stored signal for this market, not necessarily the signal that opened the position. Paper BUY/SELL execution is handled separately and remains subject to risk checks.</p>
           <ul class="dashboard-list" data-dashboard-list="position-ai-status" hidden></ul>
           <p class="dashboard-empty" data-dashboard-empty="position-ai-status">No open positions to monitor.</p>
         </details>
@@ -551,7 +552,7 @@
 
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p>No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
     </footer>
   </body>
 </html>

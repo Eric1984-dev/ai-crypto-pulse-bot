@@ -1094,3 +1094,5 @@ Requirements:
 - Any new API route must be justified before implementation.
 
 Function count must remain within platform limits.
+
+Operator decision (2026-12-19): live trading is prepared in code (Settings switch, live portfolio, Bitvavo client). It remains inactive until the operator applies migration 8.35, sets `ENABLE_LIVE_TRADING=true` and the Bitvavo keys on the Pi, and confirms with the typed phrase in the dashboard. The default stays `ENABLE_LIVE_TRADING=false`. See docs/LIVE_TRADING_RUNBOOK.md.

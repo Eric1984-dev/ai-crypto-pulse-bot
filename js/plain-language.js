@@ -51,7 +51,11 @@
     TIMEFRAME_ALIGNMENT_UNAVAILABLE: "Trend data was incomplete, so the trade was skipped.",
     NO_OPEN_POSITION: "There was no open position to close.",
     DUPLICATE_TRADE: "This trade had already been recorded.",
-    TRADE_EXECUTED: "The paper trade was carried out.",
+    TRADE_EXECUTED: "The trade was carried out.",
+    LIVE_ORDER_FAILED: "The live order could not be completed on Bitvavo, so nothing was bought or sold.",
+    LIVE_ORDER_TOO_SMALL: "The order was below Bitvavo's minimum order size, so it was skipped.",
+    LIVE_MARKET_NOT_TRADABLE: "Bitvavo is not accepting market orders for this coin right now.",
+    UNRESOLVED_LIVE_ORDERS: "A live order still has to be checked by hand, so no new live buys are made.",
     AI_DECISION: "Closed because the strategy signalled an exit.",
     ATR_TRAILING_EXIT: "Profit secured by the trailing stop.",
     MAX_POSITION_LOSS_EXIT: "Position closed by the protective stop-loss.",
@@ -235,7 +239,7 @@
     "snapshot-refresh": "while refreshing current market prices",
     "execution-snapshot-refresh": "while refreshing prices just before trading",
     "ai-analysis": "while the strategy was analysing the markets",
-    "paper-trading": "while processing paper trades",
+    "paper-trading": "while processing trades",
     "position-exits": "while checking open positions",
     "position-exit-monitor": "while checking open positions",
     retention: "while cleaning up old data"
@@ -247,7 +251,9 @@
     "Runtime position exit monitor failed.":
       "The one-minute check of open positions failed.",
     "Paper portfolio emergency drawdown threshold reached.":
-      "The portfolio loss limit was reached, so trading was stopped for safety."
+      "The portfolio loss limit was reached, so trading was stopped for safety.",
+    "Live portfolio emergency drawdown threshold reached.":
+      "The live portfolio loss limit was reached, so trading was stopped for safety."
   });
 
   function describeAgentErrorCause(code) {

@@ -2312,7 +2312,8 @@
     } else if (monitor && monitor.status === "SKIPPED") {
       const reasons = {
         NO_OPEN_POSITIONS: "No open positions at this check",
-        SYSTEM_PORTFOLIO_NOT_PROVISIONED: "Paper portfolio is not ready",
+        SYSTEM_PORTFOLIO_NOT_PROVISIONED: "Portfolio is not ready",
+        LIVE_TRADING_UNAVAILABLE: "Live trading is not active on the Raspberry Pi",
         CURRENT_MARK_UNAVAILABLE: "Could not check: current price unavailable"
       };
       monitorLabel = Object.hasOwn(reasons, monitor.reason)
@@ -2459,7 +2460,7 @@
       details.push(
         `Execution: ${formatters.formatPrice(trade.price)}`,
         `Date: ${formatters.formatTimestamp(trade.created_at)}`,
-        "Status: Executed · Paper Trade"
+        `Status: Executed · ${globalThis.CryptoPulseTradingMode ? globalThis.CryptoPulseTradingMode.tradeKind() : "Trade"}`
       );
     }
     return details.join("\n");

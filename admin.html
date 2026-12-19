@@ -18,6 +18,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
   </head>
   <body data-auth-page="protected">
     <header class="site-header">
@@ -52,11 +53,11 @@
             <h1 id="admin-actions-heading">Administrator actions are unavailable</h1>
           </div>
         </div>
-        <p class="card-description">Dashboard access is read-only. AI and paper-trading execution are managed by the Raspberry Pi runtime.</p>
+        <p class="card-description" data-live-rewrite>Dashboard access is read-only. AI and paper-trading execution are managed by the Raspberry Pi runtime.</p>
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p>No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
     </footer>
   </body>
 </html>

@@ -28,6 +28,7 @@ const STRATEGY_HASH_PATTERN = /^[0-9a-f]{64}$/;
 const DECISIONS = new Set(["BUY", "SELL", "HOLD", "WAIT"]);
 const STRATEGY_VERSIONS = new Set(ALL_PAPER_STRATEGIES.map(({ version }) => version));
 const SYSTEM_PROFILE_ID = "00000000-0000-4000-8000-000000000100";
+const LIVE_PROFILE_ID = "00000000-0000-4000-8000-000000000101";
 
 const MARKET_SNAPSHOTS_SQL = `
   SELECT market_data.symbol,
@@ -112,9 +113,12 @@ export class AiAnalysisRepositoryError extends Error {
 }
 
 export class AiAnalysisRepository {
-  constructor(pool, { logger = console } = {}) {
+  // readTradingMode: () => "PAPER" | "LIVE". The strategies must see the open positions of the
+  // portfolio that is actually trading, or they would re-enter markets already held live.
+  constructor(pool, { logger = console, readTradingMode = async () => "PAPER" } = {}) {
     this.pool = pool;
     this.logger = logger;
+    this.readTradingMode = readTradingMode;
   }
 
   async startAnalysisRun({
@@ -256,7 +260,7 @@ export class AiAnalysisRepository {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PAPER_STRATEGY_POSITIONS_SQL,
-      [SYSTEM_PROFILE_ID],
+      [(await this.readTradingMode()) === "LIVE" ? LIVE_PROFILE_ID : SYSTEM_PROFILE_ID],
       { logger: this.logger, operationName: "ai_analysis_strategy_context" }
     );
     const portfolioIds = new Set(portfolioResult.rows.map(({ portfolio_id }) => portfolio_id));

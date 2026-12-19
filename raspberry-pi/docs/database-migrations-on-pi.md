@@ -1414,3 +1414,7 @@ sudo systemctl start cryptopulse-runtime.service
 ```
 
 If the migration is skipped the bot keeps running with every strategy enabled, but a switch cannot be saved (the Settings page reports an error).
+
+## Phase 8.35 live trading preparation
+
+Creates the trading-mode table, the live order log and the live profile/portfolio. Same procedure as 8.31 (stop the runtime, `set_config('cryptopulse.paper_database_user', ...)`, then `\i migrations/phase-8.35-live-trading-preparation.sql`, expect `COMMIT`). Verify with `has_table_privilege` on `AI_Crypto_Bot_Trading_Mode` (SELECT, INSERT) and `AI_Crypto_Bot_Live_Orders` (SELECT, INSERT, UPDATE) for the paper role, then start the runtime. Without it the app stays in PAPER and the Settings card reports live as unavailable. Not yet applied.

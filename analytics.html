@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Review paper-trading performance, AI decision outcomes, and portfolio growth.">
+    <meta name="description" content="Review trading performance, AI decision outcomes, and portfolio growth.">
     <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -20,6 +20,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/formatters.js" defer></script>
     <script src="/js/analytics.js" defer></script>
     <script src="/js/benchmark.js" defer></script>
@@ -53,7 +54,7 @@
         <div>
           <p class="eyebrow">Performance</p>
           <h1>Analytics</h1>
-          <p class="dashboard-muted">Realized paper-trading results, portfolio growth, and strategy outcomes.</p>
+          <p class="dashboard-muted" data-live-rewrite>Realized paper-trading results, portfolio growth, and strategy outcomes.</p>
         </div>
         <div class="analytics-toolbar">
           <label class="analytics-range">
@@ -207,13 +208,13 @@
           <summary class="panel-heading"><div><p class="eyebrow">Signal to trade</p><h2>Strategy funnel</h2></div></summary>
           <div class="history-table-wrap">
             <table class="history-table analytics-table">
-              <caption class="visually-hidden">Strategy BUY decisions, paper execution attempts, position and market constraints, and outcomes</caption>
+              <caption class="visually-hidden" data-live-rewrite>Strategy BUY decisions, paper execution attempts, position and market constraints, and outcomes</caption>
               <thead><tr><th scope="col">Strategy</th><th scope="col">BUY signals</th><th scope="col">Evaluated</th><th scope="col">Executed</th><th scope="col">Position limit</th><th scope="col">Market occupied</th><th scope="col">Other skips</th><th scope="col">Duplicates</th><th scope="col">Open now</th><th scope="col">Closed</th></tr></thead>
               <tbody data-analytics-strategy-funnel></tbody>
             </table>
           </div>
           <p class="dashboard-empty" data-analytics-strategy-funnel-empty hidden>No strategy funnel data is available for this period.</p>
-          <p class="dashboard-muted">A BUY signal is not the same as an executed paper entry: risk checks, position limits, and cooldowns can block it.</p>
+          <p class="dashboard-muted" data-live-rewrite>A BUY signal is not the same as an executed paper entry: risk checks, position limits, and cooldowns can block it.</p>
         </details>
       </section>
 
@@ -287,7 +288,7 @@
     </main>
     <footer class="site-footer">
       <div class="footer-inner">
-        <span>CryptoPulse · Paper Trading</span>
+        <span data-live-rewrite>CryptoPulse · Paper Trading</span>
         <span>© <span data-current-year></span> CryptoPulse</span>
       </div>
     </footer>

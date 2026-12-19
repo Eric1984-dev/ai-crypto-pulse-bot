@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live trading preparation (nothing activated, nothing committed or deployed): the app can now switch between PAPER and LIVE (real money on Bitvavo) from a card on the Settings page. PAPER stays the default; LIVE needs `ENABLE_LIVE_TRADING=true` plus Bitvavo keys in the Pi `.env`, the typed phrase `START LIVE TRADING` and a risk acknowledgement. Live has its own portfolio and profile, a Bitvavo balance take-over / reset, caps (`LIVE_MAX_CAPITAL_EUR` 250, `LIVE_MAX_ORDER_EUR` 50), an order log that blocks new buys while an order is unresolved, and a red banner, badge, frame and `LIVE ·` title on every page. Migration `raspberry-pi/migrations/phase-8.35-live-trading-preparation.sql` is written but NOT applied. New route `GET/PUT /api/v1/trading-mode` (also allow-listed in the Vercel proxy; no new function). See `docs/LIVE_TRADING_RUNBOOK.md` and `docs/reports/LIVE_TRADING_PREPARATION_2026-12-19.md`. `ETH-Grid-Bot/` is git-ignored.
+
 - Dashboard: the database size is shown again in the Raspberry Pi bar at the top ("Database: 2.3 GB"), under the boot and service start times. It uses the same `databaseSize` health value as the Infrastructure block. Display only.
 
 - Dashboard: the Win Rate is rounded to one decimal (for example 57.1%). On mobile (under 768 px) the Paper Trades count is also shown as a card next to Realized P&L; on wider screens it stays in the collapsed detailed P&L section. Display only.

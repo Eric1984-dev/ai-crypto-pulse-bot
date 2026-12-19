@@ -16,7 +16,7 @@ The operator reports that the Pi runtime, tunnel, dashboard, and authentication 
 
 The `raspberry-pi/` package owns backend execution and database access. Follow its deployment and operations documentation for the systemd service, PostgreSQL connection, restricted credentials, and runtime environment. Keep the API loopback-bound behind the named Cloudflare Tunnel. Do not expose PostgreSQL or configure a separate scheduler.
 
-The Pi runtime must remain in paper mode with `ENABLE_LIVE_TRADING=false`. The dashboard login username and bcrypt password hash are configured only in the Pi runtime environment. Never store plaintext passwords, database credentials, or Cloudflare tunnel credentials in this repository.
+The Pi runtime stays in paper mode with `ENABLE_LIVE_TRADING=false` by default. Live trading preparation (2026-12-19) adds an optional one-time setup: apply migration 8.35, set `ENABLE_LIVE_TRADING=true`, `BITVAVO_API_KEY`, `BITVAVO_API_SECRET`, `BITVAVO_OPERATOR_ID`, optionally `LIVE_MAX_CAPITAL_EUR` / `LIVE_MAX_ORDER_EUR` and a separate `PAPER_DATABASE_USER` in the Pi `.env` only (never in the dashboard or Vercel), restart the runtime, then switch from Settings. Even then the mode stays PAPER until the operator confirms in the dashboard. Steps: [LIVE_TRADING_RUNBOOK.md](LIVE_TRADING_RUNBOOK.md). The dashboard login username and bcrypt password hash are configured only in the Pi runtime environment. Never store plaintext passwords, database credentials, or Cloudflare tunnel credentials in this repository.
 
 ## Vercel dashboard
 

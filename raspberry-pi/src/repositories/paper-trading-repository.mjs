@@ -1,6 +1,10 @@
 import { withWriteTransaction } from "../database/write-transaction.mjs";
 import { queryReadOnly } from "./postgres-read.mjs";
 import {
+  LIVE_PROFILE_ID,
+  profileIdForMode
+} from "../services/trading-mode.mjs";
+import {
   ALL_PAPER_STRATEGIES,
   PAPER_STRATEGIES
 } from "../services/paper-strategy-engine.mjs";
@@ -43,7 +47,11 @@ const PAPER_EXECUTION_REASONS = new Set([
   "INSUFFICIENT_FUNDS",
   "ZERO_POSITION_SIZE",
   "NO_OPEN_POSITION",
-  "STRATEGY_DISABLED"
+  "STRATEGY_DISABLED",
+  "LIVE_ORDER_FAILED",
+  "LIVE_ORDER_TOO_SMALL",
+  "LIVE_MARKET_NOT_TRADABLE",
+  "UNRESOLVED_LIVE_ORDERS"
 ]);
 const LATEST_STRATEGY_SWITCHES_SQL = `
   SELECT DISTINCT ON (strategy_key)
@@ -119,6 +127,68 @@ const INSERT_AI_TRADER_SIGNAL_SQL = `
 `;
 const SHADOW_EXIT_EVALUATION_SQL = `
   SELECT public."AI_Crypto_Bot_Evaluate_Shadow_Exit_Scenarios"() AS evaluation
+`;
+
+const LATEST_TRADING_MODE_SQL = `
+  SELECT mode, capital_eur, reason, changed_by, created_at
+  FROM public."AI_Crypto_Bot_Trading_Mode"
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1
+`;
+const INSERT_TRADING_MODE_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Trading_Mode" (mode, capital_eur, reason, changed_by)
+  VALUES ($1, $2::numeric, $3, $4)
+`;
+const UNRESOLVED_LIVE_ORDERS_SQL = `
+  SELECT pg_catalog.count(*)::integer AS unresolved
+  FROM public."AI_Crypto_Bot_Live_Orders"
+  WHERE resolved_at IS NULL
+    AND status NOT IN ('BOOKED', 'REJECTED', 'NOT_PLACED')
+`;
+const LIVE_SUMMARY_SQL = `
+  SELECT portfolio.id,
+         portfolio.starting_balance,
+         portfolio.available_balance,
+         portfolio.portfolio_value,
+         (SELECT pg_catalog.count(*)::integer FROM public."AI_Crypto_Bot_Positions" AS position
+           WHERE position.portfolio_id = portfolio.id AND position.status = 'OPEN') AS open_positions,
+         (SELECT pg_catalog.count(*)::integer FROM public."AI_Crypto_Bot_Trades" AS trade
+           WHERE trade.portfolio_id = portfolio.id) AS trades
+  FROM public."AI_Crypto_Bot_Portfolios" AS portfolio
+  WHERE portfolio.user_id = $1::uuid
+  LIMIT 1
+`;
+const FUND_LIVE_PORTFOLIO_SQL = `
+  UPDATE public."AI_Crypto_Bot_Portfolios"
+  SET starting_balance = $2::numeric,
+      available_balance = $2::numeric,
+      portfolio_value = $2::numeric
+  WHERE id = $1::uuid
+  RETURNING id
+`;
+const INSERT_LIVE_ORDER_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Live_Orders"
+    (client_order_id, portfolio_id, symbol, side, status, requested_quote_eur, requested_amount)
+  VALUES ($1::uuid, $2::uuid, $3, $4, 'SUBMITTING', $5::numeric, $6::numeric)
+  ON CONFLICT (client_order_id) DO NOTHING
+`;
+const UPDATE_LIVE_ORDER_SQL = `
+  UPDATE public."AI_Crypto_Bot_Live_Orders"
+  SET status = $2,
+      exchange_order_id = COALESCE($3::uuid, exchange_order_id),
+      filled_amount = COALESCE($4::numeric, filled_amount),
+      filled_quote_eur = COALESCE($5::numeric, filled_quote_eur),
+      fee_eur = COALESCE($6::numeric, fee_eur),
+      error_code = COALESCE($7, error_code),
+      resolved_at = CASE WHEN $8::boolean THEN pg_catalog.now() ELSE NULL END,
+      updated_at = pg_catalog.now()
+  WHERE client_order_id = $1::uuid
+`;
+const BOOK_LIVE_ORDER_SQL = `
+  UPDATE public."AI_Crypto_Bot_Live_Orders"
+  SET status = 'BOOKED', trade_id = $2::uuid, resolved_at = pg_catalog.now(),
+      updated_at = pg_catalog.now()
+  WHERE client_order_id = $1::uuid
 `;
 
 const SYSTEM_PROFILE_SQL = `
@@ -646,13 +716,15 @@ export class PaperTradingRepository {
     return result.rows[0] ? validateStatusRow(result.rows[0]) : null;
   }
 
-  async getSystemPortfolio(client) {
-    const profileResult = await client.query(SYSTEM_PROFILE_SQL, [SYSTEM_PROFILE_ID]);
+  // The portfolio of the active trading mode: the paper system profile, or the separate live profile.
+  async getSystemPortfolio(client, mode = "PAPER") {
+    const profileId = profileIdForMode(mode);
+    const profileResult = await client.query(SYSTEM_PROFILE_SQL, [profileId]);
     if (profileResult.rows.length === 0) {
       return Object.freeze({ status: "PROFILE_MISSING" });
     }
 
-    const portfolioResult = await client.query(SYSTEM_PORTFOLIO_SQL, [SYSTEM_PROFILE_ID]);
+    const portfolioResult = await client.query(SYSTEM_PORTFOLIO_SQL, [profileId]);
     if (portfolioResult.rows.length === 0) {
       return Object.freeze({ status: "PORTFOLIO_MISSING" });
     }
@@ -664,7 +736,7 @@ export class PaperTradingRepository {
     }
 
     const portfolio = portfolioResult.rows[0];
-    if (portfolio.user_id !== SYSTEM_PROFILE_ID) {
+    if (portfolio.user_id !== profileId) {
       throw new PaperTradingRepositoryError(
         "The paper portfolio does not belong to the system profile.",
         "PAPER_TRADING_SYSTEM_PORTFOLIO_INVALID"
@@ -1342,6 +1414,169 @@ export class PaperTradingRepository {
       state.availableBalance,
       state.openPositions
     ]);
+  }
+
+  // The newest trading-mode row. A database without the table (migration not applied) behaves as
+  // PAPER: live trading can only ever start from an explicit row. Other errors propagate so the
+  // caller fails closed.
+  async readTradingMode() {
+    try {
+      const result = await queryReadOnly(this.pool, LATEST_TRADING_MODE_SQL, [], {
+        logger: this.logger,
+        operationName: "paper_trading_mode"
+      });
+      return result.rows[0] ?? null;
+    } catch (error) {
+      if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async countUnresolvedLiveOrders(client = null) {
+    try {
+      const result = client
+        ? await client.query(UNRESOLVED_LIVE_ORDERS_SQL)
+        : await queryReadOnly(this.pool, UNRESOLVED_LIVE_ORDERS_SQL, [], {
+          logger: this.logger,
+          operationName: "paper_unresolved_live_orders"
+        });
+      return Number(result.rows[0]?.unresolved) || 0;
+    } catch (error) {
+      if (!client && (error?.code === "42P01" || error?.cause?.code === "42P01")) {
+        return 0;
+      }
+      throw error;
+    }
+  }
+
+  // Symbols with a real order that is not reconciled with the database.
+  async listUnresolvedLiveOrderSymbols(client) {
+    const result = await client.query(`
+      SELECT DISTINCT symbol
+      FROM public."AI_Crypto_Bot_Live_Orders"
+      WHERE resolved_at IS NULL
+        AND status NOT IN ('BOOKED', 'REJECTED', 'NOT_PLACED')
+      LIMIT 100
+    `);
+    return result.rows.map(({ symbol }) => symbol);
+  }
+
+  async readLiveSummary() {
+    try {
+      const result = await queryReadOnly(this.pool, LIVE_SUMMARY_SQL, [LIVE_PROFILE_ID], {
+        logger: this.logger,
+        operationName: "paper_live_summary"
+      });
+      const row = result.rows[0];
+      if (!row) {
+        return null;
+      }
+      return Object.freeze({
+        portfolioId: row.id,
+        startingBalance: Number(row.starting_balance),
+        availableBalance: Number(row.available_balance),
+        portfolioValue: Number(row.portfolio_value),
+        openPositions: Number(row.open_positions) || 0,
+        trades: Number(row.trades) || 0
+      });
+    } catch (error) {
+      if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  // Switches the trading mode in one transaction under the paper-trading run lock, so no cycle can
+  // trade while the portfolio is funded or the mode changes. capitalEur is the starting capital for
+  // LIVE, already verified by the service against the exchange.
+  async switchTradingMode({
+    mode, capitalEur = null, resetLivePortfolio = false, acknowledgeOpenPositions = false,
+    reason = null, changedBy
+  }) {
+    return this.withTransaction(async (client) => {
+      if (!await this.tryAcquireRunLock(client)) {
+        throw new PaperTradingRepositoryError(
+          "A trading cycle is running. Try again in a moment.",
+          "TRADING_MODE_BUSY"
+        );
+      }
+      const summaryResult = await client.query(
+        `${LIVE_SUMMARY_SQL.trimEnd()} FOR UPDATE OF portfolio`,
+        [LIVE_PROFILE_ID]
+      );
+      const live = summaryResult.rows[0];
+      if (!live) {
+        throw new PaperTradingRepositoryError(
+          "The live portfolio is not provisioned. Apply the Phase 8.35 migration.",
+          "LIVE_PORTFOLIO_NOT_PROVISIONED"
+        );
+      }
+      const openLive = Number(live.open_positions) || 0;
+      if (mode === "PAPER") {
+        if (openLive > 0 && !acknowledgeOpenPositions) {
+          throw new PaperTradingRepositoryError("Live positions are still open.", "LIVE_POSITIONS_OPEN");
+        }
+        await client.query(INSERT_TRADING_MODE_SQL, ["PAPER", null, reason, changedBy]);
+        return Object.freeze({ mode: "PAPER", funded: false });
+      }
+      if (await this.countUnresolvedLiveOrders(client) > 0) {
+        throw new PaperTradingRepositoryError("Unreconciled live orders exist.", "UNRESOLVED_LIVE_ORDERS");
+      }
+      const unfunded = Number(live.starting_balance) === 0;
+      let funded = false;
+      if (unfunded || resetLivePortfolio) {
+        if (openLive > 0) {
+          throw new PaperTradingRepositoryError(
+            "Close the open live positions before resetting the live portfolio.",
+            "LIVE_POSITIONS_OPEN"
+          );
+        }
+        if (!Number.isFinite(capitalEur) || capitalEur <= 0) {
+          throw new PaperTradingRepositoryError("A live capital amount is required.", "LIVE_CAPITAL_REQUIRED");
+        }
+        const updated = await client.query(FUND_LIVE_PORTFOLIO_SQL, [live.id, capitalEur.toFixed(2)]);
+        if (updated.rowCount !== 1) {
+          throw new PaperTradingRepositoryError("The live portfolio could not be funded.", "LIVE_FUNDING_FAILED");
+        }
+        await client.query(INSERT_SNAPSHOT_SQL, [live.id, capitalEur.toFixed(2), capitalEur.toFixed(2), 0]);
+        funded = true;
+      }
+      await client.query(INSERT_TRADING_MODE_SQL, [
+        "LIVE", funded ? capitalEur.toFixed(2) : null, reason, changedBy
+      ]);
+      return Object.freeze({ mode: "LIVE", funded });
+    });
+  }
+
+  // Order log. begin/update run in their own short transactions (outside the trade transaction) so
+  // the record of a real order survives a rollback of the booking.
+  async beginLiveOrder({ portfolioId, clientOrderId, symbol, side, requestedQuoteEur, requestedAmount }) {
+    await this.withTransaction((client) => client.query(INSERT_LIVE_ORDER_SQL, [
+      clientOrderId, portfolioId, symbol, side,
+      requestedQuoteEur === null ? null : Number(requestedQuoteEur).toFixed(2),
+      requestedAmount === null ? null : Number(requestedAmount).toFixed(12)
+    ]));
+  }
+
+  async updateLiveOrder(clientOrderId, {
+    status, exchangeOrderId = null, filledAmount = null, filledQuote = null, feeEur = null,
+    errorCode = null, resolved = false
+  }) {
+    await this.withTransaction((client) => client.query(UPDATE_LIVE_ORDER_SQL, [
+      clientOrderId, status, exchangeOrderId,
+      filledAmount === null ? null : Number(filledAmount).toFixed(12),
+      filledQuote === null ? null : Number(filledQuote).toFixed(12),
+      feeEur === null ? null : Number(feeEur).toFixed(12),
+      errorCode, resolved === true
+    ]));
+  }
+
+  // Inside the trade transaction: commits together with the trade, or not at all.
+  async markLiveOrderBooked(client, clientOrderId, tradeId) {
+    await client.query(BOOK_LIVE_ORDER_SQL, [clientOrderId, tradeId]);
   }
 
   // The newest switch row per strategy. A database without the switch table (migration

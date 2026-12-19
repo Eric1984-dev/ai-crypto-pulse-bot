@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { isLiveCredentialFormatValid } from "../services/bitvavo-private-client.mjs";
+import {
+  LIVE_ABSOLUTE_MAX_CAPITAL_EUR,
+  LIVE_DEFAULT_MAX_CAPITAL_EUR,
+  LIVE_DEFAULT_MAX_ORDER_EUR,
+  LIVE_MIN_CAPITAL_EUR
+} from "../services/trading-mode.mjs";
 
 const DEFAULTS = Object.freeze({
   databasePort: 5432,
@@ -34,6 +41,41 @@ function readInteger(env, name, fallback, { min, max }) {
     throw new Error(`Invalid runtime setting: ${name}`);
   }
   return value;
+}
+
+function readEuroAmount(env, name, fallback, { min, max }) {
+  const raw = env[name];
+  const value = raw === undefined || raw === "" ? fallback : Number(raw);
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`Invalid runtime setting: ${name}`);
+  }
+  return value;
+}
+
+// Live trading settings. Credentials are read only when ENABLE_LIVE_TRADING=true; otherwise they are
+// ignored, so a stray key in the .env can never enable the exchange client.
+function readLiveTradingConfig(env, enabled) {
+  const apiKey = enabled ? (env.BITVAVO_API_KEY?.trim() || "") : "";
+  const apiSecret = enabled ? (env.BITVAVO_API_SECRET || "").trim() : "";
+  if (enabled && !isLiveCredentialFormatValid(apiKey, apiSecret)) {
+    throw new Error(
+      "ENABLE_LIVE_TRADING=true requires valid BITVAVO_API_KEY and BITVAVO_API_SECRET."
+    );
+  }
+  return Object.freeze({
+    enabled,
+    apiKey,
+    apiSecret,
+    operatorId: readInteger(env, "BITVAVO_OPERATOR_ID", 1, { min: 1, max: 2147483647 }),
+    maxCapitalEur: readEuroAmount(
+      env, "LIVE_MAX_CAPITAL_EUR", LIVE_DEFAULT_MAX_CAPITAL_EUR,
+      { min: LIVE_MIN_CAPITAL_EUR, max: LIVE_ABSOLUTE_MAX_CAPITAL_EUR }
+    ),
+    maxOrderEur: readEuroAmount(
+      env, "LIVE_MAX_ORDER_EUR", LIVE_DEFAULT_MAX_ORDER_EUR,
+      { min: 5, max: LIVE_ABSOLUTE_MAX_CAPITAL_EUR }
+    )
+  });
 }
 
 function isLoopbackHost(host) {
@@ -192,8 +234,11 @@ export function readRuntimeConfig(env = process.env, {
   if (!/^\$2[aby]\$(1[0-4])\$[./A-Za-z0-9]{53}$/.test(dashboardPasswordHash)) {
     throw new Error("DASHBOARD_PASSWORD_HASH must be a valid bcrypt hash with cost 10 through 14.");
   }
-  if (liveTradingEnabled) {
-    throw new Error("Runtime startup requires ENABLE_LIVE_TRADING=false.");
+  // ENABLE_LIVE_TRADING=true only makes live trading AVAILABLE (and requires valid credentials). The
+  // runtime keeps trading on paper until the operator switches the mode on the Settings page.
+  const liveTrading = readLiveTradingConfig(env, liveTradingEnabled);
+  if (liveTradingEnabled && !paperDatabaseUser) {
+    throw new Error("ENABLE_LIVE_TRADING=true requires the separate paper-trading database role.");
   }
   if (!databaseSslEnabled && !isLoopbackHost(databaseHost)) {
     throw new Error("DATABASE_SSL=false is permitted only for a loopback database host.");
@@ -309,7 +354,8 @@ export function readRuntimeConfig(env = process.env, {
       databaseUser: paperDatabaseUser,
       databasePassword: paperDatabasePassword
     }),
-    liveTradingEnabled
+    liveTradingEnabled,
+    liveTrading
   });
 }
 

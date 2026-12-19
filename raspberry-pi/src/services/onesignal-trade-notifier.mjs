@@ -38,18 +38,23 @@ export function createOneSignalTradeNotifier(config, {
   return async function notifyExecutedTrade(trade) {
     validateTrade(trade);
     const sellPnl = trade.side === "SELL" ? formatSellPnl(trade.realizedPnl) : null;
+    // Real-money trades are unmistakable in the notification itself.
+    const isLive = trade.mode === "LIVE";
     await send({
       headings: {
-        en: sellPnl ? `SELL ${sellPnl.outcome}` : "AI-Crypto-Pulse-Bot"
+        en: sellPnl
+          ? `${isLive ? "LIVE " : ""}SELL ${sellPnl.outcome}`
+          : isLive ? "LIVE · AI-Crypto-Pulse-Bot" : "AI-Crypto-Pulse-Bot"
       },
       contents: {
         en: sellPnl
-          ? `${trade.symbol}: ${sellPnl.amount} realized P&L.`
-          : `A new Buy trade was executed: ${trade.symbol} at ${trade.executionPrice} EUR.`
+          ? `${isLive ? "REAL MONEY · " : ""}${trade.symbol}: ${sellPnl.amount} realized P&L.`
+          : `${isLive ? "REAL MONEY · " : ""}A new Buy trade was executed: ${trade.symbol} at ${trade.executionPrice} EUR.`
       },
       data: {
         tradeId: trade.tradeId,
         side: trade.side,
+        mode: isLive ? "LIVE" : "PAPER",
         symbol: trade.symbol,
         executionPrice: trade.executionPrice,
         quantity: trade.quantity,

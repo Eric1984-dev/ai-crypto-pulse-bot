@@ -92,6 +92,10 @@
     );
   }
 
+  function tradeKind() {
+    return globalThis.CryptoPulseTradingMode ? globalThis.CryptoPulseTradingMode.tradeKind() : "Trade";
+  }
+
   function renderTradeHistory(data, documentRef) {
     const stats = data.stats;
     setText(documentRef, "winningTrades", formatCount(stats.winningTrades));
@@ -175,7 +179,7 @@
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
                 ? ["Exit Rule: one-time 50% partial sale at +1.0% estimated net profit"]
                 : trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
-                  ? ["Exit Rule: mean-reversion hard stop at -0.6% from simulated fill"]
+                  ? ["Exit Rule: mean-reversion hard stop at -0.6% from the fill"]
                   : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
                     ? ["Exit Rule: mean-reversion trail armed at +0.7%, 0.25% under peak"]
                     : trade.execution_reason === "INVENTORY_SCALPER_TARGET_EXIT"
@@ -212,17 +216,17 @@
         ? "OPEN"
         : trade.side === "SELL"
           ? trade.execution_reason === "ATR_TRAILING_EXIT"
-            ? "CLOSED · ATR Trailing Exit · Paper Trade"
+            ? `CLOSED · ATR Trailing Exit · ${tradeKind()}`
             : trade.execution_reason === "MAX_POSITION_LOSS_EXIT"
-              ? "CLOSED · 5% Net-Loss Stop · Paper Trade"
+              ? `CLOSED · 5% Net-Loss Stop · ${tradeKind()}`
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
-                ? "PARTIAL · +1.0% Net Profit Take · Paper Trade"
+                ? `PARTIAL · +1.0% Net Profit Take · ${tradeKind()}`
                 : trade.execution_reason === "MEANREV_STOP_LOSS_EXIT"
-                  ? "CLOSED · Mean-Reversion -0.6% Stop · Paper Trade"
+                  ? `CLOSED · Mean-Reversion -0.6% Stop · ${tradeKind()}`
                   : trade.execution_reason === "MEANREV_TRAILING_TP_EXIT"
-                    ? "CLOSED · Mean-Reversion Trailing Take Profit · Paper Trade"
-                    : "CLOSED · Paper Trade"
-          : "Executed · Paper Trade"
+                    ? `CLOSED · Mean-Reversion Trailing Take Profit · ${tradeKind()}`
+                    : `CLOSED · ${tradeKind()}`
+          : `Executed · ${tradeKind()}`
     ];
     for (const [index, value] of values.entries()) {
       const cell = documentRef.createElement("td");

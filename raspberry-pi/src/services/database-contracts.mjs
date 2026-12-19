@@ -429,7 +429,9 @@ export const PAPER_TRADING_OPTIONAL_INSERT_TABLES = Object.freeze([
   "AI_Crypto_Bot_Strategy_Switches",
   "AI_Crypto_Bot_AI_Trader_Runs",
   "AI_Crypto_Bot_AI_Trader_Signals",
-  "AI_Crypto_Bot_AI_Trader_Settings"
+  "AI_Crypto_Bot_AI_Trader_Settings",
+  "AI_Crypto_Bot_Trading_Mode",
+  "AI_Crypto_Bot_Live_Orders"
 ]);
 
 export const PAPER_TRADING_UPDATE_TABLES = Object.freeze([

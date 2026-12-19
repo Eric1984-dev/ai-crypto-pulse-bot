@@ -12,6 +12,13 @@ import {
   StrategySwitchValidationError,
   validateStrategySwitchRequest
 } from "../services/strategy-switches.mjs";
+import {
+  TradingModeError
+} from "../services/trading-mode-service.mjs";
+import {
+  TradingModeValidationError,
+  validateTradingModeRequest
+} from "../services/trading-mode.mjs";
 import { buildMarketScannerSummary } from "../../../lib/market-scanner.mjs";
 import { createAnalyticsInsights } from "../services/analytics-insights.mjs";
 import {
@@ -53,7 +60,8 @@ export const DATA_PATHS = Object.freeze({
   marketSummary: "/api/v1/market-summary",
   monitoring: "/api/v1/monitoring",
   strategySwitches: "/api/v1/strategy-switches",
-  aiTraderSettings: "/api/v1/ai-trader-settings"
+  aiTraderSettings: "/api/v1/ai-trader-settings",
+  tradingMode: "/api/v1/trading-mode"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -415,6 +423,66 @@ export function registerDataRoutes(router, repositories, {
     sendJson(context, 200, {
       data: { strategies: await readStrategySwitchView(repositories, logger, context.requestId) }
     });
+  });
+
+  // Trading mode (PAPER or LIVE). Reads need dashboard access. A change needs a signed-in operator
+  // and a valid CSRF token, and LIVE additionally a typed confirmation phrase and acknowledgement.
+  router.register("GET", DATA_PATHS.tradingMode, async (context) => {
+    validateQuery(context.request);
+    requireDashboardReadAccess(context);
+    if (typeof repositories.tradingMode?.status !== "function") {
+      sendJson(context, 200, { data: { tradingMode: null } });
+      return;
+    }
+    try {
+      sendJson(context, 200, { data: { tradingMode: await repositories.tradingMode.status() } });
+    } catch (error) {
+      logger?.error?.(JSON.stringify({
+        event: "trading_mode_status_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "TRADING_MODE_UNAVAILABLE", "The trading mode is temporarily unavailable.");
+    }
+  });
+
+  router.register("PUT", DATA_PATHS.tradingMode, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.tradingMode?.switchMode !== "function") {
+      throw new ApiError(503, "TRADING_MODE_UNAVAILABLE", "Trading mode switching is not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    let change;
+    try {
+      change = validateTradingModeRequest(body, {
+        maxCapitalEur: (await repositories.tradingMode.status()).limits.maxCapitalEur
+      });
+    } catch (error) {
+      if (error instanceof TradingModeValidationError) {
+        throw new ApiError(400, error.code, error.message);
+      }
+      throw error;
+    }
+    try {
+      const tradingMode = await repositories.tradingMode.switchMode(
+        change, String(context.auth.principal.subject).slice(0, 100));
+      sendJson(context, 200, { data: { tradingMode } });
+    } catch (error) {
+      if (error instanceof TradingModeError) {
+        throw new ApiError(error.httpStatus, error.code, error.message);
+      }
+      logger?.error?.(JSON.stringify({
+        event: "trading_mode_switch_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "TRADING_MODE_UNAVAILABLE",
+        "The trading mode could not be changed. Has the Phase 8.35 migration been applied?");
+    }
   });
 
   router.register("GET", DATA_PATHS.aiTraderSettings, async (context) => {

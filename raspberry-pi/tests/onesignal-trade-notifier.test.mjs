@@ -54,6 +54,7 @@ test("OneSignal sends a push to subscribed devices with executed trade details",
     data: {
       tradeId: TRADE.tradeId,
       side: "SELL",
+      mode: "PAPER",
       symbol: "BTC-EUR",
       executionPrice: "102.50",
       quantity: "0.5",

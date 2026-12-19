@@ -1,4 +1,7 @@
 import { createApiServer } from "../api/server.mjs";
+import { createBitvavoPrivateClient } from "../services/bitvavo-private-client.mjs";
+import { createLiveExecutor } from "../services/live-execution.mjs";
+import { createTradingModeService } from "../services/trading-mode-service.mjs";
 import { createPersistentSessionStore } from "../auth/persistent-session-store.mjs";
 import { createPostgresPool } from "../database/pool.mjs";
 import { createOperationalHealthSnapshot } from "../monitoring/operational-health.mjs";
@@ -147,7 +150,11 @@ export async function startRuntime(config, {
         validateAIContracts(workerPool, workerConfig, { logger })
     );
     const paperConfig = createPaperTradingDatabaseConfig(config, env);
-    paperPool = createPostgresPool(withPoolMax(paperConfig, 1), { Pool, logger });
+    // Live trading logs each real order in its own short transaction while the trade transaction is
+    // open, so the paper pool needs a second connection then.
+    paperPool = createPostgresPool(
+      withPoolMax(paperConfig, config.liveTradingEnabled ? 2 : 1), { Pool, logger }
+    );
     const paperValidation = await validatePaperContracts(paperPool, paperConfig, { logger });
     const paperRepository = new PaperTradingRepository(paperPool, { logger });
     const tradeNotifier = createOneSignalTradeNotifier({
@@ -160,11 +167,42 @@ export async function startRuntime(config, {
       appId: config.pushNotifications.oneSignalAppId,
       restApiKey: config.pushNotifications.oneSignalRestApiKey
     }, { fetchImpl, logger });
+    // The signed exchange client exists only with ENABLE_LIVE_TRADING=true and valid credentials
+    // (the config refuses to start otherwise). Without it, a LIVE mode row can never place an order.
+    const exchange = config.liveTradingEnabled
+      ? createBitvavoPrivateClient({
+        apiKey: config.liveTrading.apiKey,
+        apiSecret: config.liveTrading.apiSecret,
+        operatorId: config.liveTrading.operatorId,
+        fetchImpl
+      })
+      : null;
+    const live = exchange
+      ? {
+        executor: createLiveExecutor({
+          exchange,
+          maxOrderEur: config.liveTrading.maxOrderEur,
+          logger,
+          orderLog: {
+            begin: (order) => paperRepository.beginLiveOrder(order),
+            update: (clientOrderId, fields) => paperRepository.updateLiveOrder(clientOrderId, fields)
+          }
+        })
+      }
+      : null;
     const paperTrading = createPaperTradingService({
       repository: paperRepository,
       tradeNotifier,
+      logger,
+      live
+    });
+    const tradingModeService = createTradingModeService({
+      repository: paperRepository,
+      exchange,
+      config: config.liveTrading,
       logger
     });
+    const readTradingMode = () => paperTrading.readTradingMode();
     const existingStatus = await paperTrading.readAgentStatus();
     if (!existingStatus) {
       const error = new Error("The existing singleton runtime status row is missing.");
@@ -225,6 +263,7 @@ export async function startRuntime(config, {
         Pool,
         logger,
         refreshMarketSnapshots,
+        readTradingMode,
         readStrategySwitches: () => paperRepository.readStrategySwitches(),
         readAiTraderSignals: (since) => paperRepository.readAiTraderSignals({
           since: new Date(since.getTime() - 21 * 24 * 60 * 60 * 1000)
@@ -478,7 +517,11 @@ export async function startRuntime(config, {
       watchedMarkets: new WatchedMarketsRepository(pool, { logger }),
       marketData: new MarketDataRepository(pool, { logger }),
       aiDecisions: new AiDecisionsRepository(pool, { logger }),
-      dashboard: new DashboardRepository(pool, { logger }),
+      dashboard: new DashboardRepository(pool, { logger, readTradingMode }),
+      tradingMode: Object.freeze({
+        status: () => tradingModeService.status(),
+        switchMode: (change, changedBy) => tradingModeService.switchMode(change, changedBy)
+      }),
       runtimeStatus: new RuntimeStatusRepository(pool, { logger }),
       aiTrader: Object.freeze({
         status: () => aiTrader.readStatus(),

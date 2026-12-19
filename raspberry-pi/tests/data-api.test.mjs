@@ -1057,3 +1057,45 @@ test("the dashboard reports the AI Trader status, and survives an unreadable one
     });
   }
 });
+
+test("trading mode: readers see it, only a signed-in operator with CSRF and the typed phrase can start LIVE", async () => {
+  const switched = [];
+  const tradingMode = {
+    async status() { return { mode: "PAPER", limits: { maxCapitalEur: 250 }, blockers: [] }; },
+    async switchMode(change, changedBy) {
+      switched.push({ change, changedBy });
+      return { mode: change.mode, limits: { maxCapitalEur: 250 }, blockers: [] };
+    }
+  };
+  const provider = {
+    async authenticate(request) {
+      return { principal: { subject: request.headers.cookie === "reader" ? "r" : "dashboard-admin",
+        roles: [request.headers.cookie === "reader" ? "reader" : "admin"] }, session: { csrfToken: "csrf-token-value" } };
+    }
+  };
+  const origin = "https://dashboard.example";
+  await withServer({
+    dataRepositories: { ...createRepositories(createPool()), tradingMode },
+    authenticationProvider: provider, allowedOrigins: [origin]
+  }, async (baseUrl) => {
+    const url = `${baseUrl}/api/v1/trading-mode`;
+    const put = (headers, body) => fetch(url, { method: "PUT",
+      headers: { "content-type": "application/json", origin, ...headers }, body: JSON.stringify(body) });
+    const csrf = { "x-csrf-token": "csrf-token-value" };
+    assert.equal((await (await fetch(url)).json()).data.tradingMode.mode, "PAPER");
+    assert.equal((await put({}, { mode: "PAPER" })).status, 403, "CSRF token required");
+    assert.equal((await put({ cookie: "reader", ...csrf }, { mode: "PAPER" })).status, 403, "readers cannot switch");
+    // LIVE without the exact phrase or the risk acknowledgement is refused.
+    assert.equal((await put(csrf, { mode: "LIVE" })).status, 400);
+    assert.equal((await put(csrf, { mode: "LIVE", confirmation: "start live trading", acknowledgeRisk: true })).status, 400);
+    assert.equal((await put(csrf, { mode: "LIVE", confirmation: "START LIVE TRADING" })).status, 400);
+    assert.equal((await put(csrf, { mode: "LIVE", confirmation: "START LIVE TRADING", acknowledgeRisk: true, capitalEur: 100000 })).status, 400);
+    assert.equal(switched.length, 0);
+    const ok = await put(csrf, { mode: "LIVE", confirmation: "START LIVE TRADING", acknowledgeRisk: true, capitalEur: 100 });
+    assert.equal(ok.status, 200);
+    assert.equal(switched[0].change.mode, "LIVE");
+    assert.equal(switched[0].change.capitalEur, 100);
+    assert.equal(switched[0].changedBy, "dashboard-admin");
+    assert.equal((await put(csrf, { mode: "PAPER" })).status, 200);
+  });
+});

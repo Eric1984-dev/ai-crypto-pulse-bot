@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="CryptoPulse simulated portfolio, positions and paper-trade history.">
+    <meta name="description" content="CryptoPulse portfolio, positions and trade history.">
     <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -18,6 +18,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/realtime.js" defer></script>
     <script src="/js/formatters.js" defer></script>
     <script src="/js/portfolio.js" defer></script>
@@ -49,7 +50,7 @@
     <main class="page-shell" data-portfolio-page>
       <p data-auth-message role="status" aria-live="polite"></p>
       <p class="eyebrow">Portfolio</p>
-      <h1>Paper Portfolio</h1>
+      <h1 data-live-rewrite>Paper Portfolio</h1>
       <p class="page-description">Values, positions, and trades are based on stored AI decisions and market data.</p>
       <p class="dashboard-muted realtime-status" data-realtime-status role="status" aria-live="polite" hidden></p>
       <p data-portfolio-loading role="status" aria-live="polite">Loading portfolio…</p>
@@ -59,7 +60,7 @@
       <section class="dashboard-section" aria-labelledby="portfolio-summary-heading">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Simulated Balance</p>
+            <p class="eyebrow" data-live-rewrite>Simulated Balance</p>
             <h2 id="portfolio-summary-heading">Portfolio Summary</h2>
           </div>
           <span class="dashboard-muted"><span data-portfolio-value="count">—</span> portfolios</span>
@@ -90,13 +91,13 @@
             <dd data-portfolio-value="dailyPnl">—</dd>
           </div>
           <div class="metric-card">
-            <dt>Win Rate <span class="metric-detail">(closed paper trades)</span></dt>
+            <dt>Win Rate <span class="metric-detail" data-live-rewrite>(closed paper trades)</span></dt>
             <dd data-portfolio-value="winRate">—</dd>
           </div>
         </dl>
       </section>
 
-      <section class="dashboard-grid dashboard-grid-lists" aria-label="Paper portfolio activity">
+      <section class="dashboard-grid dashboard-grid-lists" aria-label="Paper portfolio activity" data-aria-live="live portfolio activity">
         <article class="dashboard-panel">
           <div class="panel-heading">
             <div><p class="eyebrow">Active</p><h2>Open Positions</h2></div>
@@ -107,16 +108,16 @@
         </article>
         <article class="dashboard-panel">
           <div class="panel-heading">
-            <div><p class="eyebrow">Execution</p><h2>Recent Paper Trades</h2></div>
+            <div><p class="eyebrow">Execution</p><h2 data-live-rewrite>Recent Paper Trades</h2></div>
             <span class="count-pill" data-portfolio-value="paperTrades">0</span>
           </div>
           <ul class="dashboard-list" data-portfolio-list="trades" hidden></ul>
-          <p class="dashboard-empty" data-portfolio-empty="trades">No paper trades recorded.</p>
+          <p class="dashboard-empty" data-portfolio-empty="trades" data-live-rewrite>No paper trades recorded.</p>
         </article>
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p>No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
     </footer>
   </body>
 </html>

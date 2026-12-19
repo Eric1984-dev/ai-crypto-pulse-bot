@@ -18,7 +18,8 @@ export function createHandler({
     }
 
     const path = readRuntimeProxyPath(req);
-    // The only writes the dashboard may forward: the strategy on/off switch and the AI Trader limits.
+    // The only writes the dashboard may forward: the strategy on/off switch, the AI Trader limits and the
+    // trading mode (PAPER/LIVE; the Pi enforces the confirmation phrase, CSRF and operator role).
     let body;
     if (req.method === "PUT") {
       body = ALLOWED_WRITE_PATHS.has(path) ? serializeJsonBody(req.body) : null;
@@ -48,7 +49,11 @@ export function createHandler({
   };
 }
 
-const ALLOWED_WRITE_PATHS = new Set(["/api/v1/strategy-switches", "/api/v1/ai-trader-settings"]);
+const ALLOWED_WRITE_PATHS = new Set([
+  "/api/v1/strategy-switches",
+  "/api/v1/ai-trader-settings",
+  "/api/v1/trading-mode"
+]);
 
 function serializeJsonBody(raw) {
   let value = raw;

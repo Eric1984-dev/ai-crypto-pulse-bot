@@ -195,9 +195,39 @@ test("runtime config rejects remote plaintext DB, public API binding, and live t
   assert.throws(() => readRuntimeConfig(validEnvironment({
     API_HOST: "0.0.0.0"
   })), /loopback/);
+});
+
+test("live trading needs the explicit flag AND valid exchange credentials", () => {
+  const credentials = {
+    BITVAVO_API_KEY: "k".repeat(64),
+    BITVAVO_API_SECRET: "s".repeat(64),
+    PAPER_DATABASE_USER: "paper_role",
+    PAPER_DATABASE_PASSWORD: "x"
+  };
+  const off = readRuntimeConfig(validEnvironment({ ...credentials }));
+  assert.equal(off.liveTradingEnabled, false);
+  assert.equal(off.liveTrading.enabled, false);
+  assert.equal(off.liveTrading.apiKey, "");
+  assert.equal(off.liveTrading.apiSecret, "");
   assert.throws(() => readRuntimeConfig(validEnvironment({
-    ENABLE_LIVE_TRADING: "true"
-  })), /ENABLE_LIVE_TRADING=false/);
+    ENABLE_LIVE_TRADING: "true", PAPER_DATABASE_USER: "paper_role", PAPER_DATABASE_PASSWORD: "x"
+  })), /BITVAVO_API_KEY/);
+  assert.throws(() => readRuntimeConfig(validEnvironment({
+    ENABLE_LIVE_TRADING: "true", ...credentials, BITVAVO_API_SECRET: "short"
+  })), /BITVAVO_API_KEY/);
+  const on = readRuntimeConfig(validEnvironment({
+    ENABLE_LIVE_TRADING: "true", ...credentials, LIVE_MAX_CAPITAL_EUR: "100", LIVE_MAX_ORDER_EUR: "20"
+  }));
+  assert.equal(on.liveTradingEnabled, true);
+  assert.equal(on.liveTrading.maxCapitalEur, 100);
+  assert.equal(on.liveTrading.maxOrderEur, 20);
+  assert.equal(on.liveTrading.operatorId, 1);
+  assert.throws(() => readRuntimeConfig(validEnvironment({
+    ENABLE_LIVE_TRADING: "true", ...credentials, LIVE_MAX_ORDER_EUR: "1"
+  })), /LIVE_MAX_ORDER_EUR/);
+  assert.throws(() => readRuntimeConfig(validEnvironment({
+    ENABLE_LIVE_TRADING: "yes"
+  })), /ENABLE_LIVE_TRADING/);
 });
 
 test("runtime config rejects out-of-range pool and port settings", () => {

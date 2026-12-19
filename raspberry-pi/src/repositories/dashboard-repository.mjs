@@ -5,6 +5,7 @@ import {
   readTimestamp
 } from "./postgres-read.mjs";
 import { SYSTEM_PROFILE_ID } from "./paper-trading-repository.mjs";
+import { LIVE_PROFILE_ID } from "../services/trading-mode.mjs";
 import { benchmarkWindows, buildWeeklyBenchmark } from "../services/benchmark-comparison.mjs";
 import {
   buildDashboardAnalytics,
@@ -755,19 +756,26 @@ const BENCHMARK_PRICES_SQL = `
 `;
 
 export class DashboardRepository {
-  constructor(pool, { logger = console } = {}) {
+  // readTradingMode: () => "PAPER" | "LIVE". Every dashboard read follows the active trading mode,
+  // so live mode never shows paper data and the other way round. A read failure propagates.
+  constructor(pool, { logger = console, readTradingMode = async () => "PAPER" } = {}) {
     if (!pool || typeof pool.connect !== "function") {
       throw new TypeError("A PostgreSQL pool is required.");
     }
     this.pool = pool;
     this.logger = logger;
+    this.readTradingMode = readTradingMode;
+  }
+
+  async #profileId() {
+    return (await this.readTradingMode()) === "LIVE" ? LIVE_PROFILE_ID : SYSTEM_PROFILE_ID;
   }
 
   async getSystemDashboardData({ recentTradeLimit = 5, snapshotLimit = 100 } = {}) {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,
-      [SYSTEM_PROFILE_ID],
+      [await this.#profileId()],
       { logger: this.logger, operationName: "analytics_portfolio" }
     );
     if (portfolioResult.rows.length > 1) {
@@ -954,7 +962,7 @@ export class DashboardRepository {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,
-      [SYSTEM_PROFILE_ID],
+      [await this.#profileId()],
       { logger: this.logger }
     );
     if (portfolioResult.rows.length > 1) {
@@ -1072,7 +1080,7 @@ export class DashboardRepository {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,
-      [SYSTEM_PROFILE_ID],
+      [await this.#profileId()],
       { logger: this.logger, operationName: "benchmark_portfolio" }
     );
     if (portfolioResult.rows.length !== 1) {
@@ -1134,7 +1142,7 @@ export class DashboardRepository {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,
-      [SYSTEM_PROFILE_ID],
+      [await this.#profileId()],
       { logger: this.logger }
     );
     if (portfolioResult.rows.length > 1) {
@@ -1351,7 +1359,7 @@ export class DashboardRepository {
     const result = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,
-      [SYSTEM_PROFILE_ID],
+      [await this.#profileId()],
       { logger: this.logger }
     );
     if (result.rows.length > 1) {

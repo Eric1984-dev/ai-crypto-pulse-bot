@@ -119,3 +119,7 @@ git diff --check
 ```
 
 Tests, builds, syntax checks, and `git diff --check` are local evidence only. They do not prove a Vercel deployment, live Pi connectivity, Cloudflare routing, authentication configuration, or production database state.
+
+## Live trading preparation tests (2026-12-19)
+
+`raspberry-pi/tests/live-trading.test.mjs` (23 tests: private client signing, mode validation and service, live executor, LIVE path of the paper trading service), `tests/trading-mode-ui.test.js` (7 tests), plus additions to `runtime-config`, `data-api`, `paper-trading-repository` (PGlite with the 8.35 SQL), `runtime-api-proxy`, `trade-history` and `analytics-ui` tests. The Pi suite passed 558/558. No real Bitvavo call, no real database migration and no browser check were executed.

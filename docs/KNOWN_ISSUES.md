@@ -67,7 +67,8 @@ See [the Phase 12 system validation report](reports/PHASE_12_SYSTEM_VALIDATION_R
 
 ## Scope Limitations
 
-- Paper trading is simulated only. `ENABLE_LIVE_TRADING=false` is required; no exchange order or private Bitvavo API is used.
+- Paper trading is the default and simulated only. Live trading is prepared (2026-12-19) but unverified; with `ENABLE_LIVE_TRADING=false` no exchange order or private Bitvavo API is used.
+- Live trading preparation, not verified: migration 8.35 on the real database, any real Bitvavo call (keys, `amountQuote` and fee semantics, partial fills), and a browser/visual check of the banner and Settings card. See [the report](reports/LIVE_TRADING_PREPARATION_2026-12-19.md). Do a first session with the minimum capital.
 - Strategy optimization, backtesting, and live trading are not implemented.
 - Dashboard and Portfolio require valid Supabase configuration and applied migrations. Financial aggregates fail closed on invalid or inconsistent reads; Analytics specifically treats an AI-decision HTTP `416` as a terminal range and aggregates only the successful pages received before it.
 - Realtime has polling fallback, but hosted publication delivery has not been verified.

@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-19
+
+### Event Type
+
+Code Change / live trading preparation (not deployed)
+
+### Description
+
+At the operator's request the code was prepared for a switch from paper to live trading (Settings card, mode, live portfolio, Bitvavo client, order log, red LIVE indicators). Nothing was committed, deployed or applied: migration 8.35 is unapplied and the Pi still runs paper. `ETH-Grid-Bot/` was used only as reference and is git-ignored. See `docs/LIVE_TRADING_RUNBOOK.md`.
+
+---
+
+### Date
+
 2026-12-18
 
 ### Event Type

@@ -3432,3 +3432,162 @@ a:focus-visible {
 .ai-verdict-note[data-verdict-tone="warning"] {
   color: var(--warning, #f5b942);
 }
+
+/* ---- Trading mode: LIVE (real money) must be unmistakable on every page ---- */
+.live-mode-banner {
+  position: sticky;
+  top: 0;
+  z-index: 10000;
+  padding: 9px 14px;
+  background: #c4162f;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  box-shadow: 0 2px 12px rgb(196 22 47 / 55%);
+}
+
+.live-mode-banner::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  animation: live-banner-pulse 1.6s ease-in-out infinite;
+}
+
+.live-mode-banner.is-unknown {
+  background: #8a5a00;
+  box-shadow: 0 2px 12px rgb(138 90 0 / 55%);
+}
+
+@keyframes live-banner-pulse {
+  50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-mode-banner::before { animation: none; }
+}
+
+/* A red frame around the whole viewport while real money is in use. */
+body[data-trading-mode="live"]::after {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  border: 3px solid #e5384f;
+  pointer-events: none;
+  content: "";
+}
+
+body[data-trading-mode="live"] .site-header {
+  border-bottom: 2px solid #e5384f;
+}
+
+body[data-trading-mode="live"] .paper-mode-badge,
+body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge {
+  border-color: #e5384f;
+  background: #c4162f;
+  color: #fff;
+  font-size: 11px;
+}
+
+body[data-trading-mode="live"] .paper-mode-badge::before {
+  background: #fff;
+  box-shadow: 0 0 8px rgb(255 255 255 / 70%);
+}
+
+body[data-trading-mode="unknown"] .paper-mode-badge {
+  border-color: #b9770e;
+  background: #5c3d00;
+  color: #ffd27a;
+}
+
+.button-link.button-danger {
+  border-color: #e5384f;
+  background: #c4162f;
+  color: #fff;
+}
+
+.button-link.button-danger:hover:not(:disabled) {
+  background: #e5384f;
+}
+
+.button-link.button-danger:disabled {
+  cursor: not-allowed;
+}
+
+.settings-trading-mode-card {
+  border-color: #6b4a1e;
+}
+
+body[data-trading-mode="live"] .settings-trading-mode-card {
+  border-color: #e5384f;
+}
+
+.trading-mode-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.trading-mode-blockers {
+  margin: 10px 0;
+  padding: 10px 12px 10px 28px;
+  border: 1px solid #8a5a00;
+  border-radius: 8px;
+  background: #2b2008;
+  color: #ffd27a;
+  font-size: 13px;
+}
+
+.trading-mode-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+
+.trading-mode-facts dt { color: var(--muted); }
+.trading-mode-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.trading-mode-form {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin-top: 12px;
+}
+
+.trading-mode-form label { display: grid; gap: 4px; }
+.trading-mode-form input[type="text"],
+.trading-mode-form input[type="number"] { min-height: 40px; }
+.trading-mode-form .button-link { margin-top: 4px; }
+.trading-mode-form .trading-mode-check { display: flex; align-items: flex-start; gap: 8px; }
+.trading-mode-reset { margin-top: 14px; display: grid; gap: 10px; }
+[data-trading-mode-status][data-state="error"] { color: #ff9aab; }
+[data-trading-mode-status][data-state="ok"] { color: #7ee2a8; }
+
+/* Fixed banner height so the sticky site header can sit right below it. */
+.live-mode-banner {
+  box-sizing: border-box;
+  height: 36px;
+  overflow: hidden;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-trading-mode="live"] .site-header,
+body[data-trading-mode="unknown"] .site-header {
+  top: 36px;
+}
+
+@media (max-width: 520px) {
+  .live-mode-banner { font-size: 11px; letter-spacing: 0.03em; }
+}

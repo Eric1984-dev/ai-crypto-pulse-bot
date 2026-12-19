@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Review and filter executed CryptoPulse paper trades.">
+    <meta name="description" content="Review and filter executed CryptoPulse trades.">
     <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -18,6 +18,7 @@
     <script src="/js/runtime-api.js" defer></script>
     <script src="/js/auth-service.js" defer></script>
     <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
     <script src="/js/realtime.js" defer></script>
     <script src="/js/formatters.js" defer></script>
     <script src="/js/history.js" defer></script>
@@ -50,7 +51,7 @@
       <p data-auth-message role="status" aria-live="polite"></p>
       <p class="eyebrow">Activity</p>
       <h1>Trade History</h1>
-      <p class="page-description">Search and review stored paper-trade executions. All data is simulated; no real orders are placed.</p>
+      <p class="page-description" data-live-rewrite>Search and review stored paper-trade executions. All data is simulated; no real orders are placed.</p>
       <p class="dashboard-muted realtime-status" data-realtime-status role="status" aria-live="polite" hidden></p>
       <p data-history-loading role="status" aria-live="polite">Loading trade history…</p>
       <div class="dashboard-error" data-history-error role="alert" hidden></div>
@@ -77,7 +78,7 @@
         <div class="panel-heading history-heading">
           <div>
             <p class="eyebrow">Execution</p>
-            <h2 id="trade-history-heading">Paper Trades</h2>
+            <h2 id="trade-history-heading" data-live-rewrite>Paper Trades</h2>
             <p class="dashboard-panel-count history-closed-count"><span data-history-value="closedTrades">0</span> closed trades</p>
           </div>
           <span class="count-pill"><span data-history-value="tradeCount">0</span> trades · <span data-history-value="totalCount">0</span> executions</span>
@@ -128,10 +129,10 @@
         </details>
 
         <p class="history-result-count"><span data-history-value="tradeCount">0</span> matching trades · <span data-history-value="totalCount">0</span> executions</p>
-        <p class="dashboard-empty" data-history-empty hidden>No paper trades match these filters.</p>
+        <p class="dashboard-empty" data-history-empty hidden data-live-rewrite>No paper trades match these filters.</p>
         <div class="history-table-wrap">
           <table class="history-table" data-history-table hidden>
-            <caption class="visually-hidden">Stored paper-trade executions</caption>
+            <caption class="visually-hidden" data-live-rewrite>Stored paper-trade executions</caption>
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -158,7 +159,7 @@
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p>No real orders.</p></div>
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="LIVE: real orders on Bitvavo.">No real orders.</p></div>
     </footer>
   </body>
 </html>
