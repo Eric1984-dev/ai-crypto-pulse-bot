@@ -486,7 +486,11 @@
       return [
         `${item.symbol || "—"} · ${formatters.formatQuantity(item.amount)} units`,
         `OPENED BY: ${item.opened_by_strategy_version} · CURRENT SIGNAL: ${currentSignal} · Invested ${formatInvestedAmount(item.amount, item.entry_price)} · Entry ${formatters.formatPrice(item.entry_price)} · Current ${formatters.formatPrice(currentPrice)} · P&L ${formatCurrency(unrealizedPnl)} · Opened ${formatters.formatTimestamp(item.created_at)}${scalperExitDetails}`,
-        item.symbol
+        item.symbol,
+        undefined,
+        undefined,
+        undefined,
+        item.id
       ];
     });
     renderCollection(documentRef, "trades", recentTrades.items, (item) => [
@@ -735,7 +739,7 @@
       list.hidden = safeItems.length === 0;
       list.dataset.scrollable = String(safeItems.length > dashboardListVisibleItemCount);
       for (const item of safeItems) {
-        const [primaryText, secondaryText, marketSymbol, tradeAction, trade, priceText] = describeItem(item);
+        const [primaryText, secondaryText, marketSymbol, tradeAction, trade, priceText, sellPositionId] = describeItem(item);
         const row = documentRef.createElement("li");
         const primary = documentRef.createElement("span");
         const secondary = documentRef.createElement("span");
@@ -770,6 +774,16 @@
           formatters.setTradeDetailsText(documentRef, secondary, secondaryText);
         }
         row.append(primary, secondary);
+        if (typeof sellPositionId === "string" && name === "positions") {
+          const sell = documentRef.createElement("button");
+          sell.type = "button";
+          sell.className = "button-link dashboard-sell-now";
+          sell.textContent = "Sell now";
+          sell.dataset.sellNow = "";
+          sell.dataset.positionId = sellPositionId;
+          sell.dataset.symbol = marketSymbol || "";
+          row.append(sell);
+        }
         list.append(row);
       }
       updateDashboardListViewport(list);

@@ -63,7 +63,8 @@ export const DATA_PATHS = Object.freeze({
   aiTraderSettings: "/api/v1/ai-trader-settings",
   tradingMode: "/api/v1/trading-mode",
   liveCredentials: "/api/v1/live-credentials",
-  strategyLimits: "/api/v1/strategy-limits"
+  strategyLimits: "/api/v1/strategy-limits",
+  positionSell: "/api/v1/position-sell"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -529,6 +530,52 @@ export function registerDataRoutes(router, repositories, {
         code: typeof error?.code === "string" ? error.code : "UNKNOWN"
       }));
       throw new ApiError(503, "TRADING_MODE_UNAVAILABLE", "The Bitvavo settings request failed.");
+    }
+  });
+
+  // "Sell now" for one open position of the active mode. action "preview" returns what the sale would
+  // yield after costs (nothing happens); action "execute" sells at the current price. In live mode
+  // this places a real market order on Bitvavo.
+  router.register("PUT", DATA_PATHS.positionSell, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.positions?.sell !== "function") {
+      throw new ApiError(503, "POSITION_SELL_UNAVAILABLE", "Selling is not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    if (typeof body?.positionId !== "string" || !["preview", "execute"].includes(body?.action)) {
+      throw new ApiError(400, "INVALID_POSITION_SELL_REQUEST", "The request is not valid.");
+    }
+    try {
+      const result = body.action === "preview"
+        ? await repositories.positions.previewSell(body.positionId)
+        : await repositories.positions.sell(body.positionId);
+      if (result.items.length === 0) {
+        const reason = result.skipped?.[0]?.reason;
+        throw new ApiError(409, "POSITION_NOT_SOLD", reason === "STALE_MARKET_DATA"
+          ? "There is no fresh price for this market right now. Try again in a minute."
+          : reason === "UNRESOLVED_LIVE_ORDERS"
+            ? "A live order for this coin still has to be checked by hand."
+            : "The position could not be sold. Nothing was changed.");
+      }
+      sendJson(context, 200, { data: { sale: result.items[0], executed: body.action === "execute" } });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      if (error?.code === "RUN_IN_PROGRESS" || error?.code === "POSITION_NOT_OPEN"
+        || error?.code === "POSITION_ID_INVALID" || error?.code === "LIVE_TRADING_UNAVAILABLE") {
+        throw new ApiError(error.code === "POSITION_ID_INVALID" ? 400 : 409, error.code, error.message);
+      }
+      logger?.error?.(JSON.stringify({
+        event: "position_sell_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "POSITION_SELL_UNAVAILABLE", "The position could not be sold. Nothing was changed.");
     }
   });
 

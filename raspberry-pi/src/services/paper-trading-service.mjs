@@ -155,8 +155,133 @@ export function createPaperTradingService({
     }
   }
 
+  // Sells open positions now at the latest market price: one position ("Sell now" button) or every
+  // paper position (when switching to live). `dryRun` only returns what it would cost and yield.
+  // Costs (fee and slippage) are included. Always allowed, also while trading is paused: it only
+  // reduces risk. The idempotency key is the one of the automatic exit, so a position can never be
+  // sold twice.
+  async function sellPositionsNow({ mode, positionId = null, dryRun = true }) {
+    if (mode !== "PAPER" && mode !== "LIVE") {
+      throw new TypeError("The trading mode must be PAPER or LIVE.");
+    }
+    if (positionId !== null && !UUID_PATTERN.test(positionId)) {
+      throw new PaperTradingServiceError("POSITION_ID_INVALID", "The position ID is invalid.");
+    }
+    if (mode === "LIVE" && !live?.executor) {
+      throw new PaperTradingServiceError(
+        "LIVE_TRADING_UNAVAILABLE", "Live trading is not available on this runtime.");
+    }
+    const currentTime = readTime(now());
+    const executedTrades = [];
+    const outcome = await repository.withTransaction(async (client) => {
+      if (!await repository.tryAcquireRunLock(client)) {
+        throw new PaperTradingServiceError(
+          "RUN_IN_PROGRESS", "A trading cycle is running. Try again in a moment.");
+      }
+      const account = await repository.getSystemPortfolio(client, mode);
+      if (!account || account.status !== "READY") {
+        return Object.freeze({ items: Object.freeze([]), totalPnl: 0, skipped: Object.freeze([]) });
+      }
+      const portfolio = account.portfolio;
+      let positions = await repository.listOpenPositions(client, portfolio.id);
+      if (positionId !== null) {
+        positions = positions.filter(({ id }) => id === positionId);
+        if (positions.length === 0) {
+          throw new PaperTradingServiceError(
+            "POSITION_NOT_OPEN", "This position is no longer open.");
+        }
+      }
+      const marketData = indexMarketData(await repository.listMarketData(
+        client, [...new Set(positions.map(({ symbol }) => symbol))].sort()));
+      const unresolved = mode === "LIVE"
+        ? new Set(await repository.listUnresolvedLiveOrderSymbols(client)) : new Set();
+      const items = [];
+      const skippedItems = [];
+      for (const position of positions) {
+        const market = marketData.get(position.symbol);
+        if (!market || !isFresh(market.captured_at, currentTime)) {
+          skippedItems.push({ id: position.id, symbol: position.symbol, reason: "STALE_MARKET_DATA" });
+          continue;
+        }
+        if (unresolved.has(position.symbol)) {
+          skippedItems.push({ id: position.id, symbol: position.symbol, reason: "UNRESOLVED_LIVE_ORDERS" });
+          continue;
+        }
+        const price = market.price;
+        // The estimate always uses the paper cost model (0.25% fee, 0.10% slippage); a live fill
+        // can differ slightly, and the real fill is what gets booked.
+        let quote = await repository.quoteSell(client, {
+          marketPrice: price, amount: position.amount, entryCostBasis: position.entry_cost_basis
+        });
+        if (dryRun) {
+          items.push({
+            id: position.id, symbol: position.symbol, strategyVersion: position.strategy_version,
+            amount: Number(position.amount), price: Number(price), fee: Number(quote.fee),
+            slippage: Number(quote.slippage), netProceeds: Number(quote.net_proceeds),
+            pnl: Number(quote.realized_pnl)
+          });
+          continue;
+        }
+        let clientOrderId = null;
+        if (mode === "LIVE") {
+          clientOrderId = randomUUID();
+          const sold = await live.executor.sell({
+            portfolioId: portfolio.id, symbol: position.symbol, positionAmount: position.amount,
+            entryCostBasis: position.entry_cost_basis, marketPrice: price, clientOrderId
+          });
+          if (!sold.ok) {
+            skippedItems.push({ id: position.id, symbol: position.symbol, reason: sold.code || sold.reason });
+            continue;
+          }
+          quote = sold.quote;
+        }
+        const tradeState = await repository.insertSell(client, {
+          portfolioId: portfolio.id,
+          decisionId: null,
+          idempotencyKey: createPositionExitIdempotencyKey(portfolio.id, position.id),
+          symbol: position.symbol,
+          marketPrice: price,
+          quote,
+          positionId: position.id,
+          strategyVersion: position.strategy_version,
+          executionReason: "MANUAL_SELL"
+        });
+        if (clientOrderId) {
+          await repository.markLiveOrderBooked(client, clientOrderId, tradeState.tradeId);
+        }
+        executedTrades.push({
+          tradeId: tradeState.tradeId, mode, side: "SELL", symbol: position.symbol,
+          strategyVersion: position.strategy_version, executionPrice: quote.execution_price,
+          quantity: quote.amount, realizedPnl: quote.realized_pnl, executionReason: "MANUAL_SELL"
+        });
+        items.push({
+          id: position.id, symbol: position.symbol, strategyVersion: position.strategy_version,
+          amount: Number(quote.amount), price: Number(quote.execution_price), fee: Number(quote.fee),
+          slippage: Number(quote.slippage), netProceeds: Number(quote.net_proceeds),
+          pnl: Number(quote.realized_pnl)
+        });
+      }
+      return Object.freeze({
+        items: Object.freeze(items),
+        skipped: Object.freeze(skippedItems),
+        totalPnl: items.reduce((sum, item) => sum + item.pnl, 0)
+      });
+    });
+    if (tradeNotifier) {
+      await Promise.all(executedTrades.map(async (trade) => {
+        try {
+          await tradeNotifier(trade);
+        } catch {
+          logger.error(JSON.stringify({ event: "paper_trade_notification_failed", tradeId: trade.tradeId }));
+        }
+      }));
+    }
+    return outcome;
+  }
+
   return Object.freeze({
     readTradingMode,
+    sellPositionsNow,
     async listOpenPositionSymbols() {
       const tradingMode = await readTradingMode();
       if (tradingMode === "LIVE" && !live?.executor) {

@@ -210,6 +210,9 @@ export async function startRuntime(config, {
       repository: paperRepository,
       exchange,
       store: credentialsStore,
+      paperPositions: {
+        sellAll: () => paperTrading.sellPositionsNow({ mode: "PAPER", dryRun: false })
+      },
       config: config.liveTrading,
       logger
     });
@@ -541,6 +544,13 @@ export async function startRuntime(config, {
       aiTrader: Object.freeze({
         status: () => aiTrader.readStatus(),
         saveSettings: (change, changedBy) => aiTrader.saveSettings(change, changedBy)
+      }),
+      positions: Object.freeze({
+        // "Sell now" for one open position of the ACTIVE mode: preview first, then execute.
+        previewSell: async (positionId) => paperTrading.sellPositionsNow({
+          mode: await readTradingMode(), positionId, dryRun: true }),
+        sell: async (positionId) => paperTrading.sellPositionsNow({
+          mode: await readTradingMode(), positionId, dryRun: false })
       }),
       strategyLimits: Object.freeze({
         read: async () => ({

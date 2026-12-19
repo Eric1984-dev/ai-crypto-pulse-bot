@@ -1676,3 +1676,49 @@ test("a switched-off strategy opens nothing, the others keep trading, and exits 
     assert.equal(written[0].strategyKey, "deep-dip");
   });
 });
+
+test("Sell now: the preview changes nothing, the sale books a MANUAL_SELL, costs included", async () => {
+  const position = {
+    id: "00000000-0000-4000-8000-0000000000a1",
+    symbol: "ABC-EUR",
+    amount: "2",
+    entry_price: "100",
+    entry_cost_basis: "200",
+    strategy_version: "3.4.0-deep-dip"
+  };
+  let sellInput = null;
+  const repository = makeRepository({
+    listOpenPositions: async () => [position],
+    listMarketData: async () => [{ symbol: "ABC-EUR", price: "99", captured_at: NOW }],
+    quoteSell: async () => ({
+      amount: "2", execution_price: "98.9", fee: "0.49", slippage: "0.2", net_proceeds: "197.3",
+      realized_pnl: "-2.7"
+    }),
+    insertSell: async (_client, input) => {
+      sellInput = input;
+      return { availableBalance: "10197", portfolioValue: "10197", openPositions: 0, tradeId: "00000000-0000-4000-8000-0000000000b1" };
+    }
+  });
+  const service = makeService(repository);
+  const preview = await service.sellPositionsNow({ mode: "PAPER", positionId: position.id, dryRun: true });
+  assert.equal(sellInput, null, "a preview never sells");
+  assert.equal(preview.items[0].pnl, -2.7);
+  assert.equal(preview.items[0].fee, 0.49);
+  const sold = await service.sellPositionsNow({ mode: "PAPER", positionId: position.id, dryRun: false });
+  assert.equal(sold.items.length, 1);
+  assert.equal(sellInput.executionReason, "MANUAL_SELL");
+  assert.equal(sellInput.decisionId, null);
+  await assert.rejects(
+    service.sellPositionsNow({ mode: "PAPER", positionId: "00000000-0000-4000-8000-0000000000ff", dryRun: true }),
+    { code: "POSITION_NOT_OPEN" });
+});
+
+test("Sell now skips a position without a fresh price", async () => {
+  const repository = makeRepository({
+    listOpenPositions: async () => [{ id: "00000000-0000-4000-8000-0000000000a2", symbol: "ABC-EUR", amount: "1", entry_price: "10", entry_cost_basis: "10", strategy_version: "3.4.0-deep-dip" }],
+    listMarketData: async () => [{ symbol: "ABC-EUR", price: "9", captured_at: new Date(NOW.getTime() - 3_600_000) }]
+  });
+  const result = await makeService(repository).sellPositionsNow({ mode: "PAPER", dryRun: false });
+  assert.equal(result.items.length, 0);
+  assert.equal(result.skipped[0].reason, "STALE_MARKET_DATA");
+});

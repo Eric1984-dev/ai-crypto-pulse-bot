@@ -1357,8 +1357,8 @@ export class PaperTradingRepository {
     strategyVersion,
     executionReason = "AI_DECISION"
   }) {
-    if (!["AI_DECISION", "MAX_POSITION_LOSS_EXIT"].includes(executionReason)
-      || (executionReason === "MAX_POSITION_LOSS_EXIT"
+    if (!["AI_DECISION", "MAX_POSITION_LOSS_EXIT", "MANUAL_SELL"].includes(executionReason)
+      || (["MAX_POSITION_LOSS_EXIT", "MANUAL_SELL"].includes(executionReason)
         && (side !== "SELL" || decisionId !== null))
       || (executionReason === "AI_DECISION" && decisionId === null)
       || !TRADE_STRATEGY_VERSIONS.has(strategyVersion)) {

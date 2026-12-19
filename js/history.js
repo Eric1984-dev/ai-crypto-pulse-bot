@@ -174,6 +174,8 @@
           `Exit Price: ${formatters.formatPrice(trade.price)}`,
           ...(trade.execution_reason === "ATR_TRAILING_EXIT"
             ? ["Exit Rule: strategy-specific ATR trailing stop"]
+            : trade.execution_reason === "MANUAL_SELL"
+              ? ["Exit Rule: sold by hand at the current price"]
             : trade.execution_reason === "MAX_POSITION_LOSS_EXIT"
               ? ["Exit Rule: 5% maximum modeled net loss from entry cost basis"]
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"
@@ -217,6 +219,8 @@
         : trade.side === "SELL"
           ? trade.execution_reason === "ATR_TRAILING_EXIT"
             ? `CLOSED · ATR Trailing Exit · ${tradeKind()}`
+            : trade.execution_reason === "MANUAL_SELL"
+              ? `CLOSED · Sold by hand · ${tradeKind()}`
             : trade.execution_reason === "MAX_POSITION_LOSS_EXIT"
               ? `CLOSED · 5% Net-Loss Stop · ${tradeKind()}`
               : trade.execution_reason === "PARTIAL_PROFIT_TAKE"

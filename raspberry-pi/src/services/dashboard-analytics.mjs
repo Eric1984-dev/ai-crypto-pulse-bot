@@ -354,7 +354,8 @@ function createAiPerformance(decisions, trades, decisionSummary = null) {
       "MAX_POSITION_LOSS_EXIT",
       "PARTIAL_PROFIT_TAKE",
       "MEANREV_STOP_LOSS_EXIT",
-      "MEANREV_TRAILING_TP_EXIT"
+      "MEANREV_TRAILING_TP_EXIT",
+      "MANUAL_SELL"
     ].includes(trade.execution_reason)
       && !trade.ai_decision_id) {
       continue;

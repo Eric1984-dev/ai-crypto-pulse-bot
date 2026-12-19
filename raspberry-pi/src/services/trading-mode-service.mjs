@@ -35,6 +35,9 @@ export function createTradingModeService({
   repository,
   exchange = null,
   store = null,
+  // { sellAll() } from the paper-trading service: sells every open paper position at the current
+  // price when the operator goes live, so the paper portfolio is flat while live trading runs.
+  paperPositions = null,
   config,
   now = () => Date.now(),
   logger = console
@@ -183,6 +186,28 @@ export function createTradingModeService({
         }
       }
     }
+    let paperSold = null;
+    if (request.mode === "LIVE" && current.mode !== "LIVE" && paperPositions) {
+      try {
+        paperSold = await paperPositions.sellAll();
+      } catch (error) {
+        const retryable = error?.code === "RUN_IN_PROGRESS";
+        throw new TradingModeError(
+          retryable ? "TRADING_MODE_BUSY" : "PAPER_POSITIONS_NOT_CLOSED",
+          retryable
+            ? "A trading cycle is running. Try again in a moment."
+            : "The open paper positions could not be sold, so live trading was not started.",
+          retryable ? 409 : 503
+        );
+      }
+      if (paperSold.skipped.length > 0) {
+        throw new TradingModeError(
+          "PAPER_POSITIONS_NOT_CLOSED",
+          `Some paper positions could not be sold right now (${paperSold.skipped.map(({ symbol }) => symbol).join(", ")}). Live trading was not started; try again in a minute.`,
+          409
+        );
+      }
+    }
     let outcome;
     try {
       outcome = await repository.switchTradingMode({
@@ -208,7 +233,16 @@ export function createTradingModeService({
       funded: outcome.funded,
       capitalEur
     }));
-    return status({ fresh: true });
+    const fresh = await status({ fresh: true });
+    return paperSold && paperSold.items.length > 0
+      ? Object.freeze({
+        ...fresh,
+        paperSold: Object.freeze({
+          count: paperSold.items.length,
+          pnl: Math.round(paperSold.totalPnl * 100) / 100
+        })
+      })
+      : fresh;
   }
 
   async function saveCredentials(input) {

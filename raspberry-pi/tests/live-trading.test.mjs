@@ -530,3 +530,27 @@ test("managed exchange refuses without keys and rebuilds after a save", async ()
   await exchange.getBalances("EUR");
   assert.equal(calls[1].key, "Q".repeat(64));
 });
+
+test("going live first sells every paper position; it refuses if one cannot be sold", async () => {
+  const request = validateTradingModeRequest(
+    { mode: "LIVE", confirmation: LIVE_CONFIRMATION_PHRASE, acknowledgeRisk: true });
+  const order = [];
+  const repository = makeModeRepository();
+  const original = repository.switchTradingMode;
+  repository.switchTradingMode = async (change) => { order.push("switch"); return original(change); };
+  const service = createTradingModeService({
+    repository, exchange: richExchange(400), config: LIVE_CONFIG, logger: quiet,
+    paperPositions: { sellAll: async () => { order.push("sell"); return { items: [{ pnl: -1.5 }, { pnl: 4 }], totalPnl: 2.5, skipped: [] }; } }
+  });
+  const status = await service.switchMode(request, "op");
+  assert.deepEqual(order, ["sell", "switch"]);
+  assert.deepEqual({ ...status.paperSold }, { count: 2, pnl: 2.5 });
+
+  const blocked = makeModeRepository();
+  const stuck = createTradingModeService({
+    repository: blocked, exchange: richExchange(400), config: LIVE_CONFIG, logger: quiet,
+    paperPositions: { sellAll: async () => ({ items: [], totalPnl: 0, skipped: [{ symbol: "ABC-EUR", reason: "STALE_MARKET_DATA" }] }) }
+  });
+  await assert.rejects(stuck.switchMode(request, "op"), { code: "PAPER_POSITIONS_NOT_CLOSED" });
+  assert.equal(blocked.switched.length, 0, "live is not started while paper positions remain");
+});

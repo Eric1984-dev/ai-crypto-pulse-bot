@@ -57,6 +57,7 @@
     LIVE_MARKET_NOT_TRADABLE: "Bitvavo is not accepting market orders for this coin right now.",
     UNRESOLVED_LIVE_ORDERS: "A live order still has to be checked by hand, so no new live buys are made.",
     AI_DECISION: "Closed because the strategy signalled an exit.",
+    MANUAL_SELL: "Sold by hand at the current price (Sell now).",
     ATR_TRAILING_EXIT: "Profit secured by the trailing stop.",
     MAX_POSITION_LOSS_EXIT: "Position closed by the protective stop-loss.",
     PARTIAL_PROFIT_TAKE: "Half of the position was sold to lock in profit.",

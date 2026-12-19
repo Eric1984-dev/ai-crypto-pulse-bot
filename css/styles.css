@@ -3601,3 +3601,4 @@ body[data-trading-mode="unknown"] .site-header {
 .settings-collapsible[open] > summary { margin-bottom: 12px; }
 .settings-collapsible-inner > summary h3 { margin: 0; }
 .settings-collapsible-inner { margin-bottom: 12px; }
+.dashboard-sell-now { justify-self: start; margin-top: 6px; padding: 4px 12px; font-size: 0.85rem; }

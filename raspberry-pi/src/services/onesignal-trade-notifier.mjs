@@ -220,7 +220,8 @@ function validateTrade(trade) {
       "MAX_POSITION_LOSS_EXIT",
       "PARTIAL_PROFIT_TAKE",
       "MEANREV_STOP_LOSS_EXIT",
-      "MEANREV_TRAILING_TP_EXIT"
+      "MEANREV_TRAILING_TP_EXIT",
+      "MANUAL_SELL"
     ]
       .includes(trade.executionReason)
     || (trade.executionReason !== "AI_DECISION" && trade.side !== "SELL")) {
