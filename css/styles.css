@@ -3591,3 +3591,11 @@ body[data-trading-mode="unknown"] .site-header {
 @media (max-width: 520px) {
   .live-mode-banner { font-size: 11px; letter-spacing: 0.03em; }
 }
+
+/* Settings: a card whose body stays closed until opened (Strategies). */
+.settings-collapsible > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.settings-collapsible > summary::-webkit-details-marker { display: none; }
+.settings-collapsible > summary h2 { margin: 0; }
+.settings-collapsible > summary::after { content: "Show"; font-size: 0.85rem; opacity: 0.7; }
+.settings-collapsible[open] > summary::after { content: "Hide"; }
+.settings-collapsible[open] > summary { margin-bottom: 12px; }
