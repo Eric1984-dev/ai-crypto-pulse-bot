@@ -468,6 +468,12 @@ const INSERT_EMERGENCY_SQL = `
   RETURNING id
 `;
 
+const INSERT_EMERGENCY_STATE_SQL = `
+  INSERT INTO public."AI_Crypto_Bot_Emergency_State" (status, reason)
+  VALUES ($1, $2)
+  RETURNING id
+`;
+
 const EXISTING_TRADE_KEYS_SQL = `
   SELECT trade.id, trade.idempotency_key
   FROM public."AI_Crypto_Bot_Trades" AS trade
@@ -1597,6 +1603,27 @@ export class PaperTradingRepository {
       }
       throw error;
     }
+  }
+
+  // Operator emergency control: appends the new emergency state (NORMAL, PAUSED or EMERGENCY_STOP)
+  // unless it already is the latest one. History is kept; the latest row wins. Returns true when changed.
+  async setEmergencyState({ status, reason }) {
+    if (!EMERGENCY_VALUES.has(status)) {
+      throw new PaperTradingRepositoryError(
+        "The emergency state is not supported.", "PAPER_TRADING_EMERGENCY_STATE_INVALID");
+    }
+    return this.withTransaction(async (client) => {
+      if (await this.getLatestEmergencyStatus(client) === status) {
+        return false;
+      }
+      const result = await client.query(INSERT_EMERGENCY_STATE_SQL,
+        [status, typeof reason === "string" ? reason.slice(0, 300) : null]);
+      if (result.rowCount !== 1) {
+        throw new PaperTradingRepositoryError(
+          "The emergency state could not be persisted.", "PAPER_TRADING_EMERGENCY_STATE_WRITE_FAILED");
+      }
+      return true;
+    });
   }
 
   // Appends a switch row unless the strategy already has that state. Returns true when changed.

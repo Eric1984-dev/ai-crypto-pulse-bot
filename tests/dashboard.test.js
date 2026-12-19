@@ -2480,3 +2480,19 @@ test("the market badges show the situation and whether the push is paused", () =
   assert.equal(badge(unavailable, "push").textContent, "AI OFF");
   assert.doesNotThrow(() => dashboard.renderMarketBadges({ querySelector: () => null }, {}, []));
 });
+
+test("the emergency banner shows while trading is stopped or paused", () => {
+  const { renderEmergencyBanner } = require("../js/dashboard.js");
+  const title = { textContent: "" };
+  const banner = { hidden: true, dataset: {}, querySelector: () => title };
+  const documentRef = { querySelector: () => banner };
+  renderEmergencyBanner(documentRef, "NORMAL");
+  assert.equal(banner.hidden, true);
+  renderEmergencyBanner(documentRef, "EMERGENCY_STOP");
+  assert.equal(banner.hidden, false);
+  assert.equal(title.textContent, "TRADING STOPPED");
+  renderEmergencyBanner(documentRef, "PAUSED");
+  assert.equal(banner.dataset.state, "paused");
+  renderEmergencyBanner(documentRef, null);
+  assert.equal(banner.hidden, true);
+});

@@ -64,7 +64,8 @@ export const DATA_PATHS = Object.freeze({
   tradingMode: "/api/v1/trading-mode",
   liveCredentials: "/api/v1/live-credentials",
   positionSell: "/api/v1/position-sell",
-  tradeSize: "/api/v1/trade-size"
+  tradeSize: "/api/v1/trade-size",
+  emergency: "/api/v1/emergency"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -579,6 +580,64 @@ export function registerDataRoutes(router, repositories, {
     }
   });
 
+  // Emergency control. One PUT route with an action: "stop" (no new positions in any strategy),
+  // "resume" (back to NORMAL), "preview_sell_all" (what selling every open position of the active mode
+  // would yield after fees and slippage; nothing happens) and "sell_all" (stop first, then sell them all;
+  // LIVE needs the typed phrase because it places real market orders).
+  router.register("PUT", DATA_PATHS.emergency, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.emergency?.setState !== "function") {
+      throw new ApiError(503, "EMERGENCY_UNAVAILABLE", "Emergency control is not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    const action = body?.action;
+    if (!["stop", "resume", "preview_sell_all", "sell_all"].includes(action)) {
+      throw new ApiError(400, "INVALID_EMERGENCY_REQUEST", "The request is not valid.");
+    }
+    const changedBy = String(context.auth.principal.subject).slice(0, 100);
+    try {
+      if (action === "stop" || action === "resume") {
+        await repositories.emergency.setState(
+          action === "stop" ? "EMERGENCY_STOP" : "NORMAL",
+          action === "stop" ? "Stopped by the operator on the dashboard." : "Resumed by the operator on the dashboard.",
+          changedBy);
+        sendJson(context, 200, { data: { emergencyState: action === "stop" ? "EMERGENCY_STOP" : "NORMAL" } });
+        return;
+      }
+      if (action === "preview_sell_all") {
+        const result = await repositories.emergency.previewSellAll();
+        sendJson(context, 200, { data: { mode: await repositories.emergency.mode(), executed: false, ...summarizeSellAll(result) } });
+        return;
+      }
+      const mode = await repositories.emergency.mode();
+      if (mode === "LIVE" && body.confirmation !== "SELL ALL") {
+        throw new ApiError(400, "CONFIRMATION_REQUIRED", "Type SELL ALL to sell the live positions.");
+      }
+      await repositories.emergency.setState(
+        "EMERGENCY_STOP", "Stopped by the operator: sell all open positions.", changedBy);
+      const result = await repositories.emergency.sellAll();
+      sendJson(context, 200, { data: { mode, executed: true, emergencyState: "EMERGENCY_STOP", ...summarizeSellAll(result) } });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      if (error?.code === "RUN_IN_PROGRESS" || error?.code === "LIVE_TRADING_UNAVAILABLE") {
+        throw new ApiError(409, error.code, error.message);
+      }
+      logger?.error?.(JSON.stringify({
+        event: "emergency_action_failed",
+        requestId: context.requestId,
+        action,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "EMERGENCY_UNAVAILABLE", "The emergency action failed. Check the state on the dashboard.");
+    }
+  });
+
   // Euro size of one position, separate for paper and live.
   router.register("GET", DATA_PATHS.tradeSize, async (context) => {
     validateQuery(context.request);
@@ -759,6 +818,21 @@ export function registerDataRoutes(router, repositories, {
 // The runtime stamps updated_at with the cycle slot while a cycle runs and sets last_run
 // to that slot only when the cycle completes. A running cycle therefore shows as an
 // ACTIVE/ANALYZING row whose updated_at is newer than last_run.
+// What the sell-all popup shows: every position with its result after fee and slippage, and the total.
+function summarizeSellAll(result) {
+  const items = (result.items ?? []).map((item) => ({
+    id: item.id, symbol: item.symbol, strategyVersion: item.strategyVersion ?? null,
+    pnl: Number(item.pnl), fee: Number(item.fee), slippage: Number(item.slippage),
+    netProceeds: Number(item.netProceeds)
+  }));
+  return {
+    items,
+    skipped: (result.skipped ?? []).map((item) => ({ symbol: item.symbol, reason: String(item.reason) })),
+    totalPnl: items.reduce((sum, item) => sum + item.pnl, 0),
+    totalFees: items.reduce((sum, item) => sum + item.fee + item.slippage, 0)
+  };
+}
+
 function readRunningCycleStart(statusValue, row) {
   if (!["ACTIVE", "ANALYZING"].includes(statusValue) || typeof row?.updated_at !== "string") {
     return null;

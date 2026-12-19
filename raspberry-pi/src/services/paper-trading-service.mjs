@@ -1102,6 +1102,19 @@ export function createPaperTradingService({
       }));
       return changed;
     },
+    // Emergency control by the operator. New positions are blocked in every strategy while the state is
+    // not NORMAL (see getBuySkipReason); automatic exits and market data collection continue.
+    async setEmergencyState({ status, reason = null, changedBy = null }) {
+      const changed = await repository.setEmergencyState({ status, reason });
+      logger.warn?.(JSON.stringify({
+        event: "paper_emergency_state_changed",
+        status,
+        changed,
+        changedBy: typeof changedBy === "string" ? changedBy.slice(0, 100) : null,
+        component: "paper-trading-service"
+      }));
+      return changed;
+    },
     updateAgentStatus({ status, lastRunAt = null, errorMessage = null, updatedAt = now() }) {
       return repository.updateAgentStatus({
         status,

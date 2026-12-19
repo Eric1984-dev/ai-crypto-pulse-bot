@@ -568,6 +568,15 @@ export async function startRuntime(config, {
         sell: async (positionId) => paperTrading.sellPositionsNow({
           mode: await readTradingMode(), positionId, dryRun: false })
       }),
+      emergency: Object.freeze({
+        setState: (status, reason, changedBy) => paperTrading.setEmergencyState({ status, reason, changedBy }),
+        // Every open position of the ACTIVE mode: preview first (nothing happens), then execute.
+        previewSellAll: async () => paperTrading.sellPositionsNow({
+          mode: await readTradingMode(), positionId: null, dryRun: true }),
+        sellAll: async () => paperTrading.sellPositionsNow({
+          mode: await readTradingMode(), positionId: null, dryRun: false }),
+        mode: () => readTradingMode()
+      }),
       tradeSize: Object.freeze({
         read: () => tradeSize.view(),
         save: (sizes, changedBy) => {

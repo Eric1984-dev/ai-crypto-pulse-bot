@@ -483,6 +483,7 @@
 
     setStatus(documentRef, "agent", view.agentStatus && view.agentStatus.status);
     setStatus(documentRef, "emergency", view.emergencyState && view.emergencyState.status);
+    renderEmergencyBanner(documentRef, view.emergencyState && view.emergencyState.status);
     renderActivityTimestamps(documentRef, view, recentTrades);
     setText(documentRef, "portfolioCount", formatCount(portfolio.count || 0));
 
@@ -1923,6 +1924,22 @@
   // a 7-day history, and a pointer to the Settings page where the limits can be changed.
   // Small badges at the top: how weak or strong the market is (share of liquid markets down over 24 h,
   // as of the last AI review) and whether the AI Trader's experiment push is paused. Display only.
+  // Shows a clear banner while trading is paused or stopped (Emergency State other than NORMAL).
+  function renderEmergencyBanner(documentRef, state) {
+    const banner = documentRef.querySelector("[data-emergency-banner]");
+    if (!banner) {
+      return;
+    }
+    const stopped = state === "EMERGENCY_STOP";
+    const paused = state === "PAUSED";
+    banner.hidden = !(stopped || paused);
+    banner.dataset.state = stopped ? "stopped" : "paused";
+    const title = banner.querySelector("[data-emergency-banner-title]");
+    if (title) {
+      title.textContent = stopped ? "TRADING STOPPED" : "TRADING PAUSED";
+    }
+  }
+
   function renderMarketBadges(documentRef, status, switches) {
     const situation = documentRef.querySelector('[data-market-badge="situation"]');
     const push = documentRef.querySelector('[data-market-badge="push"]');
@@ -3147,6 +3164,7 @@
     renderAiTraderWatch,
     renderAiTraderPanel,
     renderMarketBadges,
+    renderEmergencyBanner,
     renderAiTraderPositions,
     applyStrategySwitches,
     requestAgentStatus,

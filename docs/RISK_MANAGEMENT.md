@@ -25,7 +25,7 @@ The operator can switch each strategy on or off on the Settings page. A switched
 
 ### AI Trader (Phase 8.32)
 
-The AI Trader (`4.0.0-ai-trader`) is a language model that proposes paper trades. It never trades by itself: its validated proposals become decisions that pass the same Risk Manager as every other strategy. Its own limits: 5% of the portfolio per position, a separate €400 entry budget and at most three positions, outside the shared €1,500 budget and the regular seven slots; the portfolio-wide maximum of nine positions, cooldowns, daily and portfolio drawdown limits and the emergency states still apply. Each trade carries a model-set target (2–25%), stop (2–10%) and holding time (4–240 h); target, stop and time are evaluated every analysis cycle (about 5 minutes, on the bid), a stop can only be tightened, and an 8% hard stop on 1-minute candles runs behind them. Proposals are rejected unless the market is known, free, confidence ≥ 70 and (target − 0.7% costs) / stop ≥ 1.5; a BUY is only issued while the price is within −2%/+1.5% of the analysed price and the spread ≤ 0.3%. Model calls are bounded by `AI_TRADER_MAX_CALLS_PER_DAY` (30), `AI_TRADER_MAX_TOKENS_PER_DAY` (400,000) and an optional cost cap, and stop completely while the strategy is switched off, the agent is STOPPED, or there is nothing to do (paused or emergency state without open AI positions). Disabled or unconfigured, it is inert.
+The AI Trader (`4.0.0-ai-trader`) is a language model (Claude CLI) that proposes trades, in paper and in live. It never trades by itself: its validated proposals become BUY decisions that pass the same Risk Manager as every other strategy. At most 10 AI positions are open at once (its own slots, with a cash reserve kept for the other strategies); each position uses the trade size from Settings (paper and live separately); cooldowns (60 minutes after any trade, 24 hours after a losing sale), the daily 5% and portfolio 15% drawdown limits and the emergency states still apply. Each trade carries a model-set target (2–25%), stop (2–10%) and holding time (4–240 h), evaluated every analysis cycle, with an 8% hard stop behind them. The validator rejects a proposal when the market is unknown, not free, in cooldown (`MARKET_IN_COOLDOWN`), below the confidence floor, or when (target − 0.7% costs) / stop is below 1.4 (the prompt still asks for 1.5). After three completed reviews without a purchase the brief asks for the best moderate-conviction pick (the experiment push); while 55% or more of the liquid markets are down over 24 hours (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT`) that push is paused and resumes after 3 hours below the limit. Hold/exit verdicts and a trailing stop after the target are shadow data only. Model calls are bounded by `AI_TRADER_MAX_CALLS_PER_DAY`, `AI_TRADER_MAX_TOKENS_PER_DAY` and an optional cost cap, and stop while the strategy is switched off, the agent is STOPPED, or there is nothing to do. See [AI_TRADER_FLOW.md](AI_TRADER_FLOW.md).
 
 Every change is stored append-only in `AI_Crypto_Bot_Strategy_Switches` and logged. Switching a strategy on again needs no restart. The change takes effect with the next analysis cycle (at most one cycle).
 
@@ -188,6 +188,16 @@ When triggered:
 - Agent Status = STOPPED
 - A new `EMERGENCY_STOP` row is appended to `AI_Crypto_Bot_Emergency_State`.
 - The dashboard reads and displays the persisted emergency state.
+
+### Operator emergency control (2026-12-19)
+
+The dashboard (Emergency State panel) has three operator actions, through `PUT /api/v1/emergency` (admin/operator and CSRF):
+
+- **Stop all trading** appends `EMERGENCY_STOP`. Every strategy, paper and live, stops opening positions (the existing `TRADING_PAUSED` / `EMERGENCY_STOP_ACTIVE` buy skip). Candles, market data and analysis keep running. Open positions keep their stop and exit rules, so they are never left unguarded.
+- **Resume trading** appends `NORMAL`. If the 20% drawdown condition still holds, the automatic emergency stop triggers again.
+- **Sell all open positions** shows a popup with the total result after fee and slippage (green when positive, red when negative) and one line per position; on confirmation it stops trading first, then sells everything of the active mode (`MANUAL_SELL`). In LIVE the operator must type `SELL ALL` because real market orders are placed.
+
+The agent brain shows the state (all strategy lobes read STOPPED or PAUSED) and a red banner appears at the top of the dashboard while trading is not NORMAL.
 
 Existing positions remain visible and can still be closed by a fresh, stored SELL decision. The AI analysis endpoint also observes `STOPPED` and does not create new decisions until an operator resets the status.
 

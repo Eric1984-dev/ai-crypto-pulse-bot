@@ -1748,3 +1748,30 @@ test("the trading mode reads as PAPER while the Phase 8.35 migration is not appl
     await database.close();
   }
 });
+
+test("emergency state: operator stop and resume are appended, the latest wins, repeats are not stored", async () => {
+  const database = new PGlite();
+  try {
+    await database.exec(`CREATE TABLE public."AI_Crypto_Bot_Emergency_State" (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      status text NOT NULL CHECK (status IN ('NORMAL', 'PAUSED', 'EMERGENCY_STOP')),
+      reason text,
+      created_at timestamptz NOT NULL DEFAULT pg_catalog.now())`);
+    const pool = {
+      connect: async () => ({ query: database.query.bind(database), release() {} }),
+      query: database.query.bind(database)
+    };
+    const repository = new PaperTradingRepository(pool, { logger: { error() {}, warn() {}, info() {} } });
+    assert.equal(await repository.setEmergencyState({ status: "NORMAL", reason: null }), false, "NORMAL already");
+    assert.equal(await repository.setEmergencyState({ status: "EMERGENCY_STOP", reason: "operator" }), true);
+    assert.equal(await repository.setEmergencyState({ status: "EMERGENCY_STOP", reason: "operator" }), false);
+    assert.equal(await repository.readEmergencyStatus(), "EMERGENCY_STOP");
+    assert.equal(await repository.setEmergencyState({ status: "NORMAL", reason: "resume" }), true);
+    assert.equal(await repository.readEmergencyStatus(), "NORMAL");
+    await assert.rejects(repository.setEmergencyState({ status: "OFF", reason: null }));
+    const history = await database.query('SELECT count(*)::int AS n FROM public."AI_Crypto_Bot_Emergency_State"');
+    assert.equal(history.rows[0].n, 2);
+  } finally {
+    await database.close();
+  }
+});

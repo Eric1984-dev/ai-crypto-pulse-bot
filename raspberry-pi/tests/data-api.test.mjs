@@ -1099,3 +1099,56 @@ test("trading mode: readers see it, only a signed-in operator with CSRF and the 
     assert.equal((await put(csrf, { mode: "PAPER" })).status, 200);
   });
 });
+
+test("emergency control: only a signed-in operator can stop, resume, preview and sell everything", async () => {
+  const calls = [];
+  let mode = "PAPER";
+  const emergency = {
+    async setState(status, reason, changedBy) { calls.push(["state", status, changedBy]); },
+    async previewSellAll() { return { items: [
+      { id: "1", symbol: "A-EUR", pnl: -3, fee: 0.4, slippage: 0.2, netProceeds: 147 },
+      { id: "2", symbol: "B-EUR", pnl: 5, fee: 0.4, slippage: 0.2, netProceeds: 155 }], skipped: [] }; },
+    async sellAll() { calls.push(["sellAll"]); return { items: [{ id: "1", symbol: "A-EUR", pnl: -3, fee: 0.4, slippage: 0.2, netProceeds: 147 }], skipped: [] }; },
+    async mode() { return mode; }
+  };
+  const provider = {
+    async authenticate(request) {
+      return { principal: { subject: request.headers.cookie === "reader" ? "r" : "dashboard-admin",
+        roles: [request.headers.cookie === "reader" ? "reader" : "admin"] }, session: { csrfToken: "csrf-token-value" } };
+    }
+  };
+  const origin = "https://dashboard.example";
+  await withServer({
+    dataRepositories: { ...createRepositories(createPool()), emergency },
+    authenticationProvider: provider, allowedOrigins: [origin]
+  }, async (baseUrl) => {
+    const put = (headers, body) => fetch(`${baseUrl}/api/v1/emergency`, { method: "PUT",
+      headers: { "content-type": "application/json", origin, ...headers }, body: JSON.stringify(body) });
+    const ok = { "x-csrf-token": "csrf-token-value" };
+    assert.equal((await put({}, { action: "stop" })).status, 403, "CSRF token required");
+    assert.equal((await put({ cookie: "reader", ...ok }, { action: "stop" })).status, 403, "readers cannot");
+    assert.equal((await put(ok, { action: "explode" })).status, 400);
+    assert.equal(calls.length, 0);
+
+    assert.equal((await put(ok, { action: "stop" })).status, 200);
+    assert.equal((await put(ok, { action: "resume" })).status, 200);
+    assert.deepEqual(calls, [["state", "EMERGENCY_STOP", "dashboard-admin"], ["state", "NORMAL", "dashboard-admin"]]);
+
+    calls.length = 0;
+    const preview = await (await put(ok, { action: "preview_sell_all" })).json();
+    assert.equal(preview.data.executed, false);
+    assert.equal(preview.data.totalPnl, 2);
+    assert.ok(Math.abs(preview.data.totalFees - 1.2) < 1e-9);
+    assert.equal(calls.length, 0, "a preview changes nothing");
+
+    const sold = await (await put(ok, { action: "sell_all" })).json();
+    assert.equal(sold.data.executed, true);
+    assert.deepEqual(calls, [["state", "EMERGENCY_STOP", "dashboard-admin"], ["sellAll"]], "stops first, then sells");
+
+    mode = "LIVE";
+    calls.length = 0;
+    assert.equal((await put(ok, { action: "sell_all" })).status, 400, "live needs the typed phrase");
+    assert.equal(calls.length, 0);
+    assert.equal((await put(ok, { action: "sell_all", confirmation: "SELL ALL" })).status, 200);
+  });
+});

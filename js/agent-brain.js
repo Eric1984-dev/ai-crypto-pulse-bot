@@ -423,7 +423,8 @@
     const cx = fixed(center.x);
     const cy = fixed(center.y);
     const inactive = strategy.inactive === true;
-    const blocked = inactive || strategy.pill === "BLOCKED" || telemetry.emergency.state === "EMERGENCY_STOP";
+    const halted = telemetry.emergency.state === "EMERGENCY_STOP" || telemetry.emergency.state === "PAUSED";
+    const blocked = inactive || strategy.pill === "BLOCKED" || halted;
     const off = !inactive && strategy.pill === "OFF";
     const thinking = !inactive && !off && strategy.pill === "THINKING";
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
@@ -485,7 +486,7 @@
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-track"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
-        <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(strategy.pill)}</text>
+        <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : strategy.pill)}</text>
         ${ageText}
         ${strike}
         ${heldDots.join("")}

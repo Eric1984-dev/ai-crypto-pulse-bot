@@ -127,3 +127,7 @@ Tests, builds, syntax checks, and `git diff --check` are local evidence only. Th
 ### AI Trader additions (2026-12-19)
 
 The AI Trader limits quoted in the Phase 8.32 paragraph above are older; the current limits are in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md) (capital model) and [AI_TRADER_FLOW.md](AI_TRADER_FLOW.md). New tests, run with `node --test tests/ai-trader.test.mjs tests/ai-trader-trail-shadow.test.mjs` in `raspberry-pi/` (54 tests, all passing on 2026-12-19; the push-gate tests are part of `ai-trader.test.mjs`): cooldown list in the brief and `MARKET_IN_COOLDOWN`, reward/risk tolerance 1.4, a failed cooldown read does not stop a review, the weak-market push gate (pause at the limit, 3-hour resume, unknown breadth, gate off, `PUSH` log item, the model still asked), and the shadow replay of a trailing stop after the target. Not covered: the new SQL in `AiTraderRepository.readCooldowns` and `report-ai-trader-trail-shadow.mjs` ran only as read-only queries against the live database, not as repository tests; the falling-market simulation (`research-engine/scripts/ai-trader-sim`) is research code without tests.
+
+### Emergency control (2026-12-19)
+
+`node --test tests/emergency.test.js tests/agent-brain.test.js tests/dashboard.test.js` (popup tone, stop action, banner) and in `raspberry-pi`: `node --test tests/data-api.test.mjs tests/paper-trading-repository.test.mjs` (route permissions, stop-then-sell order, live phrase; append-only state history with PGlite).
