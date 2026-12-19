@@ -63,7 +63,8 @@ export const DATA_PATHS = Object.freeze({
   aiTraderSettings: "/api/v1/ai-trader-settings",
   tradingMode: "/api/v1/trading-mode",
   liveCredentials: "/api/v1/live-credentials",
-  positionSell: "/api/v1/position-sell"
+  positionSell: "/api/v1/position-sell",
+  tradeSize: "/api/v1/trade-size"
 });
 const MAX_STRATEGY_SWITCH_BODY_BYTES = 1024;
 
@@ -575,6 +576,43 @@ export function registerDataRoutes(router, repositories, {
         code: typeof error?.code === "string" ? error.code : "UNKNOWN"
       }));
       throw new ApiError(503, "POSITION_SELL_UNAVAILABLE", "The position could not be sold. Nothing was changed.");
+    }
+  });
+
+  // Euro size of one position, separate for paper and live.
+  router.register("GET", DATA_PATHS.tradeSize, async (context) => {
+    validateQuery(context.request);
+    requireDashboardReadAccess(context);
+    if (typeof repositories.tradeSize?.read !== "function") {
+      throw new ApiError(503, "TRADE_SIZE_UNAVAILABLE", "The trade size is not available.");
+    }
+    sendJson(context, 200, { data: { tradeSize: await repositories.tradeSize.read() } });
+  });
+
+  router.register("PUT", DATA_PATHS.tradeSize, async (context) => {
+    validateQuery(context.request);
+    requireAuthenticated(context);
+    if (!context.auth.principal.roles.some((role) => role === "admin" || role === "operator")) {
+      throw new ApiError(403, "FORBIDDEN", "Access is not permitted.");
+    }
+    if (typeof repositories.tradeSize?.save !== "function") {
+      throw new ApiError(503, "TRADE_SIZE_UNAVAILABLE", "The trade size is not available.");
+    }
+    const body = await readSmallJsonBody(context.request);
+    try {
+      const tradeSize = await repositories.tradeSize.save(
+        body?.sizes, String(context.auth.principal.subject).slice(0, 100));
+      sendJson(context, 200, { data: { tradeSize } });
+    } catch (error) {
+      if (error?.name === "TradeSizeError") {
+        throw new ApiError(400, error.code, error.message);
+      }
+      logger?.error?.(JSON.stringify({
+        event: "trade_size_write_failed",
+        requestId: context.requestId,
+        code: typeof error?.code === "string" ? error.code : "UNKNOWN"
+      }));
+      throw new ApiError(503, "TRADE_SIZE_UNAVAILABLE", "The trade size could not be saved.");
     }
   });
 

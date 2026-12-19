@@ -22,6 +22,7 @@
     <script src="/js/settings-notifications.js" defer></script>
     <script src="/js/settings-trading-mode.js" defer></script>
     <script src="/js/settings-strategies.js" defer></script>
+    <script src="/js/settings-trade-size.js" defer></script>
     <script src="/js/settings-ai-trader.js" defer></script>
   </head>
   <body data-auth-page="protected">
@@ -70,12 +71,6 @@
           <label>API secret
             <input type="password" autocomplete="new-password" spellcheck="false" data-bitvavo-secret placeholder="Paste the API secret">
           </label>
-          <label>Largest live capital (EUR)
-            <input type="number" inputmode="decimal" step="1" min="20" data-bitvavo-max-capital>
-          </label>
-          <label>Largest single order (EUR)
-            <input type="number" inputmode="decimal" step="1" min="5" data-bitvavo-max-order>
-          </label>
           <div class="trading-mode-actions">
             <button type="submit" class="button-link" data-bitvavo-save>Save</button>
             <button type="button" class="button-link" data-bitvavo-test>Test connection</button>
@@ -102,7 +97,7 @@
           <button type="button" class="button-link" data-paper-switch>Switch back to PAPER (simulated)</button>
           <details class="trading-mode-reset" data-live-reset-details>
             <summary>Start over with my current Bitvavo balance</summary>
-            <p class="card-description">Takes over the EUR currently available on Bitvavo as the new starting capital of the live portfolio (capped at the largest live capital). The live trade history stays; profit and loss start again from this amount. Only possible while no live position is open.</p>
+            <p class="card-description">Takes over the EUR currently available on Bitvavo as the new starting capital of the live portfolio. The live trade history stays; profit and loss start again from this amount. Only possible while no live position is open.</p>
             <label>Type <strong>START LIVE TRADING</strong> to confirm
               <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-live-reset-phrase>
             </label>
@@ -117,6 +112,22 @@
         <p class="card-description" data-live-rewrite>Switch a strategy off if it loses too much. An inactive strategy opens no new paper positions and shows as INACTIVE on the dashboard and in the Agent Brain. Positions it already holds stay open and are still closed by their normal exits and stops. Switch it on again at any time. Switching the AI Trader off also stops every model call, so it uses no tokens.</p>
         <ul class="strategy-switch-list" data-strategy-switch-list></ul>
         <p class="card-description" data-strategy-switch-status role="status" aria-live="polite">Loading strategies…</p>
+        </details>
+      </section>
+      <section class="placeholder-card settings-trade-size-card" id="settings-trade-size" aria-labelledby="settings-trade-size-heading">
+        <details class="settings-collapsible" data-settings-trade-size>
+        <summary><h2 id="settings-trade-size-heading">Trade size</h2></summary>
+        <p class="card-description">How many euro the bot puts into one position. The bot decides by itself how many positions it opens: as long as enough usable capital is left (your starting capital minus what is invested; profit already made is never used). In live trading this is also the largest single order.</p>
+        <form class="ai-settings-form" data-trade-size-form>
+          <label>Paper trading: EUR per position
+            <input type="number" inputmode="decimal" step="1" min="10" data-trade-size-paper required>
+          </label>
+          <label>Live trading: EUR per position
+            <input type="number" inputmode="decimal" step="1" min="10" data-trade-size-live required>
+          </label>
+          <button type="submit" class="button-link">Save trade size</button>
+        </form>
+        <p class="card-description" data-trade-size-status role="status" aria-live="polite">Loading…</p>
         </details>
       </section>
       <section class="placeholder-card settings-ai-card" id="settings-ai-trader" aria-labelledby="settings-ai-heading">

@@ -6,6 +6,9 @@ All notable project changes should be documented here.
 
 ## [Unreleased]
 
+- Settings → Trade size: the euro size of one position (default EUR 150) is set separately for paper and live (`GET/PUT /api/v1/trade-size`, allow-listed in the Vercel proxy, file `~/.cryptopulse/trade-size.json`). In live it is also the largest single order, so the old "Largest single order" field and the "Largest live capital" cap were removed from the Bitvavo block: live trades with the Bitvavo EUR balance (or a smaller amount you type). A position smaller than a third of the trade size is not opened. The bot still decides by itself how many positions it opens, from the usable capital.
+- Dashboard: the detailed P&L section shows Locked Profit (realized profit the bot never trades with) and Usable Capital.
+
 - Capital model (paper and live): the per-strategy and overall position limits and the separate strategy budgets are gone. The bot may now use the whole starting capital of the active portfolio (paper EUR 2,000 today; live the amount taken over from Bitvavo), in positions of EUR 150 each (a position below EUR 50 is not opened), and decides only by usable capital. Realized profit is locked and never used: usable capital = starting capital minus what is invested, never more than the cash that exists (after losses the cash is the limit). Example: start 1500, profit 15 -> 1515 in cash, 1500 usable. The AI Trader uses the same usable capital instead of its own EUR 1,550 budget. Safety ceiling stays at 60 open positions. The default live order cap is now EUR 150 (an order cap saved earlier on the Settings page, 50, stays until you change it). The "Open positions per strategy" settings card, `/api/v1/strategy-limits` and its proxy entry were removed again.
 
 

@@ -114,7 +114,7 @@ test("all paper/simulated wording is either mode-aware or neutral after the live
       .replace(/<[^>]*data-text-live[^>]*>[^<]*<\/\w+>/g, "")
       .replace(/<[^>]+>/g, (tag) => (/data-live-rewrite|data-text-live/.test(tag) ? tag : ""));
     // The index page is public (mode unknown) and the settings card explains both modes.
-    const allowed = /PAPER MODE|real orders|paper or live|paper \(simulated\)|paper-trade executions|settings-trading-mode|trading-mode-|PAPER \(simulated\)|Switch back to PAPER|paper means|<strong>paper<\/strong>|Back to paper|Paper trading \(simulated\)|Live trading \(real money\)/i;
+    const allowed = /PAPER MODE|real orders|paper or live|paper \(simulated\)|paper-trade executions|settings-trading-mode|trading-mode-|PAPER \(simulated\)|Switch back to PAPER|paper means|<strong>paper<\/strong>|Back to paper|Paper trading \(simulated\)|Live trading \(real money\)|Paper trading: EUR per position/i;
     for (const line of visible.split("\n")) {
       if (/paper|simulat/i.test(line) && !allowed.test(line)) {
         assert.fail(`${file}: untagged paper wording: ${line.trim().slice(0, 120)}`);
@@ -137,8 +137,8 @@ test("the settings card shows why LIVE cannot start and enables the button only 
     "[data-live-reset-phrase]": "resetphrase", "[data-live-start]": "start", "[data-live-reset]": "reset",
     "[data-paper-switch]": "paperswitch", "[data-paper-ack]": "paperack", "[data-live-capital]": "capital",
     "[data-trading-mode-status]": "status", "[data-bitvavo-form]": "bform", "[data-bitvavo-saved]": "bsaved",
-    "[data-bitvavo-key]": "bkey", "[data-bitvavo-secret]": "bsecret", "[data-bitvavo-max-capital]": "bcap",
-    "[data-bitvavo-max-order]": "border", "[data-bitvavo-save]": "bsave", "[data-bitvavo-test]": "btest",
+    "[data-bitvavo-key]": "bkey", "[data-bitvavo-secret]": "bsecret", 
+    "[data-bitvavo-save]": "bsave", "[data-bitvavo-test]": "btest",
     "[data-bitvavo-clear]": "bclear", "[data-bitvavo-result]": "bresult"
   };
   const documentRef = {
@@ -181,6 +181,6 @@ test("the settings card shows why LIVE cannot start and enables the button only 
   elements.bform.listeners.submit({ preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 10));
   const credentialPut = calls.filter((c) => c.method === "PUT")[1];
-  assert.deepEqual(JSON.parse(credentialPut.body), { action: "save", apiKey: "K", apiSecret: "S", maxCapitalEur: "250", maxOrderEur: "50" });
+  assert.deepEqual(JSON.parse(credentialPut.body), { action: "save", apiKey: "K", apiSecret: "S" });
   assert.equal(elements.bsecret.value, "", "the secret field is cleared after saving");
 });

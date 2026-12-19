@@ -35,6 +35,8 @@ export function createTradingModeService({
   repository,
   exchange = null,
   store = null,
+  // { get(mode) }: the live trade size, which is also the largest single live order.
+  tradeSize = null,
   // { sellAll() } from the paper-trading service: sells every open paper position at the current
   // price when the operator goes live, so the paper portfolio is flat while live trading runs.
   paperPositions = null,
@@ -52,7 +54,7 @@ export function createTradingModeService({
     ? exchange.isConfigured() : config?.enabled === true);
   const limitsNow = () => ({
     maxCapitalEur: store?.limits().maxCapitalEur ?? config?.maxCapitalEur ?? LIVE_DEFAULT_MAX_CAPITAL_EUR,
-    maxOrderEur: store?.limits().maxOrderEur ?? config?.maxOrderEur ?? LIVE_DEFAULT_MAX_ORDER_EUR
+    maxOrderEur: tradeSize?.get("LIVE") ?? store?.limits().maxOrderEur ?? config?.maxOrderEur ?? LIVE_DEFAULT_MAX_ORDER_EUR
   });
   let cached = null;
 

@@ -21,7 +21,7 @@ a small amount and watch the first trades (see "First live session").
 2. The operator switches the mode on **Settings → Trading mode**: typed phrase `START LIVE TRADING`, a
    risk acknowledgement, and a Bitvavo balance check. Each switch is stored append-only in
    `AI_Crypto_Bot_Trading_Mode`. No row, or any read problem, means PAPER.
-3. Hard caps entered on the same Settings card: largest live capital (default 250) and largest single order (default 50). The Pi enforces them.
+3. The live trade size (Settings → Trade size, default EUR 150) is also the largest single order. The starting capital is your available Bitvavo EUR (or a smaller amount you type); there is no separate capital cap.
 4. Per order: market must be tradable, order ≥ Bitvavo's minimum, Bitvavo EUR balance must cover it, and
    every sell checks that Bitvavo really holds the coins.
 5. Every order is logged in `AI_Crypto_Bot_Live_Orders` **before** it is sent. An order whose outcome is
@@ -44,7 +44,7 @@ Bitvavo has one real wallet per account; the bot's *portfolios* are bookkeeping 
 
 ## Sizing in live
 
-Same capital model as paper: EUR 150 per position, the whole starting capital, and realized profit is locked (never reinvested). Make sure the largest single order on Settings is at least 150, otherwise a position is cut to that order size.
+Same capital model as paper: EUR 150 per position, the whole starting capital, and realized profit is locked (never reinvested). Change the amount per position on Settings → Trade size (live has its own value; it is also the largest single order).
 
 ## Going live
 

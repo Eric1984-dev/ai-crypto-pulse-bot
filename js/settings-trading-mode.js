@@ -60,8 +60,7 @@
         : "Save the Bitvavo keys below first"],
       ["Live portfolio value", status.live.funded ? eur(status.live.portfolioValue) : "Not started"],
       ["Open live positions", String(status.live.openPositions)],
-      ["Largest single order", eur(status.limits.maxOrderEur)],
-      ["Largest live capital", eur(status.limits.maxCapitalEur)]
+      ["Live trade size (largest single order)", eur(status.limits.maxOrderEur)]
     ];
     facts.replaceChildren();
     for (const [name, value] of rows) {
@@ -76,15 +75,6 @@
     $("[data-bitvavo-saved]").textContent = saved?.configured
       ? `Keys saved (API key ending …${saved.keyHint}).`
       : "No Bitvavo keys saved yet.";
-    for (const [selector, value] of [
-      ["[data-bitvavo-max-capital]", status.limits.maxCapitalEur],
-      ["[data-bitvavo-max-order]", status.limits.maxOrderEur]
-    ]) {
-      const input = $(selector);
-      if (documentRef.activeElement !== input && input.value === "") {
-        input.value = String(value);
-      }
-    }
     $("[data-bitvavo-test]").hidden = !saved?.configured;
     $("[data-bitvavo-clear]").hidden = !saved?.configured || isLive;
 
@@ -95,7 +85,7 @@
     $("[data-live-reset-details]").hidden = status.live.openPositions > 0;
     $("[data-live-start-note]").textContent = status.live.funded
       ? `The live portfolio keeps its history (${eur(status.live.portfolioValue)} now). Starting resumes it.`
-      : "Leave the amount empty to trade with your available Bitvavo balance (capped at the largest live capital).";
+      : "Leave the amount empty to trade with your available Bitvavo balance.";
   }
 
   function start({
@@ -214,9 +204,7 @@
       void sendCredentials({
         action: "save",
         apiKey: $("[data-bitvavo-key]").value.trim(),
-        apiSecret: $("[data-bitvavo-secret]").value.trim(),
-        maxCapitalEur: $("[data-bitvavo-max-capital]").value.trim(),
-        maxOrderEur: $("[data-bitvavo-max-order]").value.trim()
+        apiSecret: $("[data-bitvavo-secret]").value.trim()
       }, "Saving…");
     });
     $("[data-bitvavo-test]").addEventListener("click", () => {

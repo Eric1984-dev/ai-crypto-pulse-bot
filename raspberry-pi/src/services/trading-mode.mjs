@@ -15,7 +15,9 @@ export const LIVE_PROFILE_ID = "00000000-0000-4000-8000-000000000101";
 export const LIVE_CONFIRMATION_PHRASE = "START LIVE TRADING";
 export const LIVE_REASON_MAX_LENGTH = 200;
 export const LIVE_MIN_CAPITAL_EUR = 20;
-export const LIVE_DEFAULT_MAX_CAPITAL_EUR = 250;
+// No practical cap: live trades with the Bitvavo EUR balance (or a smaller amount you type). Only the
+// absolute ceiling below stays as a sanity bound.
+export const LIVE_DEFAULT_MAX_CAPITAL_EUR = 100_000;
 export const LIVE_DEFAULT_MAX_ORDER_EUR = 150;
 export const LIVE_ABSOLUTE_MAX_CAPITAL_EUR = 100_000;
 

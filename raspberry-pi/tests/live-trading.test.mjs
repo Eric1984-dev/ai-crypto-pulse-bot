@@ -132,7 +132,7 @@ test("starting LIVE needs the typed phrase, the acknowledgement and a sane amoun
     { ...base, confirmation: "start live trading" },
     { ...base, acknowledgeRisk: false },
     { ...base, capitalEur: 5 },
-    { ...base, capitalEur: 10_000 },
+    { ...base, capitalEur: 1_000_000 },
     { ...base, capitalEur: "100" },
     { ...base, capitalEur: 100.123 },
     { ...base, extra: true },
@@ -553,4 +553,21 @@ test("going live first sells every paper position; it refuses if one cannot be s
   });
   await assert.rejects(stuck.switchMode(request, "op"), { code: "PAPER_POSITIONS_NOT_CLOSED" });
   assert.equal(blocked.switched.length, 0, "live is not started while paper positions remain");
+});
+
+import { createTradeSizeStore } from "../src/services/trade-size-store.mjs";
+
+test("trade size defaults to 150, is set per mode, validated and read back", () => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "cp-size-"));
+  const store = createTradeSizeStore({ filePath: joinPath(dir, "sub", "size.json") });
+  assert.equal(store.get("PAPER"), 150);
+  assert.equal(store.get("LIVE"), 150);
+  store.save({ LIVE: "75" }, "op");
+  assert.equal(store.get("LIVE"), 75);
+  assert.equal(store.get("PAPER"), 150, "paper keeps its own size");
+  assert.equal(store.view().changedBy, "op");
+  assert.throws(() => store.save({ LIVE: 5 }), { code: "INVALID_TRADE_SIZE" });
+  assert.throws(() => store.save({ LIVE: 99999 }), { code: "INVALID_TRADE_SIZE" });
+  assert.throws(() => store.save({ OTHER: 100 }), { code: "INVALID_TRADE_SIZE" });
+  assert.equal(store.get("LIVE"), 75);
 });

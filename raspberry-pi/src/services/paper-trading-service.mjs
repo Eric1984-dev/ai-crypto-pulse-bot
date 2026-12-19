@@ -26,7 +26,7 @@ import {
 } from "./strategy-switches.mjs";
 import { buildTradingModeView } from "./trading-mode.mjs";
 import { DEFAULT_STRATEGY_LIMITS, PORTFOLIO_POSITION_CEILING } from "./strategy-limits.mjs";
-import { MIN_POSITION_EUR, POSITION_SIZE_EUR, computeCapital } from "./capital.mjs";
+import { POSITION_SIZE_EUR, computeCapital, minPositionFor } from "./capital.mjs";
 
 export const PAPER_TRADING_RULES = Object.freeze({
   maxPositionSizeFraction: 0.15,
@@ -123,7 +123,9 @@ export function createPaperTradingService({
   // exchange credentials; without it a LIVE mode row never trades (fail closed).
   live = null,
   // { limits() } from strategy-limits.mjs: positions each strategy may hold (Settings page).
-  strategyLimits = null
+  strategyLimits = null,
+  // { get(mode) } from trade-size-store.mjs: euro size of one position (Settings page).
+  tradeSize = null
 } = {}) {
   if (!repository
     || typeof repository.withTransaction !== "function"
@@ -146,6 +148,14 @@ export function createPaperTradingService({
       return "PAPER";
     }
     return buildTradingModeView(await repository.readTradingMode()).mode;
+  }
+
+  function readTradeSize(mode = "PAPER") {
+    try {
+      return tradeSize?.get(mode) ?? POSITION_SIZE_EUR;
+    } catch {
+      return POSITION_SIZE_EUR;
+    }
   }
 
   function readStrategyLimits(mode = "PAPER") {
@@ -767,6 +777,7 @@ export function createPaperTradingService({
                   lossExitAt: lossExitCooldowns.get(decision.symbol),
                   state,
                   limits: readStrategyLimits(isLive ? "LIVE" : "PAPER"),
+                  tradeSizeEur: readTradeSize(isLive ? "LIVE" : "PAPER"),
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
                 }) || (isLive && unresolvedLiveSymbols.size > 0 ? "UNRESOLVED_LIVE_ORDERS" : null);
@@ -790,7 +801,7 @@ export function createPaperTradingService({
                   openPositions
                 });
                 const maximumNotional = Math.min(
-                  POSITION_SIZE_EUR,
+                  readTradeSize(isLive ? "LIVE" : "PAPER"),
                   capital.usable / (1 + PAPER_TRADING_RULES.feeRate)
                 );
                 const quote = await repository.quoteBuy(client, {
@@ -1145,6 +1156,7 @@ function getBuySkipReason({
   lossExitAt,
   state,
   limits = DEFAULT_STRATEGY_LIMITS,
+  tradeSizeEur = POSITION_SIZE_EUR,
   strategyDisabled = false
 }) {
   if (emergencyStatus !== "NORMAL") {
@@ -1213,7 +1225,7 @@ function getBuySkipReason({
     startingBalance: state.startingBalance,
     availableBalance: state.availableBalance,
     openPositions
-  }).usable / (1 + PAPER_TRADING_RULES.feeRate) < MIN_POSITION_EUR) {
+  }).usable / (1 + PAPER_TRADING_RULES.feeRate) < minPositionFor(tradeSizeEur)) {
     return "REGULAR_STRATEGY_BUDGET_EXHAUSTED";
   }
   if (isInCooldown(cooldownAt, currentTime, PAPER_TRADING_RULES.cooldownMs)) {

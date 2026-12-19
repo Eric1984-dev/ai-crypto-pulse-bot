@@ -4,8 +4,9 @@
 // minus what is currently invested, and never more than the cash that is really there (after
 // losses the cash is the limit).
 export const POSITION_SIZE_EUR = 150;
-// A smaller position than this is not worth opening (also keeps live orders above the exchange minimum).
-export const MIN_POSITION_EUR = 50;
+// A position smaller than a third of the trade size is not worth opening (also keeps live orders
+// above the exchange minimum of EUR 5).
+export const minPositionFor = (sizeEur) => Math.max(10, sizeEur / 3);
 
 export function computeCapital({ startingBalance, availableBalance, openPositions }) {
   const starting = Number(startingBalance);

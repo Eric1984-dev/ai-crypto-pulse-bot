@@ -1,6 +1,7 @@
 import { createApiServer } from "../api/server.mjs";
 import { homedir } from "node:os";
 import { computeCapital } from "../services/capital.mjs";
+import { createTradeSizeStore } from "../services/trade-size-store.mjs";
 import { join } from "node:path";
 import { createLiveExecutor } from "../services/live-execution.mjs";
 import { createLiveCredentialsStore, createManagedExchange } from "../services/live-credentials-store.mjs";
@@ -182,11 +183,15 @@ export async function startRuntime(config, {
       defaults: config.liveTrading
     });
     const exchange = createManagedExchange({ store: credentialsStore, fetchImpl });
+    // Euro size of one position, separate for paper and live (Settings page).
+    const tradeSize = createTradeSizeStore({
+      filePath: env.TRADE_SIZE_FILE?.trim() || join(homedir(), ".cryptopulse", "trade-size.json")
+    });
     const live = exchange
       ? {
         executor: createLiveExecutor({
           exchange,
-          maxOrderEur: () => credentialsStore.limits().maxOrderEur,
+          maxOrderEur: () => tradeSize.get("LIVE"),
           logger,
           orderLog: {
             begin: (order) => paperRepository.beginLiveOrder(order),
@@ -199,12 +204,14 @@ export async function startRuntime(config, {
       repository: paperRepository,
       tradeNotifier,
       logger,
-      live
+      live,
+      tradeSize
     });
     const tradingModeService = createTradingModeService({
       repository: paperRepository,
       exchange,
       store: credentialsStore,
+      tradeSize,
       paperPositions: {
         sellAll: () => paperTrading.sellPositionsNow({ mode: "PAPER", dryRun: false })
       },
@@ -560,6 +567,14 @@ export async function startRuntime(config, {
           mode: await readTradingMode(), positionId, dryRun: true }),
         sell: async (positionId) => paperTrading.sellPositionsNow({
           mode: await readTradingMode(), positionId, dryRun: false })
+      }),
+      tradeSize: Object.freeze({
+        read: () => tradeSize.view(),
+        save: (sizes, changedBy) => {
+          tradeSize.save(sizes, changedBy);
+          logger.warn?.(JSON.stringify({ event: "trade_size_changed", component: "trade-size", changedBy }));
+          return tradeSize.view();
+        }
       }),
       strategySwitches: Object.freeze({
         read: () => paperTrading.readStrategySwitches(),

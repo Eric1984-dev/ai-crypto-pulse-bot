@@ -6,6 +6,7 @@ import {
 } from "./postgres-read.mjs";
 import { SYSTEM_PROFILE_ID } from "./paper-trading-repository.mjs";
 import { LIVE_PROFILE_ID } from "../services/trading-mode.mjs";
+import { computeCapital } from "../services/capital.mjs";
 import { benchmarkWindows, buildWeeklyBenchmark } from "../services/benchmark-comparison.mjs";
 import {
   buildDashboardAnalytics,
@@ -877,6 +878,9 @@ export class DashboardRepository {
         dailyPnlTradeCount: readCount(metrics.daily_pnl_trade_count, "daily trade count"),
         weeklyPnl: readFiniteNumber(metrics.weekly_pnl ?? 0, "weekly P&L"),
         availableBalance,
+        // Realized profit is locked: the bot only ever invests the starting capital (capital.mjs).
+        lockedProfit: lockedProfitOf(startingBalance, availableBalance, positions),
+        usableCapital: usableCapitalOf(startingBalance, availableBalance, positions),
         winRate: closedTrades ? (wins / closedTrades) * 100 : null,
         winRateTradeCount: closedTrades
       },
@@ -1435,6 +1439,14 @@ function readDirectionalAlignment(indicators) {
     return null;
   }
   return hourlyDirection === dailyDirection && dailyDirection !== "sideways";
+}
+
+function usableCapitalOf(startingBalance, availableBalance, positions) {
+  return computeCapital({ startingBalance, availableBalance, openPositions: positions }).usable;
+}
+
+function lockedProfitOf(startingBalance, availableBalance, positions) {
+  return computeCapital({ startingBalance, availableBalance, openPositions: positions }).lockedProfit;
 }
 
 function normalizePosition(row) {

@@ -452,6 +452,8 @@
     setText(documentRef, "openPositionAiStatus", formatCount(openPositionAiStatus.count));
     setText(documentRef, "nearBuyMarkets", formatCount(nearBuyMarkets.items.length));
     setText(documentRef, "availableBalance", formatCurrency(portfolio.availableBalance));
+    setText(documentRef, "lockedProfit", portfolio.lockedProfit === undefined ? "—" : formatCurrency(portfolio.lockedProfit));
+    setText(documentRef, "usableCapital", portfolio.usableCapital === undefined ? "—" : formatCurrency(portfolio.usableCapital));
     setText(documentRef, "paperTrades", formatCount(
       recentTrades.tradeCount === undefined ? recentTrades.count : recentTrades.tradeCount
     ));
