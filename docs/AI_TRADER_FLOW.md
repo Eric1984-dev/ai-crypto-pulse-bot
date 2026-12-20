@@ -96,6 +96,10 @@ Every candidate line carries `tag=LATE(24h +x%)` (24 h rise of 4% or more) or `t
 
 The brief has a line `Market situation: STRONG|MIXED|WEAK (x% of liquid markets are down over 24h; WEAK from 55%)`. The system prompt asks the model: never lower a target in a STRONG or MIXED market; protect a winner by raising the stop in steps, at least 2.5% under the current price, and let the target or the stop decide; in a WEAK market put the stop just above entry once up 1.5% and lower the target when momentum fades; EXIT when the thesis is broken in any market. `stop_pct` is a distance from the entry price. Instructions only: the engine still lets a stop be tightened and never loosened.
 
+## Position facts in the brief (2026-12-20)
+
+Each open AI position line shows: target and stop as a distance from the entry (with the stop_pct the model must beat), the peak since the entry and the drop from it, the market move since the entry and the difference, and the model's own last two verdicts (`computePositionFacts` in `ai-trader-brief.mjs`; verdicts come from the SHADOW items of the last completed reviews). This is information only; sells still come from the engine (target, stop, time) or from an accepted EXIT.
+
 ## Cooldown list and reward/risk tolerance (2026-12-19)
 
 The brief carries a line "Markets in cooldown after a recent trade" (any trade in the last hour, a losing sell in the last 24 hours, with the time left). The same list makes the validator reject a proposal as `MARKET_IN_COOLDOWN`. The Risk Manager still enforces the real cooldown. The validator accepts a reward/risk of 1.4 or better, computed as (target - 0.7) / stop; the prompt still asks for 1.5.

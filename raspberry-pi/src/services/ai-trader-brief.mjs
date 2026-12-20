@@ -142,6 +142,82 @@ export function selectCandidates(features, { heldSymbols = new Set(), now }) {
   return result;
 }
 
+const HOUR_MS = 3_600_000;
+const SIGNIFICANT_LIQUID_MARKETS = 20;
+
+// Facts about one held position that the model cannot see in a single price line: the highest price
+// since the entry (hourly candles, so approximate), how far the price is below it, how the whole liquid
+// market moved since the entry and the model's own last two verdicts. Display only.
+// hourly: Map(symbol -> candles with timestamp, high, close); verdicts: [{ verdict, at: Date }] newest first.
+export function computePositionFacts({ position, hourly, features, now, verdicts = [] }) {
+  const entryMs = new Date(position.created_at).getTime();
+  const entry = Number(position.entry_price);
+  const price = Number(position.current_price);
+  if (!Number.isFinite(entryMs) || !(entry > 0) || !(price > 0)) {
+    return null;
+  }
+  const entryHour = Math.floor(entryMs / HOUR_MS) * HOUR_MS;
+  let peak = Math.max(entry, price);
+  let peakAtMs = price >= entry ? now.getTime() : entryMs;
+  for (const candle of hourly.get(position.symbol) ?? []) {
+    const at = new Date(candle.timestamp).getTime();
+    // Only full hours after the entry hour, so a high from before the purchase is never counted.
+    if (at >= entryHour + HOUR_MS && Number.isFinite(candle.high) && candle.high > peak) {
+      peak = candle.high;
+      peakAtMs = at;
+    }
+  }
+  const moves = [];
+  for (const item of Array.isArray(features) ? features : []) {
+    if (!item || item.turnoverEur < AI_TRADER_BRIEF_LIMITS.minTurnoverEur || isStablecoinSymbol(item.symbol)) {
+      continue;
+    }
+    const list = hourly.get(item.symbol) ?? [];
+    const before = [...list].reverse().find((candle) => new Date(candle.timestamp).getTime() <= entryHour);
+    if (before && before.close > 0 && Number.isFinite(item.price)) {
+      moves.push((item.price / before.close - 1) * 100);
+    }
+  }
+  const ownMove = (price / entry - 1) * 100;
+  const marketMove = moves.length >= SIGNIFICANT_LIQUID_MARKETS ? median(moves) : null;
+  return {
+    peakPct: (peak / entry - 1) * 100,
+    peakAgoHours: Math.max(0, (now.getTime() - peakAtMs) / HOUR_MS),
+    belowPeakPct: (1 - price / peak) * 100,
+    marketMovePct: marketMove,
+    versusMarketPct: marketMove === null ? null : ownMove - marketMove,
+    verdicts: verdicts.slice(0, 2)
+  };
+}
+
+function describePlan(position, plan) {
+  const entry = Number(position.entry_price);
+  if (!plan || !(entry > 0)) {
+    return " target=n/a stop=n/a maxHoldHours=n/a";
+  }
+  const target = (plan.targetPrice / entry - 1) * 100;
+  // The model's stop_pct: positive = below entry, negative = above entry.
+  const stop = (1 - plan.stopPrice / entry) * 100;
+  return ` target=${fixed(target, 1)}% above entry (${fixed(plan.targetPrice, 6)})`
+    + ` stop=${fixed(Math.abs(stop), 1)}% ${stop >= 0 ? "below" : "above"} entry (${fixed(plan.stopPrice, 6)})`
+    + ` [your stop_pct is ${fixed(stop, 1)}; ADJUST only accepts a smaller number]`
+    + ` maxHoldHours=${plan.holdHours}`;
+}
+
+function describeFacts(facts, now) {
+  if (!facts) {
+    return "";
+  }
+  const parts = [` peak=${signed(facts.peakPct, 1)}% (about ${fixed(facts.peakAgoHours, 1)}h ago), now ${fixed(facts.belowPeakPct, 1)}% below the peak`];
+  if (facts.marketMovePct !== null) {
+    parts.push(` market since entry ${signed(facts.marketMovePct, 1)}% (you are ${signed(facts.versusMarketPct, 1)} points versus the market)`);
+  }
+  if (facts.verdicts.length) {
+    parts.push(` your last verdicts: ${facts.verdicts.map(({ verdict, at }) => `${verdict} ${ago(now.getTime() - at.getTime())} ago`).join(", ")}`);
+  }
+  return `;${parts.join(";")}`;
+}
+
 function featureLine(item) {
   return `${item.symbol} price=${item.price} spread=${fixed(item.spreadPercent, 2)}%`
     + ` turnover24h=EUR${fixed(item.turnoverEur / 1e6, 2)}M`
@@ -170,14 +246,15 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
   `Use only symbols listed in the brief. A BUY needs confidence of at least ${minConfidence}, otherwise leave it out. At most 3 BUY actions.`,
   "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close.",
-  "positions: give one entry for EVERY open position in the brief. It is only recorded to evaluate your judgement and never sells anything (real exits come from an EXIT action, the stop or the target). EXIT = you would sell it now (thesis broken, the market is turning against it, or the best of the move is done). HOLD = you would keep it. Judge each position on its own thesis and on the market breadth, not on whether the stop is still some distance away."
+  "positions: give one entry for EVERY open position in the brief. It is only recorded to evaluate your judgement and never sells anything (real exits come from an EXIT action, the stop or the target). EXIT = you would sell it now (thesis broken, the market is turning against it, or the best of the move is done). HOLD = you would keep it. Judge each position on its own thesis and on the market breadth, not on whether the stop is still some distance away.",
+  "Each open position in the brief shows its target and stop as a distance from the entry, the highest price since the entry, how far the price is below that peak, how the whole market moved since the entry and your own last verdicts. Stay consistent with your earlier verdicts unless something changed, and say what changed. If you gave EXIT for a position at your previous review and it has not improved, send the EXIT action now instead of a verdict only."
 ].join("\n");
 
 export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null }) {
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
@@ -217,8 +294,9 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
     const pnl = pct(position.entry_price, position.current_price);
     const hours = (now.getTime() - new Date(position.created_at).getTime()) / 3_600_000;
     lines.push(`${position.symbol} entry=${position.entry_price} now=${position.current_price} pnl=${signed(pnl, 2)}%`
-      + ` heldHours=${fixed(hours, 1)} target=${plan ? fixed(plan.targetPrice, 6) : "n/a"}`
-      + ` stop=${plan ? fixed(plan.stopPrice, 6) : "n/a"} maxHoldHours=${plan ? plan.holdHours : "n/a"}`);
+      + ` heldHours=${fixed(hours, 1)}`
+      + describePlan(position, plan)
+      + describeFacts(positionFacts?.get(position.symbol) ?? null, now));
   }
   const others = positions.filter(({ strategy_version: version }) => version !== "4.0.0-ai-trader")
     .map(({ symbol }) => symbol);

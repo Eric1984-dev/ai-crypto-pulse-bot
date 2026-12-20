@@ -7,6 +7,7 @@ import {
   buildBrief,
   buildSystemPrompt,
   computeFeatures,
+  computePositionFacts,
   marketBreadth,
   selectCandidates,
   validateModelOutput
@@ -250,7 +251,7 @@ export function createAiTraderService({
     const heldAi = new Set(positions.filter((p) => p.strategy_version === AI_TRADER_STRATEGY_VERSION)
       .map(({ symbol }) => symbol));
     const candidates = selectCandidates(features, { heldSymbols: heldAi, now: current });
-    return { features, candidates, positions, plans, heldAi, current, entriesAllowedHint, cooldowns };
+    return { features, candidates, positions, plans, heldAi, current, entriesAllowedHint, cooldowns, hourly };
   }
 
   async function tick({ force = false } = {}) {
@@ -346,10 +347,32 @@ export function createAiTraderService({
       watchlist: (Array.isArray(previous.actions) ? previous.actions : []).filter((a) => a?.type === "WATCH").slice(0, 3),
       analysis: (Array.isArray(previous.actions) ? previous.actions : []).find((a) => a?.type === "ANALYSIS")?.detail ?? null
     } : null;
+    // The model has no memory of its own: give it the peak, the market move and its last verdicts per position.
+    const verdictsBySymbol = new Map();
+    for (const completedRun of completed) {
+      for (const item of Array.isArray(completedRun.actions) ? completedRun.actions : []) {
+        if (item?.type === "SHADOW" && typeof item.symbol === "string" && ["HOLD", "EXIT"].includes(item.status)) {
+          const list = verdictsBySymbol.get(item.symbol) ?? [];
+          if (list.length < 2) {
+            list.push({ verdict: item.status, at: new Date(completedRun.started_at) });
+          }
+          verdictsBySymbol.set(item.symbol, list);
+        }
+      }
+    }
+    let positionFacts = new Map();
+    try {
+      positionFacts = new Map(aiPositions.map((position) => [position.symbol, computePositionFacts({
+        position, hourly: data.hourly, features: data.features, now: data.current,
+        verdicts: verdictsBySymbol.get(position.symbol) ?? []
+      })]));
+    } catch {
+      positionFacts = new Map(); // facts are only extra information: a review never fails because of them
+    }
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
-      breadth, cooldowns: data.cooldowns,
+      breadth, cooldowns: data.cooldowns, positionFacts,
       situation: {
         label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
         downPercent: breadth?.h24?.downPercent ?? null,

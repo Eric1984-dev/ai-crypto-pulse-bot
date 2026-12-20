@@ -9,6 +9,7 @@ import {
   buildBrief,
   isLate,
   computeFeatures,
+  computePositionFacts,
   extractJsonObject,
   marketBreadth,
   selectCandidates,
@@ -914,4 +915,68 @@ test("the brief states the market situation and the prompt asks for regime-aware
   assert.match(brief, /Market situation: WEAK \(\d+% of liquid markets are down over 24h; WEAK from 55%\)/);
   await serviceFixture({ breadthDownOf: 5, onBrief: (t) => { brief = t; }, config }).service.tick({ force: true });
   assert.match(brief, /Market situation: STRONG/);
+});
+
+// ---- position facts (C) --------------------------------------------------------------------
+
+test("position facts: peak since entry, drop from the peak, market move since entry and own verdicts", () => {
+  const entryAt = new Date(NOW.getTime() - 5 * HOUR); // 07:00, so only candles from 08:00 count for the peak
+  const at = (hoursAgo) => new Date(NOW.getTime() - hoursAgo * HOUR);
+  const markets = Array.from({ length: 24 }, (_, i) => `M${i}-EUR`);
+  const hourly = new Map([["AAA-EUR", [
+    { timestamp: at(5), high: 110, close: 100 },   // the entry hour: a high before the purchase must be ignored
+    { timestamp: at(3), high: 106, close: 105 },
+    { timestamp: at(1), high: 104, close: 103 }
+  ]], ...markets.map((symbol) => [symbol, [{ timestamp: at(5), high: 101, close: 100 }]])]);
+  const features = markets.map((symbol) => featureSet(symbol, 101, { turnoverEur: 2_000_000 }));
+  const facts = computePositionFacts({
+    position: { symbol: "AAA-EUR", entry_price: 100, current_price: 103, created_at: entryAt.toISOString() },
+    hourly, features, now: NOW,
+    verdicts: [{ verdict: "EXIT", at: at(0.3) }, { verdict: "HOLD", at: at(0.8) }, { verdict: "HOLD", at: at(2) }]
+  });
+  assert.equal(Math.round(facts.peakPct * 100) / 100, 6, "the 110 high of the entry hour is ignored");
+  assert.equal(Math.round(facts.belowPeakPct * 100) / 100, 2.83);
+  assert.equal(facts.peakAgoHours, 3);
+  assert.equal(Math.round(facts.marketMovePct * 100) / 100, 1);
+  assert.equal(Math.round(facts.versusMarketPct * 100) / 100, 2);
+  assert.equal(facts.verdicts.length, 2, "the last two verdicts only");
+  assert.equal(computePositionFacts({ position: { symbol: "AAA-EUR", entry_price: 0, current_price: 1, created_at: "x" }, hourly, features, now: NOW }), null);
+  const few = computePositionFacts({
+    position: { symbol: "AAA-EUR", entry_price: 100, current_price: 103, created_at: entryAt.toISOString() },
+    hourly, features: features.slice(0, 5), now: NOW
+  });
+  assert.equal(few.marketMovePct, null, "fewer than 20 liquid markets give no market comparison");
+});
+
+test("the position line shows stop and target as a distance from entry and the extra facts", () => {
+  const position = { symbol: "AAA-EUR", strategy_version: AI, entry_price: 100, current_price: 104, created_at: new Date(NOW.getTime() - 4 * HOUR).toISOString() };
+  const base = { now: NOW, btc: null, candidates: [], positions: [position], entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 300 };
+  const below = buildBrief({ ...base, plans: new Map([["AAA-EUR", { targetPrice: 107, stopPrice: 96.5, holdHours: 36 }]]),
+    positionFacts: new Map([["AAA-EUR", { peakPct: 5.2, peakAgoHours: 1.5, belowPeakPct: 1.1, marketMovePct: 0.4, versusMarketPct: 3.6,
+      verdicts: [{ verdict: "HOLD", at: new Date(NOW.getTime() - 20 * 60_000) }, { verdict: "EXIT", at: new Date(NOW.getTime() - 80 * 60_000) }] }]]) });
+  assert.match(below, /AAA-EUR entry=100 now=104 pnl=\+4\.00% heldHours=4\.0 target=7\.0% above entry \(107\.000000\) stop=3\.5% below entry \(96\.500000\) \[your stop_pct is 3\.5; ADJUST only accepts a smaller number\] maxHoldHours=36/);
+  assert.match(below, /peak=\+5\.2% \(about 1\.5h ago\), now 1\.1% below the peak; market since entry \+0\.4% \(you are \+3\.6 points versus the market\); your last verdicts: HOLD 20 min ago, EXIT 80 min ago/);
+  const above = buildBrief({ ...base, plans: new Map([["AAA-EUR", { targetPrice: 107, stopPrice: 100.5, holdHours: 36 }]]) });
+  assert.match(above, /stop=0\.5% above entry \(100\.500000\) \[your stop_pct is -0\.5;/);
+  assert.doesNotMatch(above, /peak=/, "without facts the line stays short");
+  assert.match(buildSystemPrompt(), /send the EXIT action now instead of a verdict only/);
+});
+
+test("a review sends the peak, the market move and the earlier verdicts of an open position", async () => {
+  const position = { symbol: "AAA-EUR", strategy_version: AI, entry_price: 100, current_price: 101, amount: 1,
+    created_at: new Date(NOW.getTime() - 3 * HOUR).toISOString() };
+  const shadow = (verdict) => ({ type: "SHADOW", symbol: "AAA-EUR", status: verdict, detail: "x", price: 100, pnlPct: 0 });
+  const runs = [
+    { status: "COMPLETED", started_at: new Date(NOW.getTime() - 20 * 60_000), actions: [shadow("EXIT")] },
+    { status: "COMPLETED", started_at: new Date(NOW.getTime() - 40 * 60_000), actions: [shadow("HOLD")] },
+    { status: "COMPLETED", started_at: new Date(NOW.getTime() - 60 * 60_000), actions: [shadow("HOLD")] }
+  ];
+  let brief = "";
+  await serviceFixture({ positions: [position], runs, onBrief: (text) => { brief = text; } }).service.tick({ force: true });
+  assert.match(brief, /AAA-EUR entry=100 now=101 pnl=\+1\.00% heldHours=3\.0 target=8\.0% above entry/);
+  assert.match(brief, /peak=\+1\.0% .*below the peak.*your last verdicts: EXIT 20 min ago, HOLD 40 min ago/);
+  // A failing facts computation must never stop a review.
+  const broken = { ...position, created_at: "not a date" };
+  const result = await serviceFixture({ positions: [broken], runs, onBrief: () => {} }).service.tick({ force: true });
+  assert.equal(result.status, "COMPLETED");
 });
