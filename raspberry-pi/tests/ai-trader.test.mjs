@@ -817,12 +817,12 @@ test("a weak market takes the experiment push away, logs it, and still asks the 
   };
   const strong = withBreadth(5);
   await strong.fixture.service.tick({ force: true });
-  assert.match(strong.brief(), /Paper-trading experiment/);
+  assert.match(strong.brief(), /Experiment: your last/);
   assert.ok(!strong.fixture.stored[0].run.actions.some((a) => a.type === "PUSH"));
   const weak = withBreadth(20);
   const result = await weak.fixture.service.tick({ force: true });
   assert.equal(result.status, "COMPLETED");
-  assert.doesNotMatch(weak.brief(), /Paper-trading experiment/);
+  assert.doesNotMatch(weak.brief(), /Experiment: your last/);
   const note = weak.fixture.stored[0].run.actions.find((a) => a.type === "PUSH");
   assert.match(note.detail, /Push paused: 8\d% of 24? ?liquid|Push paused: \d+% of \d+ liquid markets/);
   assert.equal(weak.fixture.stored[0].signals.length, 1, "the model may still propose a buy on its own");

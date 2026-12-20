@@ -229,7 +229,7 @@ function featureLine(item) {
 }
 
 export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minConfidence } = {}) => [
-  "You are the trading brain of CryptoPulse, a PAPER-trading bot (simulated money) on Bitvavo EUR spot markets.",
+  "You are the trading brain of CryptoPulse, a trading bot on Bitvavo EUR spot markets.",
   "You may only go long. A deterministic Risk Manager executes your proposals and can refuse them.",
   `Each side costs about 0.35% (fee 0.25% + slippage 0.10%), so a round trip costs about 0.7%. Prefer trades whose target is at least ${AI_TRADER_BRIEF_LIMITS.minRewardRisk}x the stop distance after costs.`,
   "Doing nothing is a good answer. Propose an entry only with a concrete thesis and clear invalidation. Simple rule-based momentum and breakout chasing was not reliably profitable in our research, so be selective and do not chase moves that already happened.",
@@ -270,7 +270,7 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
     : "New entries are NOT allowed right now (paused, stopped or no free slot/budget): manage held positions only.");
   if (entriesAllowed && tradeDrive) {
-    lines.push(`Paper-trading experiment: your last ${tradeDrive.scans} reviews bought nothing. Simulated money is at stake, and we need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Choose the best candidate that is NOT tagged LATE (a LATE market has already risen ${LATE_RISE_PERCENT}% or more in 24 h); take a LATE one only if nothing else is usable, and then say why in the thesis. Say honestly in the thesis that it is a moderate-conviction pick.`);
+    lines.push(`Experiment: your last ${tradeDrive.scans} reviews bought nothing. We need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Choose the best candidate that is NOT tagged LATE (a LATE market has already risen ${LATE_RISE_PERCENT}% or more in 24 h); take a LATE one only if nothing else is usable, and then say why in the thesis. Say honestly in the thesis that it is a moderate-conviction pick.`);
   }
   if (previousRun) {
     lines.push("", `Your previous review (${ago(now.getTime() - previousRun.at.getTime())} ago; you have no other memory):`);
