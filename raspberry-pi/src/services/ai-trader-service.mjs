@@ -349,7 +349,12 @@ export function createAiTraderService({
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
-      breadth, cooldowns: data.cooldowns
+      breadth, cooldowns: data.cooldowns,
+      situation: {
+        label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
+        downPercent: breadth?.h24?.downPercent ?? null,
+        weakFrom: (config.pushPauseDownPercent ?? 0) > 0 ? config.pushPauseDownPercent : 55
+      }
     });
     const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
     const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));

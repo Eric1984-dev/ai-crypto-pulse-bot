@@ -892,3 +892,26 @@ test("the push clause asks for the best candidate that is not LATE", () => {
   assert.match(text, /best candidate that is NOT tagged LATE/);
   assert.match(text, /only if nothing else is usable, and then say why/);
 });
+
+test("the brief states the market situation and the prompt asks for regime-aware profit management", async () => {
+  const text = buildBrief({
+    now: NOW, btc: null, candidates: [], positions: [], plans: new Map(), entriesAllowed: true, slotsFree: 2,
+    budgetRemainingEur: 400, situation: { label: "MIXED", downPercent: 47, weakFrom: 55 }
+  });
+  assert.match(text, /Market situation: MIXED \(47% of liquid markets are down over 24h; WEAK from 55%\)\. .*do not lower targets/);
+  assert.doesNotMatch(buildBrief({ now: NOW, btc: null, candidates: [], positions: [], plans: new Map(),
+    entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 400 }), /Market situation/);
+  const prompt = buildSystemPrompt();
+  assert.match(prompt, /do not lower a target/);
+  assert.match(prompt, /raise the stop in steps with ADJUST and keep it at least 2\.5% under the current price/);
+  assert.match(prompt, /stop_pct is measured from the entry price .*stop_pct -1\.4/);
+  assert.match(prompt, /In a WEAK market protect profit earlier/);
+  assert.doesNotMatch(prompt, /best part of the move is done, ADJUST/, "the old management sentence is gone");
+  // The service sends the situation derived from the breadth it measured.
+  let brief = "";
+  const config = { ...CONFIG, pushPauseDownPercent: 55 };
+  await serviceFixture({ breadthDownOf: 20, onBrief: (t) => { brief = t; }, config }).service.tick({ force: true });
+  assert.match(brief, /Market situation: WEAK \(\d+% of liquid markets are down over 24h; WEAK from 55%\)/);
+  await serviceFixture({ breadthDownOf: 5, onBrief: (t) => { brief = t; }, config }).service.tick({ force: true });
+  assert.match(brief, /Market situation: STRONG/);
+});

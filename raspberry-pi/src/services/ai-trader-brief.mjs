@@ -158,7 +158,7 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   `Each side costs about 0.35% (fee 0.25% + slippage 0.10%), so a round trip costs about 0.7%. Prefer trades whose target is at least ${AI_TRADER_BRIEF_LIMITS.minRewardRisk}x the stop distance after costs.`,
   "Doing nothing is a good answer. Propose an entry only with a concrete thesis and clear invalidation. Simple rule-based momentum and breakout chasing was not reliably profitable in our research, so be selective and do not chase moves that already happened.",
   `Each candidate carries a tag: LATE means it already rose ${LATE_RISE_PERCENT}% or more in 24 h. In our results entries after such a rise lost more often than they won, while markets that had not risen yet and were turning up did best, so prefer NOT_LATE candidates.`,
-  "Manage held positions too: EXIT when the thesis is broken or the best part of the move is done, ADJUST to tighten a stop (a negative stop_pct puts the stop above entry to lock profit) or move a target. A stop can never be loosened.",
+  "Manage held positions too. EXIT when the thesis is broken, in any market. A target is a ceiling, not something to lower: in a STRONG or MIXED market (the brief states the market situation) do not lower a target. To protect a winner raise the stop in steps with ADJUST and keep it at least 2.5% under the current price so normal noise does not stop you out, then let the target or the stop decide. stop_pct is measured from the entry price (3.5 means 3.5% below entry, -0.5 means 0.5% above entry); for a position up 4% a stop 2.5% under the price is stop_pct -1.4. In a WEAK market protect profit earlier: put the stop just above entry once a position is up 1.5%, and you may lower the target when momentum fades. A stop can never be loosened.",
   "Answer with ONE JSON object and nothing else, in exactly this shape:",
   '{"analysis":"<=700 chars: think first, in plain sentences: what the market is doing, which 2-3 candidates are most interesting and why, what argues against each, then your decision","market_view":"<=280 chars","actions":[',
   '{"type":"BUY","symbol":"XXX-EUR","confidence":0-100,"target_pct":2-25,"stop_pct":2-10,"max_hold_hours":4-240,"thesis":"<=400 chars"},',
@@ -177,7 +177,7 @@ export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [] }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null }) {
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
@@ -185,6 +185,9 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
   if (breadth) {
     lines.push(`Market breadth (${breadth.markets} liquid markets): ${breadth.h4.downPercent}% are down over 4h (median ${signed(breadth.h4.median)}%), `
       + `${breadth.h24.downPercent}% are down over 24h (median ${signed(breadth.h24.median)}%).`);
+  }
+  if (situation && typeof situation.label === "string") {
+    lines.push(`Market situation: ${situation.label}${Number.isFinite(situation.downPercent) ? ` (${situation.downPercent}% of liquid markets are down over 24h; WEAK from ${situation.weakFrom}%)` : ""}. Manage positions accordingly: in STRONG or MIXED do not lower targets, in WEAK protect profit earlier.`);
   }
   lines.push(entriesAllowed
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
