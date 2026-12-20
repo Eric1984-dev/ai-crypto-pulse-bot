@@ -100,9 +100,9 @@ The brief has a line `Market situation: STRONG|MIXED|WEAK (x% of liquid markets 
 
 Each open AI position line shows: target and stop as a distance from the entry (with the stop_pct the model must beat), the peak since the entry and the drop from it, the market move since the entry and the difference, and the model's own last two verdicts (`computePositionFacts` in `ai-trader-brief.mjs`; verdicts come from the SHADOW items of the last completed reviews). This is information only; sells still come from the engine (target, stop, time) or from an accepted EXIT.
 
-## Neutral wording (2026-12-20)
+## Neutral wording and audit dedupe (2026-12-20)
 
-The system prompt and the push text do not say whether the money is simulated or real; the model gets the same text in paper and live mode.
+The system prompt and the push text do not say whether the money is simulated or real; the model gets the same text in paper and live mode. The execution audit stores a skip once per decision and reason (migration 8.37 grants the needed column reads); EXECUTED rows are always stored.
 
 ## Cooldown list and reward/risk tolerance (2026-12-19)
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Phase 8.37 migration (`phase-8.37-audit-dedupe-select.sql`, applied on the Pi 2026-12-20): `GRANT SELECT (outcome, reason_code)` on the execution audit to the paper writer role. With it, the one-row-per-decision dedupe is active again: a skip with the same portfolio, decision, outcome and reason is stored once; EXECUTED rows are always stored. No data change. The earlier version failed without the grant (42501).
+
 - Agent brain: position nodes now sit 15 to 45 degrees from their strategy lobe (was 20 to 46), so the first two positions of a strategy hug its lobe and keep a clear gap to the next strategy.
 
 - Live mode colours: the banner, badge, frame and footer pill use the softer red of the Raspberry Pi error bar instead of the bright red.
