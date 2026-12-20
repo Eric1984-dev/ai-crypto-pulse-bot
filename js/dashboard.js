@@ -1626,7 +1626,6 @@
     }
     setBuyWatchRow(documentRef, "dip", { progress, summary, pill });
     const maxTriggers = Number.isSafeInteger(data.maxSimultaneousTriggers) ? data.maxSimultaneousTriggers : 4;
-    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 4;
     const target = Number.isFinite(data.targetPct) ? data.targetPct : 6;
     const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 15;
     const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 48;
@@ -1644,9 +1643,9 @@
       [known && triggered !== null ? triggered <= maxTriggers : null, triggered === null || !known
         ? `Not a market-wide crash (at most ${maxTriggers} coins at −${triggerPct}% together): unknown.`
         : `Not a market-wide crash: ${triggered === 1 ? "1 coin is" : triggered + " coins are"} at −${triggerPct}% now; Deep Dip stands aside above ${maxTriggers}.`],
-      [known ? heldCount < maxPositions : null, known
-        ? `A free Deep Dip slot: ${heldCount} of ${maxPositions} positions in use.`
-        : `A free Deep Dip slot (at most ${maxPositions} positions): unknown.`]
+      [known ? true : null, known
+        ? `Room to buy: no position limit for Deep Dip (${heldCount} open); the usable capital decides.`
+        : `Room to buy for Deep Dip: unknown.`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "dip",
       `${liquidityText(data)} Exits: it sells when a closed 15-minute candle is ${formatWatchNumber(target)}% above the entry price, after ${maxHold} hours, or at the ${formatWatchNumber(hardStop)}% hard stop.`);
@@ -1714,7 +1713,6 @@
     }
     setBuyWatchRow(documentRef, "pullback", { progress, summary, pill });
     const regimeKnown = regime && regime.available !== false;
-    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 5;
     const trail = Number.isFinite(data.trailingStopPct) ? data.trailingStopPct : 4;
     const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 6;
     const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 144;
@@ -1728,9 +1726,9 @@
         [best ? best.rsi <= maxRsi : false, best
           ? `Short dip: best candidate ${best.symbol} has hourly RSI ${formatWatchNumber(best.rsi, 0)}; a buy needs ${maxRsi} or lower and falling.`
           : `Short dip: no rising coin has an hourly RSI near ${maxRsi} yet.`],
-      [known ? heldCount < maxPositions : null, known
-        ? `A free Trend Pullback slot: ${heldCount} of ${maxPositions} positions in use.`
-        : `A free Trend Pullback slot (at most ${maxPositions} positions): unknown.`]
+      [known ? true : null, known
+        ? `Room to buy: no position limit for Trend Pullback (${heldCount} open); the usable capital decides.`
+        : `Room to buy for Trend Pullback: unknown.`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "pullback",
       `${liquidityText(data)} Exits: a ${formatWatchNumber(trail)}% trailing stop on hourly closes, a time stop after ${maxHold} hours, or the ${formatWatchNumber(hardStop)}% hard stop.`);
@@ -1751,7 +1749,6 @@
     const rangeDays = Number.isSafeInteger(data.rangeDays) ? data.rangeDays : 7;
     const lookback = Number.isSafeInteger(data.breakoutLookbackDays) ? data.breakoutLookbackDays : 5;
     const topMarkets = Number.isSafeInteger(data.topMarkets) ? data.topMarkets : 5;
-    const maxPositions = Number.isSafeInteger(data.maxOpenPositions) ? data.maxOpenPositions : 5;
     const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 6;
     const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 240;
     const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
@@ -1794,9 +1791,9 @@
       [btcKnown ? btc.windowOpen === true : null, btcKnown
         ? `Buying window: only the first hour after the daily close${btc.windowOpen ? " (open now)." : "."}`
         : "Buying window: unknown."],
-      [known ? heldCount < maxPositions : null, known
-        ? `A free Squeeze Breakout slot: ${heldCount} of ${maxPositions} positions in use.`
-        : `A free Squeeze Breakout slot (at most ${maxPositions} positions): unknown.`]
+      [known ? true : null, known
+        ? `Room to buy: no position limit for Squeeze Breakout (${heldCount} open); the usable capital decides.`
+        : `Room to buy for Squeeze Breakout: unknown.`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "squeeze",
       `It buys the ${topMarkets} most-traded coins with a tight spread, using small positions from its own reserve. Exits: a time stop after ${Math.round(maxHold / 24)} days or the ${formatWatchNumber(hardStop)}% hard stop. A breakout is followed by a 7-day pause.${btc && btc.daysSinceEvent !== null ? ` Last breakout: ${btc.daysSinceEvent} days ago.` : ""}`);

@@ -2084,7 +2084,7 @@ test("buy watch shows how close every active strategy is to a buy in plain words
     /Deepest drop now: SOL-EUR fell 7\.2% in 12 hours\. Deep Dip buys at 18% \(10\.8% to go\)\./);
   assert.match(q('[data-buy-watch-detail="dip"]').textContent, /more than 4 coins reach that drop at the same time.*Crash Rebound/);
   assert.match(q('[data-buy-watch-steps="dip"]').textContent,
-    /✗ A liquid coin fell 18% in 12 hours: the deepest drop now is SOL-EUR at −7\.2%\..*\? Not a market-wide crash.*unknown.*✓ A free Deep Dip slot: 0 of 4 positions in use\./);
+    /✗ A liquid coin fell 18% in 12 hours: the deepest drop now is SOL-EUR at −7\.2%\..*\? Not a market-wide crash.*unknown.*✓ Room to buy: no position limit for Deep Dip \(0 open\); the usable capital decides\./);
   assert.match(q('[data-buy-watch-rules="dip"]').textContent,
     /at least €200k traded in the previous 24 hours and a spread of at most 0\.25%\. Exits: .*6% above the entry price, after 48 hours, or at the 15% hard stop\./);
   assert.match(q('[data-buy-watch-candidates="dip"]').textContent, /SOL-EUR −7\.2% of −18% needed/,
@@ -2114,7 +2114,7 @@ test("buy watch shows how close every active strategy is to a buy in plain words
     candidates: [{ symbol: "ADA-EUR", dropPct: 21, progressPct: 100 }]
   });
   assert.match(q('[data-buy-watch-steps="dip"]').textContent,
-    /✓ A liquid coin fell 18%.*✗ Not a market-wide crash: 6 coins are at −18% now; Deep Dip stands aside above 4\..*✗ A free Deep Dip slot: 4 of 4/);
+    /✓ A liquid coin fell 18%.*✗ Not a market-wide crash: 6 coins are at −18% now; Deep Dip stands aside above 4\..*✓ Room to buy: no position limit for Deep Dip \(4 open\)/);
 
   dashboard.renderDeepDipWatch(documentRef, {
     status: "BUYING",
@@ -2151,14 +2151,14 @@ test("buy watch shows how close every active strategy is to a buy in plain words
     /Closest: ADA-EUR rose 22% this week and its hourly RSI is 39\. It buys at RSI 38 or lower\./);
   assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ Bitcoin trend up.*✓ 6 coins rose/);
   assert.match(q('[data-buy-watch-candidates="pullback"]').textContent, /ADA-EUR up 22% · RSI 39 → 38/);
-  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ A free Trend Pullback slot: 0 of 5 positions in use\./);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ Room to buy: no position limit for Trend Pullback \(0 open\); the usable capital decides\./);
   assert.match(q('[data-buy-watch-rules="pullback"]').textContent,
     /Exits: a 4% trailing stop on hourly closes, a time stop after 144 hours, or the 6% hard stop\./);
 
   dashboard.renderTrendPullbackWatch(documentRef, { status: "UNAVAILABLE", reason: "NO_DECISIONS" });
   assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "NO DATA");
   assert.match(q('[data-buy-watch-summary="pullback"]').textContent, /distance to a buy is unknown/);
-  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /\? A free Trend Pullback slot \(at most 5 positions\): unknown\./);
+  assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /\? Room to buy for Trend Pullback: unknown\./);
   assert.equal(q('[data-buy-watch-empty="pullback"]').textContent, "No recent analysis.");
 
   const html2 = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");

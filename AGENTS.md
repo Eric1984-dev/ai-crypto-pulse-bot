@@ -148,6 +148,8 @@ Status must be obtained from:
 AI_Crypto_Bot_Status
 
 The visualization may not animate solely because the dashboard is open. STOPPED and UNKNOWN must remain static.
+
+Brain impact check (operator decision 2026-12-21): the brain shows position counts, slot usage and strategy state. After every change to position limits, the capital model, strategy rules or slot counts (for example the changes of 2026-12-19: no per-strategy limits, EUR 150 per position, ceiling of 60), check whether the brain (`js/agent-brain.js`, `tests/agent-brain.test.js`) and the buy-watch texts in `js/dashboard.js` still show the truth, and fix them in the same change. Example of the miss: after 2026-12-19 a lobe still read "8/8" for a strategy that held 9 positions, because the brain kept hardcoded slot counts.
 ---
 
 # 7 Market Coverage

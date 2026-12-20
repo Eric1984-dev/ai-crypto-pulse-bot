@@ -375,16 +375,23 @@ test("a ring shows used slots once its strategy holds positions, and position wi
   assert.equal(aiRing(held(0)), "20");
   assert.match(held(8), /class="brain-lobe-value">8<tspan class="brain-lobe-unit" dx="2">\/10</);
   assert.doesNotMatch(held(0), /\/10</);
-  // The other strategies fill their own slot counts (Deep Dip 8) and show the buy closeness while empty.
-  const dipHeld = (count) => render("ACTIVE", {
+  // Strategies without a cap (since the capital model of 2026-12-19) show their plain position count
+  // and their share of all open positions, also beyond 8 and beyond the 12 drawn nodes; empty, they
+  // show the buy closeness.
+  const pullbackHeld = (count, others = 0) => render("ACTIVE", {
     ...telemetry,
-    strategies: { ...telemetry.strategies, dip: { progress: 40, pill: "CLOSER" } },
-    positions: Array.from({ length: count }, (_, index) => ({ symbol: `DD${index}-EUR`, strategyVersion: "3.4.0-deep-dip", pnlPercent: 1 }))
+    strategies: { ...telemetry.strategies, pullback: { progress: 40, pill: "CLOSER" } },
+    positions: [
+      ...Array.from({ length: count }, (_, index) => ({ symbol: `PP${index}-EUR`, strategyVersion: "3.5.1-trend-pullback", pnlPercent: 1 })),
+      ...Array.from({ length: others }, (_, index) => ({ symbol: `DD${index}-EUR`, strategyVersion: "3.4.0-deep-dip", pnlPercent: 1 }))
+    ]
   }).html;
-  const dipRing = (html) => html.match(/brain-lobe--dip[\s\S]*?class="brain-lobe-progress"[^>]*stroke-dasharray="(\d+) 100"/)[1];
-  assert.equal(dipRing(dipHeld(0)), "40");
-  assert.equal(dipRing(dipHeld(2)), "25");
-  assert.equal(dipRing(dipHeld(8)), "100");
+  const pullbackRing = (html) => html.match(/brain-lobe--pullback[\s\S]*?class="brain-lobe-progress"[^>]*stroke-dasharray="(\d+) 100"/)[1];
+  assert.equal(pullbackRing(pullbackHeld(0)), "40");
+  assert.equal(pullbackRing(pullbackHeld(3, 1)), "75");
+  assert.match(pullbackHeld(9), /brain-lobe--pullback[\s\S]*?class="brain-lobe-value">9</);
+  assert.doesNotMatch(pullbackHeld(9), /class="brain-lobe-value">\d+<tspan class="brain-lobe-unit" dx="2">\/8</);
+  assert.match(pullbackHeld(15, 2), /brain-lobe--pullback[\s\S]*?class="brain-lobe-value">15</);
   // Each wire is a straight line that stops short of its own lobe and never touches another one.
   const centers = [[-126, 266], [-54, 266], [3, 266], [90, 266], [177, 266]]
     .map(([deg, dist]) => [500 + dist * Math.cos(deg * Math.PI / 180), 500 + dist * Math.sin(deg * Math.PI / 180)]);

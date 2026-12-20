@@ -27,11 +27,11 @@
   const MARKET_RING_RADIUS = 392;
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
-  // The AI Trader may hold at most this many positions at once.
-  // Position slots per strategy (mirrors the runtime rules: Crash Rebound basket of 5, Deep Dip,
-  // Trend Pullback and Squeeze Breakout 8 each, AI Trader 10). While a strategy holds positions,
-  // its ring shows how many of its slots are in use.
-  const SLOT_CAPACITY = Object.freeze({ crash: 5, dip: 8, pullback: 8, squeeze: 8, ai: 10 });
+  // Only two strategies still have a position cap of their own (the runtime rules): the Crash
+  // Rebound basket of 5 and the AI Trader's 10 slots. Since the capital model of 2026-12-19 the
+  // other strategies buy as long as usable capital is left, so they have no slot count: their
+  // lobe shows how many positions they hold and the ring shows their share of all open positions.
+  const SLOT_CAPACITY = Object.freeze({ crash: 5, ai: 10 });
   // A new analysis plays a one-shot scan burst, but only when it is this recent.
   const BURST_MAX_AGE_MS = 3 * 60 * 1000;
   const BURST_DURATION_MS = 9000;
@@ -203,8 +203,17 @@
       };
     }
     const positions = Array.isArray(source.positions) ? source.positions : [];
-    const normalizedPositions = positions
-      .filter((position) => position && typeof position === "object" && typeof position.symbol === "string")
+    const validPositions = positions
+      .filter((position) => position && typeof position === "object" && typeof position.symbol === "string");
+    // Counted before the node limit below, so a lobe never under-reports what it holds.
+    const heldCounts = {};
+    for (const position of validPositions) {
+      const key = strategyKeyForVersion(position.strategyVersion);
+      if (key) {
+        heldCounts[key] = (heldCounts[key] ?? 0) + 1;
+      }
+    }
+    const normalizedPositions = validPositions
       .slice(0, MAX_POSITION_NODES)
       .map((position) => {
         const pnl = Number(position.pnlPercent);
@@ -222,6 +231,8 @@
       cycleStartedAt: Number.isFinite(cycleStartedMs) ? cycleStartedMs : null,
       strategies,
       positions: normalizedPositions,
+      heldCounts,
+      totalHeld: validPositions.length,
       trackedMarkets: Number.isSafeInteger(marketCount) && marketCount > 0 ? Math.min(marketCount, MAX_MARKET_TICKS) : 0,
       emergency: mapEmergencyState(source.emergencyState)
     };
@@ -430,9 +441,11 @@
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
     const paused = telemetry.emergency.state === "PAUSED";
     // While a strategy holds positions the ring shows how many of its slots are in use (8 of 10
-    // = 80%) instead of the buy closeness; without positions it shows the buy closeness.
+    // = 80%), or, for a strategy without a cap, its share of all open positions, instead of the
+    // buy closeness; without positions it shows the buy closeness.
+    const capacity = SLOT_CAPACITY[lobe.key] ?? null;
     const slotFill = heldCount > 0 && !inactive && !off
-      ? Math.min(100, Math.round(heldCount / SLOT_CAPACITY[lobe.key] * 100)) : null;
+      ? Math.min(100, Math.round(heldCount / (capacity ?? Math.max(telemetry.totalHeld, heldCount)) * 100)) : null;
     const progress = blocked ? 0 : slotFill ?? strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
     const path = synapsePath(lobe);
@@ -470,9 +483,12 @@
     const ageText = reviewAgeMs === null ? ""
       : `<text x="${cx}" y="${fixed(center.y - 42)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
-    // Holding positions: the value reads used/total slots (8/10); the AI Trader otherwise reads "AI".
+    // Holding positions: the value reads used/total slots (8/10) for a capped strategy and the
+    // plain number of positions otherwise; the AI Trader without positions reads "AI".
     const valueText = slotFill !== null && !blocked
-      ? `${Math.min(heldCount, SLOT_CAPACITY[lobe.key])}<tspan class="brain-lobe-unit" dx="2">/${SLOT_CAPACITY[lobe.key]}</tspan>`
+      ? capacity === null
+        ? `${heldCount}`
+        : `${Math.min(heldCount, capacity)}<tspan class="brain-lobe-unit" dx="2">/${capacity}</tspan>`
       : lobe.key === "ai"
         ? `AI`
         : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
@@ -679,7 +695,7 @@
       telemetry.strategies[lobe.key],
       config,
       telemetry,
-      telemetry.positions.filter((position) => position.strategy === lobe.key).length
+      telemetry.heldCounts[lobe.key] ?? 0
     )).join("");
     return `<svg class="agent-circuit-art brain-cortex brain-cortex--${config.status.toLowerCase()} brain-emergency--${telemetry.emergency.state.toLowerCase()}${ingesting ? " brain-cortex--ingesting" : ""}" viewBox="0 0 ${SIZE} ${SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--status-color: ${config.color}; --tint-color: ${config.tint}">
       ${createDefs(config)}
