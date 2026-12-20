@@ -565,17 +565,10 @@ const INSERT_PAPER_EXECUTION_AUDIT_SQL = `
     (evaluation_run_id, portfolio_id, decision_id, symbol, action, confidence,
      decision_at, evaluated_at, outcome, reason_code, trade_id, analysis_run_id,
      market_price, market_snapshot_at, market_bid, market_ask, strategy_version)
-  SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::numeric,
-         $7::timestamptz, $8::timestamptz, $9::text, $10::text, $11::uuid,
-         $12::uuid, $13::numeric, $14::timestamptz, $15::numeric, $16::numeric,
-         $17::text
-  WHERE $9::text = 'EXECUTED'
-     OR NOT EXISTS (
-       SELECT 1 FROM public."AI_Crypto_Bot_Paper_Execution_Audit" existing
-        WHERE existing.portfolio_id = $2::uuid
-          AND existing.decision_id = $3::uuid
-          AND existing.outcome = $9::text
-          AND existing.reason_code = $10::text)
+  VALUES ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::numeric,
+          $7::timestamptz, $8::timestamptz, $9::text, $10::text, $11::uuid,
+          $12::uuid, $13::numeric, $14::timestamptz, $15::numeric, $16::numeric,
+          $17::text)
   ON CONFLICT (evaluation_run_id, portfolio_id, decision_id) DO NOTHING
 `;
 

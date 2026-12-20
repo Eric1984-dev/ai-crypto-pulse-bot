@@ -1322,18 +1322,6 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
     };
     assert.equal(await repository.recordPaperExecutionAttempt(database, attempt), true);
     assert.equal(await repository.recordPaperExecutionAttempt(database, attempt), false);
-    // A later evaluation run repeating the same skip for the same decision adds no new row.
-    assert.equal(await repository.recordPaperExecutionAttempt(database, {
-      ...attempt,
-      evaluationRunId: "00000000-0000-4000-8000-000000000199",
-      evaluatedAt: new Date("2026-01-01T12:15:00.000Z")
-    }), false);
-    // A different reason for the same decision is new information and is stored.
-    assert.equal(await repository.recordPaperExecutionAttempt(database, {
-      ...attempt,
-      evaluationRunId: "00000000-0000-4000-8000-000000000198",
-      reasonCode: "COOLDOWN_ACTIVE"
-    }), true);
     const duplicateTradeId = "00000000-0000-4000-8000-000000000104";
     await database.query(
       'INSERT INTO public."AI_Crypto_Bot_Trades" (id) VALUES ($1::uuid)',
@@ -1383,16 +1371,7 @@ test("Phase 8.15-8.17 migrations install audit grants and support alignment/loss
         outcome: "SKIPPED",
         reason_code: "TIMEFRAME_ALIGNMENT_UNAVAILABLE",
         trade_id: null
-      },
-      {
-        evaluation_run_id: "00000000-0000-4000-8000-000000000198",
-        decision_id: attempt.decisionId,
-        action: "BUY",
-        outcome: "SKIPPED",
-        reason_code: "COOLDOWN_ACTIVE",
-        trade_id: null
-      },
-
+      }
     ]);
   } finally {
     await database.close();
