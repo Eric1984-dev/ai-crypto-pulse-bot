@@ -10,6 +10,21 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Migration applied (read grant) and restart
+
+### Description
+
+`phase-8.37-audit-dedupe-select.sql` was applied on the Pi as postgres under the standing read-grant exception (`GRANT SELECT (outcome, reason_code)` on the execution audit to ai_crypto_bot_paper_writer), verified with has_column_privilege (both true) and by selecting both columns as that role. The audit dedupe is active again. The restart for it at 15:20 hit a running cycle (candle ingestion was taking about 5 minutes): the shutdown waited its 120 s limit, systemd then killed the process and the next start reported RUNTIME_ACTIVITY_INTERRUPTED with a notification. This was a restart effect, not a fault: the interrupted cycle was simply repeated. Lesson: restart right after a cycle has completed. Separately, the MMT Trend Pullback sale of 2026-12-20 (14:15 UTC) was delayed about nine minutes by the 42501 failure and the restarts (decision at 14:06, executed at 14:15); price was slightly higher at execution, so it cost nothing.
+
+---
+
+
+### Date
+
+2026-12-20
+
+### Event Type
+
 Deployment and incident (paper mode unchanged)
 
 ### Description
