@@ -2,7 +2,7 @@
 
 ## Current post-migration verification boundaries
 
-- **`strategies.html` and `live-guide.html` are only guarded in the browser (found 2026-12-20, documentation review, not fixed):** `auth.js` redirects on `data-auth-page="protected"`, but neither page is in the server-side `protectedPages` set in `api/protected-page.mjs` or in the `vercel.json` routes, so the static HTML is served without a session check (the pages hold no secrets; data calls still need the session). Earlier changelog text calling `strategies.html` a server-protected page is therefore not accurate. Fix needs a code change and was out of scope for the documentation task.
+- **`strategies.html` and `live-guide.html` were only guarded in the browser (found and fixed 2026-12-20; both are now in `protectedPages` and the `vercel.json` route, so a request without a session is redirected to the login):** `auth.js` redirects on `data-auth-page="protected"`, but neither page is in the server-side `protectedPages` set in `api/protected-page.mjs` or in the `vercel.json` routes, so the static HTML is served without a session check (the pages hold no secrets; data calls still need the session). Earlier changelog text calling `strategies.html` a server-protected page is therefore not accurate. Fix needs a code change and was out of scope for the documentation task.
 
 - **Retired strategy code removed (2026-12-14; committed and deployed since, the Pi runs the same commit as `main` as of 2026-12-20):**
   - Only Crash Rebound 1h, Deep Dip 15m and Trend Pullback 1h have analyzers. A position of any retired version gets no strategy decision and only the 5% fallback hard stop. The paper reset left no such positions open.

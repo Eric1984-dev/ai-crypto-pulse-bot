@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler as createAuthSessionHandler } from "../api/auth-session.mjs";
@@ -178,6 +179,22 @@ test("protected dashboard pages redirect without a session and serve only after 
   assert.equal(allowed.statusCode, 200);
   assert.equal(allowed.headers.get("content-type"), "text/html; charset=utf-8");
   assert.equal(reads, 1);
+});
+
+test("strategies and live-guide are server-protected pages that redirect without a session", async () => {
+  const vercel = JSON.parse(fs.readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  const handler = createProtectedPageHandler({
+    env: {},
+    fetchImpl: async () => { throw new Error("no runtime call without a cookie"); },
+    readFile() { throw new Error("page must not be read without a session"); }
+  });
+  for (const page of ["strategies", "live-guide"]) {
+    assert.match(vercel.routes[0].src, new RegExp("\\b" + page + "\\b"));
+    const res = createResponse();
+    await handler({ method: "GET", url: "/api/protected-page?page=" + page, query: { page }, headers: {} }, res);
+    assert.equal(res.statusCode, 302);
+    assert.match(res.headers.get("location"), /login\.html/);
+  }
 });
 
 test("runtime proxy fails closed when there is no session cookie", async () => {

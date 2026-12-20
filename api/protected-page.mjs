@@ -15,6 +15,8 @@ const protectedPages = new Set([
   "recommendations",
   "history",
   "settings",
+  "strategies",
+  "live-guide",
   "admin"
 ]);
 
