@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AI Trader (A, 2026-12-20): every candidate line in the brief now carries `tag=LATE(24h +x%)` when the market already rose 4% or more in 24 hours and `tag=NOT_LATE` otherwise; the shortlist has a new bucket "not late and turning up" (24 h under 4%, 4 h positive, RSI under 60; at most 6, listed second so the length cap cannot cut it; the cap is now 26 markets); the push clause asks for the best candidate that is not LATE and for a reason when a LATE one is taken; the system prompt explains the tag. Information for the model only: no validator rule, no limit changed. Evidence and numbers: docs/reports/AI_TRADER_PRE_LIVE_REVIEW_2026-12-20.md (13 buys after a 4%+ rise: 3 wins, average -1.4%; replay of 1,881 same-plan simulations: late +1.15%, not late and rising +2.36%).
+
 - New Live Guide page (menu item "Live Guide", `live-guide.html`): plain step-by-step explanation with icons of how to go live, how to add money later (stop, close positions, deposit, reset, resume), what the reset does, how to take money out, the emergency buttons and how to go back to paper. Static page, no new API route.
 
 - Live view starts clean: in LIVE mode the lists that are not tied to a portfolio start at the moment the operator went live, so nothing from the paper period shows: the AI decision list and history, the AI Trader reviews and activity panel, and the analytics history. Portfolio data (positions, trades, snapshots, analytics figures) was already separate per mode. In PAPER mode nothing is cut off. The footer shows a red REAL MONEY badge in live mode. New optional `since` filters in `AiDecisionsRepository.listRecent/listHistory`, `DashboardRepository.getAnalyticsRunHistory/getLatestAnalyticsRun` and the AI Trader status; no schema change.

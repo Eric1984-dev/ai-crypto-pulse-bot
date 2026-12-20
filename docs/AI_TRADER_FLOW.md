@@ -88,6 +88,10 @@ The engine checks every open AI position each analysis cycle, without a model ca
 Otherwise the position is held. A SELL goes through the Risk Manager and the paper executor like a BUY.
 At a review the AI may also ADJUST target or stop, or request EXIT.
 
+## Late tag and not-late bucket (2026-12-20)
+
+Every candidate line carries `tag=LATE(24h +x%)` (24 h rise of 4% or more) or `tag=NOT_LATE`. The shortlist adds up to 6 markets that are not late, rising over 4 h and under RSI 60 (second in order, cap 26 markets). The push clause asks for the best NOT_LATE candidate and a stated reason when a LATE one is chosen. The tag is information for the model; the validator and the Risk Manager do not use it. Code: `isLate`, `selectCandidates` in `ai-trader-brief.mjs`.
+
 ## Cooldown list and reward/risk tolerance (2026-12-19)
 
 The brief carries a line "Markets in cooldown after a recent trade" (any trade in the last hour, a losing sell in the last 24 hours, with the time left). The same list makes the validator reject a proposal as `MARKET_IN_COOLDOWN`. The Risk Manager still enforces the real cooldown. The validator accepts a reward/risk of 1.4 or better, computed as (target - 0.7) / stop; the prompt still asks for 1.5.

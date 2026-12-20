@@ -7,6 +7,7 @@ import {
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
 import {
   buildBrief,
+  isLate,
   computeFeatures,
   extractJsonObject,
   marketBreadth,
@@ -851,4 +852,43 @@ test("the status carries the push gate and the market situation for the dashboar
   await calm.service.tick({ force: true });
   assert.deepEqual([(await calm.service.readStatus()).pushGate.situation, (await calm.service.readStatus()).pushGate.paused], ["STRONG", false]);
   assert.equal(calm.service.capitalShare(), 0.75);
+});
+
+test("candidates carry a LATE or NOT_LATE tag from their 24 hour rise", () => {
+  const late = featureSet("LATE-EUR", 10, { r24h: 6.2, turnoverEur: 2_000_000 });
+  const calm = featureSet("CALM-EUR", 10, { r24h: 1.1, turnoverEur: 2_000_000 });
+  const edge = featureSet("EDGE-EUR", 10, { r24h: 4, turnoverEur: 2_000_000 });
+  assert.equal(isLate(late), true);
+  assert.equal(isLate(edge), true, "exactly 4% counts as late");
+  assert.equal(isLate(calm), false);
+  assert.equal(isLate({ r24h: null }), false, "unknown is not tagged late");
+  const text = buildBrief({
+    now: NOW, btc: null, candidates: [late, calm], positions: [], plans: new Map(),
+    entriesAllowed: true, slotsFree: 2, budgetRemainingEur: 400
+  });
+  assert.match(text, /LATE-EUR .*tag=LATE\(24h \+6\.2%\)/);
+  assert.match(text, /CALM-EUR .*tag=NOT_LATE/);
+  assert.match(buildSystemPrompt(), /LATE means it already rose 4% or more in 24 h/);
+});
+
+test("the shortlist has a not-late-and-turning-up bucket that the length cap cannot cut", () => {
+  const liquid = (symbol, overrides) => featureSet(symbol, 10, { turnoverEur: 2_000_000, r24h: 0, r3d: 0, r7d: 0, r1h: 0, fromHigh7d: -10, volumeRatio: 1, ...overrides });
+  // 30 strong 3-day runners fill every other bucket; the quiet riser must still be listed.
+  const runners = Array.from({ length: 30 }, (_, i) => liquid(`RUN${i}-EUR`, { r3d: 30 - i, r24h: 8, r4h: -1, volumeRatio: 3, fromHigh7d: -1 }));
+  const quiet = liquid("QUIET-EUR", { r24h: 1, r4h: 1.4, rsi1h: 52, r3d: -2 });
+  const tooHot = liquid("HOT-EUR", { r24h: 2, r4h: 3, rsi1h: 71, r3d: -1 });
+  const falling = liquid("FALL-EUR", { r24h: 1, r4h: -2, rsi1h: 40, r3d: -3 });
+  const picked = selectCandidates([...runners, quiet, tooHot, falling], { now: NOW }).map(({ symbol }) => symbol);
+  assert.ok(picked.includes("QUIET-EUR"), "not late and turning up is on the shortlist");
+  assert.ok(!picked.includes("HOT-EUR"), "an overbought riser (RSI 60 or more) is not added by this bucket");
+  assert.ok(picked.length <= 26);
+});
+
+test("the push clause asks for the best candidate that is not LATE", () => {
+  const text = buildBrief({
+    now: NOW, btc: null, candidates: [], positions: [], plans: new Map(), entriesAllowed: true, slotsFree: 2,
+    budgetRemainingEur: 400, tradeDrive: { scans: 3, minConfidence: 60 }
+  });
+  assert.match(text, /best candidate that is NOT tagged LATE/);
+  assert.match(text, /only if nothing else is usable, and then say why/);
 });

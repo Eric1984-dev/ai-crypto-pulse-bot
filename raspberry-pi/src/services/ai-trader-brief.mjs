@@ -5,7 +5,8 @@ import { AI_TRADER_RULES, isStablecoinSymbol } from "./paper-strategy-engine.mjs
 // may only answer with the JSON shape validated below. Everything it proposes is checked against
 // the real market data again before a signal is stored.
 export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
-  maxCandidates: 22,
+  // 22 + 4: room for the "not late and turning up" bucket added on 2026-12-20.
+  maxCandidates: 26,
   minTurnoverEur: 300_000,
   maxSpreadPercent: AI_TRADER_RULES.maxSpreadPercent,
   maxQuoteAgeMs: 15 * 60 * 1000,
@@ -21,6 +22,13 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
   maxMarketViewLength: 280,
   maxAnalysisLength: 700
 });
+
+// A market that already rose this much (percent) over 24 h is tagged LATE in the brief. Evidence
+// (docs/reports/AI_TRADER_PRE_LIVE_REVIEW_2026-12-20.md): 13 buys after such a rise won 3 times
+// (average -1.4%), buys of markets under it that were turning up won 14 of 19 (+3.1%).
+export const LATE_RISE_PERCENT = 4;
+export const isLate = (item) => item?.r24h !== null && item?.r24h !== undefined && Number.isFinite(item.r24h)
+  && item.r24h >= LATE_RISE_PERCENT;
 
 const pct = (from, to) => (from > 0 ? (to / from - 1) * 100 : null);
 const fixed = (value, digits = 1) => (value === null || !Number.isFinite(value) ? "n/a" : value.toFixed(digits));
@@ -101,8 +109,9 @@ export function computeFeatures(symbol, quote, hourly, daily) {
   });
 }
 
-// Deterministic shortlist: relative strength, oversold bounces, breakouts near the weekly high
-// and unusual volume, plus every market the AI Trader already holds.
+// Deterministic shortlist: relative strength, markets that are not late and turning up, oversold
+// bounces, breakouts near the weekly high and unusual volume, plus every market the AI Trader already
+// holds. The not-late bucket comes second so the length cap can never cut it.
 export function selectCandidates(features, { heldSymbols = new Set(), now }) {
   const eligible = features.filter((item) =>
     item.turnoverEur >= AI_TRADER_BRIEF_LIMITS.minTurnoverEur
@@ -118,9 +127,10 @@ export function selectCandidates(features, { heldSymbols = new Set(), now }) {
   const by = (key, direction = -1) => [...eligible]
     .filter((item) => item[key] !== null)
     .sort((a, b) => direction * (a[key] - b[key]) || a.symbol.localeCompare(b.symbol));
-  take(by("r3d"), 8);
+  take(by("r3d"), 7);
+  take(by("r4h").filter((item) => !isLate(item) && item.r4h > 0 && (item.rsi1h ?? 50) < 60), 6);
   take(by("r24h", 1).filter((item) => (item.r1h ?? 0) > 0), 6);
-  take(by("fromHigh7d").filter((item) => item.fromHigh7d > -3), 6);
+  take(by("fromHigh7d").filter((item) => item.fromHigh7d > -3), 5);
   take(by("volumeRatio"), 5);
   const result = [...picked.values()].slice(0, AI_TRADER_BRIEF_LIMITS.maxCandidates);
   for (const symbol of heldSymbols) {
@@ -138,7 +148,8 @@ function featureLine(item) {
     + ` r1h=${signed(item.r1h)}% r4h=${signed(item.r4h)}% r24h=${signed(item.r24h)}%`
     + ` r3d=${signed(item.r3d)}% r7d=${signed(item.r7d)}%`
     + ` vs7dHigh=${signed(item.fromHigh7d)}% vs7dLow=${signed(item.fromLow7d)}%`
-    + ` rsi1h=${fixed(item.rsi1h, 0)} volRatio=${fixed(item.volumeRatio, 1)}`;
+    + ` rsi1h=${fixed(item.rsi1h, 0)} volRatio=${fixed(item.volumeRatio, 1)}`
+    + (isLate(item) ? ` tag=LATE(24h ${signed(item.r24h)}%)` : item.r24h === null || item.r24h === undefined ? "" : " tag=NOT_LATE");
 }
 
 export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minConfidence } = {}) => [
@@ -146,6 +157,7 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   "You may only go long. A deterministic Risk Manager executes your proposals and can refuse them.",
   `Each side costs about 0.35% (fee 0.25% + slippage 0.10%), so a round trip costs about 0.7%. Prefer trades whose target is at least ${AI_TRADER_BRIEF_LIMITS.minRewardRisk}x the stop distance after costs.`,
   "Doing nothing is a good answer. Propose an entry only with a concrete thesis and clear invalidation. Simple rule-based momentum and breakout chasing was not reliably profitable in our research, so be selective and do not chase moves that already happened.",
+  `Each candidate carries a tag: LATE means it already rose ${LATE_RISE_PERCENT}% or more in 24 h. In our results entries after such a rise lost more often than they won, while markets that had not risen yet and were turning up did best, so prefer NOT_LATE candidates.`,
   "Manage held positions too: EXIT when the thesis is broken or the best part of the move is done, ADJUST to tighten a stop (a negative stop_pct puts the stop above entry to lock profit) or move a target. A stop can never be loosened.",
   "Answer with ONE JSON object and nothing else, in exactly this shape:",
   '{"analysis":"<=700 chars: think first, in plain sentences: what the market is doing, which 2-3 candidates are most interesting and why, what argues against each, then your decision","market_view":"<=280 chars","actions":[',
@@ -178,7 +190,7 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
     : "New entries are NOT allowed right now (paused, stopped or no free slot/budget): manage held positions only.");
   if (entriesAllowed && tradeDrive) {
-    lines.push(`Paper-trading experiment: your last ${tradeDrive.scans} reviews bought nothing. Simulated money is at stake, and we need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Say honestly in the thesis that it is a moderate-conviction pick.`);
+    lines.push(`Paper-trading experiment: your last ${tradeDrive.scans} reviews bought nothing. Simulated money is at stake, and we need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Choose the best candidate that is NOT tagged LATE (a LATE market has already risen ${LATE_RISE_PERCENT}% or more in 24 h); take a LATE one only if nothing else is usable, and then say why in the thesis. Say honestly in the thesis that it is a moderate-conviction pick.`);
   }
   if (previousRun) {
     lines.push("", `Your previous review (${ago(now.getTime() - previousRun.at.getTime())} ago; you have no other memory):`);
