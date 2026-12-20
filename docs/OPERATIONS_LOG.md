@@ -6,6 +6,21 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-20
+
+### Event Type
+
+Deployment and incident (paper mode unchanged)
+
+### Description
+
+AI Trader changes A to D and the Dutch Strategies page were pulled on the Pi and the runtime was restarted (commit D at 14:57 UTC+1 restart sequence). At 15:06 one paper-trading cycle failed with SQLSTATE 42501: change D read outcome and reason_code from the execution audit table, and the paper writer role only has column-level SELECT there. The dedupe was reverted, the runtime restarted again at 15:09 and the next cycles were checked. Details and the optional GRANT SELECT follow-up: docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md.
+
+---
+
+
+### Date
+
 2026-12-19
 
 ### Event Type
