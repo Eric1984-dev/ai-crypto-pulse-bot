@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Agent brain: position nodes sit closer to their own strategy (20 to 46 degrees from the lobe instead of 26 to 54, and nodes may use angles nearer the left/right edge), so a Trend Pullback position no longer ends up beside the AI Trader. The dotted wires from a position to its strategy glow more.
+
 - Strategies page: the explanation of each of the five strategies is now in Dutch, in plain language, including how the AI Trader (Claude) works (what it receives, what it returns, what it may not do, the push and its pause in a weak market). The rest of the dashboard stays English.
 
 - AI Trader (D, 2026-12-20): neutral wording and one audit row per decision. The AI prompt and the experiment-push text no longer mention paper trading, simulated money or real money, so the model reasons the same way in paper and live mode (push logic unchanged). The paper execution audit no longer stores the same skip (same portfolio, decision, outcome and reason) again in every later evaluation run, which removes thousands of duplicate rows; an EXECUTED row is always stored, and a different reason for the same decision is still stored. No schema change, no migration.

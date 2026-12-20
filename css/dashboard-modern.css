@@ -946,7 +946,7 @@ body.dashboard-modern .agent-brain-stage{
 .brain-core-emergency-pill{fill:rgb(5 8 15 / 78%);stroke-width:1.4;stroke:var(--emergency-color);filter:drop-shadow(0 0 8px var(--emergency-color))}
 .brain-core-emergency-text{font-weight:700;letter-spacing:3.5px}
 /* position labels: lighter weight, quieter wires */
-.brain-position-wire{stroke-width:1.6}
+.brain-position-wire{stroke-width:2.2;filter:drop-shadow(0 0 4px currentColor) drop-shadow(0 0 10px currentColor) drop-shadow(0 0 18px currentColor)}
 body.dashboard-modern .brain-ring-label{font-weight:600;letter-spacing:5px}
 
 /* Infrastructure: its own collapsed block below Agent Status. Services as status tiles,

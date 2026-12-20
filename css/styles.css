@@ -1293,7 +1293,7 @@ a:focus-visible {
   stroke-opacity: 1;
   stroke-dasharray: 3 7;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
+  filter: drop-shadow(0 0 4px currentColor) drop-shadow(0 0 10px currentColor) drop-shadow(0 0 18px currentColor);
 }
 
 .brain-position-halo {
