@@ -208,3 +208,7 @@ Approximately 80% of BUY decisions currently fall below the Paper Trading entry 
 This suggests the confidence threshold may be a significant contributor to low trade volume.
 
 Further evaluation should be based on additional historical trade data before any threshold changes are considered.
+
+## First cycle after a runtime restart is slow (2026-12-20)
+
+The scheduler starts with all six candle intervals pending, so the first cycle after every start of `cryptopulse-runtime` refetches 1m, 5m, 15m, 1h, 4h and 1d for all markets: about 313-330 s instead of about 105 s (160 s on quarter-hours). The cycles in between are skipped, so exits can be decided later than usual. A restart during a running cycle waits 120 s, is then killed by systemd and the next start sends a RUNTIME_ACTIVITY_INTERRUPTED notification. Not a bug; restart only when needed and right after a completed cycle. When investigating slow cycles, late exits or backend errors, check `runtime_started` lines in the journal first. Possible later improvement (not planned): after a start, refresh only the intervals that are actually stale in the database.
