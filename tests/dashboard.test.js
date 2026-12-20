@@ -899,10 +899,10 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(strategyOverview[1], /Deep Dip 15m · 3\.4\.0-deep-dip/);
   assert.match(strategyOverview[1], /strategy-item-pullback/);
   assert.match(strategyOverview[1], /Trend Pullback 1h · 3\.5\.1-trend-pullback/);
-  assert.match(strategyOverview[1], /rose at least 8% over seven days/);
-  assert.match(strategyOverview[1], /at least 18% below its price of 12 hours earlier/);
-  assert.match(strategyOverview[1], /Bitcoin at least 20% below its 72-hour high/);
-  assert.match(strategyOverview[1], /12% trailing stop, after 72 hours, or at a 10% hard stop/);
+  assert.match(strategyOverview[1], /minstens 8% gestegen/);
+  assert.match(strategyOverview[1], /minstens 18% onder de prijs van 12 uur eerder/);
+  assert.match(strategyOverview[1], /Bitcoin minstens 20% onder zijn hoogste prijs van de laatste 72 uur/);
+  assert.match(strategyOverview[1], /meelopende stop van 12%[^.]*uiterlijk na 72 uur, of bij een harde stop van 10%/);
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\.strategy-list > \.strategy-item > span\s*\{[^}]*font-size:\s*12px;/s);
   assert.match(strategyOverview[1], /Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout and the AI Trader are the only strategies that open new paper positions/);
