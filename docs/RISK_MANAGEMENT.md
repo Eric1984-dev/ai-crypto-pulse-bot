@@ -1,31 +1,43 @@
 # Risk Management
 
+Last checked against the code on 2026-12-20: `paper-trading-service.mjs` (Risk Manager),
+`strategy-limits.mjs`, `capital.mjs`, `position-exit-policy.mjs`, `paper-strategy-engine.mjs`
+and `ai-trader-service.mjs` in `raspberry-pi/src/services/`.
+
 ## Current strategies
 
-Four paper strategies are active. All of them pass through the same Risk Manager in
+Five paper strategies are active. All of them pass through the same Risk Manager in
 `raspberry-pi/src/services/paper-trading-service.mjs`:
 
-| Strategy | Version | Hard stop (exit policy) | Max positions |
+| Strategy | Version | Hard stop (exit policy) | How it picks markets |
 |---|---|---|---|
-| Crash Rebound 1h | `3.3.0-crash-rebound` | 10% of cost basis | 5 |
-| Deep Dip 15m | `3.4.0-deep-dip` | 15% of cost basis | 4 |
-| Trend Pullback 1h | `3.5.1-trend-pullback` | 6% of cost basis | 5 |
-| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | 6% of cost basis | 5 (outside the regular 7) |
+| Crash Rebound 1h | `3.3.0-crash-rebound` | 10% of cost basis | the five strongest of its 12 large markets after a market-wide crash |
+| Deep Dip 15m | `3.4.0-deep-dip` | 15% of cost basis | liquid markets that fell at least 18% in 12 hours (stands aside when more than four trigger at once) |
+| Trend Pullback 1h | `3.5.1-trend-pullback` | 6% of cost basis | rising coins with a falling hourly RSI, only while BTC-EUR is above its 144-hour average |
+| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | 6% of cost basis | the five markets with the highest 24-hour turnover, in the first hour after the daily close of a BTC squeeze breakout |
+| AI Trader | `4.0.0-ai-trader` | 8% of cost basis | the model proposes target, stop and holding time; see below |
 
-Squeeze Breakout is the only strategy outside the shared €1,500 budget: positions are 6% of portfolio value (`squeezeBreakoutPositionFraction`), paid from its own €650 reserve (`squeezeBreakoutReserve`), at most 5 (`squeezeBreakoutMaxOpenPositions`) and they do not use the regular 7 slots. The global limit of 9 open positions, the cooldowns and the drawdown blocks still apply. Entry is allowed only in the first hour after the daily close of a BTC squeeze breakout, for the five markets with the highest 24-hour turnover. See [the research report](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md).
+Position counts are not limited per strategy or per strategy group (operator decision
+2026-12-19, see "Capital model" below). The only count limit is the safety ceiling of 60 open
+positions (`PORTFOLIO_POSITION_CEILING` in `strategy-limits.mjs`, audit reason
+`MAX_OPEN_POSITIONS`); the real limit is the usable capital. The `maxOpenPositions` values in the
+strategy rule objects (for example 8) are only shown on the dashboard watch cards; they are not
+enforced. Squeeze Breakout no longer has its own budget or position size; it uses the shared
+capital model like every other strategy. See
+[the research report](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md).
 
 ## Strategy switches
 
-The operator can switch each strategy on or off on the Settings page. A switched-off strategy is INACTIVE:
+The operator can switch each strategy on or off on the Strategies page. A switched-off strategy is INACTIVE:
 
 - the AI analysis makes no entry decisions for it (an unreadable switch table switches every strategy off for that cycle);
 - the Risk Manager refuses any BUY of it with the audit reason `STRATEGY_DISABLED` (also when the switches cannot be read);
 - positions it already holds stay open and are still closed by its normal exits and hard stop, because abandoning an open position would be the less safe choice;
 - the dashboard and the Agent Brain show it as INACTIVE.
 
-### AI Trader (Phase 8.32)
+### AI Trader
 
-The AI Trader (`4.0.0-ai-trader`) is a language model (Claude CLI) that proposes trades, in paper and in live. It never trades by itself: its validated proposals become BUY decisions that pass the same Risk Manager as every other strategy. At most 10 AI positions are open at once (its own slots, with a cash reserve kept for the other strategies); each position uses the trade size from Settings (paper and live separately); cooldowns (60 minutes after any trade, 24 hours after a losing sale), the daily 5% and portfolio 15% drawdown limits and the emergency states still apply. Each trade carries a model-set target (2–25%), stop (2–10%) and holding time (4–240 h), evaluated every analysis cycle, with an 8% hard stop behind them. The validator rejects a proposal when the market is unknown, not free, in cooldown (`MARKET_IN_COOLDOWN`), below the confidence floor, or when (target − 0.7% costs) / stop is below 1.4 (the prompt still asks for 1.5). After three completed reviews without a purchase the brief asks for the best moderate-conviction pick (the experiment push); while 55% or more of the liquid markets are down over 24 hours (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT`) that push is paused and resumes after 3 hours below the limit. Hold/exit verdicts and a trailing stop after the target are shadow data only. Model calls are bounded by `AI_TRADER_MAX_CALLS_PER_DAY`, `AI_TRADER_MAX_TOKENS_PER_DAY` and an optional cost cap, and stop while the strategy is switched off, the agent is STOPPED, or there is nothing to do. See [AI_TRADER_FLOW.md](AI_TRADER_FLOW.md).
+The AI Trader (`4.0.0-ai-trader`) is a language model (Claude CLI) that proposes trades, in paper and in live. It never trades by itself: its validated proposals become BUY decisions that pass the same Risk Manager as every other strategy. At most 10 AI positions are open at once (`AI_TRADER_RULES.maxOpenPositions`, which the AI service uses to tell the model how many slots are free), and the AI may hold only its share of the starting capital (see "AI Trader capital share per market" below). Each position uses the trade size from Settings (paper and live separately); cooldowns (60 minutes after any trade, 24 hours after a losing sale), the daily 5% and portfolio 15% drawdown limits and the emergency states still apply. Each trade carries a model-set target (2–25%), stop (2–10%) and holding time (4–240 h), evaluated every analysis cycle, with an 8% hard stop behind them. The validator rejects a proposal when the market is unknown, not free, in cooldown (`MARKET_IN_COOLDOWN`), below the confidence floor, or when (target − 0.7% costs) / stop is below 1.4 (the prompt still asks for 1.5). After three completed reviews without a purchase the brief asks for the best moderate-conviction pick (the experiment push); while 55% or more of the liquid markets are down over 24 hours (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT`) that push is paused and resumes after 3 hours below the limit. Hold/exit verdicts and a trailing stop after the target are shadow data only. Model calls are bounded by `AI_TRADER_MAX_CALLS_PER_DAY`, `AI_TRADER_MAX_TOKENS_PER_DAY` and an optional cost cap, and stop while the strategy is switched off, the agent is STOPPED, or there is nothing to do. See [AI_TRADER_FLOW.md](AI_TRADER_FLOW.md).
 
 Every change is stored append-only in `AI_Crypto_Bot_Strategy_Switches` and logged. Switching a strategy on again needs no restart. The change takes effect with the next analysis cycle (at most one cycle).
 
@@ -40,22 +52,18 @@ rules; see git history.
 
 ### `3.5.1-trend-pullback` (active since 2026-12-14)
 
-`3.5.1` replaced `3.5.0` on 2026-12-14: a coin must have risen at least 8% (was 10%)
-and up to 5 positions are allowed (was 4). See the
-[market uptrend report](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md).
+`3.5.1` replaced `3.5.0` on 2026-12-14: a coin must have risen at least 8% (was 10%).
+See the [market uptrend report](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md).
 
 The global limits apply unchanged:
-- 9 open positions;
-- 15% position notional;
-- the €1,500 shared entry budget;
+- the capital model (see below) and the 60-position safety ceiling;
 - confidence 70;
 - the 60-minute cooldown and the 24-hour loss cooldown;
 - the daily and portfolio drawdown limits;
 - emergency state.
 
-Three documented exceptions apply to this strategy only:
+Two documented exceptions apply to this strategy only:
 
-- up to 5 Trend Pullback positions (`trendPullbackMaxOpenPositions`);
 - a 6% cost-basis hard stop instead of the 5% fallback;
 - it replaces the shared 20-day median daily turnover filter (€100,000) with its own
   liquidity gate: at least €200,000 of turnover in the previous 24 hourly candles and
@@ -71,17 +79,14 @@ only executed before the next hourly candle closes; an older BUY is skipped as
 ### `3.4.0-deep-dip` (active since 2026-12-14)
 
 The global limits apply unchanged:
-- 9 open positions;
-- 15% position notional;
-- the €1,500 shared entry budget;
+- the capital model (see below) and the 60-position safety ceiling;
 - confidence 70;
 - the 60-minute cooldown and the 24-hour loss cooldown;
 - the daily and portfolio drawdown limits;
 - emergency state.
 
-Two documented exceptions apply to this strategy only:
+One documented exception applies to this strategy only:
 
-- up to 4 Deep Dip positions (`deepDipMaxOpenPositions`);
 - a 15% cost-basis hard stop instead of the 5% fallback.
 
 Strategy exits are a 6% target on a closed 15-minute candle and a 48-hour time
@@ -95,17 +100,14 @@ markets trigger at once. See the
 
 These global limits apply unchanged:
 
-- 9 open positions;
-- 15% position notional;
-- the €1,500 shared entry budget;
+- the capital model (see below) and the 60-position safety ceiling;
 - confidence 70;
 - 60-minute cooldown;
 - daily (5%) and portfolio (15%) drawdown limits;
 - emergency state.
 
-Three documented exceptions apply to this strategy only:
+Two documented exceptions apply to this strategy only:
 
-- up to 5 Crash Rebound positions (`crashReboundMaxOpenPositions`);
 - a 10% cost-basis hard stop instead of the 5% fallback;
 - no 24-hour per-market loss cooldown, because each episode buys once.
 
@@ -115,21 +117,25 @@ Strategy exits are a 12% trailing stop on hourly closes and a 72-hour time stop.
 
 Current Mode:
 
-PAPER ACTIVE
+PAPER ACTIVE (the default; live trading is only reachable through the explicit Settings
+switch, see "Risk Manager Authority" below)
 
 ---
 
-## Position Limits
+## Position size and limits
 
-Entry notional is capped at 15% of current portfolio value, with the fee charged in
-addition. All strategies together may hold at most €1,500 of open entry value
-(`regularPortfolioReserve`) and at most seven positions (`regularMaxOpenPositions`).
-The available balance must still cover the simulated fill and fee. Per-strategy limits
-are listed above.
+The position size is the Trade size from the Settings page (default EUR 150, separate for paper
+and live). A BUY uses `min(trade size, usable capital / (1 + fee rate))`, so a position can be
+smaller than the trade size when little capital is left; the fee is charged in addition. A
+position smaller than a third of the trade size (and at least EUR 10) is not opened
+(`minPositionFor` in `capital.mjs`). The available balance must still cover the simulated fill
+and fee. The old 15% position cap and the separate strategy budgets (`maxPositionSizeFraction`,
+`regularPortfolioReserve`, `squeezeBreakoutReserve`, `aiTraderReserve`) remain in the code
+constants but are not used for decisions; see "Capital model" below.
 
-Maximum Open Positions:
+Maximum Open Positions (safety ceiling):
 
-9
+60
 
 ---
 
@@ -140,9 +146,10 @@ non-numeric, or out-of-range confidence is rejected fail-closed with the
 `LOW_CONFIDENCE` audit reason. SELL decisions remain available to close
 positions regardless of confidence.
 
-The strategy engine assigns confidence 100 to BUY/SELL signals as a rule-match value.
+The rule-based strategy engine assigns confidence 100 to BUY/SELL signals as a rule-match value.
 This satisfies the required floor but does not distinguish signal quality. Do not
-interpret it as a probability.
+interpret it as a probability. An AI Trader BUY carries the model's own confidence, floored at 70
+(the model's raw value stays in the decision indicators as `modelConfidence`).
 
 ---
 
@@ -211,8 +218,8 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 - Decisions and market snapshots older than 15 minutes, more than one minute in the future, missing, or invalid are rejected; no position is opened. The runtime refreshes snapshots after AI analysis and immediately before paper execution.
 - Candle timestamps represent interval start times. Ingestion stores only aligned, fully closed candles; AI analysis also excludes any incomplete candle and records stale, missing, and incomplete interval diagnostics.
 - BUY and SELL execution use the database value from `AI_Crypto_Bot_Market_Data`; the executor never fetches exchange prices itself.
-- A portfolio cannot exceed nine open positions, seven strategy positions in total, or hold multiple open positions for the same market. A market already owned by another strategy is rejected with `MARKET_OCCUPIED_BY_OTHER_STRATEGY`.
-- Simultaneous signals are evaluated in strategy priority order: Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout. Within a strategy, SELL comes before BUY and ranked BUYs by rank.
+- A portfolio cannot exceed the safety ceiling of 60 open positions or hold multiple open positions for the same market. A market already owned by another strategy is rejected with `MARKET_OCCUPIED_BY_OTHER_STRATEGY`.
+- Simultaneous signals are evaluated in strategy priority order: Crash Rebound, Deep Dip, Trend Pullback, Squeeze Breakout, AI Trader. Within a strategy, SELL comes before BUY and ranked BUYs by rank.
 - Buys are rejected when any open position lacks a fresh market snapshot, when the available balance cannot cover notional plus fees, or when an emergency/pause is active.
 - Trades are linked to the source AI decision and use a unique deterministic idempotency key. A retried decision cannot create another trade.
 - HOLD and WAIT decisions never create trades. SELL closes existing positions only; it cannot open a short position.
@@ -223,11 +230,16 @@ Existing positions remain visible and can still be closed by a fresh, stored SEL
 
 There are two kinds of exit:
 
-1. **Strategy SELL decisions** on closed candles: the trailing stops, targets and time
-   stops listed per strategy above. They are stored with their AI-decision attribution.
+1. **Strategy SELL decisions**: the trailing stops, targets and time stops listed per strategy
+   above, evaluated on closed candles. They are stored with their AI-decision attribution. The
+   AI Trader's own exits (the model's target, stop and holding time, or an accepted model EXIT)
+   are also strategy SELL decisions, checked every analysis cycle, with the reasons
+   `AI_TRADER_TARGET_REACHED`, `AI_TRADER_STOP_REACHED`, `AI_TRADER_TIME_STOP` and
+   `AI_TRADER_MODEL_EXIT`.
 2. **The automatic hard stop** in `raspberry-pi/src/services/position-exit-policy.mjs`
    (`POSITION_EXIT_POLICY_V4_0_0`). It targets a maximum modeled net loss of the
-   strategy's hard-stop percentage of the fee- and slippage-inclusive entry cost basis.
+   strategy's hard-stop percentage of the fee- and slippage-inclusive entry cost basis
+   (Crash Rebound 10%, Deep Dip 15%, Trend Pullback 6%, Squeeze Breakout 6%, AI Trader 8%).
    A position of any other version falls back to 5%. The exit is a SELL trade with
    reason `MAX_POSITION_LOSS_EXIT`, without an AI-decision link, and keeps the opening
    strategy version.
@@ -258,13 +270,13 @@ exports.
 
 ## Risk Manager Authority
 
-The Risk Manager always has final authority. Live trading is only reachable through the explicit Settings switch (flag, keys, typed phrase, risk acknowledgement; see [LIVE_TRADING_RUNBOOK.md](LIVE_TRADING_RUNBOOK.md)); `ENABLE_LIVE_TRADING=false` remains the environment default. In LIVE the Risk Manager still decides first, and live additionally enforces `LIVE_MAX_CAPITAL_EUR` (250), `LIVE_MAX_ORDER_EUR` (50), the Bitvavo minimum order size and balance, and blocks buys while a live order is unresolved. A failed live exit leaves the position open and retries. Previously: no control enabled live trading; `ENABLE_LIVE_TRADING=false` was the required environment default.
+The Risk Manager always has final authority. Live trading is only reachable through the explicit Settings switch (flag, keys, typed phrase, risk acknowledgement; see [LIVE_TRADING_RUNBOOK.md](LIVE_TRADING_RUNBOOK.md)); `ENABLE_LIVE_TRADING=false` remains the environment default. In LIVE the Risk Manager still decides first, and live additionally enforces: the largest single order is the live trade size from Settings, the Bitvavo minimum order size and balance, and the live capital limit (adjustable in Settings; the default is the maximum of EUR 100,000, so in practice the starting capital is the available Bitvavo EUR or the smaller amount the operator types). Buys are blocked while a live order is unresolved (`UNRESOLVED_LIVE_ORDERS`). A failed live exit leaves the position open and retries.
 
 The AI Agent may not bypass risk controls.
 
 ## Shadow Exit Scenarios
 
-The dashboard's Shadow Exit Scenarios are prospective simulations, not risk controls or executable orders. Their experimental take-profit/trailing-stop rules cannot invoke the AI SELL path or paper-trading executor and do not change positions, actual trades, balances, risk checks, or portfolio metrics. They use only fresh stored market marks; stale or invalid marks cannot trigger a scenario. The observed mark-based fill estimate applies the configured 0.10% adverse slippage and 0.25% exit fee, but historical bid/ask spread is unavailable and the estimate is not a guaranteed fill. No shadow candidate is selected or recommended from these outcomes.
+The Shadow Exit Scenarios were prospective simulations, not risk controls or executable orders. Their dashboard panel was removed; historical shadow records and the read-only scenario data remain available. They cannot invoke the AI SELL path or paper-trading executor and do not change positions, actual trades, balances, risk checks, or portfolio metrics. They use only fresh stored market marks; stale or invalid marks cannot trigger a scenario. The observed mark-based fill estimate applies the configured 0.10% adverse slippage and 0.25% exit fee, but historical bid/ask spread is unavailable and the estimate is not a guaranteed fill. No shadow candidate is selected or recommended from these outcomes.
 
 ## Capital model (operator decision 2026-12-19)
 

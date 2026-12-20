@@ -6,7 +6,7 @@ a small amount and watch the first trades (see "First live session").
 
 ## What changes in live mode
 
-- The strategies, the Risk Manager (15% positions, confidence 70, cooldowns, drawdown limits, emergency
+- The strategies, the Risk Manager (capital model with the Trade size per position, confidence 70, cooldowns, drawdown limits, emergency
   states) and the exits are **the same**. Only the last step differs: instead of simulating a fill, the
   Pi sends a **market order to Bitvavo** and books the **real fill** (price, amount, fee).
 - Paper and live use **separate portfolios** (reserved profiles `…0100` paper, `…0101` live). Positions,

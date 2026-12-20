@@ -1,3 +1,17 @@
+
+> Status 2026-12-20: superseded by the operator decision of 2026-12-19; live trading is prepared in code, inactive (history).
+
+> Status 2026-12-20: superseded by the operator decision of 2026-12-19; live trading is prepared in code, inactive (history).
+
+> Status 2026-12-20: superseded by the operator decision of 2026-12-19; live trading is prepared in code, inactive (history).
+
+> Status 2026-12-20: not built as a phase and not scheduled (history).
+
+> Status 2026-12-20: not built as a phase and not scheduled (history).
+
+> Status 2026-12-20: not built as a phase and not scheduled (history).
+
+> Status 2026-12-20: not built as a phase and not scheduled (history).
 # CryptoPulse AI Agent Roadmap
 
 ## Current migration status

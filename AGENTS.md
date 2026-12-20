@@ -72,6 +72,8 @@ ENABLE_LIVE_TRADING=false
 
 must remain the default.
 
+Update (operator decision 2026-12-19): the "Live Trading phases" above no longer exist as phases (section 16). Live trading is prepared in code and its activation conditions are in the operator decision at the end of this file and in docs/LIVE_TRADING_RUNBOOK.md.
+
 ---
 
 # 4 Technology Constraints
@@ -315,35 +317,39 @@ Documentation must stay synchronized with implementation.
 
 Store generated reports in `docs/reports/`, including future phase, validation, fix, audit, and enhancement reports. Do not create report files in the repository root; update links when reports move.
 
-Update when applicable:
+Update when applicable (README.md and ROADMAP.md are in the repository root; every other file is in `docs/`; there is one changelog, `docs/CHANGELOG.md`):
 
 README.md
 
 ROADMAP.md
 
-CHANGELOG.md
+docs/CHANGELOG.md
 
-DATABASE.md
+docs/DATABASE.md
 
-API.md
+docs/API.md
 
-DEPLOYMENT.md
+docs/DEPLOYMENT.md
 
-TESTING.md
+docs/TESTING.MD
 
-RISK_MANAGEMENT.md
+docs/RISK_MANAGEMENT.md
 
-ARCHITECTURE.md
+docs/ARCHITECTURE.md
 
-KNOWN_ISSUES.md
+docs/KNOWN_ISSUES.md
 
-OPERATIONS_LOG.md
+docs/OPERATIONS_LOG.md
 
 ---
 
 # 15 Development Workflow
 
-For every phase:
+Since 2026-12-13 the project is developed by the operator together with Claude (Claude Code). Before that date it was developed with GitHub Copilot, which is why older documents, prompts and file names mention Copilot.
+
+There is no development phase plan (see section 16). The bot is up to date and is improved step by step at the operator's request.
+
+For every change:
 
 Step 1
 
@@ -381,11 +387,15 @@ Report
 
 # 16 Phase Governance
 
-Only work on the current phase.
+Operator decision (2026-12-20): there are no development phases on the planning. The numbered phases in this repository are history, not a work queue. Work only on what the operator asks for.
 
-Future phases may be prepared for architecturally.
+Three different "phase" numberings exist; do not mix them up:
 
-Future phase features may not be activated prematurely.
+1. **Build-plan phases 01-21** (ROADMAP.md, `prompts/`, section 18): the original development plan written in the Copilot era (from 2026-10-31). Phases 01-15 were built (a few acceptance checkboxes in ROADMAP.md stayed unchecked; some of them belonged to the former Supabase backend). Phases 16-18 were never started as phases. Phases 19-21 (live trading) were overtaken by the operator decision of 2026-12-19 (live trading is prepared in code, see the end of this file).
+2. **Raspberry Pi migration phases 1-10** (`docs/migration/`, `docs/post-migration-cleanup-report.md`, `docs/PHASE_09_PRODUCTION_DIAGNOSIS.md`): moving the backend from Supabase/Vercel to the Raspberry Pi. Finished.
+3. **"Phase 8.NN"** (file names `raspberry-pi/migrations/phase-8.NN-*.sql`, CHANGELOG, OPERATIONS_LOG): the running number of database migrations. It is a migration counter, not a development phase. The next migration continues the sequence (the latest is 8.38).
+
+Features that are prepared but not authorised (live trading activation) may not be activated prematurely.
 
 ---
 
@@ -407,47 +417,22 @@ The Raspberry Pi runtime and database are reached through the operator-managed C
 
 ---
 
-# 18 Future Roadmap
+# 18 Roadmap Status
 
-Phase 15
+The original build plan (history, see section 16) and what became of it on 2026-12-20:
 
-AI Recommendations (advisory only)
+- Phase 15, AI Recommendations (advisory only): built (`recommendations.html`, `lib/recommendations.mjs`).
+- Phase 16, Backtesting Engine / Strategy Simulation: not built as a feature. Strategy research is done with replays of the real engine in `research-engine/` (results in `docs/reports/` and `docs/STRATEGY_RESEARCH_REGISTER.md`).
+- Phase 17, Strategy Optimization, and Phase 18, Autonomous Agent Enhancement: not built as phases. The AI Trader (a language model that proposes trades) and the Strategies page cover part of this ground.
+- Phases 19-21, Live Trading Preparation, Infrastructure and Activation: replaced by the operator decision of 2026-12-19 (end of this file): live trading is prepared in code and stays inactive until the operator activates it.
 
-Phase 16
-
-Backtesting Engine
-
-Phase 17
-
-Strategy Optimization
-
-Phase 18
-
-Autonomous Agent Enhancement
-
-Phase 19
-
-Live Trading Preparation
-
-Phase 20
-
-Live Trading Infrastructure
-
-Phase 21
-
-Live Trading Activation
-
-Only after completion of the Live Trading phases:
-
-ENABLE_LIVE_TRADING=true
-
-may be used.
+`ENABLE_LIVE_TRADING=true` may only be used according to that decision and docs/LIVE_TRADING_RUNBOOK.md.
 
 ---
 
 # 19 Definition Of Done
 
-A phase is complete only when:
+A change is complete only when:
 
 - functionality implemented
 - tests executed
@@ -458,7 +443,7 @@ A phase is complete only when:
 
 If not:
 
-the phase is not complete.
+the change is not complete.
 
 ---
 
@@ -1006,7 +991,7 @@ Update (2026-12-20): the AI Trader (`4.0.0-ai-trader`, docs/AI_TRADER_FLOW.md) c
 
 The current production database is PostgreSQL on the Raspberry Pi. Supabase is no longer used by the active runtime.
 
-Copilot may:
+The assistant (Claude Code; GitHub Copilot until 2026-12-13) may:
 
 - Inspect PostgreSQL tables
 - Inspect PostgreSQL schema
@@ -1023,7 +1008,7 @@ ssh -N -L 5433:localhost:5432 eric@192.168.0.50
 
 While the tunnel is open, connect to `localhost:5433` using the existing configured PostgreSQL client and credentials. The user manages the tunnel; do not start, stop, or leave it running on the user's behalf. If the database is unreachable, ask whether the tunnel is open before assuming a database or migration problem. Use read-only queries by default; production writes and migrations require explicit user authorization and the documented migration procedure.
 
-Standing exception (operator decision, 2026-12-18): a small read-only privilege migration (a single `GRANT SELECT` on an existing `AI_Crypto_Bot_*` table or view to an existing project role, no schema or data change) may be applied on the Raspberry Pi without asking first, provided it is written as a migration file in `raspberry-pi/migrations/`, documented in CHANGELOG.md and DATABASE.md, verified afterwards, and reported to the operator. Every other production write or migration still needs explicit authorization.
+Standing exception (operator decision, 2026-12-18): a small read-only privilege migration (a single `GRANT SELECT` on an existing `AI_Crypto_Bot_*` table or view to an existing project role, no schema or data change) may be applied on the Raspberry Pi without asking first, provided it is written as a migration file in `raspberry-pi/migrations/`, documented in docs/CHANGELOG.md and docs/DATABASE.md, verified afterwards, and reported to the operator. Every other production write or migration still needs explicit authorization.
 
 When diagnosing database-related issues:
 
@@ -1042,7 +1027,7 @@ Use existing project environment variables and configured development integratio
 Operator decision (2026-12-20). Before answering any question about analysis, performance, trades, strategies, the AI Trader, candle ingestion, runtime health or "why did X happen", read the most recent project documents first, then query the live database:
 
 - the newest files in `docs/reports/` (sort by modification time and read at least the last three to five that touch the topic);
-- the entries from the last several days in `docs/OPERATIONS_LOG.md` (restarts, migrations, deployments, incidents), `docs/KNOWN_ISSUES.md`, `docs/DECISIONS.md` and the Unreleased part of `CHANGELOG.md`;
+- the entries from the last several days in `docs/OPERATIONS_LOG.md` (restarts, migrations, deployments, incidents), `docs/KNOWN_ISSUES.md`, `docs/DECISIONS.md` and the newest entries of `docs/CHANGELOG.md`;
 - `git log` for the last days, to see which prompt, rule or code version was live when a trade or decision happened.
 
 Why: the strategy rules, prompt versions, capital model and runtime behaviour change often (several times a day in December 2026), earlier analyses already rejected ideas that would otherwise be proposed again, and a restart or deployment can explain odd data. Compare data before and after a change using the exact deployment time from these documents, and say how many trades or reviews each side contains. State which documents were used. Never present an old report's numbers as current without re-checking them against the database when the tunnel is open.

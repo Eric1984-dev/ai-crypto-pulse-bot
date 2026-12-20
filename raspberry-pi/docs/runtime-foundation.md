@@ -32,7 +32,7 @@ these alerts and committed paper-trade notifications.
 
 ### Operator-managed database tunnel
 
-For local PostgreSQL diagnostics, the operator can open the SSH tunnel documented in the [database guide](../../docs/DATABASE.md). Once open, the Raspberry Pi database is reachable from the development machine at `localhost:5433` using the existing database configuration. Copilot must not start or stop the tunnel; if it is unavailable, ask the operator to open it. Use read-only queries by default, and require explicit authorization before production writes or migrations.
+For local PostgreSQL diagnostics, the operator can open the SSH tunnel documented in the [database guide](../../docs/DATABASE.md). Once open, the Raspberry Pi database is reachable from the development machine at `localhost:5433` using the existing database configuration. The assistant must not start or stop the tunnel; if it is unavailable, ask the operator to open it. Use read-only queries by default, and require explicit authorization before production writes or migrations.
 
 ## Phase 7 scheduler and paper trading
 

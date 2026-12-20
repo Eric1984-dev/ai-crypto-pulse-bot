@@ -93,7 +93,7 @@ post-rollout resource impact have not been independently verified. The full
 runtime remains on its five-minute cadence.
 
 At a monitor slot, the runtime reads only open system-portfolio symbols. With
-no positions it makes no provider requests. For at most nine open positions it
+no positions it makes no provider requests. For all open positions (safety ceiling 60) it
 fetches a per-market current ticker and refreshes only closed 1m candles through
 the existing checkpoint, validation, and gap-recording path. Bitvavo documents
 the single-market 24-hour ticker request as rate-limit weight 1, compared with

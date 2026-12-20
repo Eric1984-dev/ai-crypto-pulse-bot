@@ -36,8 +36,7 @@ stores every supported interval (1m to 1d) for analysis, the exit monitor and re
 Rules, exits and evidence per strategy are in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md) and
 the [Strategy Research Register](STRATEGY_RESEARCH_REGISTER.md).
 
-All strategies share one portfolio, the €1,500 entry budget, at most seven strategy
-positions, one position per market, and the global risk and emergency controls. Strategy
+All strategies share one portfolio, the capital model (whole starting capital usable, Trade size per position, realized profit locked, 60 open positions as safety ceiling; docs/RISK_MANAGEMENT.md), one position per market, and the global risk and emergency controls. Strategy
 definitions are code-based, not loaded from `AI_Crypto_Bot_Strategies`. Positions and
 portfolio state come from `AI_Crypto_Bot_Portfolios` and `AI_Crypto_Bot_Positions`;
 trades and decisions keep their strategy version.

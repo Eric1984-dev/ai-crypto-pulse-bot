@@ -17,18 +17,20 @@ The bridge preserves the single-admin session cookie and forwards only allowlist
 
 Supabase is no longer used by this project. The complete backend—including the API, database access, ingestion, AI, paper trading, scheduling, and monitoring—runs on the Raspberry Pi. Vercel serves the static dashboard and its small authentication/data bridge only.
 
-The operator reports that the Pi runtime, PostgreSQL, ingestion, AI analysis, scheduler, paper trading, Cloudflare Tunnel, dashboard, and authentication are operational. A read-only query through the operator's `CRYPTOPULSE_PG_URL` tunnel confirmed the first v3 runtime cycle: three XSMOM buys executed and a fourth XSMOM buy was blocked at the three-position strategy cap. The executor chose alphabetically before momentum rank, so the rank-2 XPL-EUR signal was skipped while rank-4 ALGO-EUR was opened; the operator reports the subsequent rank-order correction deployed, but its production effect has not been independently measured. Paper trading is simulated only; `ENABLE_LIVE_TRADING=false` is mandatory, but its current production value has not been confirmed.
+The Pi runtime (`cryptopulse-runtime`), PostgreSQL, ingestion, scheduler, paper trading, the dashboard and the authentication run on the Raspberry Pi; on 2026-12-20 the Pi checkout was equal to the `main` branch of this repository (commit `84c05f2`, runtime restarted the same evening). Paper trading is the active mode. Live trading with real money is prepared in code but off by default (`ENABLE_LIVE_TRADING=false`); see "Live trading" at the end of this file.
 
-### Current paper strategies (2026-12-14)
+The project is developed by the operator together with Claude (Claude Code); until 2026-12-13 it was developed with GitHub Copilot. There is no development phase plan: the bot is up to date and is improved step by step. See "How the phase numbers are used" below.
 
-Four paper strategies are active. Three of them share one paper portfolio, a €2,000 entry budget, at most 14 strategy positions, and the global Risk Manager limits:
+### Current paper strategies (2026-12-20)
+
+Five paper strategies are active. They share one paper portfolio and the capital model of [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md): positions of the Trade size set on the Settings page (default EUR 150), the whole starting capital usable, realized profit locked and never reused, 60 open positions as a safety ceiling, plus the cooldowns, the daily 5% and portfolio 15% drawdown limits and the emergency states:
 
 | Strategy | Version | Buys when | Exits |
 |---|---|---|---|
 | Crash Rebound 1h | `3.3.0-crash-rebound` | BTC is at least 20% below its 72-hour high and the market starts to rebound; it buys the five strongest of 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop |
 | Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier, unless many coins crash at once | 6% target, 48-hour time stop, 15% hard stop |
 | AI Trader (LLM) | `4.0.0-ai-trader` | A language model (Anthropic API or the `claude` CLI on the Pi) proposes a few trades per day from a market brief; off by default, own Settings switch (off = no tokens), positions of the Trade size from Settings, at most 10 open, and at most 75% / 65% / 55% of the capital (strong / mixed / weak market) so the other strategies keep room | Model-set target, stop and holding time (checked every ~5 min); 8% hard stop |
-| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC trades in a tight 7-day range (≤6%) and closes above its 5-day high; it buys the five most-traded coins in the first hour (6% positions, own €1,000 reserve) | 6% hard stop, 10-day time stop |
+| Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC trades in a tight 7-day range (≤6%) and closes above its 5-day high; it buys the five most-traded coins in the first hour (same Trade size as the others, no separate reserve) | 6% hard stop, 10-day time stop |
 | Trend Pullback 1h | `3.5.1-trend-pullback` | A coin in an uptrend (at least 8% up in 7 days, above its daily EMA20) dips to hourly RSI 38 or lower, while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop |
 
 The rules and limits are in [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md). Every retired strategy and every rejected idea, with the numbers that ruled it out, is in the [strategy research register](docs/STRATEGY_RESEARCH_REGISTER.md). Check the register before starting new strategy research.
@@ -42,6 +44,19 @@ V2.1 was essentially one daily-EMA strategy: it looked for a broad upward trend,
 The original v3.1 paper experiment uses three faster signal streams: a 1-hour EMA(12/26) cross with volume and daily-trend confirmation, a 1-hour Donchian-55 breakout gated by BTC/ETH daily regimes, and daily cross-sectional momentum over 3 and 7 days, rebalanced daily. A fourth paper strategy, `3.1.0-meanrev-15m`, looks for oversold rebounds on 15-minute RSI/volume signals with liquidity filters and a reserved €900/two-position budget. All four run within the shared simulated portfolio. The operator reports that the original v3.1 runtime is deployed on the Pi and Phase 8.20 has been applied; the Mean Reversion rollout is tracked separately below. These experiments aim to create measurable opportunities, not guarantee a trade count or profitability.
 
 ## Runtime and dashboard
+
+### What the dashboard offers now (checked against the code on 2026-12-20)
+
+- **Pages:** Dashboard, Portfolio, Scanner, Analytics, Recommendations, History, Strategies (what each strategy does, with an on/off switch per strategy), Live Guide (how to go live, add money, reset and withdraw), Settings and Admin.
+- **Emergency control** (Dashboard, Emergency State panel): Stop all trading, Resume trading, and Sell all open positions with a confirmation popup; a red banner shows while trading is stopped (`PUT /api/v1/emergency`).
+- **Trading mode:** PAPER or LIVE per Settings → Trading mode (Bitvavo keys, typed confirmation), a separate Trade size per mode, a Sell now button per open position, and a red REAL MONEY badge in live mode. See [LIVE_TRADING_RUNBOOK.md](docs/LIVE_TRADING_RUNBOOK.md).
+- **AI Trader:** its own panel with reviews, open positions, usage and limits (Settings → AI Trader); flow in [AI_TRADER_FLOW.md](docs/AI_TRADER_FLOW.md).
+- **Notifications:** OneSignal Web Push for trades and backend errors ([ONESIGNAL.md](docs/ONESIGNAL.md)).
+- **No data exports:** the Exports page and every export route were removed on 2026-12-17; historical data is read straight from PostgreSQL.
+
+### Dated status notes (history, 2026-12-02 to 2026-12-17)
+
+The bullets below were written on the date they name. Statements such as "local", "not deployed", "pending rollout" or "awaits operator-managed rollout" describe the situation on that date: on 2026-12-20 the Pi ran the current `main`, so every change committed before then is deployed. Several bullets describe retired strategies (EMA, Donchian, XSMOM, Mean Reversion, Inventory Scalper), the former 15% / nine-position / 32-position limits and the former Exports page; those are superseded by the sections above and by [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md).
 
 - **No-entry and PostgreSQL follow-up (2026-12-13):** A read-only 36-hour sample found 155,220 persisted decisions, all HOLD/WAIT, and no BUY/SELL signal; the trade ledger has 3 SELLs (+€8.09) in 36 hours and 6 SELLs (+€6.15) in 48 hours. Spread, turnover, regime, and stale-candle filters explain the absent entry signals; no executor-rejected BUY was found. The Pi had 40 completed and 5 failed cycles since its current process start, while a 58°C sample showed no active thermal throttle. Local code now reduces snapshot/decision database write counts and preserves the latest sanitized runtime failure for the dashboard after recovery. Focused tests pass, but these changes are not deployed; PostgreSQL's server-side timeout cause remains unproven. See the [runtime report](docs/reports/PI_RUNTIME_HEALTH_CHECK_2026-12-13.md).
 - **Recurring PostgreSQL latency follow-up (2026-12-13):** A 10:19 UTC read-only sample found the runtime recovered to `ACTIVE`, but the preceding 24 hours still contained 48 candle-storage errors, 10 PostgreSQL read failures, and 3 AI-decision write failures. Local logging now preserves a safe database operation name and classified error code in stored candle-failure events; focused tests pass (54/54). This improves diagnosis but is not a performance fix or proof of recovery. PostgreSQL slow-statement/I/O telemetry is unavailable, and no production data, schema, settings, or deployment were changed. See the [audit follow-up](docs/reports/POST_DEPLOYMENT_TRADING_AUDIT_FOLLOWUP_2026-12-13.md).
@@ -103,6 +118,14 @@ npm.cmd test --prefix raspberry-pi
 ```
 
 The tests are local checks only. They do not constitute a Pi deployment, production database validation, or Vercel deployment.
+
+## How the phase numbers are used
+
+There is no development phase plan; the phases below are history. Three different numberings appear in the repository:
+
+1. **Build-plan phases 01-21** ([ROADMAP.md](ROADMAP.md), `prompts/`): the original development plan from the Copilot era (from 2026-10-31). Phases 01-15 were built. Phases 16-18 were never started as phases; strategy research is done with engine replays in `research-engine/`. Phases 19-21 (live trading) were overtaken by the operator decision of 2026-12-19: live trading is prepared in code.
+2. **Raspberry Pi migration phases 1-10** (`docs/migration/`, [post-migration cleanup report](docs/post-migration-cleanup-report.md)): moving the backend from Supabase/Vercel to the Raspberry Pi. Finished.
+3. **"Phase 8.NN"** (`raspberry-pi/migrations/phase-8.NN-*.sql`, [CHANGELOG](docs/CHANGELOG.md), [operations log](docs/OPERATIONS_LOG.md)): the running number of database migrations, not a development phase. The latest is 8.38.
 
 ## Historical phase documentation
 

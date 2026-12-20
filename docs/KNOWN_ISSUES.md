@@ -2,7 +2,9 @@
 
 ## Current post-migration verification boundaries
 
-- **Retired strategy code removed (2026-12-14, not committed or deployed yet):**
+- **`strategies.html` and `live-guide.html` are only guarded in the browser (found 2026-12-20, documentation review, not fixed):** `auth.js` redirects on `data-auth-page="protected"`, but neither page is in the server-side `protectedPages` set in `api/protected-page.mjs` or in the `vercel.json` routes, so the static HTML is served without a session check (the pages hold no secrets; data calls still need the session). Earlier changelog text calling `strategies.html` a server-protected page is therefore not accurate. Fix needs a code change and was out of scope for the documentation task.
+
+- **Retired strategy code removed (2026-12-14; committed and deployed since, the Pi runs the same commit as `main` as of 2026-12-20):**
   - Only Crash Rebound 1h, Deep Dip 15m and Trend Pullback 1h have analyzers. A position of any retired version gets no strategy decision and only the 5% fallback hard stop. The paper reset left no such positions open.
   - The database objects of the retired strategies stay in place: `AI_Crypto_Bot_Strategy_Rebalance_State`, the scalper columns on `AI_Crypto_Bot_Positions`, the retired exit reasons in the trade CHECK constraint, and the retired rows in `AI_Crypto_Bot_Strategy_Forward_Metrics`. Removing them needs an authorized migration.
   - The dashboard keeps its labels and descriptions for retired strategy names and reason codes, so historical trades and exports still read correctly. Some decision-description branches in `js/dashboard.js` are now unreachable for new data.
@@ -13,11 +15,11 @@
   - It is a trend strategy: the median trade loses about €2, and the profit depends on a few large winners. Without its three best trades the last year was −€49. The last 30 days were −€27 (3 trades).
   - It trades about 1.2 times a week on average (two replayed years) and buys nothing while BTC is below its 144-hour average. `3.5.1` (8% rise, 5 positions) was chosen over `3.5.0` for activity at equal profit; the last 30 days of its replay were −€36. Loosening the RSI level or the trailing stop removes most of the profit.
   - It also trades smaller coins that the shared 20-day median turnover filter excludes. Its own gate is 24-hour turnover of at least €200k and a spread of at most 0.25%. The replay used spreads from one order book.
-  - The three active strategies share the €1,500 regular budget, so at most about five positions of 15% (about €300 each) are open in total.
+  - (Superseded 2026-12-19: the €1,500 budget and the 15% position size no longer apply; see the capital model in docs/RISK_MANAGEMENT.md.)
 - **Deep Dip 15m (2026-12-15):**
   - It trades about 1 to 2 times a month, and the profit is concentrated in turbulent months. The evidence is two replayed years and 40 trades.
   - The spreads in the replay came from a single order book, and the live 0.25% spread gate can refuse entries that the replay accepted.
-  - Crash Rebound and Deep Dip share the €1,500 regular budget. When both trigger at once, the first BUYs processed take it.
+  - (Superseded 2026-12-19: no shared €1,500 budget any more; every strategy uses the capital model in docs/RISK_MANAGEMENT.md.)
   - Markets that are only watching (a drop of 12% or more) are the only quiet Deep Dip markets that record decisions. Other markets record none.
 - **Crash Rebound (2026-12-14):**
   - The strategy is idle most of the time: about 1.5 crash episodes per year in five years of data, so weeks without trades are expected.

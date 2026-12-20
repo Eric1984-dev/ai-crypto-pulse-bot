@@ -25,6 +25,21 @@ Migration applied (read grant) and restart
 
 ### Event Type
 
+Deployment (paper mode unchanged)
+
+### Description
+
+Commit `84c05f2` (ADJUST audit fields, no behaviour or schema change) was pulled on the Pi and `cryptopulse-runtime` was restarted at 21:28:46 CET, right after a completed cycle (21:27:13). Agent status was ACTIVE afterwards and no errors were seen in the first minutes.
+
+---
+
+
+### Date
+
+2026-12-20
+
+### Event Type
+
 Deployment and incident (paper mode unchanged)
 
 ### Description
