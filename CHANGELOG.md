@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live mode colours: the banner, badge, frame and footer pill use the softer red of the Raspberry Pi error bar instead of the bright red.
+
 - Agent brain: position nodes sit closer to their own strategy (20 to 46 degrees from the lobe instead of 26 to 54, and nodes may use angles nearer the left/right edge), so a Trend Pullback position no longer ends up beside the AI Trader. The dotted wires from a position to its strategy glow more.
 
 - Strategies page: the explanation of each of the five strategies is now in Dutch, in plain language, including how the AI Trader (Claude) works (what it receives, what it returns, what it may not do, the push and its pause in a weak market). The rest of the dashboard stays English.

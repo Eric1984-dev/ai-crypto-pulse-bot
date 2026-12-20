@@ -3439,14 +3439,15 @@ a:focus-visible {
   top: 0;
   z-index: 10000;
   padding: 9px 14px;
-  background: #c4162f;
-  color: #fff;
+  background: #351e29;
+  border-bottom: 1px solid #8d3e51;
+  color: #ff9aab;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-align: center;
   text-transform: uppercase;
-  box-shadow: 0 2px 12px rgb(196 22 47 / 55%);
+  box-shadow: 0 2px 12px rgb(141 62 81 / 45%);
 }
 
 .live-mode-banner::before {
@@ -3455,7 +3456,7 @@ a:focus-visible {
   height: 9px;
   margin-right: 9px;
   border-radius: 50%;
-  background: #fff;
+  background: #ff9aab;
   content: "";
   animation: live-banner-pulse 1.6s ease-in-out infinite;
 }
@@ -3478,26 +3479,26 @@ body[data-trading-mode="live"]::after {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  border: 3px solid #e5384f;
+  border: 3px solid #8d3e51;
   pointer-events: none;
   content: "";
 }
 
 body[data-trading-mode="live"] .site-header {
-  border-bottom: 2px solid #e5384f;
+  border-bottom: 2px solid #8d3e51;
 }
 
 body[data-trading-mode="live"] .paper-mode-badge,
 body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge {
-  border-color: #e5384f;
-  background: #c4162f;
-  color: #fff;
+  border-color: #8d3e51;
+  background: #351e29;
+  color: #ff9aab;
   font-size: 11px;
 }
 
 body[data-trading-mode="live"] .paper-mode-badge::before {
-  background: #fff;
-  box-shadow: 0 0 8px rgb(255 255 255 / 70%);
+  background: #ff9aab;
+  box-shadow: 0 0 8px rgb(255 154 171 / 70%);
 }
 
 body[data-trading-mode="unknown"] .paper-mode-badge {
@@ -3507,13 +3508,13 @@ body[data-trading-mode="unknown"] .paper-mode-badge {
 }
 
 .button-link.button-danger {
-  border-color: #e5384f;
-  background: #c4162f;
+  border-color: #8d3e51;
+  background: #351e29;
   color: #fff;
 }
 
 .button-link.button-danger:hover:not(:disabled) {
-  background: #e5384f;
+  background: #8d3e51;
 }
 
 .button-link.button-danger:disabled {
@@ -3525,7 +3526,7 @@ body[data-trading-mode="unknown"] .paper-mode-badge {
 }
 
 body[data-trading-mode="live"] .settings-trading-mode-card {
-  border-color: #e5384f;
+  border-color: #8d3e51;
 }
 
 .trading-mode-current {
@@ -3694,10 +3695,10 @@ body[data-trading-mode="unknown"] .site-header {
 body[data-trading-mode="live"] .footer-inner [data-text-live] {
   align-self: center;
   padding: 3px 12px;
-  border: 1px solid #e5384f;
+  border: 1px solid #8d3e51;
   border-radius: 999px;
-  background: #c4162f;
-  color: #fff;
+  background: #351e29;
+  color: #ff9aab;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
