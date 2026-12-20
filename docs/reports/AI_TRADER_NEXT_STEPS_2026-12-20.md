@@ -101,3 +101,16 @@ The unit test did not catch it because the in-memory database test connects as a
 Follow-up (optional, small): a migration `GRANT SELECT (outcome, reason_code) ON TABLE public."AI_Crypto_Bot_Paper_Execution_Audit"` to the paper writer role would
 allow the dedupe again. That fits the standing exception for read-only grants (migration file in `raspberry-pi/migrations/`, CHANGELOG and DATABASE.md,
 verification afterwards, report to the operator). The audit table grows by duplicate skip rows until this is done; that was already the case before D.
+
+## Planned measurement: EXIT and ADJUST under prompt version 2026-12-20-abcd (due 2026-12-23)
+
+Reason: the first review under the new prompt (2026-12-20 15:46, TAO-EUR, EXIT at -3.1% in a WEAK market) sold earlier than the previous verdicts suggested. The aim of B and C is to protect profit and limit loss in a weak market; whether that pays off is not yet measured (the weak branch of B rests on 2 trades).
+
+Do on or after 2026-12-23 (at least about 50 reviews with `review_context.promptVersion = '2026-12-20-abcd'`):
+1. Take every accepted EXIT action and every ADJUST that raised a stop since 2026-12-20 15:46 (signals table, joined to the runs with the prompt version), plus the same kinds before that time as baseline.
+2. For each EXIT: price at the sale, and what the coin did after (1 h, 4 h, 24 h, plus what the stop or target of the original plan would have given). Report euros saved or lost against letting the plan run, split by market situation (WEAK or not).
+3. For each stop raise: was the position later stopped out near that raised stop, and what would the original stop have given.
+4. Compare with the EXITs from before the new prompt and with the baseline in the pre-live review (average net per trade above +1.1%, late entries under 15%, weak weeks no worse than plan-only).
+5. Decide: keep the weak-market rule, soften it (for example require a larger loss or a broken structure before EXIT), or drop it. Do not change it before this measurement unless something clearly breaks.
+
+Before starting, first check the Pi journal for runtime restarts in the period (a restart delays exits and makes the first cycle slow; see docs/KNOWN_ISSUES.md).
