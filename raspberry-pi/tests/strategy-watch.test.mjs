@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applyExecutionOutcomes,
   buildDeepDipWatch,
   buildTrendPullbackWatch,
   STRATEGY_WATCH_MAX_AGE_MS
@@ -98,6 +99,33 @@ test("Trend Pullback watch shows the Bitcoin trend, rising coins and the RSI dis
   assert.equal(watch.maxHoldHours, 144);
   assert.equal(watch.maxOpenPositions, 8);
   assert.equal(watch.minTurnover24hEur, 200_000);
+});
+
+test("a BUY signal the executor skipped is not BUYING: the watch drops to CLOSE and lists it", () => {
+  const buying = buildTrendPullbackWatch([
+    row(TP, "BTC-EUR", "HOLD", "TREND_PULLBACK_NO_SIGNAL", { regimeOn: true, regimeAvailable: true, btcClose: 90000, btcSma144h: 88000, risingCount: 7 }),
+    row(TP, "TAO-EUR", "BUY", "TREND_PULLBACK_BUY", { regimeOn: true, risePct: 14, rsi: 36, previousRsi: 40 }),
+    row(TP, "LINK-EUR", "BUY", "TREND_PULLBACK_BUY", { regimeOn: true, risePct: 12, rsi: 35, previousRsi: 39 })
+  ], NOW);
+  assert.equal(buying.status, "BUYING");
+  const after = new Date(NOW - 30_000).toISOString();
+  const skipped = (symbol, reasonCode) => ({ symbol, outcome: "SKIPPED", reasonCode, evaluatedAt: after });
+  // Both signals skipped: nothing is being bought.
+  const blocked = applyExecutionOutcomes(buying, [skipped("TAO-EUR", "COOLDOWN_ACTIVE"), skipped("LINK-EUR", "MARKET_OCCUPIED_BY_OTHER_STRATEGY")]);
+  assert.equal(blocked.status, "CLOSE");
+  assert.deepEqual(blocked.blockedBuys.map(({ symbol, reasonCode }) => [symbol, reasonCode]),
+    [["LINK-EUR", "MARKET_OCCUPIED_BY_OTHER_STRATEGY"], ["TAO-EUR", "COOLDOWN_ACTIVE"]]);
+  // One signal still executable, or executed: still BUYING.
+  assert.equal(applyExecutionOutcomes(buying, [skipped("TAO-EUR", "COOLDOWN_ACTIVE")]).status, "BUYING");
+  assert.equal(applyExecutionOutcomes(buying, [skipped("TAO-EUR", "COOLDOWN_ACTIVE"),
+    { symbol: "LINK-EUR", outcome: "EXECUTED", reasonCode: "TRADE_EXECUTED", evaluatedAt: after }]).status, "BUYING");
+  // Outcomes older than the analysis (the executor has not looked at it yet), unreadable outcomes and
+  // non-BUYING watches change nothing.
+  const stale = [skipped("TAO-EUR", "COOLDOWN_ACTIVE"), skipped("LINK-EUR", "COOLDOWN_ACTIVE")]
+    .map((item) => ({ ...item, evaluatedAt: new Date(NOW - 10 * 60_000).toISOString() }));
+  assert.equal(applyExecutionOutcomes(buying, stale), buying);
+  assert.equal(applyExecutionOutcomes(buying, null), buying);
+  assert.equal(applyExecutionOutcomes(blocked, []), blocked);
 });
 
 test("Trend Pullback watch is blocked while Bitcoin trades below its average", () => {

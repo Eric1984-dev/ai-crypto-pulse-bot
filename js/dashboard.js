@@ -1599,9 +1599,9 @@
     const hours = Number.isFinite(data.lookbackHours) ? data.lookbackHours : 12;
     const closest = data.closest && typeof data.closest === "object" ? data.closest : null;
     const candidates = Array.isArray(data.candidates) ? data.candidates : [];
-    const held = Number.isSafeInteger(data.heldCount) && data.heldCount > 0
+    const held = (Number.isSafeInteger(data.heldCount) && data.heldCount > 0
       ? ` Holding ${data.heldCount} Deep Dip ${data.heldCount === 1 ? "position" : "positions"}.`
-      : "";
+      : "") + blockedBuysText(data);
     let pill;
     let progress = 0;
     let summary;
@@ -1665,6 +1665,20 @@
 
   // "How close is a buy?" for Trend Pullback: the Bitcoin trend, how many coins rose
   // enough this week, and how close the best of them is to the RSI dip that buys.
+  // A buy signal the executor did not act on (cooldown, market held by another strategy, ...).
+  const BLOCKED_BUY_REASON = Object.freeze({
+    COOLDOWN_ACTIVE: "in cooldown",
+    MARKET_OCCUPIED_BY_OTHER_STRATEGY: "held by another strategy"
+  });
+  function blockedBuysText(data) {
+    const blocked = Array.isArray(data.blockedBuys) ? data.blockedBuys.filter((item) => item && typeof item.symbol === "string") : [];
+    if (blocked.length === 0) {
+      return "";
+    }
+    const list = blocked.slice(0, 3).map((item) => `${item.symbol} (${BLOCKED_BUY_REASON[item.reasonCode] || "not executed"})`).join(", ");
+    return ` Buy signal but nothing bought: ${list}.`;
+  }
+
   function renderTrendPullbackWatch(documentRef, watch) {
     const data = watch && typeof watch === "object" ? watch : { status: "UNAVAILABLE" };
     const minRise = Number.isFinite(data.minRisePct) ? data.minRisePct : 8;
@@ -1673,9 +1687,9 @@
     const rising = Number.isSafeInteger(data.risingCount) ? data.risingCount : null;
     const candidates = Array.isArray(data.candidates) ? data.candidates : [];
     const best = candidates[0] || null;
-    const held = Number.isSafeInteger(data.heldCount) && data.heldCount > 0
+    const held = (Number.isSafeInteger(data.heldCount) && data.heldCount > 0
       ? ` Holding ${data.heldCount} Trend Pullback ${data.heldCount === 1 ? "position" : "positions"}.`
-      : "";
+      : "") + blockedBuysText(data);
     const risingText = rising === null
       ? "The number of rising coins is unknown"
       : rising === 0
@@ -1754,9 +1768,9 @@
     const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
     const candidates = Array.isArray(data.candidates) ? data.candidates : [];
     const btcKnown = Boolean(btc && btc.available);
-    const held = heldCount > 0
+    const held = (heldCount > 0
       ? ` Holding ${heldCount} Squeeze Breakout ${heldCount === 1 ? "position" : "positions"}.`
-      : "";
+      : "") + blockedBuysText(data);
     let pill;
     let progress = 0;
     let summary;

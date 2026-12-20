@@ -252,6 +252,36 @@ export function buildSqueezeBreakoutWatch(decisions, nowMs) {
   });
 }
 
+/**
+ * A BUY signal is not a purchase: the executor skips it when the market is in cooldown, held by
+ * another strategy, and so on. When every BUY candidate of the latest analysis was skipped by the
+ * executor, the watch is not "BUYING" (nothing is being bought): it drops to CLOSE and lists the
+ * blocked signals with their reason. A candidate without an executor outcome yet (the executor has
+ * not run since the analysis) still counts as buying. Presentation only.
+ */
+export function applyExecutionOutcomes(watch, outcomes) {
+  if (!watch || watch.status !== "BUYING" || !Array.isArray(watch.candidates) || !Array.isArray(outcomes)) {
+    return watch;
+  }
+  const evaluatedMs = Date.parse(watch.evaluatedAt);
+  const outcomeFor = (symbol) => outcomes.find((item) => item.symbol === symbol
+    && Date.parse(item.evaluatedAt) >= evaluatedMs);
+  const signals = watch.candidates.filter(({ decision }) => decision === "BUY");
+  const blocked = signals
+    .map(({ symbol }) => ({ symbol, outcome: outcomeFor(symbol) }))
+    .filter(({ outcome }) => outcome && outcome.outcome === "SKIPPED")
+    .map(({ symbol, outcome }) => Object.freeze({ symbol, reasonCode: outcome.reasonCode }));
+  if (blocked.length === 0) {
+    return watch;
+  }
+  const stillBuying = signals.length > blocked.length;
+  return Object.freeze({
+    ...watch,
+    status: stillBuying ? "BUYING" : "CLOSE",
+    blockedBuys: Object.freeze(blocked)
+  });
+}
+
 function latestCycle(decisions, strategyVersion, nowMs) {
   const rows = (Array.isArray(decisions) ? decisions : [])
     .filter((decision) => decision

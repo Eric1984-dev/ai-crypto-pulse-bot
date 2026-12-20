@@ -46,6 +46,7 @@ import {
   TREND_PULLBACK_STRATEGY_VERSION
 } from "../services/paper-strategy-engine.mjs";
 import {
+  applyExecutionOutcomes,
   buildDeepDipWatch,
   buildSqueezeBreakoutWatch,
   buildTrendPullbackWatch,
@@ -1044,7 +1045,16 @@ async function readStrategyWatch(aiDecisions, strategyVersion, build, nowMs, log
       strategyVersion,
       since: new Date(nowMs - 2 * STRATEGY_WATCH_MAX_AGE_MS)
     });
-    return build(decisions, nowMs);
+    const watch = build(decisions, nowMs);
+    if (watch.status !== "BUYING" || typeof aiDecisions.listLatestBuyOutcomes !== "function") {
+      return watch;
+    }
+    // Informative only: if the executor outcomes cannot be read, the plain signal status stays.
+    const outcomes = await aiDecisions.listLatestBuyOutcomes({
+      strategyVersion,
+      since: new Date(nowMs - 2 * STRATEGY_WATCH_MAX_AGE_MS)
+    }).catch(() => null);
+    return applyExecutionOutcomes(watch, outcomes);
   } catch (error) {
     logger?.warn?.(JSON.stringify({
       event: "strategy_watch_unavailable",

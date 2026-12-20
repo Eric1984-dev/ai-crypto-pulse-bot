@@ -86,8 +86,14 @@ test("lobes show buy-watch progress, a short pill word and held positions", () =
   assert.match(idle, /stroke-dasharray="78 100"/);
   assert.match(idle, /stroke-dasharray="52 100"/);
   assert.match(idle, /brain-lobe--dip brain-lobe--close/);
-  assert.match(html, /class="brain-lobe-pill">CLOSER</);
+  // Without positions the buy-watch word is shown, shortened; with positions the lobe reads HOLDING
+  // unless it is really buying (so the number and the word agree).
+  assert.match(idle, /class="brain-lobe-pill">CLOSER</);
   assert.doesNotMatch(html, /GETTING CLOSER/);
+  assert.doesNotMatch(html, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">CLOSER</);
+  assert.match(html, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">HOLDING</);
+  const buyingWhileHolding = render("ACTIVE", { ...telemetry, strategies: { ...telemetry.strategies, pullback: { progress: 100, pill: "BUYING" } } }).html;
+  assert.match(buyingWhileHolding, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">BUYING</);
   assert.equal((html.match(/class="brain-lobe-held"/g) || []).length, 3);
 });
 

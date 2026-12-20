@@ -482,6 +482,11 @@
     const fresh = reviewAgeMs !== null && !thinking && reviewAgeMs <= 3 * 60_000;
     const ageText = reviewAgeMs === null ? ""
       : `<text x="${cx}" y="${fixed(center.y - 42)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
+    // A strategy that holds positions reads HOLDING unless it is really buying or being asked
+    // right now, so the number (positions held) and the word agree; how close a next buy is stays on
+    // the dashboard's buy-watch rows.
+    const pillText = heldCount > 0 && !inactive && !off && !blocked
+      && !["BUYING", "THINKING", "BLOCKED"].includes(strategy.pill) ? "HOLDING" : strategy.pill;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
     // Holding positions: the value reads used/total slots (8/10) for a capped strategy and the
     // plain number of positions otherwise; the AI Trader without positions reads "AI".
@@ -502,7 +507,7 @@
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-track"/>
         <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
         <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
-        <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : strategy.pill)}</text>
+        <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : pillText)}</text>
         ${ageText}
         ${strike}
         ${heldDots.join("")}

@@ -68,6 +68,17 @@ const RECENT_STRATEGY_DECISIONS_SQL = `
   ORDER BY decision.symbol ASC, decision.created_at DESC, decision.id DESC
   LIMIT $3
 `;
+// What the paper executor did with the BUY decisions of one strategy since a time (latest per market).
+const LATEST_BUY_OUTCOMES_SQL = `
+  SELECT DISTINCT ON (audit.symbol)
+         audit.symbol, audit.outcome, audit.reason_code, audit.evaluated_at
+  FROM public."AI_Crypto_Bot_Paper_Execution_Audit" AS audit
+  WHERE audit.strategy_version = $1
+    AND audit.action = 'BUY'
+    AND audit.evaluated_at >= $2::timestamptz
+  ORDER BY audit.symbol ASC, audit.evaluated_at DESC, audit.id DESC
+  LIMIT 200
+`;
 const AI_DECISION_COUNT_SQL = `
   SELECT COUNT(*)::integer AS total_count
   FROM public."AI_Crypto_Bot_AI_Decisions"
@@ -141,6 +152,26 @@ export class AiDecisionsRepository {
       { logger: this.logger, operationName: "recent_strategy_decisions" }
     );
     return result.rows.map(normalizeDecision);
+  }
+
+  // Execution outcome (EXECUTED or SKIPPED with a reason) of the latest BUY per market of a strategy.
+  async listLatestBuyOutcomes({ strategyVersion, since }) {
+    if (typeof strategyVersion !== "string" || !/^[0-9a-z.-]{1,64}$/.test(strategyVersion)
+      || !(since instanceof Date) || !Number.isFinite(since.getTime())) {
+      throw new TypeError("Buy outcome filters are invalid.");
+    }
+    const result = await queryReadOnly(
+      this.pool,
+      LATEST_BUY_OUTCOMES_SQL,
+      [strategyVersion, since.toISOString()],
+      { logger: this.logger, operationName: "latest_buy_outcomes" }
+    );
+    return result.rows.map((row) => ({
+      symbol: String(row.symbol),
+      outcome: String(row.outcome),
+      reasonCode: row.reason_code === null ? null : String(row.reason_code),
+      evaluatedAt: new Date(row.evaluated_at).toISOString()
+    }));
   }
 
   async listHistory({ page = 1, pageSize = 25, since = null } = {}) {
