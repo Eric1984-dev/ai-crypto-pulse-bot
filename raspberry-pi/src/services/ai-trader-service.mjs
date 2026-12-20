@@ -7,7 +7,7 @@ import {
   buildBrief,
   buildSystemPrompt,
   computeFeatures,
-  computePositionFacts,
+  computePositionFacts, describeShortlistForLog, AI_TRADER_PROMPT_VERSION,
   marketBreadth,
   selectCandidates,
   validateModelOutput
@@ -384,8 +384,22 @@ export function createAiTraderService({
     const run = {
       startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
       status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
-      candidates: data.candidates.length, marketView: null, actions: [], errorCode: null, nextReviewMinutes: null
+      candidates: data.candidates.length, marketView: null, actions: [], errorCode: null, nextReviewMinutes: null,
+      reviewContext: null
     };
+    try {
+      // What the model sees, stored with the run. Extra information only: a failure here never stops a review.
+      run.reviewContext = {
+        promptVersion: AI_TRADER_PROMPT_VERSION,
+        marketSituation: { label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
+          downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null },
+        push: { wanted: wantedDrive !== null, paused: gate.paused === true, active: tradeDrive !== null },
+        entriesAllowed: allowEntries === true, slotsFree, budgetRemainingEur: Math.round(budgetRemainingEur),
+        shortlist: describeShortlistForLog(data.candidates)
+      };
+    } catch {
+      run.reviewContext = null;
+    }
     let signals = [];
     state.thinking = true;
     const began = Date.now();

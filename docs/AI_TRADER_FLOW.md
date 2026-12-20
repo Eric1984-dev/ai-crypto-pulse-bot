@@ -104,6 +104,10 @@ Each open AI position line shows: target and stop as a distance from the entry (
 
 The system prompt and the push text do not say whether the money is simulated or real; the model gets the same text in paper and live mode. The execution audit stores a skip once per decision and reason (migration 8.37 grants the needed column reads); EXECUTED rows are always stored.
 
+## Review context logging (2026-12-20)
+
+Every run stores `review_context` (migration 8.38): prompt version, shortlist with numbers and LATE flag, market situation, push state, entry permission, slots and budget. Purpose: measure whether the model's pick beats the other candidates of the same review. Bump `AI_TRADER_PROMPT_VERSION` in `ai-trader-brief.mjs` when the prompt or brief changes.
+
 ## Cooldown list and reward/risk tolerance (2026-12-19)
 
 The brief carries a line "Markets in cooldown after a recent trade" (any trade in the last hour, a losing sell in the last 24 hours, with the time left). The same list makes the validator reject a proposal as `MARKET_IN_COOLDOWN`. The Risk Manager still enforces the real cooldown. The validator accepts a reward/risk of 1.4 or better, computed as (target - 0.7) / stop; the prompt still asks for 1.5.

@@ -1610,6 +1610,7 @@ test("AI Trader tables: runs and signals are stored together and read back; miss
     // The tables, indexes and checks only; the switch constraint and role grants need the full schema.
     await database.exec(migration.slice(migration.indexOf("CREATE TABLE"),
       migration.indexOf("-- The strategy switch (Settings page)")));
+    await database.exec(await readFile(new URL("../migrations/phase-8.38-ai-trader-review-context.sql", import.meta.url), "utf8"));
     const pool = { connect: async () => ({ query: database.query.bind(database), release() {} }),
       query: database.query.bind(database) };
     const repository = new PaperTradingRepository(pool, { logger: { error() {}, warn() {}, info() {} } });
@@ -1618,7 +1619,8 @@ test("AI Trader tables: runs and signals are stored together and read back; miss
       startedAt, finishedAt: new Date("2026-12-16T12:00:09Z"), provider: "anthropic", model: "m",
       status: "COMPLETED", trigger: "SCAN", inputTokens: 2000, outputTokens: 400, costUsd: 0.012,
       latencyMs: 9000, candidates: 20, marketView: "calm", actions: [{ type: "BUY", status: "ACCEPTED" }],
-      errorCode: null, nextReviewMinutes: 60
+      errorCode: null, nextReviewMinutes: 60,
+      reviewContext: { promptVersion: "test", shortlist: [{ symbol: "AAA-EUR", late: false }], push: { wanted: true, paused: false, active: true } }
     }, [
       { symbol: "AAA-EUR", kind: "ENTRY", referencePrice: 100, targetPct: 8, stopPct: 4, maxHoldHours: 48,
         confidence: 80, thesis: "t", validUntil: new Date("2026-12-16T12:45:00Z") },
@@ -1631,6 +1633,10 @@ test("AI Trader tables: runs and signals are stored together and read back; miss
     const runs = await repository.readAiTraderRuns({ limit: 5 });
     assert.equal(runs[0].market_view, "calm");
     assert.equal(runs[0].next_review_minutes, 60);
+    const stored = await database.query('SELECT review_context FROM public."AI_Crypto_Bot_AI_Trader_Runs"');
+    assert.equal(stored.rows[0].review_context.shortlist[0].symbol, "AAA-EUR");
+    assert.equal(stored.rows[0].review_context.push.active, true);
+    await assert.rejects(database.query(`UPDATE public."AI_Crypto_Bot_AI_Trader_Runs" SET review_context = '[1]'::jsonb`));
     const usage = await repository.readAiTraderUsage({ since: new Date("2026-12-16T00:00:00Z") });
     assert.deepEqual([usage.calls, usage.inputTokens, usage.outputTokens], [1, 2000, 400]);
     assert.equal(await repository.readAiTraderSettings(), null);

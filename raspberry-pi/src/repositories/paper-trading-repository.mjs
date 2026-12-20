@@ -115,8 +115,9 @@ const AI_TRADER_DAILY_USAGE_SQL = `
 const INSERT_AI_TRADER_RUN_SQL = `
   INSERT INTO public."AI_Crypto_Bot_AI_Trader_Runs"
     (started_at, finished_at, provider, model, status, trigger, input_tokens, output_tokens,
-     cost_usd, latency_ms, candidates, market_view, actions, error_code, next_review_minutes)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15)
+     cost_usd, latency_ms, candidates, market_view, actions, error_code, next_review_minutes,
+     review_context)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16::jsonb)
   RETURNING id
 `;
 const INSERT_AI_TRADER_SIGNAL_SQL = `
@@ -1727,7 +1728,8 @@ export class PaperTradingRepository {
         run.startedAt, run.finishedAt, run.provider, run.model, run.status, run.trigger,
         run.inputTokens, run.outputTokens, run.costUsd, run.latencyMs, run.candidates,
         run.marketView, JSON.stringify(run.actions ?? []), run.errorCode,
-        run.nextReviewMinutes ?? null
+        run.nextReviewMinutes ?? null,
+        run.reviewContext ? JSON.stringify(run.reviewContext) : null
       ]);
       const runId = inserted.rows[0]?.id;
       if (runId === undefined) {

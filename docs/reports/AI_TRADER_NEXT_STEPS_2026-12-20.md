@@ -16,6 +16,8 @@ changes deployment settings, environment variables or live trading, every Claude
 
 ## Step 1. Measure Claude against a random pick (do this first)
 
+Status 2026-12-20: the logging is in place (migration 8.38, `review_context` per run). Only reviews from the deployment onward carry the shortlist; earlier runs do not.
+
 Goal: after a few weeks, know with numbers whether Claude's choice from the shortlist is better than a random choice from the same shortlist.
 
 Design:

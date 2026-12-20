@@ -27,6 +27,8 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
 // (docs/reports/AI_TRADER_PRE_LIVE_REVIEW_2026-12-20.md): 13 buys after such a rise won 3 times
 // (average -1.4%), buys of markets under it that were turning up won 14 of 19 (+3.1%).
 export const LATE_RISE_PERCENT = 4;
+// Bumped whenever the prompt or the brief changes in a way that matters for comparing reviews; stored with each run.
+export const AI_TRADER_PROMPT_VERSION = "2026-12-20-abcd";
 export const isLate = (item) => item?.r24h !== null && item?.r24h !== undefined && Number.isFinite(item.r24h)
   && item.r24h >= LATE_RISE_PERCENT;
 
@@ -149,6 +151,21 @@ const SIGNIFICANT_LIQUID_MARKETS = 20;
 // since the entry (hourly candles, so approximate), how far the price is below it, how the whole liquid
 // market moved since the entry and the model's own last two verdicts. Display only.
 // hourly: Map(symbol -> candles with timestamp, high, close); verdicts: [{ verdict, at: Date }] newest first.
+// What the model was shown, kept with the run (review_context) so its choice can be compared with the other candidates.
+const roundOrNull = (value, digits) => Number.isFinite(value) ? Number(value.toFixed(digits)) : null;
+export function describeShortlistForLog(candidates) {
+  return (Array.isArray(candidates) ? candidates : []).map((item) => ({
+    symbol: item.symbol,
+    price: item.price ?? null,
+    late: isLate(item),
+    r1h: roundOrNull(item.r1h, 2), r4h: roundOrNull(item.r4h, 2), r24h: roundOrNull(item.r24h, 2),
+    r3d: roundOrNull(item.r3d, 2), r7d: roundOrNull(item.r7d, 2),
+    rsi1h: roundOrNull(item.rsi1h, 1), volumeRatio: roundOrNull(item.volumeRatio, 2),
+    fromHigh7d: roundOrNull(item.fromHigh7d, 2), spreadPercent: roundOrNull(item.spreadPercent, 3),
+    turnoverEur: roundOrNull(item.turnoverEur, 0)
+  }));
+}
+
 export function computePositionFacts({ position, hourly, features, now, verdicts = [] }) {
   const entryMs = new Date(position.created_at).getTime();
   const entry = Number(position.entry_price);

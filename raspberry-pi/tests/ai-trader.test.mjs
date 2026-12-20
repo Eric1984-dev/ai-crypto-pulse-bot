@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AI_TRADER_PROMPT_VERSION } from "../src/services/ai-trader-brief.mjs";
 import {
   AI_TRADER_STRATEGY_VERSION,
   analyzePaperStrategies
@@ -468,6 +469,12 @@ test("a due run stores the run and the validated entry signal", async () => {
   assert.deepEqual([run.inputTokens, run.outputTokens, run.provider, run.trigger], [2000, 400, "fake", "FIRST"]);
   assert.equal(signals[0].symbol, "AAA-EUR");
   assert.equal(run.nextReviewMinutes, 60);
+  // What the model saw is stored with the run, also for later comparison of its choice with the other candidates.
+  assert.equal(run.reviewContext.promptVersion, AI_TRADER_PROMPT_VERSION);
+  assert.ok(run.reviewContext.shortlist.length > 0);
+  assert.ok(["symbol", "price", "late", "r24h", "rsi1h"].every((key) => key in run.reviewContext.shortlist[0]));
+  assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "paused", "wanted"]);
+  assert.equal(typeof run.reviewContext.marketSituation.label, "string");
 });
 
 test("a switched-off AI Trader never reaches the model", async () => {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Phase 8.38 migration (`phase-8.38-ai-trader-review-context.sql`) and logging: each AI Trader run now stores `review_context` (jsonb, nullable): the prompt version (`2026-12-20-abcd`), the shortlist the model was shown (symbol, price, LATE flag, 1h/4h/24h/3d/7d returns, RSI, volume ratio, distance from the 7-day high, spread, turnover), the market situation (label, percent of liquid markets down), whether the push was wanted, paused or active, whether entries were allowed, free slots and the remaining budget. Why: to compare the model's picks with the other candidates of the same review (plan step 1 in docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md). About 4 KB per review; old runs stay NULL; building it never stops a review. No new grants (the paper role already has SELECT and INSERT on the runs table).
+
 - Phase 8.37 migration (`phase-8.37-audit-dedupe-select.sql`, applied on the Pi 2026-12-20): `GRANT SELECT (outcome, reason_code)` on the execution audit to the paper writer role. With it, the one-row-per-decision dedupe is active again: a skip with the same portfolio, decision, outcome and reason is stored once; EXECUTED rows are always stored. No data change. The earlier version failed without the grant (42501).
 
 - Agent brain: position nodes now sit 15 to 45 degrees from their strategy lobe (was 20 to 46), so the first two positions of a strategy hug its lobe and keep a clear gap to the next strategy.
