@@ -242,9 +242,9 @@
   // Spreads position nodes over the ring: start at a stable angle per symbol, then push
   // nodes apart until they are at least 22 degrees from each other.
   // A position sits on the market ring beside the lobe of the strategy that opened it (offsets
-  // alternate left and right of the lobe, 20 degrees or more away so its wire is a visible
+  // alternate left and right of the lobe, 15 degrees or more away so its wire is a visible
   // straight line). Positions of a retired strategy are spread by their symbol as before.
-  const POSITION_OFFSETS = Object.freeze([20, -20, 33, -33, 46, -46]);
+  const POSITION_OFFSETS = Object.freeze([15, -15, 30, -30, 45, -45]);
 
   function placePositions(positions) {
     const perLobe = new Map();
@@ -260,7 +260,7 @@
       // (straight up) are skipped.
       const offsets = POSITION_OFFSETS.filter((offset) => {
         const radians = (lobe.angle + offset) * Math.PI / 180;
-        return Math.abs(Math.cos(radians)) <= 0.97 && Math.abs(angularDistance(lobe.angle + offset, -90)) >= 20;
+        return Math.abs(Math.cos(radians)) <= 0.985 && Math.abs(angularDistance(lobe.angle + offset, -90)) >= 20;
       });
       const used = perLobe.get(lobe.key) ?? 0;
       perLobe.set(lobe.key, used + 1);

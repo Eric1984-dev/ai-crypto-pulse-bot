@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Agent brain: position nodes now sit 15 to 45 degrees from their strategy lobe (was 20 to 46), so the first two positions of a strategy hug its lobe and keep a clear gap to the next strategy.
+
 - Live mode colours: the banner, badge, frame and footer pill use the softer red of the Raspberry Pi error bar instead of the bright red.
 
 - Agent brain: position nodes sit closer to their own strategy (20 to 46 degrees from the lobe instead of 26 to 54, and nodes may use angles nearer the left/right edge), so a Trend Pullback position no longer ends up beside the AI Trader. The dotted wires from a position to its strategy glow more.
