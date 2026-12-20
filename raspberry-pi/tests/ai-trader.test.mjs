@@ -235,6 +235,23 @@ test("a valid BUY becomes an entry signal at the live price and the review time 
   assert.equal(result.marketView, "calm");
 });
 
+test("an ADJUST records what it proposed next to the current plan, accepted or rejected", () => {
+  // Entry 10, current stop 4% below entry (9.6), target 6.5% above (10.65), market price 10.
+  const held = ctx({ plans: new Map([["HELD-EUR", { targetPrice: 10.65, stopPrice: 9.6 }]]) });
+  const run = (action) => validateModelOutput(reply([action]), held).actions[0];
+  const same = run({ type: "ADJUST", symbol: "HELD-EUR", target_pct: 3, stop_pct: 4 });
+  assert.equal(same.status, "REJECTED");
+  assert.equal(same.detail, "STOP_NOT_TIGHTER");
+  assert.deepEqual([same.proposedTargetPct, same.proposedStopPct, same.currentTargetPct, same.currentStopPct], [3, 4, 6.5, 4]);
+  const tighter = run({ type: "ADJUST", symbol: "HELD-EUR", stop_pct: 1 });
+  assert.equal(tighter.status, "ACCEPTED");
+  assert.equal(tighter.proposedTargetPct, null);
+  assert.equal(tighter.proposedStopPct, 1);
+  const result = validateModelOutput(reply([{ type: "ADJUST", symbol: "HELD-EUR", stop_pct: 1 }]), held);
+  assert.equal(result.signals.length, 1, "the audit fields do not change what is executed");
+  assert.equal(result.signals[0].stopPct, 1);
+});
+
 test("invalid model proposals are rejected with a reason and never stored", () => {
   const rejected = (action, context = ctx()) => validateModelOutput(reply([action]), context).actions[0].detail;
   assert.equal(rejected(buy({ symbol: "NOPE-EUR" })), "UNKNOWN_SYMBOL");

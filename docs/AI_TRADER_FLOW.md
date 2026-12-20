@@ -104,6 +104,12 @@ Each open AI position line shows: target and stop as a distance from the entry (
 
 The system prompt and the push text do not say whether the money is simulated or real; the model gets the same text in paper and live mode. The execution audit stores a skip once per decision and reason (migration 8.37 grants the needed column reads); EXECUTED rows are always stored.
 
+## ADJUST audit fields (2026-12-20)
+
+Each ADJUST item in a run's `actions` carries `proposedTargetPct`, `proposedStopPct`, `currentTargetPct` and `currentStopPct` (percent from entry; stop positive = below entry, negative = above entry), whether the item was accepted or rejected. They are audit data only: the validator, the Risk Manager and the executor do not read them, and no schema change was needed (`actions` is jsonb). Older runs do not have them.
+
+How to read a rejection: `STOP_NOT_TIGHTER` rejects the whole ADJUST, including a valid new target. The validator requires the stop to be strictly tighter than the current one whenever `stop_pct` is present, so an ADJUST that lowers the target and repeats the current stop is discarded as a whole. This is current behaviour, not changed: see the known issue "ADJUST that lowers the target is rejected as a whole" in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## Review context logging (2026-12-20)
 
 Every run stores `review_context` (migration 8.38): prompt version, shortlist with numbers and LATE flag, market situation, push state, entry permission, slots and budget. Purpose: measure whether the model's pick beats the other candidates of the same review. Bump `AI_TRADER_PROMPT_VERSION` in `ai-trader-brief.mjs` when the prompt or brief changes.

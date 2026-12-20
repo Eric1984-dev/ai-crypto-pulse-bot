@@ -136,6 +136,8 @@ The AI Trader limits quoted in the Phase 8.32 paragraph above are older; the cur
 
 In `raspberry-pi`: `node --test tests/ai-capital-share.test.mjs tests/paper-trading-service.test.mjs tests/ai-trader.test.mjs` (share per situation, 3-hour hold, euro room, Risk Manager refusal and fail-open without a share, status `capitalShare`).
 
+ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `raspberry-pi/` (58 tests, all passing on 2026-12-20). The new test checks that a rejected and an accepted ADJUST store the proposed and the current target and stop, and that the executed signal is unchanged. Only this file was run; the other suites were not run for this logging-only change.
+
 ### Strategies page, emergency buttons, live view (2026-12-19)
 
 `node --test tests/dashboard.test.js tests/project-setup.test.js tests/trading-mode-ui.test.js` (Strategies page and menu, only-fitting emergency buttons, global hidden rule) and in `raspberry-pi`: `node --test tests/data-api.test.mjs` (live cutoff passed to the unscoped lists).

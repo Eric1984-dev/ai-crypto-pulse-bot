@@ -369,7 +369,16 @@ export function validateModelOutput(text, context) {
   const limits = AI_TRADER_BRIEF_LIMITS;
   const signals = [];
   const actions = [];
-  const record = (action, status, detail) => actions.push({ type: action?.type ?? "?", symbol: action?.symbol ?? null, status, detail });
+  const record = (action, status, detail, extra = {}) => actions.push({ type: action?.type ?? "?", symbol: action?.symbol ?? null, status, detail, ...extra });
+  // Audit only: what an ADJUST proposed next to what the position had, so a rejection can be explained
+  // afterwards. Never read by the engine, the Risk Manager or the executor.
+  const num = (value) => (Number.isFinite(value) ? Math.round(value * 1000) / 1000 : null);
+  const adjustAudit = (action, plan, entry) => ({
+    proposedTargetPct: num(action?.target_pct),
+    proposedStopPct: num(action?.stop_pct),
+    currentTargetPct: plan && entry > 0 ? num((plan.targetPrice / entry - 1) * 100) : null,
+    currentStopPct: plan && entry > 0 ? num((1 - plan.stopPrice / entry) * 100) : null
+  });
   let entries = 0;
   for (const action of parsed.actions.slice(0, 10)) {
     if (!action || typeof action !== "object" || typeof action.symbol !== "string") {
@@ -425,8 +434,9 @@ export function validateModelOutput(text, context) {
               : hasStop && !(entry * (1 - action.stop_pct / 100) > plan.stopPrice) ? "STOP_NOT_TIGHTER"
                 : hasStop && price && entry * (1 - action.stop_pct / 100) >= price ? "STOP_ABOVE_MARKET"
                   : null;
+      const audit = adjustAudit(action, plan, entry);
       if (reason) {
-        record(action, "REJECTED", reason);
+        record(action, "REJECTED", reason, audit);
         continue;
       }
       signals.push({
@@ -434,7 +444,7 @@ export function validateModelOutput(text, context) {
         targetPct: hasTarget ? action.target_pct : null, stopPct: hasStop ? action.stop_pct : null,
         maxHoldHours: null, confidence: null, thesis: cleanText(action.reason, 200) || null, validUntil: null
       });
-      record(action, "ACCEPTED", null);
+      record(action, "ACCEPTED", null, audit);
     } else {
       record(action, "REJECTED", "UNKNOWN_TYPE");
     }
