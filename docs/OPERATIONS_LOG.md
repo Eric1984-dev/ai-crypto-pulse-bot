@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-21
+
+### Event Type
+
+Deployment (pull and runtime restart on the Raspberry Pi)
+
+### Summary
+
+`git pull --ff-only` on the Pi took it from `84c05f2` to `82555c0` (working tree was clean; in `raspberry-pi/` only `data-routes.mjs`, `strategy-watch.mjs` and `ai-decisions-repository.mjs` changed, syntax checked with `node --check`). The pull happened while the 23:20 UTC cycle was running; the restart was issued by a wait loop on the Pi right after `runtime_cycle_completed` for 23:20 (23:22:12 UTC), so no cycle was interrupted. `cryptopulse-runtime.service` is active with `NRestarts=0` and logged `runtime_started` (database connected, contracts valid). No migration, no database write. Content: buy-watch status drops from BUYING to CLOSE with `blockedBuys` when the executor skipped every BUY signal (see docs/CHANGELOG.md, 2026-12-21). The first cycle after the restart is slow (about 5.5 minutes, docs/KNOWN_ISSUES.md), so exits in that window can be decided later than usual. Not yet verified end to end: `blockedBuys` in a live `dashboard-data` response.
+
+---
+
+### Date
+
 2026-12-20
 
 ### Event Type
