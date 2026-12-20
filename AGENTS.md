@@ -201,20 +201,15 @@ before execution.
 
 Standard rules:
 
-Maximum Position Size:
-15%
+Capital model (current, operator decision 2026-12-19, see the note at the end of this file and docs/RISK_MANAGEMENT.md): the whole starting capital is usable, the position size is the operator's Trade size setting (EUR 150 when decided), realized profit is locked and never reused, and 60 open positions is the safety ceiling. The AI Trader may hold at most 75% / 65% / 55% of the starting capital in a strong / mixed / weak market (`ai-capital-share.mjs`).
 
-The operator raised this from 10% on 2026-12-14, together with a €1,500 shared entry
-budget. Evidence: docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md.
-
-Maximum Open Positions:
-32 (14 regular + 8 Squeeze Breakout + 10 AI Trader, each with its own slots; raised from 9 on 2026-12-17 at the operator's request so that paper trading collects more quality trades; shared cash and the drawdown limits remain the real limits)
+History, superseded by the capital model: maximum position size 10%, raised to 15% on 2026-12-14 together with a €1,500 shared entry budget (docs/reports/DAILY_FOURTH_STRATEGY_RESEARCH_2026-12-14.md); maximum open positions 9, raised to 32 (14 regular + 8 Squeeze Breakout + 10 AI Trader) on 2026-12-17.
 
 Minimum Confidence:
 70
 
 Cooldown:
-15 minutes
+60 minutes after any trade in a market, and 24 hours after a losing SELL in that market (Crash Rebound is exempt from the loss cooldown); see docs/RISK_MANAGEMENT.md
 
 Paper Fee:
 0.25%
@@ -529,6 +524,8 @@ Strategies must expose:
 - average loss
 - total trades
 
+Strategies in the runtime on 2026-12-20: Crash Rebound (1h), Deep Dip (15m), Trend Pullback (1h), Squeeze Breakout and the AI Trader (`4.0.0-ai-trader`). Their versions and history are in docs/STRATEGY_CHANGELOG.md and docs/STRATEGY_RESEARCH_REGISTER.md. The examples above are categories, not the active list.
+
 # 23 Self Optimization
 
 The platform must support optimization.
@@ -705,6 +702,8 @@ ENABLE_LIVE_TRADING=true
 Until then:
 
 ENABLE_LIVE_TRADING=false
+
+Update (operator decision 2026-12-19, see the note at the end of this file): live trading is now prepared in code and the activation steps are in docs/LIVE_TRADING_RUNBOOK.md. The default stays `ENABLE_LIVE_TRADING=false`, and the agent itself may never activate it (section 28).
 
 # 33 Agent Performance Tracking
 
@@ -970,6 +969,8 @@ The scheduling system must support:
 - Vercel Cron Jobs
 - Scheduled Functions
 
+Current owner (2026-12-20): the Raspberry Pi Node.js runtime (`cryptopulse-runtime`) is the sole owner of scheduled ingestion, analysis, paper trading and strategy evaluation; the AI Trader has its own timer in the same runtime. Vercel Cron is not used for these jobs. After a restart the first cycle is slow (about 5.5 minutes); restart only right after a completed cycle (docs/KNOWN_ISSUES.md).
+
 Scheduling frequency is documented in:
 
 docs/SCHEDULING.md
@@ -998,6 +999,8 @@ The platform must function without:
 Future phases may introduce external AI providers.
 
 Current phases must remain functional without external AI services.
+
+Update (2026-12-20): the AI Trader (`4.0.0-ai-trader`, docs/AI_TRADER_FLOW.md) calls Claude through the Claude CLI on its own timer. It is an optional layer: the rule-based strategy engine runs without any model call, and a model error, timeout or invalid answer must only mean that the AI Trader opens nothing new (section 34). The model can only propose BUY, EXIT and ADJUST; a strict validator and then the Risk Manager decide, and the engine enforces target, stop and time limit on the live price. The model may never change risk limits, settings or live trading.
 
 ## Development Environment
 
