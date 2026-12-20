@@ -1034,6 +1034,16 @@ Important:
 Never request private keys to be hardcoded in source code.
 Use existing project environment variables and configured development integrations.
 
+## Analysis Questions: Read The Recent Documents First
+
+Operator decision (2026-12-20). Before answering any question about analysis, performance, trades, strategies, the AI Trader, candle ingestion, runtime health or "why did X happen", read the most recent project documents first, then query the live database:
+
+- the newest files in `docs/reports/` (sort by modification time and read at least the last three to five that touch the topic);
+- the entries from the last several days in `docs/OPERATIONS_LOG.md` (restarts, migrations, deployments, incidents), `docs/KNOWN_ISSUES.md`, `docs/DECISIONS.md` and the Unreleased part of `CHANGELOG.md`;
+- `git log` for the last days, to see which prompt, rule or code version was live when a trade or decision happened.
+
+Why: the strategy rules, prompt versions, capital model and runtime behaviour change often (several times a day in December 2026), earlier analyses already rejected ideas that would otherwise be proposed again, and a restart or deployment can explain odd data. Compare data before and after a change using the exact deployment time from these documents, and say how many trades or reviews each side contains. State which documents were used. Never present an old report's numbers as current without re-checking them against the database when the tunnel is open.
+
 ## CryptoPulse Operational Context
 
 Production Platform:
