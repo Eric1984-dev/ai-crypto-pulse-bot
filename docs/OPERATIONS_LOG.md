@@ -10,6 +10,28 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment (pull and runtime restart on the Raspberry Pi): profit protection, Claude observing other strategies, AI Trader weak-market entry block
+
+### Summary
+
+The Pi was pulled from `decef82` to `a65440d` (`git pull --ff-only`, clean working tree, no migration; the new env settings `AI_TRADER_WEAK_BLOCK_DOWN_PERCENT` and `AI_TRADER_WEAK_BLOCK_RESUME_HOURS` were not added to the Pi `.env`, so the defaults 70 and 0 apply). Before the restart: `node --check` on the changed files and 91 focused tests (ai-trader, trend-pullback-strategy, strategy-watch, observed-exit-report) passed on the Pi with Node 20.19.2. The runtime was restarted at 16:48:31 UTC (17:48 CET), 211 s into the 5-minute slot and 14 s after the cycle of slot 16:45 UTC had completed, with no child process (no AI review) running, using `sudo -n systemctl restart cryptopulse-runtime.service` over SSH. The service came back active (pid 177129 to 185501, NRestarts 0). The first cycle (slot 16:50 UTC) completed with ingestion status completed after 342.2 s (the known slow first cycle); no warnings, no errors and no RUNTIME_ACTIVITY_INTERRUPTED lines appeared in the journal, and the minute exit checks of 16:54 and 16:55 UTC completed. Live from this moment (use 16:48:31 UTC to separate trades before and after): the Trend Pullback tiered trailing stop (the profit floor is switched off), the AI Trader prompt version `2026-12-21-observe` with OBSERVE verdicts on other strategies' positions, and the AI Trader weak-market entry block with the market state stored in each review.
+
+### Result
+
+Success
+
+### Notes
+
+Not yet verified: the first AI Trader review after the restart (`weakBlock` in the AI Trader status and in `review_context`, first OBSERVE items; run `npm run report:observed-exits` once a few reviews exist). The prompt-measurement window `2026-12-20-abcd` ended with this deployment. Measure the Trend Pullback trail tiers and the entry block on trades opened after 16:48:31 UTC; re-test the entry block on 80-100 AI trades (docs/KNOWN_ISSUES.md).
+
+---
+
+### Date
+
+2026-12-21
+
+### Event Type
+
 Code change, not yet deployed
 
 ### Summary
