@@ -10,6 +10,28 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment (migration 8.39, pull and two runtime restarts on the Raspberry Pi): market phase, trade history strategy filter
+
+### Summary
+
+With the operator's authorisation (migrations may be applied by Claude) `phase-8.39-market-phase-audit-reason.sql` was applied as the schema owner (`sudo -u postgres psql`, one transaction: BEGIN, ALTER TABLE, COMMIT) and verified with `pg_get_constraintdef` (the reason constraint holds `MARKET_PHASE_RISK_OFF` and still holds the old codes; 11,599 audit rows untouched). The Pi was pulled to `f471848` (market phase) and restarted at 21:37:51 UTC (sec 171 into the slot, 0 child processes, right after the cycle of slot 21:35); the first cycle (slot 21:40) completed after 340.5 s (the known slow first cycle) and the first AI review after the restart (21:40:14) completed normally. Then the Pi was pulled to `11418ea` (trade history strategy filter, runtime route and SQL) and restarted at 21:53:08 UTC (sec 188, 0 child processes); the first cycle (slot 21:55) completed after 326.1 s, the service is active (pid 191661, NRestarts 0), no warnings, errors or RUNTIME_ACTIVITY_INTERRUPTED. The prompt version changed to `2026-12-21-phase`: use 21:37:51 UTC to separate reviews before and after the market phase field existed (the first review with a phase is the one of 21:40 UTC).
+
+### Result
+
+Success
+
+### Notes
+
+Memory: the operator saw the Pi (904 MB RAM, 903 MB swap) briefly near its memory limit. No OOM kill was logged; swap held about 320 MB afterwards, so there was real pressure. There is no memory history (sysstat collection is off), so the cause is inferred: (1) I ran the test files on the Pi itself between 21:30 and 21:37 UTC (four large files, about 6 minutes, and the 21:30 cycle took 186 s instead of about 115 s); (2) after each restart the first slow cycle (340 s and 326 s) loads all candles while an AI review can start the Claude CLI as a child process. Lesson: do not run test suites on the Pi while the runtime is active (test locally, only a small syntax check and at most the focused AI Trader tests on the Pi), and keep restarts to the minimum. Open idea, not done: switch on sysstat collection on the Pi so that the next peak can be measured.
+
+---
+
+### Date
+
+2026-12-21
+
+### Event Type
+
 Deployment (pull and runtime restart on the Raspberry Pi): profit protection, Claude observing other strategies, AI Trader weak-market entry block
 
 ### Summary
