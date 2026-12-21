@@ -289,6 +289,37 @@ test("runtime cycle services deferred exit checks at serialized stage boundaries
   ]);
 });
 
+test("runtime cycle hands the pending exit check to candle ingestion as its checkpoint", async () => {
+  const calls = [];
+  const checkpointReceived = [];
+  const { cycle } = makeCycle({
+    ingestMarketData: async ({ includeSnapshots, onCheckpoint }) => {
+      if (includeSnapshots === false) {
+        checkpointReceived.push(typeof onCheckpoint);
+        calls.push("ingestion-start");
+        await onCheckpoint();
+        calls.push("ingestion-end");
+      }
+      return { status: "completed", durationMs: 1 };
+    }
+  });
+
+  await cycle.run({
+    slot: new Date("2026-01-01T12:00:00.000Z"),
+    runPendingPositionExitCheck: async () => {
+      calls.push("exit-check");
+    }
+  });
+
+  assert.deepEqual(checkpointReceived, ["function"]);
+  assert.deepEqual(calls.slice(0, 4), [
+    "ingestion-start",
+    "exit-check",
+    "ingestion-end",
+    "exit-check"
+  ]);
+});
+
 test("position exits complete within the paper-trading stage", async () => {
   const { cycle } = makeCycle({
     runPaperTrading: async () => ({

@@ -107,11 +107,15 @@ export function createMarketDataIngestionService({
 
   async function run({
     intervals = SUPPORTED_INGESTION_INTERVALS,
-    includeSnapshots = true
+    includeSnapshots = true,
+    onCheckpoint
   } = {}) {
     validateIntervals(intervals);
     if (typeof includeSnapshots !== "boolean") {
       throw new TypeError("Snapshot ingestion selection must be a boolean.");
+    }
+    if (onCheckpoint !== undefined && typeof onCheckpoint !== "function") {
+      throw new TypeError("The ingestion checkpoint must be a function.");
     }
     const startedAt = performance.now();
     const markets = validateEnabledWatchedMarkets(await watchedMarketsRepository.listEnabled());
@@ -161,7 +165,7 @@ export function createMarketDataIngestionService({
         ));
         continue;
       }
-      const intervalResult = await ingestInterval(markets, interval, result);
+      const intervalResult = await ingestInterval(markets, interval, result, { onCheckpoint });
       result.candles.push(intervalResult);
       providerUnavailable ||= intervalResult.providerUnavailable;
       databaseUnavailable ||= intervalResult.databaseUnavailable;
@@ -475,7 +479,12 @@ export function createMarketDataIngestionService({
     return { providerUnavailable, databaseUnavailable };
   }
 
-  async function ingestInterval(markets, interval, overall, { retryGaps = true } = {}) {
+  async function ingestInterval(
+    markets,
+    interval,
+    overall,
+    { retryGaps = true, onCheckpoint } = {}
+  ) {
     const intervalResult = {
       interval,
       status: "completed",
@@ -900,6 +909,17 @@ export function createMarketDataIngestionService({
       batchOffset += MAX_CONCURRENT_INGESTION_BATCHES) {
       if (intervalResult.providerUnavailable || intervalResult.databaseUnavailable) {
         break;
+      }
+      // Between waves nothing else runs in this stage, so a due open-position exit check
+      // can be served here without overlapping ingestion work (the check is a no-op when
+      // no slot is waiting). Without this a stop or target waited for the whole ingestion.
+      if (onCheckpoint) {
+        try {
+          await onCheckpoint();
+        } catch (error) {
+          overall.warnings.push("An exit-check checkpoint failed during candle ingestion.");
+          recordFailure(error, { stage: "exit-checkpoint", interval });
+        }
       }
       const batchWave = marketBatches.slice(
         batchOffset,

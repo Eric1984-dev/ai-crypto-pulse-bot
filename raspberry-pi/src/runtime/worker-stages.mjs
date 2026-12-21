@@ -18,7 +18,8 @@ export async function runMarketIngestionStage({
   fetchImpl = globalThis.fetch,
   logger = console,
   intervals,
-  includeSnapshots
+  includeSnapshots,
+  onCheckpoint
 }) {
   const startedAt = performance.now();
   const stageConfig = createIngestionDatabaseConfig(config, env);
@@ -31,7 +32,7 @@ export async function runMarketIngestionStage({
       bitvavoClient: createBitvavoPublicClient({ fetchImpl }),
       logger
     });
-    return ingestion.run({ intervals, includeSnapshots });
+    return ingestion.run({ intervals, includeSnapshots, onCheckpoint });
   });
   return {
     ...result,

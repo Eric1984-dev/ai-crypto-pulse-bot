@@ -106,7 +106,7 @@ use a potentially stale snapshot.
 The full cycle and monitor share the same scheduler and never perform paper
 trading concurrently. If a one-minute monitor slot arrives during a full cycle,
 the runtime records it as deferred and coalesces multiple due slots into one
-pending check. It services that check at safe stage boundaries after ingestion,
+pending check. It services that check at safe stage boundaries (since 2026-12-21 also between the waves of two candle batches inside the candle ingestion pass, so a stop or target no longer waits for the whole ingestion), after ingestion,
 analysis, paper trading, and retention, while holding the runtime cycle open;
 if a cycle fails before reaching a boundary, the pending check runs after that
 cycle releases ownership. A cycle waits for any standalone monitor already in

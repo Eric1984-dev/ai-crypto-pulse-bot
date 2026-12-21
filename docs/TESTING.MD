@@ -141,3 +141,7 @@ ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `ras
 ### Strategies page, emergency buttons, live view (2026-12-19)
 
 `node --test tests/dashboard.test.js tests/project-setup.test.js tests/trading-mode-ui.test.js` (Strategies page and menu, only-fitting emergency buttons, global hidden rule) and in `raspberry-pi`: `node --test tests/data-api.test.mjs` (live cutoff passed to the unscoped lists).
+
+### Exit checks between ingestion batch waves (2026-12-21)
+
+`node --test tests/market-data-ingestion.test.mjs tests/runtime-cycle.test.mjs tests/runtime-scheduler.test.mjs` in `raspberry-pi/` (57 tests, all passing on 2026-12-21). New tests: the checkpoint runs before each wave of two candle batches (25 markets give 3 checkpoints) and never while a candle request is in flight; a failing checkpoint becomes a warning and ingestion completes; ingestion without a checkpoint is unchanged and a non-function checkpoint is rejected; the runtime cycle passes the pending exit check to candle ingestion. Not tested: behaviour on the real Pi under load (no benchmark was run).

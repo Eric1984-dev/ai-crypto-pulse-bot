@@ -397,6 +397,78 @@ test("runtime can ingest candles first and refresh snapshots in a later snapshot
   assert.ok(snapshotResult.durationMs >= 0);
 });
 
+test("a due exit check is served between ingestion batch waves, never beside candle work", async () => {
+  const markets = watchedMarkets(25);
+  let inFlightCandleRequests = 0;
+  const events = [];
+  const harness = createHarness({
+    markets,
+    fetchCandles: async (symbol, interval) => {
+      inFlightCandleRequests += 1;
+      events.push("candle");
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlightCandleRequests -= 1;
+      return [rawCandle(interval)];
+    }
+  });
+  const inFlightAtCheckpoint = [];
+
+  const result = await harness.service.run({
+    intervals: ["1m"],
+    includeSnapshots: false,
+    onCheckpoint: async () => {
+      inFlightAtCheckpoint.push(inFlightCandleRequests);
+      events.push("checkpoint");
+    }
+  });
+
+  assert.equal(result.status, "completed");
+  assert.equal(result.candles[0].refreshed, 25);
+  // 25 markets = 5 batches of 5 = 3 waves of at most 2 batches: one checkpoint before each wave.
+  assert.equal(inFlightAtCheckpoint.length, 3);
+  assert.ok(inFlightAtCheckpoint.every((count) => count === 0));
+  assert.equal(events[0], "checkpoint");
+  assert.equal(events.filter((event) => event === "candle").length, 25);
+  // Candle requests of later waves come after an earlier checkpoint: the check never waits
+  // for the whole interval to finish.
+  const firstCandle = events.indexOf("candle");
+  const secondCheckpoint = events.indexOf("checkpoint", 1);
+  assert.ok(secondCheckpoint > firstCandle);
+  assert.ok(events.slice(secondCheckpoint).includes("candle"));
+});
+
+test("a failing exit checkpoint is recorded as a warning and does not stop ingestion", async () => {
+  const harness = createHarness({ markets: watchedMarkets(12) });
+  let calls = 0;
+
+  const result = await harness.service.run({
+    intervals: ["1m"],
+    includeSnapshots: false,
+    onCheckpoint: async () => {
+      calls += 1;
+      throw new Error("exit check failed");
+    }
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.status, "completed");
+  assert.equal(result.candles[0].refreshed, 12);
+  assert.equal(result.warnings.length, 2);
+});
+
+test("ingestion without a checkpoint behaves as before and a non-function checkpoint is rejected", async () => {
+  const harness = createHarness({ markets: watchedMarkets(6) });
+
+  const result = await harness.service.run({ intervals: ["1m"], includeSnapshots: false });
+  assert.equal(result.candles[0].refreshed, 6);
+  assert.deepEqual(result.warnings, []);
+
+  await assert.rejects(
+    () => harness.service.run({ intervals: ["1m"], onCheckpoint: "not a function" }),
+    TypeError
+  );
+});
+
 test("candle requests stay concurrent while single-connection database writes are serialized", async () => {
   const markets = watchedMarkets(5);
   let activeRequests = 0;

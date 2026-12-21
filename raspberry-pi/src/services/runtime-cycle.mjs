@@ -66,9 +66,12 @@ export function createRuntimeCycle({
           updatedAt: cycleTime
         });
         await assertOwnership();
+        // A due open-position exit check is served between ingestion batch waves, so a stop or
+        // target no longer waits for the whole candle ingestion (2 to 5 minutes).
         const ingestion = await ingestMarketData({
           intervals,
-          includeSnapshots: false
+          includeSnapshots: false,
+          onCheckpoint: runPendingPositionExitCheck
         });
         if (!["completed", "partial"].includes(ingestion?.status)) {
           const cause = typeof ingestion?.failureCode === "string"

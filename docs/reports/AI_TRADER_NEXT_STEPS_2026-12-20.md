@@ -1,7 +1,29 @@
-# AI Trader: next steps (plan, 2026-12-20)
+# AI Trader: improvements and next steps (the one living list, started 2026-12-20)
 
 Status: plan only. Nothing in this document is implemented. It follows the brainstorm after the pre-live review
 ([AI_TRADER_PRE_LIVE_REVIEW_2026-12-20.md](AI_TRADER_PRE_LIVE_REVIEW_2026-12-20.md)) and the four changes A to D.
+
+Operator decision (2026-12-21): this is the single place for possible improvements. New ideas from later analyses are added here
+(section "Candidate improvements"), not in separate reports. Analysis reports stay as evidence and are linked from here.
+
+## Candidate improvements (open, waiting for measurement)
+
+| # | Candidate | Evidence | Decision |
+|---|---|---|---|
+| C1 | **Block a BUY when the coin rose 7% or more in the 24 hours before the buy** (validator rule; the AI Trader then takes the next candidate or buys nothing). It only affects buying; it never sells anything and changes no target or stop. | 5 of 42 closed AI trades, 4 lost, -15.8 EUR. Under +2%: 19 trades, +70.3 EUR. Replacing the 5 by an average trade gives about +21 EUR in 4 days. Small sample, rally period. | Operator 2026-12-21: wait for the measurement of 2026-12-23, do not build yet. |
+| C2 | Extend the block to a 24 h rise of 4% or more (today only the LATE tag in the prompt) | 4-7%: 9 trades, -8.3 EUR | Decide after the LATE-tag measurement below. |
+| C3 | Faster market-turn measure for the weak-market gate (24 h breadth lags about 10 hours) | 16 of 21 losing trades happened while the market fell 0.5% or more. A first test of a basket momentum signal found nothing usable. | Research only. |
+| C4 | Maximum hold 24 h instead of 36 h | +2.2 EUR on 6 trades (noise) | Low priority. |
+| C5 | **Stop and target checks must not wait for market ingestion** (go-live item). The one-minute exit monitor is deferred while a full cycle runs and is only served after the candle ingestion stage (`runtime-cycle.mjs`, `runPendingPositionExitCheck`). Ingestion takes 115 s on average in a plain 5-minute slot (max 268 s), 166 s at :15/:30/:45 and 234 s at the full hour (max 299 s). Measured gaps between exit checks: median 58 s, 95% within 219 s, 43 gaps over 5 minutes in 3.5 days, worst 11.4 min (restarts and deploys). Stops fill about 0.3% below the stop level on average (8 stops, worst 0.7%). | Fix options: (a) call the pending exit check between candle batches inside ingestion; (b) run a check at the start of every cycle before ingestion; (c) let the monitor run next to ingestion and keep the exclusive lock only for the paper-trading stage. (a) is the smallest and keeps the existing lock. Needs a test for the scheduler and cycle, and a restart right after a completed cycle. | Option (a) built 2026-12-21 (code in git, not yet deployed; tests in market-data-ingestion and runtime-cycle). After the Pi restart, re-measure: gaps between exit evaluations should stay near 60 s, with a 95th percentile well under 219 s. |
+
+Rejected with numbers on 2026-12-21 (do not propose again): moving the stop to entry or above after a profit, exiting when a trade shows no progress after 2 to 12 hours,
+exiting when the market falls after the buy. Each rule that saved losing trades cut about as many winners (results -38 to +3 EUR on 42 trades).
+Details and tables: [LOSS_AFTER_PROFIT_ANALYSIS_2026-12-21.md](LOSS_AFTER_PROFIT_ANALYSIS_2026-12-21.md).
+
+Measurement due 2026-12-23: besides the EXIT/ADJUST measurement at the end of this document, count the closed AI trades that were bought after the LATE tag went live
+(2026-12-20 14:44) and compare late (24 h rise 4% or more) against not late, with the sample size next to every number. Feeds C1 and C2.
+
+Claude on the other strategies (veto only, shadow first) is step 2 below.
 
 ## Why this plan
 
