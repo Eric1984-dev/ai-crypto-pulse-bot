@@ -25,6 +25,7 @@ import {
   disabledVersionsFrom
 } from "./strategy-switches.mjs";
 import { buildTradingModeView } from "./trading-mode.mjs";
+import { phaseBlocksEntry } from "./ai-trader-market-phase.mjs";
 import { DEFAULT_STRATEGY_LIMITS, PORTFOLIO_POSITION_CEILING } from "./strategy-limits.mjs";
 import { POSITION_SIZE_EUR, computeCapital, minPositionFor } from "./capital.mjs";
 
@@ -128,7 +129,9 @@ export function createPaperTradingService({
   tradeSize = null,
   // () => share (0-1) of the starting capital the AI Trader may hold now, from the market situation
   // (ai-capital-share.mjs). Null or unreadable: no extra limit besides the usual ones.
-  aiCapitalShare = null
+  aiCapitalShare = null,
+  // async () => the market phase in force ({ phase, fresh }) from the AI Trader review. Null or failing: unknown, no restriction.
+  marketPhase = null
 } = {}) {
   if (!repository
     || typeof repository.withTransaction !== "function"
@@ -383,6 +386,11 @@ export function createPaperTradingService({
             component: "paper-trading-service"
           }));
         }
+      }
+      // Market phase (ai-trader-market-phase.mjs): Trend Pullback and Squeeze Breakout open nothing in RISK_OFF.
+      let marketPhaseNow = null;
+      if (!exitOnly && typeof marketPhase === "function") {
+        marketPhaseNow = await Promise.resolve().then(() => marketPhase()).catch(() => null);
       }
       try {
         const tradingMode = await readTradingMode();
@@ -789,6 +797,19 @@ export function createPaperTradingService({
               }
 
               if (decision.decision === "BUY") {
+                const phaseSkip = phaseBlocksEntry(decision.strategy_version, marketPhaseNow);
+                if (phaseSkip === "MARKET_PHASE_RISK_OFF") {
+                  result.skipped += 1;
+                  await recordAttempt({
+                    evaluationRunId,
+                    portfolioId: portfolio.id,
+                    decision,
+                    evaluatedAt: currentTime,
+                    outcome: "SKIPPED",
+                    reasonCode: phaseSkip
+                  });
+                  continue;
+                }
                 const skipReason = getBuySkipReason({
                   decision,
                   emergencyStatus,

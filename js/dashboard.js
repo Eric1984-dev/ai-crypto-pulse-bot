@@ -538,9 +538,11 @@
     renderDeepDipWatch(documentRef, view.deepDipWatch);
     renderTrendPullbackWatch(documentRef, view.trendPullbackWatch);
     renderSqueezeBreakoutWatch(documentRef, view.squeezeBreakoutWatch);
+    applyMarketPhasePause(documentRef, view.aiTrader);
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
     renderMarketBadges(documentRef, view.aiTrader, view.strategySwitches);
+    renderMarketPhase(documentRef, view.aiTrader);
     renderEmergencyControls(documentRef, view.emergencyState && view.emergencyState.status);
     renderAiTraderPositions(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
@@ -1668,7 +1670,8 @@
   // A buy signal the executor did not act on (cooldown, market held by another strategy, ...).
   const BLOCKED_BUY_REASON = Object.freeze({
     COOLDOWN_ACTIVE: "in cooldown",
-    MARKET_OCCUPIED_BY_OTHER_STRATEGY: "held by another strategy"
+    MARKET_OCCUPIED_BY_OTHER_STRATEGY: "held by another strategy",
+    MARKET_PHASE_RISK_OFF: "paused: market phase RISK-OFF"
   });
   function blockedBuysText(data) {
     const blocked = Array.isArray(data.blockedBuys) ? data.blockedBuys.filter((item) => item && typeof item.symbol === "string") : [];
@@ -1994,6 +1997,111 @@
     sellAll.textContent = `Sell all · ${total >= 0 ? "+" : "−"}${formatCurrency(Math.abs(total))}`;
   }
 
+  // While the AI calls the market RISK-OFF, Trend Pullback and Squeeze Breakout open nothing (the Pi enforces it). The
+  // buy-watch rows (and with them the Agent Brain lobes, which read these pills) say so instead of promising a buy.
+  function applyMarketPhasePause(documentRef, status) {
+    const info = status && typeof status === "object" && status.marketPhase && typeof status.marketPhase === "object" ? status.marketPhase : null;
+    if (!info || info.fresh !== true || !Array.isArray(info.restrictedStrategies)) {
+      return;
+    }
+    for (const [key, version, name] of [["pullback", "3.5.1-trend-pullback", "Trend Pullback"], ["squeeze", "3.6.0-squeeze-breakout", "Squeeze Breakout"]]) {
+      if (!info.restrictedStrategies.includes(version)) {
+        continue;
+      }
+      const previous = documentRef.querySelector(`[data-buy-watch-summary="${key}"]`)?.textContent || "";
+      setBuyWatchRow(documentRef, key, {
+        progress: 0,
+        summary: `Paused: the AI calls the market ${String(info.phase).replace("_", "-")} (broad weakness), so ${name} opens nothing new until that improves. ${previous}`.trim(),
+        pill: "BLOCKED"
+      });
+    }
+  }
+
+  // The market phase the AI states at every review (OK, LATE, RISK_OFF) and what it does per strategy.
+  // Display only: the Pi applies the rules; the text is written with textContent only.
+  function renderMarketPhase(documentRef, status) {
+    const data = status && typeof status === "object" ? status : {};
+    const info = data.marketPhase && typeof data.marketPhase === "object" ? data.marketPhase : null;
+    const card = documentRef.querySelector("[data-market-phase-card]");
+    const headerBadge = documentRef.querySelector('[data-market-badge="phase"]');
+    const known = info && ["OK", "LATE", "RISK_OFF"].includes(info.phase);
+    const fresh = known && info.fresh === true;
+    const states = { OK: "active", LATE: "paused", RISK_OFF: "error" };
+    const labels = { OK: "OK", LATE: "LATE", RISK_OFF: "RISK-OFF" };
+    const hint = { OK: "A healthy market, or a move that still has room.", LATE: "A rally that is tiring: the AI Trader's experiment push is off.", RISK_OFF: "Broad weakness: the push is off and Trend Pullback and Squeeze Breakout open nothing." };
+    const state = fresh ? states[info.phase] : known ? "idle" : "unknown";
+    const label = known ? `PHASE ${labels[info.phase]}${fresh ? "" : " · OLD"}` : "PHASE —";
+    const clock = (iso) => {
+      const date = new Date(iso);
+      return Number.isFinite(date.getTime()) ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+    };
+    if (headerBadge) {
+      headerBadge.dataset.state = state;
+      headerBadge.textContent = label;
+      headerBadge.title = known ? `${hint[info.phase]} Set by the AI review at ${clock(info.evaluatedAt)}${fresh ? "" : " (older than 45 minutes, so it restricts nothing)"}.` : "Known after the next AI review.";
+    }
+    if (!card) {
+      return;
+    }
+    card.dataset.state = state;
+    const text = (selector, value) => {
+      const element = documentRef.querySelector(selector);
+      if (element) {
+        element.textContent = value;
+      }
+    };
+    const badge = documentRef.querySelector("[data-market-phase-badge]");
+    if (badge) {
+      badge.dataset.state = state;
+      badge.textContent = known ? `${labels[info.phase]}${fresh ? "" : " · OLD"}` : "PHASE —";
+    }
+    text("[data-market-phase-time]", known ? `AI review at ${clock(info.evaluatedAt)}` : "no review yet");
+    text("[data-market-phase-reason]", known
+      ? `${typeof info.reason === "string" && info.reason ? info.reason : hint[info.phase]}`
+      : "Known after the next AI review.");
+    const effects = documentRef.querySelector("[data-market-phase-effects]");
+    if (effects) {
+      const restricted = new Set(fresh && Array.isArray(info.restrictedStrategies) ? info.restrictedStrategies : []);
+      const pushOff = fresh && info.pushOff === true;
+      const rows = [
+        ["AI Trader push", pushOff ? "OFF" : "ON", pushOff ? "paused" : "active", pushOff ? "The AI may still buy on its own strong reason." : "Nudges the AI to pick after reviews without a buy."],
+        ["Trend Pullback", restricted.has("3.5.1-trend-pullback") ? "PAUSED" : "OPEN", restricted.has("3.5.1-trend-pullback") ? "error" : "active", "Opens nothing in RISK-OFF."],
+        ["Squeeze Breakout", restricted.has("3.6.0-squeeze-breakout") ? "PAUSED" : "OPEN", restricted.has("3.6.0-squeeze-breakout") ? "error" : "active", "Opens nothing in RISK-OFF."],
+        ["Deep Dip", "OPEN", "active", "Buys weakness on purpose: never restricted."],
+        ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."]
+      ];
+      effects.replaceChildren(...rows.map(([name, value, tone, title]) => {
+        const item = documentRef.createElement("li");
+        item.title = title;
+        const label_ = documentRef.createElement("span");
+        label_.className = "market-phase-effect-name";
+        label_.textContent = name;
+        const chip = documentRef.createElement("span");
+        chip.className = "status-pill";
+        chip.dataset.state = tone;
+        chip.textContent = value;
+        item.append(label_, chip);
+        return item;
+      }));
+    }
+    const history = documentRef.querySelector("[data-market-phase-history]");
+    if (history) {
+      const changes = known && Array.isArray(info.changes) ? info.changes.slice(0, 8) : [];
+      history.replaceChildren(...(changes.length ? changes : [null]).map((change) => {
+        const item = documentRef.createElement("li");
+        if (!change) {
+          item.textContent = "No phase changes recorded yet.";
+          return item;
+        }
+        const date = new Date(change.at);
+        const when = Number.isFinite(date.getTime())
+          ? `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")} ${clock(change.at)}` : "—";
+        item.textContent = `${when} · ${labels[change.phase] || "?"}${typeof change.reason === "string" && change.reason ? ` — ${change.reason.slice(0, 140)}` : ""}`;
+        return item;
+      }));
+    }
+  }
+
   function renderMarketBadges(documentRef, status, switches) {
     const situation = documentRef.querySelector('[data-market-badge="situation"]');
     const push = documentRef.querySelector('[data-market-badge="push"]');
@@ -2025,6 +2133,8 @@
       set(push, "stopped", "AI OFF", "The AI Trader is switched off, so there is no push.");
     } else if (data.weakBlock && data.weakBlock.blocked === true) {
       set(push, "error", "BUYS BLOCKED", `Weak market: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the market is no longer weak.`);
+    } else if (data.marketPhase && data.marketPhase.pushOff === true) {
+      set(push, "paused", "PUSH OFF · PHASE", `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`);
     } else if (!gate) {
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {
@@ -3222,6 +3332,8 @@
     renderAiTraderWatch,
     renderAiTraderPanel,
     renderMarketBadges,
+    renderMarketPhase,
+    applyMarketPhasePause,
     renderEmergencyBanner,
     renderEmergencyControls,
     renderAiTraderPositions,

@@ -203,6 +203,7 @@ export async function startRuntime(config, {
     const paperTrading = createPaperTradingService({
       // The AI Trader service is created below; it is only called while a cycle runs.
       aiCapitalShare: () => aiTrader.capitalShare(),
+      marketPhase: () => aiTrader.marketPhase(),
       repository: paperRepository,
       tradeNotifier,
       logger,

@@ -33,8 +33,9 @@
     <header class="site-header">
       <div class="header-inner">
         <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden></time><span class="paper-mode-badge">PAPER MODE</span></a>
-        <div class="header-market-badges" data-market-badges role="status" aria-label="Market situation and push gate">
+        <div class="header-market-badges" data-market-badges role="status" aria-label="Market situation, market phase and push gate">
           <span class="status-pill" data-market-badge="situation" data-state="unknown" title="Share of liquid markets that fell over the last 24 hours, as of the last AI review.">—</span>
+          <span class="status-pill" data-market-badge="phase" data-state="unknown" title="Market phase as judged by the AI at its last review: OK, LATE (rally tiring) or RISK-OFF (broad weakness).">PHASE —</span>
           <span class="status-pill" data-market-badge="push" data-state="unknown" title="The AI Trader opens no new positions in a weak market, and its experiment push pauses when the market is weak.">PUSH —</span>
         </div>
         <nav class="primary-nav" aria-label="Primary navigation">
@@ -89,6 +90,26 @@
       <span class="dashboard-updated" data-dashboard-loading role="status" aria-live="polite" hidden>Loading dashboard data…</span>
       <div class="dashboard-error" data-dashboard-error role="alert" hidden></div>
       <button class="dashboard-retry" data-dashboard-retry type="button" hidden>Try again</button>
+
+      <section class="market-phase-card" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
+        <div class="market-phase-main">
+          <p class="eyebrow">Market phase · the whole market, judged by the AI</p>
+          <h2 id="market-phase-heading" class="visually-hidden">Market phase</h2>
+          <div class="market-phase-line">
+            <span class="market-phase-badge" data-market-phase-badge data-state="unknown">PHASE —</span>
+            <span class="market-phase-time" data-market-phase-time>—</span>
+          </div>
+          <p class="market-phase-reason" data-market-phase-reason>Known after the next AI review.</p>
+        </div>
+        <div class="market-phase-side">
+          <p class="market-phase-side-title">What it does right now</p>
+          <ul class="market-phase-effects" data-market-phase-effects></ul>
+          <details class="market-phase-history">
+            <summary>Recent phase changes</summary>
+            <ol data-market-phase-history></ol>
+          </details>
+        </div>
+      </section>
 
       <section class="dashboard-section" aria-labelledby="summary-heading">
         <div class="section-heading">

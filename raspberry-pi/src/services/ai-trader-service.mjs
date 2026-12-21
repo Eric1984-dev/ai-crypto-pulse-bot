@@ -18,6 +18,7 @@ import {
   createClaudeCliProvider
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
+import { PHASE_ENTRY_RESTRICTIONS, pushOffForPhase, resolveMarketPhase } from "./ai-trader-market-phase.mjs";
 import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
 import { createPushGateState, describeMarketSituation, evaluatePushGate } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
@@ -211,7 +212,7 @@ export function createAiTraderService({
   const pushGate = createPushGateState();
   const shareState = createCapitalShareState();
   const weakMarketGate = createWeakMarketGateState();
-  const state = { share: null, gate: null, weakBlock: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
+  const state = { phaseCache: null, share: null, gate: null, weakBlock: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   // One push per window and reset period (kept in memory: a restart may repeat one).
   const notifiedWindows = new Set();
@@ -241,6 +242,22 @@ export function createAiTraderService({
   const log = (level, event, extra = {}) => logger?.[level]?.(JSON.stringify({
     event, component: "ai-trader", ...extra
   }));
+
+  // The market phase in force (newest completed review that stated one), cached for a minute. A failed read
+  // keeps the last known value; with nothing known the phase is unknown and restricts nothing.
+  async function loadPhase(nowMs) {
+    const cached = state.phaseCache;
+    if (cached && nowMs - cached.readAtMs < 60_000) {
+      return cached.resolved;
+    }
+    try {
+      const rows = typeof paper.readAiTraderPhases === "function" ? await paper.readAiTraderPhases({ limit: 60 }) : [];
+      state.phaseCache = { readAtMs: nowMs, resolved: resolveMarketPhase(rows, nowMs) };
+    } catch {
+      state.phaseCache = cached ? { ...cached, readAtMs: nowMs } : { readAtMs: nowMs, resolved: resolveMarketPhase([], nowMs) };
+    }
+    return state.phaseCache.resolved;
+  }
 
   async function gather(entriesAllowedHint) {
     const [quotes, hourly, daily, positions, signals, cooldowns] = await Promise.all([
@@ -351,8 +368,12 @@ export function createAiTraderService({
       && completed.slice(0, config.forceAfterScans).every((run) => !(Array.isArray(run.actions) ? run.actions : [])
         .some((action) => action?.type === "BUY" && action?.status === "ACCEPTED"))
       ? { scans: config.forceAfterScans, minConfidence } : null;
+    // The previous review's market phase: in LATE and RISK_OFF the push is off as well. The model is still asked and may
+    // propose a buy by itself.
+    const phaseBefore = await loadPhase(data.current.getTime());
+    const phasePushOff = phaseBefore.fresh === true && pushOffForPhase(phaseBefore.phase);
     // A weak market takes the push away; the model is still asked and may propose a buy by itself.
-    const tradeDrive = gate.paused ? null : wantedDrive;
+    const tradeDrive = gate.paused || phasePushOff ? null : wantedDrive;
     const previous = completed[0] ?? null;
     const previousRun = previous ? {
       at: new Date(previous.started_at),
@@ -386,6 +407,7 @@ export function createAiTraderService({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
       breadth, cooldowns: data.cooldowns, positionFacts, entriesBlockedReason: weakBlock.blocked ? weakBlock.reason : null,
+      phaseNote: phasePushOff ? `Your previous market_phase was ${phaseBefore.phase}: the experiment push is off. Open a new position only on your own strong, specific reason, and say what makes this one different from the market you described.` : null,
       situation: {
         label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
         downPercent: breadth?.h24?.downPercent ?? null,
@@ -411,7 +433,8 @@ export function createAiTraderService({
           downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null,
           down4hPercent: breadth?.h4?.downPercent ?? null, median6hPercent: breadth?.h6?.median ?? null },
         weakBlock: { blocked: weakBlock.blocked === true, limit: config.weakBlockDownPercent ?? 0 },
-        push: { wanted: wantedDrive !== null, paused: gate.paused === true, active: tradeDrive !== null },
+        push: { wanted: wantedDrive !== null, paused: gate.paused === true, phaseOff: phasePushOff === true, active: tradeDrive !== null },
+        marketPhase: null,
         entriesAllowed: allowEntries === true, slotsFree, budgetRemainingEur: Math.round(budgetRemainingEur),
         observedPositions: observed.size,
         shortlist: describeShortlistForLog(data.candidates)
@@ -448,6 +471,12 @@ export function createAiTraderService({
         run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push paused: ${gate.reason}`.slice(0, 200) });
       }
       run.marketView = checked.marketView || null;
+      if (run.reviewContext && checked.marketPhase) {
+        run.reviewContext.marketPhase = checked.marketPhase;
+      }
+      if (wantedDrive && phasePushOff && !gate.paused) {
+        run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push off: market phase ${phaseBefore.phase} at the previous review`.slice(0, 200) });
+      }
       run.nextReviewMinutes = checked.nextReviewMinutes;
       if (checked.ok) {
         run.status = "COMPLETED";
@@ -461,6 +490,7 @@ export function createAiTraderService({
     run.latencyMs = Date.now() - began;
     run.finishedAt = now();
     await paper.recordAiTraderRun(run, signals);
+    state.phaseCache = null;
     log(run.status === "COMPLETED" ? "info" : "warn", "ai_trader_run", {
       status: run.status, trigger, provider: run.provider, model: run.model,
       inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd,
@@ -606,6 +636,12 @@ export function createAiTraderService({
       positionPlans,
       capitalShare: state.share ? { situation: state.share.situation, share: state.share.share,
         roomEur: state.share.roomEur ?? null, evaluatedAt: state.share.evaluatedAt } : null,
+      marketPhase: await loadPhase(current.getTime()).then((phase) => ({
+        phase: phase.phase, fresh: phase.fresh, evaluatedAt: phase.evaluatedAt, reason: phase.reason, changes: phase.changes,
+        pushOff: phase.fresh === true && pushOffForPhase(phase.phase),
+        restrictedStrategies: phase.fresh === true && phase.phase
+          ? Object.entries(PHASE_ENTRY_RESTRICTIONS).filter(([, phases]) => phases.includes(phase.phase)).map(([version]) => version) : []
+      })),
       weakBlock: state.weakBlock ? { ...state.weakBlock, reason: typeof state.weakBlock.reason === "string" ? state.weakBlock.reason.slice(0, 200) : null } : null,
       // Display only. Null until the first review after a restart.
       pushGate: state.gate ? {
@@ -638,6 +674,8 @@ export function createAiTraderService({
     isThinking: () => state.thinking,
     // Share (0-1) of the capital the AI may hold now; MIXED until the first review after a restart.
     capitalShare: () => state.share?.share ?? AI_CAPITAL_SHARES.MIXED,
+    // The market phase in force (see ai-trader-market-phase.mjs); never throws.
+    marketPhase: () => loadPhase(now().getTime()).catch(() => null),
     snapshot: () => Object.freeze({ ...state })
   });
 }

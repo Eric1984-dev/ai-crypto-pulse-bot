@@ -202,8 +202,9 @@ const LEGACY_LIMITS = {
   })
 };
 
-function makeService(repository, logs = [], tradeNotifier = null, strategyLimits = LEGACY_LIMITS) {
+function makeService(repository, logs = [], tradeNotifier = null, strategyLimits = LEGACY_LIMITS, marketPhase = null) {
   return createPaperTradingService({
+    marketPhase,
     repository,
     tradeNotifier,
     strategyLimits,
@@ -1813,5 +1814,40 @@ test("the AI Trader may hold only its market-dependent share of the starting cap
   });
   await t.test("an unreadable or missing share adds no limit", async () => {
     assert.equal((await run("546", null)).result.tradesExecuted, 1);
+  });
+});
+
+test("the market phase RISK_OFF stops Trend Pullback and Squeeze Breakout but nothing else", async (t) => {
+  const riskOff = async () => ({ phase: "RISK_OFF", fresh: true });
+  const trend = () => makeDecision({ strategy_name: "CryptoPulse Trend Pullback 1h", strategy_version: "3.5.1-trend-pullback", indicators: { candleAt: NOW.toISOString() } });
+  const squeeze = () => makeDecision({ strategy_name: "CryptoPulse Squeeze Breakout", strategy_version: "3.6.0-squeeze-breakout", indicators: { candleAt: NOW.toISOString() } });
+  const deepDip = () => makeDecision({ strategy_name: "CryptoPulse Deep Dip 15m", strategy_version: "3.4.0-deep-dip" });
+
+  await t.test("Trend Pullback and Squeeze Breakout are skipped as MARKET_PHASE_RISK_OFF in the audit", async () => {
+    for (const decision of [trend, squeeze]) {
+      const repository = makeRepository({ listLatestDecisions: async () => [decision()] });
+      const result = await makeService(repository, [], null, LEGACY_LIMITS, riskOff).run();
+      assert.equal(result.tradesExecuted, 0);
+      assert.equal(repository.auditAttempts[0].reasonCode, "MARKET_PHASE_RISK_OFF");
+    }
+  });
+
+  await t.test("Deep Dip still buys in RISK_OFF", async () => {
+    const repository = makeRepository({ listLatestDecisions: async () => [deepDip()] });
+    assert.equal((await makeService(repository, [], null, LEGACY_LIMITS, riskOff).run()).tradesExecuted, 1);
+  });
+
+  await t.test("LATE, a stale phase, an unknown phase and a failing phase source restrict nothing", async () => {
+    const sources = [
+      async () => ({ phase: "LATE", fresh: true }),
+      async () => ({ phase: "RISK_OFF", fresh: false }),
+      async () => null,
+      async () => { throw new Error("down"); },
+      null
+    ];
+    for (const source of sources) {
+      const repository = makeRepository({ listLatestDecisions: async () => [trend()] });
+      assert.equal((await makeService(repository, [], null, LEGACY_LIMITS, source).run()).tradesExecuted, 1);
+    }
   });
 });

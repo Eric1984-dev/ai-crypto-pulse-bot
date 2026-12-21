@@ -295,3 +295,7 @@ These rules only make the AI Trader more careful or save it from wasted proposal
 - **Reward/risk** (target minus 0.7% costs, divided by the stop) must be at least 1.4 (the prompt still asks for 1.5).
 
 Evidence and limits of that evidence: [AI_TRADER_ANALYSIS_AND_FALLING_MARKET_TEST_2026-12-19.md](reports/AI_TRADER_ANALYSIS_AND_FALLING_MARKET_TEST_2026-12-19.md). The gate was tuned on a replay with a stand-in that has no skill; no falling week with the real AI exists yet.
+
+## Market phase restriction (2026-12-21)
+
+The AI review's market phase (OK, LATE, RISK_OFF; docs/AI_TRADER_FLOW.md) limits new entries, in paper mode and always on: in RISK_OFF Trend Pullback and Squeeze Breakout open nothing, and in LATE and RISK_OFF the AI Trader's experiment push is off. Deep Dip and Crash Rebound are exempt. Exits, stops and open positions are never touched. An unknown, invalid or stale (over 45 minutes) phase restricts nothing, because this is an extra filter and not a safety fuse. The Risk Manager rules above are unchanged.

@@ -149,3 +149,7 @@ ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `ras
 ### Exit checks between ingestion batch waves (2026-12-21)
 
 `node --test tests/market-data-ingestion.test.mjs tests/runtime-cycle.test.mjs tests/runtime-scheduler.test.mjs` in `raspberry-pi/` (57 tests, all passing on 2026-12-21). New tests: the checkpoint runs before each wave of two candle batches (25 markets give 3 checkpoints) and never while a candle request is in flight; a failing checkpoint becomes a warning and ingestion completes; ingestion without a checkpoint is unchanged and a non-function checkpoint is rejected; the runtime cycle passes the pending exit check to candle ingestion. Not tested: behaviour on the real Pi under load (no benchmark was run).
+
+### Market phase (2026-12-21)
+
+`raspberry-pi/tests/ai-trader-market-phase.test.mjs` (phase parsing, freshness, history, which strategies are restricted), the market phase tests in `raspberry-pi/tests/ai-trader.test.mjs` (validation, storage, push off in LATE and RISK_OFF, stale phase ignored, status) and `raspberry-pi/tests/paper-trading-service.test.mjs` (RISK_OFF stops Trend Pullback and Squeeze Breakout, not Deep Dip; LATE, a stale or unknown phase and a failing source restrict nothing), plus `tests/dashboard.test.js` (card, header badge, push badge, buy-watch BLOCKED). Layout checked by screenshot at 1440, 820 and 390 px wide on a static copy of the card markup, not on the live dashboard.

@@ -51,7 +51,8 @@ const PAPER_EXECUTION_REASONS = new Set([
   "LIVE_ORDER_FAILED",
   "LIVE_ORDER_TOO_SMALL",
   "LIVE_MARKET_NOT_TRADABLE",
-  "UNRESOLVED_LIVE_ORDERS"
+  "UNRESOLVED_LIVE_ORDERS",
+  "MARKET_PHASE_RISK_OFF"
 ]);
 const LATEST_STRATEGY_SWITCHES_SQL = `
   SELECT DISTINCT ON (strategy_key)
@@ -78,6 +79,14 @@ const AI_TRADER_RUNS_SQL = `
          output_tokens, cost_usd, latency_ms, candidates, market_view, actions, error_code,
          next_review_minutes
   FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  ORDER BY started_at DESC, id DESC
+  LIMIT $1
+`;
+// Light query for the market phase (no actions column): the newest completed reviews with their phase.
+const AI_TRADER_PHASES_SQL = `
+  SELECT started_at, market_view, review_context ->> 'marketPhase' AS market_phase
+  FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  WHERE status = 'COMPLETED'
   ORDER BY started_at DESC, id DESC
   LIMIT $1
 `;
@@ -1693,6 +1702,10 @@ export class PaperTradingRepository {
 
   async readAiTraderRuns({ limit = 20 } = {}) {
     return this.#readAiTraderTable(AI_TRADER_RUNS_SQL, [limit], "paper_ai_trader_runs");
+  }
+
+  async readAiTraderPhases({ limit = 60 } = {}) {
+    return this.#readAiTraderTable(AI_TRADER_PHASES_SQL, [limit], "paper_ai_trader_phases");
   }
 
   async readAiTraderUsage({ since }) {

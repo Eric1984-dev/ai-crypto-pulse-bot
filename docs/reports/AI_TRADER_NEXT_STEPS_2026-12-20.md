@@ -170,3 +170,7 @@ Before starting, first check the Pi journal for runtime restarts in the period (
 ### Push check (2026-12-21): the push was on for nearly every AI buy
 
 41 of the 43 AI buys came as the 4th review after 3 reviews without a bought position, i.e. when the push clause was active (in the healthy phase as well). The push pause uses 24h breadth (>= 55% down); on 12-19 that was only 4-25%, so it never paused. Idea to test: let the model state a market phase per review and switch the push off (not the model's own buying) at LATE / RISK_OFF. Retro-test on the market-view text (words stall / late-stage / fading / risk-off / weakening / pullback risk, picked after reading, so a hypothesis only): 16 flagged buys -25.6 (avg -1.60), 26 unflagged +71.9 (avg +2.77). Confidence is a constant 70 on every buy, so it carries no information.
+
+### Built 2026-12-21 (evening): market phase
+
+The idea of the previous sections is built (docs/AI_TRADER_FLOW.md, "Market phase"): the model states OK, LATE or RISK_OFF every review; push off in LATE and RISK_OFF; Trend Pullback and Squeeze Breakout open nothing in RISK_OFF; Deep Dip and Crash Rebound exempt; always on in paper mode. Retro figures on the executed trades (keyword proxy, in-sample): AI Trader 43 trades +46.3 becomes 26 trades +71.9; Trend Pullback 16 trades -18.8 becomes 3 trades +20.1 (LATE is deliberately not restricted there, it would remove LISTA, +27.7); Deep Dip unchanged +16.0; total +43.5 becomes +108.0 on 32 of 62 trades, about +64. Measure again on real phase values after about two weeks.

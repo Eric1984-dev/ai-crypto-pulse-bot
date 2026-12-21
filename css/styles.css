@@ -3656,6 +3656,60 @@ body[data-trading-mode="unknown"] .site-header {
   .header-market-badges [data-market-badge="situation"]::before { display: none; }
 }
 
+/* Market phase card: one judgement for the whole market, shown big and readable on desktop, iPad and phone. */
+.market-phase-card {
+  --phase-tone: var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px 28px;
+  margin: 0 0 18px;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--phase-tone);
+  border-radius: 14px;
+  background: linear-gradient(145deg, var(--surface-raised), var(--surface));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 18%);
+}
+.market-phase-card[data-state="active"] { --phase-tone: var(--positive); }
+.market-phase-card[data-state="paused"] { --phase-tone: var(--warning); }
+.market-phase-card[data-state="error"] { --phase-tone: #ff6078; }
+.market-phase-main, .market-phase-side { min-width: 0; }
+.market-phase-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 6px 0 10px; }
+.market-phase-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 140px; min-height: 48px; padding: 8px 22px;
+  border: 2px solid var(--border); border-radius: 999px; background: #141a24; color: var(--muted);
+  font-size: 1.6rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1;
+}
+.market-phase-badge[data-state="active"] { border-color: var(--positive-border); background: var(--positive-dark); color: var(--positive); }
+.market-phase-badge[data-state="paused"] { border-color: #9c7435; background: #392f1c; color: var(--warning); }
+.market-phase-badge[data-state="error"] { border-color: #8d3e51; background: #351e29; color: #ff9aab; }
+.market-phase-time { color: var(--muted); font-size: 0.9rem; }
+.market-phase-reason { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.market-phase-side-title { margin: 0 0 8px; color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.market-phase-effects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 0 0 10px; padding: 0; list-style: none; }
+.market-phase-effects li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; background: rgb(255 255 255 / 3%);
+}
+.market-phase-effect-name { min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.market-phase-effects .status-pill { min-height: 24px; padding: 3px 10px; font-size: 11px; }
+.market-phase-history { font-size: 0.85rem; color: var(--muted); }
+.market-phase-history summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.market-phase-history ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.market-phase-history li { overflow-wrap: anywhere; }
+
+@media (max-width: 1024px) {
+  .market-phase-card { grid-template-columns: 1fr; padding: 18px; }
+}
+
+@media (max-width: 560px) {
+  .market-phase-card { padding: 14px; border-left-width: 5px; margin-bottom: 14px; }
+  .market-phase-badge { width: 100%; min-width: 0; font-size: 1.5rem; min-height: 52px; }
+  .market-phase-time { width: 100%; text-align: center; }
+  .market-phase-effects { grid-template-columns: 1fr; }
+}
+
 /* Emergency control: banner while trading is stopped, buttons and the sell-all popup. */
 .emergency-banner {
   display: flex;

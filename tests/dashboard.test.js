@@ -2260,7 +2260,7 @@ function createAiWatchDocument() {
     textContent: "", dataset: {}, style: {}, hidden: false, children: [],
     classList: { toggle() {}, add() {}, remove() {} },
     setAttribute() {}, append(...items) { this.children.push(...items); },
-    replaceChildren() { this.children = []; }
+    replaceChildren(...items) { this.children = items; }
   });
   return {
     nodes,
@@ -2551,4 +2551,86 @@ test("emergency buttons: only the fitting ones show, and Sell all is tinted by t
 test("the hidden attribute always wins over button styles, so a hidden button is never shown", () => {
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
   assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+});
+
+test("the market phase card and the header badge show OK, LATE and RISK-OFF, what each strategy may do, and the history", () => {
+  const phaseDoc = (aiStatus) => {
+    const documentRef = createAiWatchDocument();
+    dashboard.renderMarketPhase(documentRef, aiStatus);
+    return documentRef;
+  };
+  const node = (documentRef, selector) => documentRef.nodes.get(selector);
+  const at = new Date(Date.now() - 5 * 60000).toISOString();
+  const earlier = new Date(Date.now() - 95 * 60000).toISOString();
+  const info = (phase, extra = {}) => ({ enabled: true, marketPhase: { phase, fresh: true, evaluatedAt: at, reason: "Late-stage rally, 4h breadth weakening.", changes: [{ phase, at, reason: "Late-stage rally, 4h breadth weakening." }, { phase: "OK", at: earlier, reason: "healthy" }], pushOff: false, restrictedStrategies: [], ...extra } });
+
+  const ok = phaseDoc(info("OK"));
+  assert.deepEqual([node(ok, "[data-market-phase-badge]").dataset.state, node(ok, "[data-market-phase-badge]").textContent], ["active", "OK"]);
+  assert.deepEqual([node(ok, '[data-market-badge="phase"]').dataset.state, node(ok, '[data-market-badge="phase"]').textContent], ["active", "PHASE OK"]);
+  assert.equal(node(ok, "[data-market-phase-card]").dataset.state, "active");
+
+  const late = phaseDoc(info("LATE", { pushOff: true }));
+  assert.deepEqual([node(late, "[data-market-phase-badge]").dataset.state, node(late, '[data-market-badge="phase"]').textContent], ["paused", "PHASE LATE"]);
+  assert.match(node(late, "[data-market-phase-reason]").textContent, /Late-stage rally/);
+  const lateRows = node(late, "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent]);
+  assert.deepEqual(lateRows, [["AI Trader push", "OFF"], ["Trend Pullback", "OPEN"], ["Squeeze Breakout", "OPEN"], ["Deep Dip", "OPEN"], ["Crash Rebound", "OPEN"]]);
+
+  const risk = phaseDoc(info("RISK_OFF", { pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] }));
+  assert.deepEqual([node(risk, "[data-market-phase-badge]").dataset.state, node(risk, "[data-market-phase-badge]").textContent], ["error", "RISK-OFF"]);
+  assert.equal(node(risk, '[data-market-badge="phase"]').textContent, "PHASE RISK-OFF");
+  const riskRows = node(risk, "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent, item.children[1].dataset.state]);
+  assert.deepEqual(riskRows.slice(0, 3), [["AI Trader push", "OFF", "paused"], ["Trend Pullback", "PAUSED", "error"], ["Squeeze Breakout", "PAUSED", "error"]]);
+  assert.deepEqual(riskRows.slice(3).map((row) => row[1]), ["OPEN", "OPEN"], "Deep Dip and Crash Rebound are never restricted");
+  const history = node(risk, "[data-market-phase-history]").children.map((item) => item.textContent);
+  assert.equal(history.length, 2);
+  assert.match(history[0], /RISK-OFF — Late-stage rally/);
+  assert.match(history[1], /OK — healthy/);
+
+  const old = phaseDoc({ enabled: true, marketPhase: { phase: "RISK_OFF", fresh: false, evaluatedAt: earlier, reason: "x", changes: [], pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback"] } });
+  assert.deepEqual([node(old, "[data-market-phase-badge]").dataset.state, node(old, "[data-market-phase-badge]").textContent], ["idle", "RISK-OFF · OLD"]);
+  assert.equal(node(old, "[data-market-phase-effects]").children[1].children[1].textContent, "OPEN", "an old phase restricts nothing");
+  assert.match(node(old, '[data-market-badge="phase"]').title, /restricts nothing/);
+
+  for (const status of [null, { enabled: true }, { enabled: true, marketPhase: { phase: null } }, { enabled: true, marketPhase: { phase: "PANIC", fresh: true } }]) {
+    const unknown = phaseDoc(status);
+    assert.deepEqual([node(unknown, "[data-market-phase-badge]").dataset.state, node(unknown, '[data-market-badge="phase"]').textContent], ["unknown", "PHASE —"]);
+  }
+  const poisoned = phaseDoc(info("LATE", { reason: "<img src=x onerror=alert(1)>" }));
+  assert.equal(node(poisoned, "[data-market-phase-reason]").textContent, "<img src=x onerror=alert(1)>", "text only, never markup");
+});
+
+test("the push badge says the push is off because of the market phase, and a phase-blocked buy is explained in the buy-watch", () => {
+  const documentRef = createAiWatchDocument();
+  const gate = { enabled: true, limit: 55, markets: 120, evaluatedAt: "2026-12-21T12:00:00.000Z", reason: null, paused: false, downPercent: 14, situation: "STRONG" };
+  dashboard.renderMarketBadges(documentRef, { enabled: true, pushGate: gate, marketPhase: { phase: "LATE", fresh: true, pushOff: true } }, []);
+  const push = documentRef.nodes.get('[data-market-badge="push"]');
+  assert.deepEqual([push.dataset.state, push.textContent], ["paused", "PUSH OFF · PHASE"]);
+  assert.match(push.title, /Market phase LATE/);
+  const watch = createAiWatchDocument();
+  dashboard.renderTrendPullbackWatch(watch, { status: "CLOSE", candidates: [], blockedBuys: [{ symbol: "AAA-EUR", reasonCode: "MARKET_PHASE_RISK_OFF" }], regime: null });
+  assert.match(watch.nodes.get('[data-buy-watch-summary="pullback"]').textContent, /AAA-EUR \(paused: market phase RISK-OFF\)/);
+});
+
+test("in RISK-OFF the Trend Pullback and Squeeze Breakout rows say they are paused (the brain reads the BLOCKED pill)", () => {
+  const documentRef = createAiWatchDocument();
+  const q = (selector) => documentRef.nodes.get(selector);
+  dashboard.renderTrendPullbackWatch(documentRef, { status: "WAITING", candidates: [], regime: { on: true, available: true, btcClose: 90, btcAverage: 80 }, risingCount: 2 });
+  dashboard.renderSqueezeBreakoutWatch(documentRef, { status: "WAITING", btc: { available: true, rangePct: 4 }, candidates: [] });
+  dashboard.renderDeepDipWatch(documentRef, { status: "WAITING", candidates: [] });
+  const dipBefore = q('[data-buy-watch-status="dip"]').textContent;
+  const live = { enabled: true, marketPhase: { phase: "RISK_OFF", fresh: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] } };
+  dashboard.applyMarketPhasePause(documentRef, live);
+  for (const key of ["pullback", "squeeze"]) {
+    assert.equal(q(`[data-buy-watch-status="${key}"]`).textContent, "BLOCKED");
+    assert.match(q(`[data-buy-watch-summary="${key}"]`).textContent, /^Paused: the AI calls the market RISK-OFF \(broad weakness\)/);
+    assert.equal(q(`[data-buy-watch-fill="${key}"]`).style.width, "0%");
+  }
+  assert.equal(q('[data-buy-watch-status="dip"]').textContent, dipBefore, "Deep Dip is untouched");
+  const calm = createAiWatchDocument();
+  dashboard.renderTrendPullbackWatch(calm, { status: "WAITING", candidates: [], regime: { on: true, available: true, btcClose: 90, btcAverage: 80 }, risingCount: 2 });
+  const before = calm.nodes.get('[data-buy-watch-status="pullback"]').textContent;
+  dashboard.applyMarketPhasePause(calm, { enabled: true, marketPhase: { phase: "LATE", fresh: true, restrictedStrategies: [] } });
+  dashboard.applyMarketPhasePause(calm, { enabled: true, marketPhase: { phase: "RISK_OFF", fresh: false, restrictedStrategies: ["3.5.1-trend-pullback"] } });
+  dashboard.applyMarketPhasePause(calm, null);
+  assert.equal(calm.nodes.get('[data-buy-watch-status="pullback"]').textContent, before, "LATE, an old phase or no data change nothing");
 });

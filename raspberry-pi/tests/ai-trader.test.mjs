@@ -434,7 +434,7 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG, phaseRows = [] } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
@@ -472,6 +472,7 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
       readAgentStatus: async () => ({ status: "ACTIVE" }),
       readEmergencyStatus: async () => "NORMAL",
       readAiTraderRuns: async () => runs,
+      readAiTraderPhases: async () => phaseRows,
       readAiTraderUsage: async () => usage,
       readAiTraderSignals: async () => [],
       recordAiTraderRun: async (run, signals) => { stored.push({ run, signals }); return 1; }
@@ -492,7 +493,7 @@ test("a due run stores the run and the validated entry signal", async () => {
   assert.equal(run.reviewContext.promptVersion, AI_TRADER_PROMPT_VERSION);
   assert.ok(run.reviewContext.shortlist.length > 0);
   assert.ok(["symbol", "price", "late", "r24h", "rsi1h"].every((key) => key in run.reviewContext.shortlist[0]));
-  assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "paused", "wanted"]);
+  assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "paused", "phaseOff", "wanted"]);
   assert.equal(typeof run.reviewContext.marketSituation.label, "string");
 });
 
@@ -1133,7 +1134,7 @@ test("the brief lists the other strategies' positions with their own rules, and 
   const prompt = buildSystemPrompt();
   assert.match(prompt, /EVERY position listed under 'Positions of other strategies'/);
   assert.match(prompt, /you can never trade them/);
-  assert.match(AI_TRADER_PROMPT_VERSION, /observe/);
+  assert.match(AI_TRADER_PROMPT_VERSION, /phase/);
 });
 
 test("a review stores OBSERVE verdicts for the other strategies' positions, with the strategy, and keeps them out of the activity list", async () => {
@@ -1154,4 +1155,57 @@ test("a review stores OBSERVE verdicts for the other strategies' positions, with
   // The activity panel keeps its actions; observations have their own place.
   const status = await serviceFixture({ positions: [position], runs: [{ ...run, started_at: NOW, actions: run.actions }] }).service.readStatus();
   assert.equal(status.recentRuns[0].actions.some(({ type }) => type === "OBSERVE"), false);
+});
+
+// ---- market phase ------------------------------------------------------------------------------------
+
+test("the model states a market phase: it is validated, stored with the review and shown in the status", async () => {
+  const phased = (phase) => JSON.stringify({ market_view: "late-stage rally, 4h fading", market_phase: phase, actions: [], next_review_minutes: 60 });
+  const ok = validateModelOutput(phased("late"), { prices: new Map(), occupied: new Set(), plans: new Map(), entryPrices: new Map(), entriesAllowed: true, slotsFree: 5, now: NOW, validForMs: 60_000, minConfidence: 60 });
+  assert.equal(ok.marketPhase, "LATE", "case and spelling are normalised");
+  const risk = validateModelOutput(phased("risk-off"), { prices: new Map(), occupied: new Set(), plans: new Map(), entryPrices: new Map(), entriesAllowed: true, slotsFree: 5, now: NOW, validForMs: 60_000, minConfidence: 60 });
+  assert.equal(risk.marketPhase, "RISK_OFF");
+  const bad = validateModelOutput(phased("panic"), { prices: new Map(), occupied: new Set(), plans: new Map(), entryPrices: new Map(), entriesAllowed: true, slotsFree: 5, now: NOW, validForMs: 60_000, minConfidence: 60 });
+  assert.equal(bad.marketPhase, null, "an unknown word is no phase");
+  assert.match(buildSystemPrompt(), /market_phase/);
+  assert.match(buildSystemPrompt(), /RISK_OFF = broad weakness/);
+  const fixture = serviceFixture({ breadthDownOf: 4, text: phased("LATE") });
+  await fixture.service.tick({ force: true });
+  assert.equal(fixture.stored[0].run.reviewContext.marketPhase, "LATE");
+  const noPhase = serviceFixture({ breadthDownOf: 4, text: JSON.stringify({ market_view: "x", actions: [], next_review_minutes: 60 }) });
+  await noPhase.service.tick({ force: true });
+  assert.equal(noPhase.stored[0].run.reviewContext.marketPhase, null, "a missing phase is stored as unknown");
+  const withHistory = serviceFixture({ breadthDownOf: 4, phaseRows: [
+    { started_at: new Date(NOW.getTime() - 10 * 60_000), market_view: "falling", market_phase: "RISK_OFF" },
+    { started_at: new Date(NOW.getTime() - 70 * 60_000), market_view: "stalling", market_phase: "LATE" },
+    { started_at: new Date(NOW.getTime() - 130 * 60_000), market_view: "fine", market_phase: "OK" }] });
+  const status = (await withHistory.service.readStatus()).marketPhase;
+  assert.deepEqual([status.phase, status.fresh, status.pushOff, status.restrictedStrategies], ["RISK_OFF", true, true, ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"]]);
+  assert.deepEqual(status.changes.map((item) => item.phase), ["RISK_OFF", "LATE", "OK"]);
+  assert.equal((await serviceFixture({ breadthDownOf: 4 }).service.readStatus()).marketPhase.phase, null, "unknown before the first review");
+});
+
+test("the experiment push is off after a LATE or RISK_OFF review, but the model may still buy by itself", async () => {
+  const quiet = Array.from({ length: 3 }, (_, i) => ({ status: "COMPLETED", started_at: new Date(NOW.getTime() - (i + 1) * 900_000), actions: [{ type: "BUY", status: "REJECTED" }] }));
+  const config = { ...CONFIG, pushPauseDownPercent: 55, weakBlockDownPercent: 0, forceAfterScans: 3 };
+  const run = async (phaseRows) => {
+    let brief = "";
+    const fixture = serviceFixture({ runs: quiet, breadthDownOf: 4, config, phaseRows, onBrief: (text) => { brief = text; } });
+    await fixture.service.tick({ force: true });
+    return { brief, fixture };
+  };
+  const recent = (phase, minutesAgo = 15) => [{ started_at: new Date(NOW.getTime() - minutesAgo * 60_000), market_view: "v", market_phase: phase }];
+  const base = await run([]);
+  assert.match(base.brief, /Experiment: your last 3 reviews bought nothing/, "unknown phase: the push works as before");
+  assert.equal((await run(recent("OK"))).brief.includes("Experiment:"), true, "OK keeps the push on");
+  for (const phase of ["LATE", "RISK_OFF"]) {
+    const off = await run(recent(phase));
+    assert.equal(off.brief.includes("Experiment:"), false, phase + ": no push clause");
+    assert.match(off.brief, new RegExp("Your previous market_phase was " + phase + ": the experiment push is off"));
+    const info = off.fixture.stored[0].run.actions.find((a) => a.type === "PUSH");
+    assert.match(info.detail, new RegExp("Push off: market phase " + phase));
+    assert.equal(off.fixture.stored[0].run.reviewContext.push.phaseOff, true);
+    assert.equal(off.fixture.stored[0].signals.length, 1, "the model may still buy by itself");
+  }
+  assert.equal((await run(recent("LATE", 50))).brief.includes("Experiment:"), true, "a phase older than 45 minutes is ignored");
 });

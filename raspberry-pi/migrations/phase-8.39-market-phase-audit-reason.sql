@@ -1,0 +1,25 @@
+-- Phase 8.39: the execution audit may record a BUY skipped because of the market phase.
+-- Trend Pullback and Squeeze Breakout open nothing while the AI review says RISK_OFF
+-- (raspberry-pi/src/services/ai-trader-market-phase.mjs). No new table, no data change: only the allowed
+-- reason codes of the audit grow by one value. Rollback: re-create the constraint without 'MARKET_PHASE_RISK_OFF'
+-- (only possible while no row uses it).
+BEGIN;
+
+ALTER TABLE public."AI_Crypto_Bot_Paper_Execution_Audit"
+  DROP CONSTRAINT "AI_Crypto_Bot_Paper_Execution_Audit_reason_valid",
+  ADD CONSTRAINT "AI_Crypto_Bot_Paper_Execution_Audit_reason_valid"
+    CHECK (reason_code IN (
+      'TRADE_EXECUTED', 'DUPLICATE_TRADE', 'STALE_DECISION', 'MISSING_MARKET_DATA', 'STALE_MARKET_DATA',
+      'LOW_CONFIDENCE', 'TRADING_PAUSED', 'EMERGENCY_STOP_ACTIVE', 'EMERGENCY_DRAWDOWN_STOP', 'AGENT_STOPPED',
+      'STALE_OPEN_POSITION_DATA', 'POSITION_ALREADY_OPEN', 'TIMEFRAME_MISALIGNMENT',
+      'TIMEFRAME_ALIGNMENT_UNAVAILABLE', 'MARKET_OCCUPIED_BY_OTHER_STRATEGY', 'STRATEGY_POSITION_LIMIT',
+      'MAX_OPEN_POSITIONS', 'REGULAR_STRATEGY_POSITION_LIMIT', 'REGULAR_STRATEGY_BUDGET_EXHAUSTED',
+      'MEANREV_MARKET_FILTER', 'MEANREV_BUDGET_EXHAUSTED', 'COOLDOWN_ACTIVE', 'DAILY_DRAWDOWN_LIMIT',
+      'MAX_PORTFOLIO_DRAWDOWN', 'INSUFFICIENT_FUNDS', 'ZERO_POSITION_SIZE', 'NO_OPEN_POSITION',
+      'INVENTORY_SCALPER_POSITION_LIMIT', 'INVENTORY_SCALPER_EXPOSURE_LIMIT',
+      'INVENTORY_SCALPER_DAILY_ENTRY_LIMIT', 'INVENTORY_SCALPER_STOP_DISTANCE_INVALID',
+      'INVENTORY_SCALPER_RISK_BUDGET_EXHAUSTED', 'STRATEGY_DISABLED', 'LIVE_ORDER_FAILED',
+      'LIVE_ORDER_TOO_SMALL', 'LIVE_MARKET_NOT_TRADABLE', 'UNRESOLVED_LIVE_ORDERS', 'MARKET_PHASE_RISK_OFF'
+    ));
+
+COMMIT;
