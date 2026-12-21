@@ -84,7 +84,10 @@ const AI_TRADER_RUNS_SQL = `
 `;
 // Light query for the market phase (no actions column): the newest completed reviews with their phase.
 const AI_TRADER_PHASES_SQL = `
-  SELECT started_at, market_view, review_context ->> 'marketPhase' AS market_phase
+  SELECT started_at, market_view, review_context ->> 'marketPhase' AS market_phase,
+         review_context #>> '{marketSituation,downPercent}' AS down24,
+         review_context #>> '{marketSituation,down4hPercent}' AS down4h,
+         review_context #>> '{marketSituation,median6hPercent}' AS median6h
   FROM public."AI_Crypto_Bot_AI_Trader_Runs"
   WHERE status = 'COMPLETED'
   ORDER BY started_at DESC, id DESC

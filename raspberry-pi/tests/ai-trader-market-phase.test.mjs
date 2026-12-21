@@ -45,3 +45,14 @@ test("only Trend Pullback and Squeeze Breakout are restricted, only in RISK_OFF,
   assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", resolveMarketPhase([], NOW)), null, "unknown phase");
   assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", null), null);
 });
+
+test("resolveMarketPhase passes the stored market numbers on and tolerates missing ones", () => {
+  const now = Date.parse("2026-12-21T23:20:00Z");
+  const rows = [
+    { started_at: "2026-12-21T23:10:00Z", market_view: "WEAK", market_phase: "RISK_OFF", down24: "93", down4h: "57.4", median6h: "-0.8" },
+    { started_at: "2026-12-21T22:40:00Z", market_view: "x", market_phase: "LATE", down24: null, down4h: "", median6h: "abc" }
+  ];
+  const resolved = resolveMarketPhase(rows, now);
+  assert.deepEqual(resolved.numbers, { down24: 93, down4h: 57.4, median6h: -0.8 });
+  assert.deepEqual(resolved.changes[1].numbers, { down24: null, down4h: null, median6h: null });
+});

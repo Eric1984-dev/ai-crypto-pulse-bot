@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="nl" class="auth-pending">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Uitleg van technische begrippen in gewone taal.">
+    <meta name="apple-mobile-web-app-title" content="AI Crypto Bot">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0b100f">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Begrippen · CryptoPulse</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/css/styles.css">
+    <script src="/js/main.js" defer></script>
+    <script src="/js/runtime-api-config.js" defer></script>
+    <script src="/js/runtime-api.js" defer></script>
+    <script src="/js/auth-service.js" defer></script>
+    <script src="/js/auth.js" defer></script>
+    <script src="/js/trading-mode.js" defer></script>
+  </head>
+  <body data-auth-page="protected">
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" data-nav-link href="/dashboard.html"><img class="brand-mark" src="/assets/icons/apple-touch-icon.png" alt="" aria-hidden="true"><time class="header-clock" data-header-clock hidden></time><span class="brand-name">AI Crypto Bot</span> <span class="paper-mode-badge">PAPER MODE</span></a>
+        <nav class="primary-nav" aria-label="Primary navigation">
+          <details class="nav-dropdown">
+            <summary class="nav-trigger">Menu</summary>
+            <div class="nav-menu">
+              <a data-nav-link href="/dashboard.html">Dashboard</a>
+              <span class="nav-menu-divider" aria-hidden="true"></span>
+              <a data-nav-link data-admin-nav href="/admin.html" hidden>Admin</a>
+              <a data-nav-link href="/recommendations.html">AI Recommendations</a>
+              <a data-nav-link href="/analytics.html">Analytics</a>
+              <a data-nav-link href="/scanner.html">Market Scanner</a>
+              <a data-nav-link href="/strategies.html">Strategies</a>
+              <a data-nav-link href="/portfolio.html">Portfolio</a>
+              <a data-nav-link href="/settings.html">Settings</a>
+              <a data-nav-link href="/live-guide.html">Live Guide</a>
+              <a data-nav-link href="/begrippen.html">Begrippen</a>
+              <a data-nav-link href="/history.html">Trade History</a>
+              <span class="account-email" data-user-email></span>
+              <button class="nav-action" data-auth-logout type="button">Sign out</button>
+            </div>
+          </details>
+        </nav>
+      </div>
+    </header>
+    <main class="page-shell">
+      <p data-auth-message role="status" aria-live="polite"></p>
+      <p class="eyebrow">Hulp</p>
+      <h1>Begrippen</h1>
+      <p class="page-description">Technische woorden uit het dashboard in gewone taal. De AI zelf werkt in het Engels. Alleen de weergave hier is Nederlands.</p>
+      <section class="placeholder-card glossary-card" aria-labelledby="g-marktfase">
+        <h2 id="g-marktfase">Marktfase</h2>
+        <dl class="glossary-list">
+          <div class="glossary-item" id="marktfase"><dt>Marktfase (market phase)</dt><dd>Het oordeel van de AI over de hele markt, niet over één munt. Bij elke review kiest de AI: OK, LATE of RISK-OFF. De bot gebruikt dat om te bepalen hoe voorzichtig hij moet zijn.</dd></div>
+          <div class="glossary-item" id="ok"><dt>OK</dt><dd>De markt is gezond, of een stijging heeft nog ruimte. Alles werkt zoals normaal.</dd></div>
+          <div class="glossary-item" id="late"><dt>LATE</dt><dd>De stijging is al ver en wordt moe. Het grootste risico is nu een terugval. De AI Trader krijgt geen duwtje meer om te kopen. De andere strategieën gaan gewoon door.</dd></div>
+          <div class="glossary-item" id="risk-off"><dt>RISK-OFF</dt><dd>‘Risico uit’. Bijna alles daalt en herstel is nog niet bevestigd. Dan is cash houden het veiligst. De AI Trader krijgt geen duwtje, en Trend Pullback en Squeeze Breakout kopen niets. Deep Dip en Crash Rebound kopen juist zwakte en blijven open. Zodra de AI de markt weer OK noemt, gaat alles weer open.</dd></div>
+          <div class="glossary-item" id="push"><dt>Push (duwtje)</dt><dd>Een proef: als de AI Trader drie keer na elkaar niets kocht, vraagt de bot hem om de beste matige kans alsnog te overwegen. In LATE en RISK-OFF staat die push uit. De AI mag nog wel zelf kopen als hij een sterke, eigen reden heeft.</dd></div>
+          <div class="glossary-item" id="marktbreedte"><dt>Marktbreedte (breadth)</dt><dd>Hoeveel procent van de liquide munten daalt (of stijgt) over een periode, bijvoorbeeld ‘93% daalt over 24 uur’. Een breed dalende markt is gevaarlijker dan één munt die daalt.</dd></div>
+          <div class="glossary-item" id="bodem-bevestigd"><dt>Bodem bevestigd</dt><dd>Een herstel dat zich houdt: de koers maakt hogere bodems en de brede markt draait mee. Zonder bevestiging kan een stijging gewoon een korte opleving in een daling zijn.</dd></div>
+        </dl>
+      </section>
+      <section class="placeholder-card glossary-card" aria-labelledby="g-indicatoren">
+        <h2 id="g-indicatoren">Indicatoren</h2>
+        <dl class="glossary-list">
+          <div class="glossary-item" id="rsi"><dt>RSI</dt><dd>Relative Strength Index, een getal van 0 tot 100 dat meet hoe sterk de koers recent steeg of daalde. Boven 70 is de munt ‘overkocht’ (mogelijk te ver gestegen). Onder 30 is ze ‘oververkocht’ (mogelijk te ver gedaald). Rond 37 betekent: zwak, maar nog niet extreem.</dd></div>
+          <div class="glossary-item" id="ema"><dt>EMA</dt><dd>Exponentieel voortschrijdend gemiddelde: een gemiddelde koers waarbij de nieuwste dagen zwaarder meetellen. Staat de koers boven zijn EMA, dan is de trend meestal omhoog.</dd></div>
+          <div class="glossary-item" id="macd"><dt>MACD</dt><dd>Vergelijkt een snel en een traag gemiddelde. Als het snelle boven het trage komt, wijst dat op toenemende opwaartse kracht.</dd></div>
+          <div class="glossary-item" id="momentum"><dt>Momentum</dt><dd>Hoe snel en in welke richting de koers beweegt. Sterke stijging = positief momentum.</dd></div>
+          <div class="glossary-item" id="volume"><dt>Volume</dt><dd>Hoeveel er verhandeld wordt. Een koersbeweging met veel volume is betrouwbaarder dan eentje met weinig.</dd></div>
+          <div class="glossary-item" id="volatiliteit"><dt>Volatiliteit</dt><dd>Hoe wild de koers schommelt. Veel volatiliteit betekent grotere kansen, maar ook grotere verliezen.</dd></div>
+          <div class="glossary-item" id="mediaan"><dt>Mediaan</dt><dd>De middelste waarde. ‘De mediaan over 6 uur is −1%’ betekent dat de helft van de munten meer dan 1% daalde en de andere helft minder.</dd></div>
+          <div class="glossary-item" id="7d-hoogte"><dt>7d-hoogte</dt><dd>De hoogste koers van de laatste 7 dagen. ‘5,6% onder de 7d-hoogte’ betekent dat de koers nog 5,6% moet stijgen om daar terug te zijn.</dd></div>
+          <div class="glossary-item" id="btc-regime"><dt>BTC-regime</dt><dd>Of Bitcoin boven zijn gemiddelde van de laatste 144 uur staat. Zo ja (ON), dan mogen strategieën kopen. Bitcoin stuurt de rest van de markt vaak mee.</dd></div>
+        </dl>
+      </section>
+      <section class="placeholder-card glossary-card" aria-labelledby="g-strategie-n">
+        <h2 id="g-strategie-n">Strategieën</h2>
+        <dl class="glossary-list">
+          <div class="glossary-item" id="crash-rebound"><dt>Crash Rebound</dt><dd>Koopt na een scherpe val, als de koers waarschijnlijk herstelt.</dd></div>
+          <div class="glossary-item" id="deep-dip"><dt>Deep Dip</dt><dd>Koopt een diepe, kortstondige dip op het 15-minutenschema.</dd></div>
+          <div class="glossary-item" id="trend-pullback"><dt>Trend Pullback</dt><dd>Koopt een kleine terugval binnen een bestaande stijgende trend.</dd></div>
+          <div class="glossary-item" id="squeeze-breakout"><dt>Squeeze Breakout</dt><dd>Koopt als de koers na een rustige periode (‘squeeze’) omhoog uitbreekt.</dd></div>
+          <div class="glossary-item" id="ai-trader"><dt>AI Trader</dt><dd>Een taalmodel (Claude) dat trades voorstelt. Een strikte controle en de Risk Manager beslissen of ze doorgaan. De bot bewaakt doel, stop en tijdslimiet.</dd></div>
+          <div class="glossary-item" id="breakout"><dt>Breakout</dt><dd>Een uitbraak: de koers gaat door een eerdere hoogte heen.</dd></div>
+          <div class="glossary-item" id="pullback"><dt>Pullback</dt><dd>Een tijdelijke terugval tijdens een stijging.</dd></div>
+        </dl>
+      </section>
+      <section class="placeholder-card glossary-card" aria-labelledby="g-handel-en-risico">
+        <h2 id="g-handel-en-risico">Handel en risico</h2>
+        <dl class="glossary-list">
+          <div class="glossary-item" id="paper-trading"><dt>Paper trading</dt><dd>Oefenen met nepgeld. Alle posities, saldo’s, winsten en verliezen zijn gesimuleerd.</dd></div>
+          <div class="glossary-item" id="p-l"><dt>P&amp;L</dt><dd>Winst en verlies (profit and loss). Gerealiseerd = al verkocht. Niet-gerealiseerd = nog open en kan nog veranderen.</dd></div>
+          <div class="glossary-item" id="win-rate"><dt>Win rate</dt><dd>Het percentage trades dat met winst eindigde.</dd></div>
+          <div class="glossary-item" id="profit-factor"><dt>Profit factor</dt><dd>Totale winst gedeeld door totaal verlies. Boven 1 verdien je netto geld.</dd></div>
+          <div class="glossary-item" id="drawdown"><dt>Drawdown</dt><dd>De daling vanaf het hoogste punt van je portefeuille. Een drawdown van 5% betekent 5% onder je piek.</dd></div>
+          <div class="glossary-item" id="stop"><dt>Stop (stop-loss)</dt><dd>De koers waarop een positie automatisch verkocht wordt om het verlies te begrenzen.</dd></div>
+          <div class="glossary-item" id="doel"><dt>Doel (target)</dt><dd>De koers waarop een positie met winst verkocht wordt.</dd></div>
+          <div class="glossary-item" id="trailing-stop"><dt>Trailing stop</dt><dd>Een stop die meestijgt met de koers. Zo blijft een deel van de winst beschermd.</dd></div>
+          <div class="glossary-item" id="cash"><dt>Cash</dt><dd>Geld dat niet belegd is. In een zwakke markt is cash vaak de beste positie.</dd></div>
+          <div class="glossary-item" id="fee-en-slippage"><dt>Fee en slippage</dt><dd>Fee is de kost per koop of verkoop (0,25%). Slippage is het kleine verschil tussen de verwachte en de echte prijs (0,10%). Samen maken ze korte trades duurder.</dd></div>
+          <div class="glossary-item" id="cooldown"><dt>Cooldown</dt><dd>Wachttijd na een trade in dezelfde munt: 60 minuten, en 24 uur na een verlies.</dd></div>
+          <div class="glossary-item" id="risk-manager"><dt>Risk Manager</dt><dd>De controle die elke trade moet passeren voordat hij wordt uitgevoerd. De AI kan die niet omzeilen.</dd></div>
+          <div class="glossary-item" id="review"><dt>Review</dt><dd>Een beoordelingsronde van de AI Trader (ongeveer elke 16 tot 30 minuten). Hij bekijkt de markt en de open posities en kiest BUY, EXIT, ADJUST of niets.</dd></div>
+          <div class="glossary-item" id="buy-exit-adjust"><dt>BUY, EXIT, ADJUST</dt><dd>BUY opent een positie. EXIT sluit hem. ADJUST past doel of stop aan.</dd></div>
+        </dl>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="footer-inner"><p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="REAL MONEY · live orders on Bitvavo">No real orders.</p></div>
+    </footer>
+  </body>
+</html>

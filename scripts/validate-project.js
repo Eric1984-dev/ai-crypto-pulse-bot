@@ -17,6 +17,7 @@ const requiredPages = [
   "scanner.html",
   "strategies.html",
   "live-guide.html",
+  "begrippen.html",
   "analytics.html",
   "recommendations.html",
   "history.html",

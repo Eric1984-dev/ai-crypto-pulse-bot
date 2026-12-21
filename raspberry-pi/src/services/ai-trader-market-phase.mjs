@@ -32,6 +32,8 @@ export const parseMarketPhase = (value) => {
 // The experiment push is a nudge to buy: it is off whenever the market is not plainly healthy.
 export const pushOffForPhase = (phase) => phase === "LATE" || phase === "RISK_OFF";
 
+const num = (value) => { const n = value === null || value === undefined || value === "" ? NaN : Number(value); return Number.isFinite(n) ? n : null; };
+
 // rows: completed AI reviews, newest first: { startedAt, marketView, marketPhase }.
 // Returns the phase in force, whether it is fresh, and the last phase changes (newest first).
 export function resolveMarketPhase(rows, nowMs, { historyLimit = 12 } = {}) {
@@ -39,6 +41,7 @@ export function resolveMarketPhase(rows, nowMs, { historyLimit = 12 } = {}) {
     .map((row) => ({
       at: new Date(row?.startedAt ?? row?.started_at).getTime(),
       phase: parseMarketPhase(row?.marketPhase ?? row?.market_phase),
+      numbers: { down24: num(row?.down24), down4h: num(row?.down4h), median6h: num(row?.median6h) },
       reason: typeof (row?.marketView ?? row?.market_view) === "string" ? (row.marketView ?? row.market_view).slice(0, 280) : null
     }))
     .filter((row) => Number.isFinite(row.at));
@@ -49,7 +52,7 @@ export function resolveMarketPhase(rows, nowMs, { historyLimit = 12 } = {}) {
   let last = null;
   for (const row of chronological) {
     if (row.phase !== last) {
-      changes.push({ phase: row.phase, at: new Date(row.at).toISOString(), reason: row.reason });
+      changes.push({ phase: row.phase, at: new Date(row.at).toISOString(), reason: row.reason, numbers: row.numbers });
       last = row.phase;
     }
   }
@@ -57,6 +60,7 @@ export function resolveMarketPhase(rows, nowMs, { historyLimit = 12 } = {}) {
     phase: latest ? latest.phase : null,
     evaluatedAt: latest ? new Date(latest.at).toISOString() : null,
     reason: latest ? latest.reason : null,
+    numbers: latest ? latest.numbers : null,
     fresh: latest ? nowMs - latest.at <= MARKET_PHASE_FRESH_MS : false,
     changes: changes.reverse().slice(0, historyLimit)
   });

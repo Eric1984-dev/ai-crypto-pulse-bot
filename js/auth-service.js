@@ -15,6 +15,7 @@
     "/history.html",
     "/settings.html",
     "/live-guide.html",
+    "/begrippen.html",
     "/admin.html"
   ]);
   const SESSION_ENDPOINT = "/api/auth-session";

@@ -2562,7 +2562,7 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, wha
   const node = (documentRef, selector) => documentRef.nodes.get(selector);
   const at = new Date(Date.now() - 5 * 60000).toISOString();
   const earlier = new Date(Date.now() - 95 * 60000).toISOString();
-  const info = (phase, extra = {}) => ({ enabled: true, marketPhase: { phase, fresh: true, evaluatedAt: at, reason: "Late-stage rally, 4h breadth weakening.", changes: [{ phase, at, reason: "Late-stage rally, 4h breadth weakening." }, { phase: "OK", at: earlier, reason: "healthy" }], pushOff: false, restrictedStrategies: [], ...extra } });
+  const info = (phase, extra = {}) => ({ enabled: true, marketPhase: { phase, fresh: true, evaluatedAt: at, reason: "Late-stage rally, 4h breadth weakening.", numbers: { down24: 41, down4h: 63.4, median6h: -1.26 }, changes: [{ phase, at, reason: "Late-stage rally, 4h breadth weakening." }, { phase: "OK", at: earlier, reason: "healthy" }], pushOff: false, restrictedStrategies: [], ...extra } });
 
   const ok = phaseDoc(info("OK"));
   assert.deepEqual([node(ok, "[data-market-phase-badge]").dataset.state, node(ok, "[data-market-phase-badge]").textContent], ["active", "OK"]);
@@ -2571,7 +2571,11 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, wha
 
   const late = phaseDoc(info("LATE", { pushOff: true }));
   assert.deepEqual([node(late, "[data-market-phase-badge]").dataset.state, node(late, '[data-market-badge="phase"]').textContent], ["paused", "PHASE LATE"]);
-  assert.match(node(late, "[data-market-phase-reason]").textContent, /Late-stage rally/);
+  assert.match(node(late, "[data-market-phase-reason]").textContent, /^Moe: 41% van de liquide markten daalt over 24 uur, 63% over de laatste 4 uur, de middelste munt staat −1\.3% over 6 uur\.$/);
+  assert.match(node(late, "[data-market-phase-reason]").title, /Late-stage rally/, "the English original stays as tooltip");
+  assert.match(node(late, "[data-market-phase-meaning]").textContent, /^LATE:/);
+  const noNl = phaseDoc(info("RISK_OFF", { numbers: null }));
+  assert.match(node(noNl, "[data-market-phase-reason]").textContent, /Brede zwakte/, "without a Dutch text the Dutch phase hint is shown");
   const lateRows = node(late, "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent]);
   assert.deepEqual(lateRows, [["AI Trader push", "OFF"], ["Trend Pullback", "OPEN"], ["Squeeze Breakout", "OPEN"], ["Deep Dip", "OPEN"], ["Crash Rebound", "OPEN"]]);
 
@@ -2596,7 +2600,7 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, wha
     assert.deepEqual([node(unknown, "[data-market-phase-badge]").dataset.state, node(unknown, '[data-market-badge="phase"]').textContent], ["unknown", "PHASE —"]);
   }
   const poisoned = phaseDoc(info("LATE", { reason: "<img src=x onerror=alert(1)>" }));
-  assert.equal(node(poisoned, "[data-market-phase-reason]").textContent, "<img src=x onerror=alert(1)>", "text only, never markup");
+  assert.equal(node(poisoned, "[data-market-phase-reason]").title, "<img src=x onerror=alert(1)>", "text only, never markup");
 });
 
 test("the push badge says the push is off because of the market phase, and a phase-blocked buy is explained in the buy-watch", () => {

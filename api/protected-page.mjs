@@ -17,6 +17,7 @@ const protectedPages = new Set([
   "settings",
   "strategies",
   "live-guide",
+  "begrippen",
   "admin"
 ]);
 

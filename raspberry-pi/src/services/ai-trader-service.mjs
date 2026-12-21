@@ -637,7 +637,7 @@ export function createAiTraderService({
       capitalShare: state.share ? { situation: state.share.situation, share: state.share.share,
         roomEur: state.share.roomEur ?? null, evaluatedAt: state.share.evaluatedAt } : null,
       marketPhase: await loadPhase(current.getTime()).then((phase) => ({
-        phase: phase.phase, fresh: phase.fresh, evaluatedAt: phase.evaluatedAt, reason: phase.reason, changes: phase.changes,
+        phase: phase.phase, fresh: phase.fresh, evaluatedAt: phase.evaluatedAt, reason: phase.reason, numbers: phase.numbers, changes: phase.changes,
         pushOff: phase.fresh === true && pushOffForPhase(phase.phase),
         restrictedStrategies: phase.fresh === true && phase.phase
           ? Object.entries(PHASE_ENTRY_RESTRICTIONS).filter(([, phases]) => phases.includes(phase.phase)).map(([version]) => version) : []

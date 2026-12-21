@@ -9,7 +9,7 @@
   },
   "routes": [
     {
-      "src": "/(dashboard|portfolio|scanner|analytics|recommendations|history|settings|strategies|live-guide|admin)(\\.html)?$",
+      "src": "/(dashboard|portfolio|scanner|analytics|recommendations|history|settings|strategies|live-guide|begrippen|admin)(\\.html)?$",
       "dest": "/api/protected-page?page=$1"
     },
     { "handle": "filesystem" }

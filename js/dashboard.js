@@ -2029,6 +2029,12 @@
     const states = { OK: "active", LATE: "paused", RISK_OFF: "error" };
     const labels = { OK: "OK", LATE: "LATE", RISK_OFF: "RISK-OFF" };
     const hint = { OK: "A healthy market, or a move that still has room.", LATE: "A rally that is tiring: the AI Trader's experiment push is off.", RISK_OFF: "Broad weakness: the push is off and Trend Pullback and Squeeze Breakout open nothing." };
+    const hintNl = { OK: "Een gezonde markt, of een stijging die nog ruimte heeft.", LATE: "Een stijging die moe wordt: de AI Trader krijgt geen duwtje meer om te kopen.", RISK_OFF: "Brede zwakte: geen duwtje voor de AI Trader en Trend Pullback en Squeeze Breakout kopen niets." };
+    const meaningNl = {
+      OK: "OK: de markt is gezond of de stijging heeft nog ruimte. Alles werkt zoals normaal.",
+      LATE: "LATE: de stijging is al ver en wordt moe. Een terugval is het grootste risico. De AI Trader krijgt geen duwtje meer om te kopen, de andere strategieën gaan gewoon door.",
+      RISK_OFF: "RISK-OFF: bijna alles daalt en herstel is nog niet bevestigd. Cash houden is dan het veiligst: de AI Trader krijgt geen duwtje en Trend Pullback en Squeeze Breakout kopen niets. Deep Dip en Crash Rebound kopen juist zwakte en blijven open."
+    };
     const state = fresh ? states[info.phase] : known ? "idle" : "unknown";
     const label = known ? `PHASE ${labels[info.phase]}${fresh ? "" : " · OLD"}` : "PHASE —";
     const clock = (iso) => {
@@ -2056,9 +2062,21 @@
       badge.textContent = known ? `${labels[info.phase]}${fresh ? "" : " · OLD"}` : "PHASE —";
     }
     text("[data-market-phase-time]", known ? `AI review at ${clock(info.evaluatedAt)}` : "no review yet");
-    text("[data-market-phase-reason]", known
-      ? `${typeof info.reason === "string" && info.reason ? info.reason : hint[info.phase]}`
-      : "Known after the next AI review.");
+    // Dutch text from the AI when it gave one (reasonNl); the English reason is kept in the database and shown as a tooltip.
+    // Built here from the phase and the stored market numbers; the AI itself keeps working in English.
+    const n = info && info.numbers && typeof info.numbers === "object" ? info.numbers : {};
+    const pct = (value) => (Number.isFinite(value) ? `${Math.round(value)}%` : null);
+    const parts = [];
+    if (pct(n.down24)) { parts.push(`${pct(n.down24)} van de liquide markten daalt over 24 uur`); }
+    if (pct(n.down4h)) { parts.push(`${pct(n.down4h)} over de laatste 4 uur`); }
+    if (Number.isFinite(n.median6h)) { parts.push(`de middelste munt staat ${n.median6h >= 0 ? "+" : "−"}${Math.abs(n.median6h).toFixed(1)}% over 6 uur`); }
+    const reasonNl = known && parts.length ? `${{ OK: "Gezond", LATE: "Moe", RISK_OFF: "Zwak" }[info.phase]}: ${parts.join(", ")}.` : "";
+    const reasonEl = documentRef.querySelector("[data-market-phase-reason]");
+    if (reasonEl) {
+      reasonEl.textContent = known ? (reasonNl || hintNl[info.phase]) : "Bekend na de volgende AI-review.";
+      reasonEl.title = known && typeof info.reason === "string" ? info.reason : "";
+    }
+    text("[data-market-phase-meaning]", known ? meaningNl[info.phase] : "Bekend na de volgende AI-review.");
     const effects = documentRef.querySelector("[data-market-phase-effects]");
     if (effects) {
       const restricted = new Set(fresh && Array.isArray(info.restrictedStrategies) ? info.restrictedStrategies : []);

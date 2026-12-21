@@ -3677,15 +3677,17 @@ body[data-trading-mode="unknown"] .site-header {
 .market-phase-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 6px 0 10px; }
 .market-phase-badge {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 140px; min-height: 48px; padding: 8px 22px;
+  min-width: 110px; min-height: 38px; padding: 6px 16px;
   border: 2px solid var(--border); border-radius: 999px; background: #141a24; color: var(--muted);
-  font-size: 1.6rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1;
+  font-size: 1.15rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1;
 }
 .market-phase-badge[data-state="active"] { border-color: var(--positive-border); background: var(--positive-dark); color: var(--positive); }
 .market-phase-badge[data-state="paused"] { border-color: #9c7435; background: #392f1c; color: var(--warning); }
 .market-phase-badge[data-state="error"] { border-color: #8d3e51; background: #351e29; color: #ff9aab; }
 .market-phase-time { color: var(--muted); font-size: 0.9rem; }
 .market-phase-reason { margin: 0; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.market-phase-meaning { margin: 10px 0 0; color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
+.market-phase-more { margin: 8px 0 0; font-size: 0.9rem; }
 .market-phase-side-title { margin: 0 0 8px; color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .market-phase-effects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 0 0 10px; padding: 0; list-style: none; }
 .market-phase-effects li {
@@ -3705,7 +3707,7 @@ body[data-trading-mode="unknown"] .site-header {
 
 @media (max-width: 560px) {
   .market-phase-card { padding: 14px; border-left-width: 5px; margin-bottom: 14px; }
-  .market-phase-badge { width: 100%; min-width: 0; font-size: 1.5rem; min-height: 52px; }
+  .market-phase-badge { width: 100%; min-width: 0; font-size: 1.2rem; min-height: 42px; }
   .market-phase-time { width: 100%; text-align: center; }
   .market-phase-effects { grid-template-columns: 1fr; }
 }
@@ -3778,3 +3780,10 @@ body[data-trading-mode="live"] .footer-inner [data-text-live] {
 .guide-facts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
 .guide-facts > li > div { line-height: 1.5; color: var(--muted); }
 .guide-facts strong, .guide-steps strong { color: var(--text, #e8edf5); }
+
+/* Begrippen (glossary) page. */
+.glossary-list { margin: 14px 0 0; display: grid; gap: 10px; }
+.glossary-item { padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: rgb(255 255 255 / 3%); scroll-margin-top: 90px; }
+.glossary-item:target { border-color: var(--accent-border); background: var(--accent-dark); }
+.glossary-item dt { font-weight: 700; margin: 0 0 4px; }
+.glossary-item dd { margin: 0; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
