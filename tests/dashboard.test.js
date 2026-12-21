@@ -2611,7 +2611,7 @@ test("the push badge says the push is off because of the market phase, and a pha
   assert.match(watch.nodes.get('[data-buy-watch-summary="pullback"]').textContent, /AAA-EUR \(paused: market phase RISK-OFF\)/);
 });
 
-test("in RISK-OFF the Trend Pullback and Squeeze Breakout rows say they are paused (the brain reads the BLOCKED pill)", () => {
+test("in RISK-OFF the Trend Pullback and Squeeze Breakout rows say they are paused (the brain reads the PAUSED pill)", () => {
   const documentRef = createAiWatchDocument();
   const q = (selector) => documentRef.nodes.get(selector);
   dashboard.renderTrendPullbackWatch(documentRef, { status: "WAITING", candidates: [], regime: { on: true, available: true, btcClose: 90, btcAverage: 80 }, risingCount: 2 });
@@ -2621,7 +2621,8 @@ test("in RISK-OFF the Trend Pullback and Squeeze Breakout rows say they are paus
   const live = { enabled: true, marketPhase: { phase: "RISK_OFF", fresh: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] } };
   dashboard.applyMarketPhasePause(documentRef, live);
   for (const key of ["pullback", "squeeze"]) {
-    assert.equal(q(`[data-buy-watch-status="${key}"]`).textContent, "BLOCKED");
+    assert.equal(q(`[data-buy-watch-status="${key}"]`).textContent, "PAUSED");
+    assert.equal(q(`[data-buy-watch-status="${key}"]`).dataset.state, "paused");
     assert.match(q(`[data-buy-watch-summary="${key}"]`).textContent, /^Paused: the AI calls the market RISK-OFF \(broad weakness\)/);
     assert.equal(q(`[data-buy-watch-fill="${key}"]`).style.width, "0%");
   }

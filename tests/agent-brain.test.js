@@ -419,3 +419,16 @@ test("a ring shows used slots once its strategy holds positions, and position wi
   // The node at the end of a wire fades softly, only while the agent is running.
   assert.match(styles, /\.agent-brain:is\(\[data-state="active"\][^{]*\.brain-position-node[^{]*\{\s*animation: brain-node-fade/);
 });
+
+test("a strategy paused by the market phase reads PAUSED, stays dimmed and still, and keeps its held-position count", () => {
+  const paused = { ...telemetry, strategies: { ...telemetry.strategies, pullback: { progress: 52, pill: "PAUSED" } } };
+  const withPositions = render("ACTIVE", paused).html;
+  assert.match(withPositions, /brain-lobe--pullback brain-lobe--blocked/);
+  assert.match(withPositions, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">PAUSED</);
+  assert.equal((withPositions.match(/class="brain-lobe-held"/g) || []).length, 3, "held positions are still shown");
+  assert.doesNotMatch(withPositions, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">HOLDING</);
+  const empty = render("ACTIVE", { ...paused, positions: [] }).html;
+  assert.match(empty, /brain-lobe--pullback[\s\S]*?class="brain-lobe-pill">PAUSED</);
+  assert.doesNotMatch(empty, /stroke-dasharray="52 100"/, "a paused strategy shows no buy closeness");
+  assert.equal(agentBrain.normalizeTelemetry({ strategies: { pullback: { pill: "paused", progress: 40 } } }).strategies.pullback.pill, "PAUSED");
+});

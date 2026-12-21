@@ -72,6 +72,8 @@
     "GETTING CLOSER": "CLOSER",
     CLOSE: "CLOSE",
     BLOCKED: "BLOCKED",
+    // Held back by the market phase (RISK-OFF): the strategy is on but opens nothing new.
+    PAUSED: "PAUSED",
     INACTIVE: "INACTIVE",
     BUYING: "BUYING",
     // AI Trader only: the model is configured and working, is being asked right now, or is off.
@@ -435,7 +437,10 @@
     const cy = fixed(center.y);
     const inactive = strategy.inactive === true;
     const halted = telemetry.emergency.state === "EMERGENCY_STOP" || telemetry.emergency.state === "PAUSED";
-    const blocked = inactive || strategy.pill === "BLOCKED" || halted;
+    const hardBlocked = inactive || strategy.pill === "BLOCKED" || halted;
+    // Paused by the market phase: dimmed and still, but positions it already holds are still counted.
+    const phasePaused = !inactive && strategy.pill === "PAUSED";
+    const blocked = hardBlocked || phasePaused;
     const off = !inactive && strategy.pill === "OFF";
     const thinking = !inactive && !off && strategy.pill === "THINKING";
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
@@ -446,7 +451,7 @@
     const capacity = SLOT_CAPACITY[lobe.key] ?? null;
     const slotFill = heldCount > 0 && !inactive && !off
       ? Math.min(100, Math.round(heldCount / (capacity ?? Math.max(telemetry.totalHeld, heldCount)) * 100)) : null;
-    const progress = blocked ? 0 : slotFill ?? strategy.progress;
+    const progress = hardBlocked ? 0 : phasePaused ? slotFill ?? 0 : slotFill ?? strategy.progress;
     const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
     const path = synapsePath(lobe);
     const pulses = config.animated && !blocked && !paused
@@ -486,11 +491,11 @@
     // right now, so the number (positions held) and the word agree; how close a next buy is stays on
     // the dashboard's buy-watch rows.
     const pillText = heldCount > 0 && !inactive && !off && !blocked
-      && !["BUYING", "THINKING", "BLOCKED"].includes(strategy.pill) ? "HOLDING" : strategy.pill;
+      && !["BUYING", "THINKING", "BLOCKED", "PAUSED"].includes(strategy.pill) ? "HOLDING" : strategy.pill;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
     // Holding positions: the value reads used/total slots (8/10) for a capped strategy and the
     // plain number of positions otherwise; the AI Trader without positions reads "AI".
-    const valueText = slotFill !== null && !blocked
+    const valueText = slotFill !== null && !hardBlocked
       ? capacity === null
         ? `${heldCount}`
         : `${Math.min(heldCount, capacity)}<tspan class="brain-lobe-unit" dx="2">/${capacity}</tspan>`

@@ -1471,6 +1471,7 @@
     CLOSER: ["GETTING CLOSER", "paused"],
     CLOSE: ["CLOSE", "paused"],
     BLOCKED: ["BLOCKED", "idle"],
+    PAUSED: ["PAUSED", "paused"],
     BUYING: ["BUYING", "active"],
     HOLDING: ["HOLDING", "active"],
     THINKING: ["THINKING", "analyzing"],
@@ -2012,7 +2013,7 @@
       setBuyWatchRow(documentRef, key, {
         progress: 0,
         summary: `Paused: the AI calls the market ${String(info.phase).replace("_", "-")} (broad weakness), so ${name} opens nothing new until that improves. ${previous}`.trim(),
-        pill: "BLOCKED"
+        pill: "PAUSED"
       });
     }
   }
