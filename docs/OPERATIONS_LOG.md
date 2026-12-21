@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment (pull and runtime restart on the Raspberry Pi): exit checks between ingestion batch waves
+
+### Summary
+
+The Pi was pulled from `82555c0` to `decef82` (`git pull --ff-only`, no migration). The runtime was restarted at 07:37:14 UTC (08:37 CET), right after the cycle of slot 07:35 UTC had completed and well before slot 07:40, with `sudo systemctl restart cryptopulse-runtime.service` (the operator opened sudo by typing the password; the restart itself was done from this workspace). The service came back active (new process 177129), the first cycle (slot 07:40) completed at 07:46:22 UTC with ingestion status completed after 371.8 s (the known slow first cycle), and no error entries appeared in the journal. Before the restart a minute check deferred at 07:35:00 UTC was served at 07:36:53 UTC (113 s later). After it, during the slow first cycle, each deferred minute check was served about 9 s after its slot (07:40:00 to 07:40:09 UTC, and the same for 07:41 to 07:44). Not yet measured: the gaps between exit evaluations over a full day; compare with the baseline of 2026-12-21 (median 58 s, 95% within 219 s, 43 gaps over 5 minutes in 3.5 days) after a day of running. Change and tests: docs/CHANGELOG.md and docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md (C5).
+
+---
+
+### Date
+
+2026-12-21
+
+### Event Type
+
 Deployment (pull and runtime restart on the Raspberry Pi)
 
 ### Summary
