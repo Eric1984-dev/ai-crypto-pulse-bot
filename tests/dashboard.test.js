@@ -2604,7 +2604,7 @@ test("the push badge says the push is off because of the market phase, and a pha
   const gate = { enabled: true, limit: 55, markets: 120, evaluatedAt: "2026-12-21T12:00:00.000Z", reason: null, paused: false, downPercent: 14, situation: "STRONG" };
   dashboard.renderMarketBadges(documentRef, { enabled: true, pushGate: gate, marketPhase: { phase: "LATE", fresh: true, pushOff: true } }, []);
   const push = documentRef.nodes.get('[data-market-badge="push"]');
-  assert.deepEqual([push.dataset.state, push.textContent], ["paused", "PUSH OFF · PHASE"]);
+  assert.deepEqual([push.dataset.state, push.textContent], ["paused", "PUSH OFF"]);
   assert.match(push.title, /Market phase LATE/);
   const watch = createAiWatchDocument();
   dashboard.renderTrendPullbackWatch(watch, { status: "CLOSE", candidates: [], blockedBuys: [{ symbol: "AAA-EUR", reasonCode: "MARKET_PHASE_RISK_OFF" }], regime: null });

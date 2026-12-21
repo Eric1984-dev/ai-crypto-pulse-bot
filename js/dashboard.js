@@ -2134,7 +2134,7 @@
     } else if (data.weakBlock && data.weakBlock.blocked === true) {
       set(push, "error", "BUYS BLOCKED", `Weak market: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the market is no longer weak.`);
     } else if (data.marketPhase && data.marketPhase.pushOff === true) {
-      set(push, "paused", "PUSH OFF · PHASE", `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`);
+      set(push, "paused", "PUSH OFF", `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`);
     } else if (!gate) {
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {

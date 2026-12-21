@@ -91,26 +91,6 @@
       <div class="dashboard-error" data-dashboard-error role="alert" hidden></div>
       <button class="dashboard-retry" data-dashboard-retry type="button" hidden>Try again</button>
 
-      <section class="market-phase-card" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
-        <div class="market-phase-main">
-          <p class="eyebrow">Market phase · the whole market, judged by the AI</p>
-          <h2 id="market-phase-heading" class="visually-hidden">Market phase</h2>
-          <div class="market-phase-line">
-            <span class="market-phase-badge" data-market-phase-badge data-state="unknown">PHASE —</span>
-            <span class="market-phase-time" data-market-phase-time>—</span>
-          </div>
-          <p class="market-phase-reason" data-market-phase-reason>Known after the next AI review.</p>
-        </div>
-        <div class="market-phase-side">
-          <p class="market-phase-side-title">What it does right now</p>
-          <ul class="market-phase-effects" data-market-phase-effects></ul>
-          <details class="market-phase-history">
-            <summary>Recent phase changes</summary>
-            <ol data-market-phase-history></ol>
-          </details>
-        </div>
-      </section>
-
       <section class="dashboard-section" aria-labelledby="summary-heading">
         <div class="section-heading">
           <div>
@@ -281,6 +261,26 @@
             </div>
           </div>
         </article>
+      </section>
+
+      <section class="market-phase-card" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
+        <div class="market-phase-main">
+          <p class="eyebrow">Market phase · the whole market, judged by the AI</p>
+          <h2 id="market-phase-heading" class="visually-hidden">Market phase</h2>
+          <div class="market-phase-line">
+            <span class="market-phase-badge" data-market-phase-badge data-state="unknown">PHASE —</span>
+            <span class="market-phase-time" data-market-phase-time>—</span>
+          </div>
+          <p class="market-phase-reason" data-market-phase-reason>Known after the next AI review.</p>
+        </div>
+        <div class="market-phase-side">
+          <p class="market-phase-side-title">What it does right now</p>
+          <ul class="market-phase-effects" data-market-phase-effects></ul>
+          <details class="market-phase-history">
+            <summary>Recent phase changes</summary>
+            <ol data-market-phase-history></ol>
+          </details>
+        </div>
       </section>
 
       <details class="dashboard-section dashboard-list-panel dashboard-infra" data-dashboard-infra aria-labelledby="infra-heading">
