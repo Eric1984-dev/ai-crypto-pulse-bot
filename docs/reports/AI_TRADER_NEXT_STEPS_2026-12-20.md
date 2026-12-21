@@ -146,3 +146,11 @@ Do on or after 2026-12-23 (at least about 50 reviews with `review_context.prompt
 5. Decide: keep the weak-market rule, soften it (for example require a larger loss or a broken structure before EXIT), or drop it. Do not change it before this measurement unless something clearly breaks.
 
 Before starting, first check the Pi journal for runtime restarts in the period (a restart delays exits and makes the first cycle slow; see docs/KNOWN_ISSUES.md).
+
+## Update 2026-12-21 (evening): could the weekend losses have been recognised in advance?
+
+- Trend Pullback, replay of the real engine over two years (tiers on, floor off, 60 positions, costs included; script `research-engine/scripts/trend-pullback/replay-exits.mjs`, new entry filter `EX.breadth = [hours, percentDown]`): base +EUR 343 (drawdown 97 / 83); skip entries when 24h breadth >= 70% down: +291 (87 / 94); >= 80%: +275; 4h breadth >= 70%: +108; both: +251. Conclusion: a breadth filter on Trend Pullback costs EUR 50-235 of profit and does not lower the drawdown. Rejected. The dips bought in weak markets also produce many of the winners.
+- Live Trend Pullback trades since 2026-12-01 (14 closed): 24h breadth >= 70% down at entry: 11 trades, 1 win, -EUR 38.0; below 70%: 3 trades, +23.4. One cluster (the weekend), not enough to overrule the two-year replay.
+- All Trend Pullback entries from 12-20 13:00 UTC were made at 24h breadth 70-93% down, while the BTC regime (BTC above its 144h average) stayed ON (BTC 0.4-3.3% above it). The regime only looks at BTC.
+- First Claude OBSERVE verdicts after the restart: PEPE EXIT (engine sold 1 h later, about 0.4% lower), AERO EXIT (engine sold 1 h later, about 1% lower), ONDO EXIT twice (price rebounded, still open +EUR 1.3). Too few to judge.
+- Since the portfolio peak (2026-12-19 11:53 UTC): AI Trader 20 sales, 4 wins, -48.4; Trend Pullback 14 sales, 3 wins, -14.6; Deep Dip +15.7; open positions -5.0.

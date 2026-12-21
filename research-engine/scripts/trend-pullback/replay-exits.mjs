@@ -136,6 +136,13 @@ function btcMargin(hourStart) {
   let sm = 0; for (let k = bi - 143; k <= bi; k++) sm += bm.h1[k].c;
   return (bm.h1[bi].c / (sm / 144) - 1) * 100;
 }
+const bCache = new Map();
+function breadthDown(hourStart, hours) {
+  const key = hourStart + ':' + hours; if (bCache.has(key)) return bCache.get(key);
+  let n = 0, d = 0;
+  for (const m of M.values()) { const a = m.h1idx.get(hourStart), b = m.h1idx.get(hourStart - hours * H); if (a !== undefined && b !== undefined) { n++; if (m.h1[a].c < m.h1[b].c) d++; } }
+  const v = n >= 30 ? d / n * 100 : null; bCache.set(key, v); return v;
+}
 const entryTimes = [];
 let cash = START; const open = new Map(); const trades = []; const lastTrade = new Map(); const lastLoss = new Map();
 let maxDDeur = 0; let peak = START, maxDD = 0, skipped = { budget: 0, limit: 0, cooldown: 0 };
@@ -225,6 +232,7 @@ for (let hourStart = Math.floor(FROM / H) * H; hourStart < TO; hourStart += H) {
     if (open.has(d.symbol)) continue;
     if (EX.ddPause && peak - pv >= EX.ddPause) { skipped.ddPause = (skipped.ddPause || 0) + 1; continue; }
     if (EX.btcMargin !== undefined) { const mg = btcMargin(hourStart); if (mg === null || mg < EX.btcMargin) { skipped.btcMargin = (skipped.btcMargin || 0) + 1; continue; } }
+    if (EX.breadth) { const [bh, bp, bh2, bp2] = EX.breadth; const b1 = breadthDown(hourStart, bh); const b2 = bh2 ? breadthDown(hourStart, bh2) : null; if (b1 !== null && b1 >= bp && (!bh2 || (b2 !== null && b2 >= bp2))) { skipped.breadth = (skipped.breadth || 0) + 1; continue; } }
     if (EX.rollCap) { const [n, hrs] = EX.rollCap; if (entryTimes.filter((x) => closeT - x < hrs * H).length >= n) { skipped.rollCap = (skipped.rollCap || 0) + 1; continue; } }
     if (EX.blockBuy && marketMove(hourStart, EX.blockBuy[0]) <= -EX.blockBuy[1]) { skipped.blocked = (skipped.blocked || 0) + 1; continue; }
     if (open.size >= MAXPOS) { skipped.limit++; continue; }
