@@ -1728,6 +1728,17 @@
     setBuyWatchRow(documentRef, "pullback", { progress, summary, pill });
     const regimeKnown = regime && regime.available !== false;
     const trail = Number.isFinite(data.trailingStopPct) ? data.trailingStopPct : 4;
+    // The floor is part of the text only while it is switched on (a from-gain of 999 means off).
+    const profitProtectionText = (rules) => {
+      if (!Number.isFinite(rules.tightTrailFromGainPct)) {
+        return "";
+      }
+      const tiers = `tightening to ${formatWatchNumber(rules.tightTrailPct)}% above +${formatWatchNumber(rules.tightTrailFromGainPct)}% and ${formatWatchNumber(rules.tighterTrailPct)}% above +${formatWatchNumber(rules.tighterTrailFromGainPct)}%`;
+      const floorOn = Number.isFinite(rules.floorProfitFromGainPct) && rules.floorProfitFromGainPct < 100;
+      return floorOn
+        ? ` (${tiers}), a profit floor (entry +${formatWatchNumber(rules.floorBreakEvenPct)}% after a +${formatWatchNumber(rules.floorBreakEvenFromGainPct)}% peak, entry +${formatWatchNumber(rules.floorProfitPct)}% after +${formatWatchNumber(rules.floorProfitFromGainPct)}%)`
+        : ` (${tiers})`;
+    };
     const hardStop = Number.isFinite(data.hardStopPct) ? data.hardStopPct : 6;
     const maxHold = Number.isFinite(data.maxHoldHours) ? data.maxHoldHours : 144;
     const heldCount = Number.isSafeInteger(data.heldCount) ? data.heldCount : 0;
@@ -1745,7 +1756,7 @@
         : `Room to buy for Trend Pullback: unknown.`]
     ]);
     setBuyWatchText(documentRef, "data-buy-watch-rules", "pullback",
-      `${liquidityText(data)} Exits: a ${formatWatchNumber(trail)}% trailing stop on hourly closes, a time stop after ${maxHold} hours, or the ${formatWatchNumber(hardStop)}% hard stop.`);
+      `${liquidityText(data)} Exits: a ${formatWatchNumber(trail)}% trailing stop on hourly closes${profitProtectionText(data)}, a time stop after ${maxHold} hours, or the ${formatWatchNumber(hardStop)}% hard stop.`);
     renderBuyWatchCandidates(documentRef, "pullback", candidates, (item) =>
       `up ${formatWatchNumber(item.risePct)}% · RSI ${formatWatchNumber(item.rsi, 0)} → ${maxRsi}`);
     setBuyWatchText(documentRef, "data-buy-watch-empty", "pullback", !known
@@ -2012,6 +2023,8 @@
     }
     if (data.unavailable || data.enabled === false || switchedOff) {
       set(push, "stopped", "AI OFF", "The AI Trader is switched off, so there is no push.");
+    } else if (data.weakBlock && data.weakBlock.blocked === true) {
+      set(push, "error", "BUYS BLOCKED", `Weak market: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the market is no longer weak.`);
     } else if (!gate) {
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {

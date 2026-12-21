@@ -10,6 +10,28 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Code change, not yet deployed
+
+### Summary
+
+Profit protection for Trend Pullback and Claude observation of the other strategies' positions were built (docs/reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md). Engine: a tiered trailing stop and a profit floor (`paper-strategy-engine.mjs`); AI Trader: `OBSERVE` verdicts on positions of other strategies, prompt version `2026-12-21-observe`; new read-only report `npm run report:observed-exits`. No migration, no database write, no deployment and no tunnel write action: the changes are in the working tree and must be committed, pulled on the Pi and the runtime restarted right after a completed cycle (first cycle after a restart is slow, docs/KNOWN_ISSUES.md). The deployment time must be added to this log: it is the boundary for comparing Trend Pullback trades before and after (the strategy version stays `3.5.1-trend-pullback`) and for the 2026-12-23 EXIT/ADJUST measurement (prompt version `2026-12-20-abcd` ends there).
+
+### Result
+
+Partial Success
+
+### Notes
+
+Later the same day the operator switched the Trend Pullback profit floor off (code kept, from-gains 999; only the tiered trail is active). Then the AI Trader weak-market entry block was added to the same working tree (docs/AI_TRADER_FLOW.md; new env `AI_TRADER_WEAK_BLOCK_DOWN_PERCENT=70`, `AI_TRADER_WEAK_BLOCK_RESUME_HOURS=0`, optional: the defaults apply without editing `.env` on the Pi). Tests: 199 in `raspberry-pi/` and 91 in the repository root passed (the focused sets listed in docs/TESTING.MD). The replay of the real engine reproduced the old results exactly with the new rules off. Not verified: behaviour on the Raspberry Pi, the report script against live OBSERVE data, and the effect of checking the profit floor every engine cycle instead of every 15 minutes as in the replay.
+
+---
+
+### Date
+
+2026-12-21
+
+### Event Type
+
 Deployment (pull and runtime restart on the Raspberry Pi): exit checks between ingestion batch waves
 
 ### Summary

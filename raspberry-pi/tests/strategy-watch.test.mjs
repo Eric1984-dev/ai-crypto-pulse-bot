@@ -95,6 +95,8 @@ test("Trend Pullback watch shows the Bitcoin trend, rising coins and the RSI dis
   assert.equal(watch.candidates[0].rsiFalling, false);
   assert.equal(watch.candidates[1].progressPct, 50);
   assert.equal(watch.trailingStopPct, 4);
+  assert.deepEqual([watch.tightTrailFromGainPct, watch.tightTrailPct, watch.tighterTrailFromGainPct, watch.tighterTrailPct,
+    watch.floorBreakEvenFromGainPct, watch.floorBreakEvenPct, watch.floorProfitFromGainPct, watch.floorProfitPct], [6, 3, 10, 2.5, 999, 0.7, 999, 2]);
   assert.equal(watch.hardStopPct, 6);
   assert.equal(watch.maxHoldHours, 144);
   assert.equal(watch.maxOpenPositions, 8);

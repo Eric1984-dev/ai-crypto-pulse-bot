@@ -15,7 +15,7 @@ const DEEP_DIP_STRATEGY_VERSION = "3.4.0-deep-dip";
 // Deep Dip: 6% target and 48-hour time stop on closed 15-minute candles.
 export const DEEP_DIP_MAXIMUM_LOSS_BASIS_POINTS = 1500;
 const TREND_PULLBACK_STRATEGY_VERSION = "3.5.1-trend-pullback";
-// Trend Pullback: 4% trailing stop on closed hourly closes and a 144-hour time stop.
+// Trend Pullback: tiered trailing stop on closed hourly closes, profit floor and 144-hour time stop (engine side).
 export const TREND_PULLBACK_MAXIMUM_LOSS_BASIS_POINTS = 600;
 const SQUEEZE_BREAKOUT_STRATEGY_VERSION = "3.6.0-squeeze-breakout";
 // Squeeze Breakout: ten-day time stop on the strategy side; only the hard stop lives here.

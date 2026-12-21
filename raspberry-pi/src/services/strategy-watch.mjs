@@ -22,6 +22,7 @@ const TREND_PULLBACK_POSITION_REASONS = new Set([
   "TREND_PULLBACK_POSITION_DATA_UNAVAILABLE",
   "TREND_PULLBACK_STALE_1H_CANDLES",
   "TREND_PULLBACK_TRAILING_STOP",
+  "TREND_PULLBACK_PROFIT_FLOOR",
   "TREND_PULLBACK_TIME_STOP"
 ]);
 
@@ -113,6 +114,14 @@ export function buildTrendPullbackWatch(decisions, nowMs) {
     minTurnover24hEur: rules.minTurnover24hEur,
     maxSpreadPercent: rules.maxSpreadPercent,
     trailingStopPct: rules.trailingStopPct,
+    tightTrailFromGainPct: rules.tightTrailFromGainPct,
+    tightTrailPct: rules.tightTrailPct,
+    tighterTrailFromGainPct: rules.tighterTrailFromGainPct,
+    tighterTrailPct: rules.tighterTrailPct,
+    floorBreakEvenFromGainPct: rules.floorBreakEvenFromGainPct,
+    floorBreakEvenPct: rules.floorBreakEvenPct,
+    floorProfitFromGainPct: rules.floorProfitFromGainPct,
+    floorProfitPct: rules.floorProfitPct,
     hardStopPct: rules.hardStopPct,
     maxHoldHours: rules.maxHoldHours
   };

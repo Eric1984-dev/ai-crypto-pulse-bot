@@ -2154,6 +2154,22 @@ test("buy watch shows how close every active strategy is to a buy in plain words
   assert.match(q('[data-buy-watch-steps="pullback"]').textContent, /✓ Room to buy: no position limit for Trend Pullback \(0 open\); the usable capital decides\./);
   assert.match(q('[data-buy-watch-rules="pullback"]').textContent,
     /Exits: a 4% trailing stop on hourly closes, a time stop after 144 hours, or the 6% hard stop\./);
+  dashboard.renderTrendPullbackWatch(documentRef, {
+    status: "CLOSE", maxRsi: 38, trailingStopPct: 4, tightTrailFromGainPct: 6, tightTrailPct: 3, tighterTrailFromGainPct: 10,
+    tighterTrailPct: 2.5, floorBreakEvenFromGainPct: 3, floorBreakEvenPct: 0.7, floorProfitFromGainPct: 5, floorProfitPct: 2,
+    regime: { on: true, available: true, btcClose: 90000, btcAverage: 88000 }, risingCount: 6, candidates: []
+  });
+  assert.match(q('[data-buy-watch-rules="pullback"]').textContent,
+    /Exits: a 4% trailing stop on hourly closes \(tightening to 3% above \+6% and 2\.5% above \+10%\), a profit floor \(entry \+0\.7% after a \+3% peak, entry \+2% after \+5%\), a time stop/);
+  // With the floor switched off (999, the default since 2026-12-21) only the tiers are shown.
+  dashboard.renderTrendPullbackWatch(documentRef, {
+    status: "CLOSE", maxRsi: 38, trailingStopPct: 4, tightTrailFromGainPct: 6, tightTrailPct: 3, tighterTrailFromGainPct: 10,
+    tighterTrailPct: 2.5, floorBreakEvenFromGainPct: 999, floorBreakEvenPct: 0.7, floorProfitFromGainPct: 999, floorProfitPct: 2,
+    regime: { on: true, available: true, btcClose: 90000, btcAverage: 88000 }, risingCount: 6, candidates: []
+  });
+  assert.match(q('[data-buy-watch-rules="pullback"]').textContent,
+    /Exits: a 4% trailing stop on hourly closes \(tightening to 3% above \+6% and 2\.5% above \+10%\), a time stop/);
+  assert.doesNotMatch(q('[data-buy-watch-rules="pullback"]').textContent, /profit floor/);
 
   dashboard.renderTrendPullbackWatch(documentRef, { status: "UNAVAILABLE", reason: "NO_DECISIONS" });
   assert.equal(q('[data-buy-watch-status="pullback"]').textContent, "NO DATA");
@@ -2476,6 +2492,12 @@ test("the market badges show the situation and whether the push is paused", () =
   assert.equal(badge(off, "push").textContent, "GATE OFF");
   const unknown = render({ enabled: true });
   assert.deepEqual([badge(unknown, "situation").textContent, badge(unknown, "push").textContent], ["—", "PUSH —"]);
+  const blocked = render({ enabled: true, pushGate: gate({ downPercent: 20, situation: "STRONG" }),
+    weakBlock: { blocked: true, reason: "78% of 130 liquid markets are down over 4h (limit 70%) and the 6h median is -1.2%" } });
+  assert.deepEqual([badge(blocked, "push").dataset.state, badge(blocked, "push").textContent], ["error", "BUYS BLOCKED"]);
+  assert.match(badge(blocked, "push").title, /78% of 130 liquid markets/);
+  const notBlocked = render({ enabled: true, pushGate: gate({ downPercent: 20, situation: "STRONG" }), weakBlock: { blocked: false, reason: null } });
+  assert.equal(badge(notBlocked, "push").textContent, "PUSH ON");
   const switchedOff = render({ enabled: true, pushGate: gate({ downPercent: 5, situation: "STRONG" }) }, [{ key: "ai-trader", enabled: false }]);
   assert.equal(badge(switchedOff, "push").textContent, "AI OFF");
   const unavailable = render({ unavailable: true });

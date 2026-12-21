@@ -92,6 +92,10 @@ At a review the AI may also ADJUST target or stop, or request EXIT.
 
 Every candidate line carries `tag=LATE(24h +x%)` (24 h rise of 4% or more) or `tag=NOT_LATE`. The shortlist adds up to 6 markets that are not late, rising over 4 h and under RSI 60 (second in order, cap 26 markets). The push clause asks for the best NOT_LATE candidate and a stated reason when a LATE one is chosen. The tag is information for the model; the validator and the Risk Manager do not use it. Code: `isLate`, `selectCandidates` in `ai-trader-brief.mjs`.
 
+## Observing the other strategies' positions (2026-12-21)
+
+The brief has a section "Positions of other strategies (observation only)": every open position of Crash Rebound, Deep Dip, Trend Pullback and Squeeze Breakout with its entry, price, P&L, hours held, the peak facts (as for AI positions), the model's own last verdicts and a one-line summary of that strategy's own exit rules. The model answers HOLD or EXIT per position in the existing `positions` array. For these positions the validator stores an action `{type: "OBSERVE", symbol, status: HOLD|EXIT, detail, price, pnlPct, strategyVersion}` in `AI_Crypto_Bot_AI_Trader_Runs.actions`. It is never a signal: nothing reaches the engine, the Risk Manager or the executor, and the model cannot sell these positions. The activity panel hides OBSERVE (like SHADOW) items. Same model call as before, no extra calls; the prompt version is `2026-12-21-observe` (the 2026-12-23 measurement of EXIT/ADJUST under `2026-12-20-abcd` covers only the reviews before the deployment of this version; the deployment time is in docs/OPERATIONS_LOG.md). `npm run report:observed-exits [ISO start]` (read-only, on the Pi) lists the first EXIT call per position and what the strategy's own rules did afterwards, in euro and per strategy. Evidence and decision rule: [PROFIT_PROTECTION_RESEARCH_2026-12-21.md](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md).
+
 ## Regime-aware profit management (2026-12-20)
 
 The brief has a line `Market situation: STRONG|MIXED|WEAK (x% of liquid markets are down over 24h; WEAK from 55%)`. The system prompt asks the model: never lower a target in a STRONG or MIXED market; protect a winner by raising the stop in steps, at least 2.5% under the current price, and let the target or the stop decide; in a WEAK market put the stop just above entry once up 1.5% and lower the target when momentum fades; EXIT when the thesis is broken in any market. `stop_pct` is a distance from the entry price. Instructions only: the engine still lets a stop be tightened and never loosened.
@@ -125,6 +129,10 @@ The brief carries a line "Markets in cooldown after a recent trade" (any trade i
 ## Weak-market gate for the push (2026-12-19)
 
 The experiment push is paused while at least `AI_TRADER_PUSH_PAUSE_DOWN_PERCENT` (default 55) percent of the liquid watched markets are down over 24 hours (the same breadth the brief shows). It resumes after 3 hours below the limit; unknown breadth pauses it; 0 switches the gate off. The model is still asked every review and may propose a buy by itself. A pause that blocked a due push is logged as a `PUSH` item in the run. Same behaviour in paper and live; the Risk Manager is unchanged. Code: `raspberry-pi/src/services/ai-trader-push-gate.mjs`.
+
+## Weak-market entry block (2026-12-21)
+
+New AI positions are blocked while at least `AI_TRADER_WEAK_BLOCK_DOWN_PERCENT` (default 70) percent of the liquid watched markets are down over 4 hours and the median 6-hour move is negative (`ai-trader-weak-market-gate.mjs`; 0 = off). The review still runs: the brief tells the model that entries are blocked, a BUY is rejected as `ENTRIES_NOT_ALLOWED`, EXIT, ADJUST and OBSERVE still work, open positions are never touched, and a `BLOCK` INFO item is logged. The block opens again as soon as the market is no longer weak (`AI_TRADER_WEAK_BLOCK_RESUME_HOURS`, default 0); unknown breadth (fewer than 20 markets with a 4 h or 6 h reading) blocks. It is independent of the experiment push and of the capital share: in a strong or mixed market the AI Trader buys as before, with or without the push. Each review stores `down4hPercent`, `median6hPercent` and `weakBlock` in `review_context` and the status shows `weakBlock`.
 
 ## Capital share per market (2026-12-19)
 

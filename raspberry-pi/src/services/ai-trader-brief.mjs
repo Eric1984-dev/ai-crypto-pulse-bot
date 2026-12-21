@@ -28,7 +28,17 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
 // (average -1.4%), buys of markets under it that were turning up won 14 of 19 (+3.1%).
 export const LATE_RISE_PERCENT = 4;
 // Bumped whenever the prompt or the brief changes in a way that matters for comparing reviews; stored with each run.
-export const AI_TRADER_PROMPT_VERSION = "2026-12-20-abcd";
+export const AI_TRADER_PROMPT_VERSION = "2026-12-21-observe";
+
+// Observation only (2026-12-21): the model also judges the open positions of the OTHER strategies, so we can measure
+// whether its exit calls would have protected profit or avoided losses. It can never act on them.
+const OBSERVED_STRATEGY_RULES = Object.freeze({
+  "3.3.0-crash-rebound": "Crash Rebound: 12% trailing stop on hourly bars, 72 h time stop, 10% hard stop",
+  "3.4.0-deep-dip": "Deep Dip: sells at +6% target, 48 h time stop, 15% hard stop",
+  "3.5.1-trend-pullback": "Trend Pullback: 4% trailing stop on hourly closes (3% above +6%, 2.5% above +10%), profit floor (entry +0.7% after a +3% peak, +2% after +5%), 144 h time stop, 6% hard stop",
+  "3.6.0-squeeze-breakout": "Squeeze Breakout: 10 day hold, 6% hard stop"
+});
+export const describeObservedStrategy = (version) => OBSERVED_STRATEGY_RULES[version] ?? "another strategy";
 export const isLate = (item) => item?.r24h !== null && item?.r24h !== undefined && Number.isFinite(item.r24h)
   && item.r24h >= LATE_RISE_PERCENT;
 
@@ -78,7 +88,8 @@ export function marketBreadth(features) {
   };
   const h4 = part("r4h");
   const h24 = part("r24h");
-  return h4 && h24 ? { markets: Math.min(h4.count, h24.count), h4, h24 } : null;
+  const h6 = part("r6h"); // used by the weak-market entry block; null when too few markets have data
+  return h4 && h24 ? { markets: Math.min(h4.count, h24.count), h4, h24, h6 } : null;
 }
 
 export function computeFeatures(symbol, quote, hourly, daily) {
@@ -101,6 +112,7 @@ export function computeFeatures(symbol, quote, hourly, daily) {
     turnoverEur: median(daily.slice(-7).map(({ close, volume }) => close * volume)),
     r1h: closes.length >= 1 ? pct(closes.at(-1), price) : null,
     r4h: closes.length >= 4 ? pct(closes.at(-4), price) : null,
+    r6h: closes.length >= 6 ? pct(closes.at(-6), price) : null,
     r24h: closes.length >= 24 ? pct(closes.at(-24), price) : null,
     r3d: dailyCloses.length >= 3 ? pct(dailyCloses.at(-3), price) : null,
     r7d: dailyCloses.length >= 7 ? pct(dailyCloses.at(-7), price) : null,
@@ -263,7 +275,7 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
   `Use only symbols listed in the brief. A BUY needs confidence of at least ${minConfidence}, otherwise leave it out. At most 3 BUY actions.`,
   "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close.",
-  "positions: give one entry for EVERY open position in the brief. It is only recorded to evaluate your judgement and never sells anything (real exits come from an EXIT action, the stop or the target). EXIT = you would sell it now (thesis broken, the market is turning against it, or the best of the move is done). HOLD = you would keep it. Judge each position on its own thesis and on the market breadth, not on whether the stop is still some distance away.",
+  "positions: give one entry for EVERY open position of yours in the brief and one for EVERY position listed under 'Positions of other strategies'. It is only recorded to evaluate your judgement and never sells anything (real exits come from an EXIT action, the stop or the target). EXIT = you would sell it now (thesis broken, the market is turning against it, or the best of the move is done). HOLD = you would keep it. Judge each position on its own thesis and on the market breadth, not on whether the stop is still some distance away. The positions of other strategies are not yours: you can never trade them, their own rules decide, and your verdict is only recorded to learn whether your judgement would have protected profit or avoided a loss. For them EXIT = the move is over, profit is at risk or the market is turning against it; HOLD = their own rules should be left to work. Do not hold back out of respect for their rules.",
   "Each open position in the brief shows its target and stop as a distance from the entry, the highest price since the entry, how far the price is below that peak, how the whole market moved since the entry and your own last verdicts. Stay consistent with your earlier verdicts unless something changed, and say what changed. If you gave EXIT for a position at your previous review and it has not improved, send the EXIT action now instead of a verdict only."
 ].join("\n");
 
@@ -271,7 +283,8 @@ export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null, entriesBlockedReason = null }) {
+  const observed = positions.filter(({ strategy_version: version }) => version !== "4.0.0-ai-trader");
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
     lines.push(`Bitcoin: ${featureLine(btc)}`);
@@ -285,7 +298,9 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
   }
   lines.push(entriesAllowed
     ? `You may open at most ${Math.max(0, slotsFree)} new position(s); budget left about EUR${fixed(budgetRemainingEur, 0)}.`
-    : "New entries are NOT allowed right now (paused, stopped or no free slot/budget): manage held positions only.");
+    : entriesBlockedReason
+      ? `New entries are BLOCKED right now because the market is weak (${entriesBlockedReason}): manage held positions only. Do not propose a BUY; it would be rejected.`
+      : "New entries are NOT allowed right now (paused, stopped or no free slot/budget): manage held positions only.");
   if (entriesAllowed && tradeDrive) {
     lines.push(`Experiment: your last ${tradeDrive.scans} reviews bought nothing. We need real outcomes to judge your judgement. Unless every candidate is clearly broken (falling hard, wide spread, no volume), propose the single best long with a tight stop even at moderate conviction (confidence ${tradeDrive.minConfidence}+), keeping reward/risk at 1.5 or better. Choose the best candidate that is NOT tagged LATE (a LATE market has already risen ${LATE_RISE_PERCENT}% or more in 24 h); take a LATE one only if nothing else is usable, and then say why in the thesis. Say honestly in the thesis that it is a moderate-conviction pick.`);
   }
@@ -315,10 +330,17 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
       + describePlan(position, plan)
       + describeFacts(positionFacts?.get(position.symbol) ?? null, now));
   }
-  const others = positions.filter(({ strategy_version: version }) => version !== "4.0.0-ai-trader")
-    .map(({ symbol }) => symbol);
+  const others = observed.map(({ symbol }) => symbol);
   if (others.length) {
     lines.push(`Markets occupied by other strategies (cannot be bought): ${others.join(", ")}`);
+    lines.push("", "Positions of other strategies (observation only: you cannot trade them; give a HOLD or EXIT verdict for each in \"positions\"):");
+    for (const position of observed) {
+      const pnl = pct(position.entry_price, position.current_price);
+      const hours = (now.getTime() - new Date(position.created_at).getTime()) / 3_600_000;
+      lines.push(`${position.symbol} [${describeObservedStrategy(position.strategy_version)}] entry=${position.entry_price} now=${position.current_price}`
+        + ` pnl=${signed(pnl, 2)}% heldHours=${fixed(hours, 1)}`
+        + describeFacts(positionFacts?.get(position.symbol) ?? null, now));
+    }
   }
   if (cooldowns.length) {
     const left = (item) => {
@@ -452,10 +474,26 @@ export function validateModelOutput(text, context) {
   // Shadow verdicts: what the model would do with each open position. Recorded only; they never
   // become a signal and never reach the Risk Manager or the executor.
   const reviewed = new Set();
-  for (const item of (Array.isArray(parsed.positions) ? parsed.positions : []).slice(0, 20)) {
+  for (const item of (Array.isArray(parsed.positions) ? parsed.positions : []).slice(0, 40)) {
     const verdict = typeof item?.verdict === "string" ? item.verdict.trim().toUpperCase() : "";
-    if (!item || typeof item.symbol !== "string" || !context.plans.has(item.symbol) || reviewed.has(item.symbol)
-      || !["HOLD", "EXIT"].includes(verdict)) {
+    if (!item || typeof item.symbol !== "string" || reviewed.has(item.symbol) || !["HOLD", "EXIT"].includes(verdict)) {
+      continue;
+    }
+    // A position of another strategy: recorded as an OBSERVE item with its strategy, never a signal.
+    const observedPosition = context.observed?.get(item.symbol);
+    if (observedPosition && !context.plans.has(item.symbol)) {
+      const observedPrice = context.prices.get(item.symbol);
+      if (Number.isFinite(observedPrice) && observedPosition.entryPrice > 0) {
+        reviewed.add(item.symbol);
+        actions.push({
+          type: "OBSERVE", symbol: item.symbol, status: verdict, detail: cleanText(item.reason, 160) || null,
+          price: observedPrice, pnlPct: Math.round((observedPrice / observedPosition.entryPrice - 1) * 10000) / 100,
+          strategyVersion: String(observedPosition.strategyVersion ?? "").slice(0, 64)
+        });
+      }
+      continue;
+    }
+    if (!context.plans.has(item.symbol)) {
       continue;
     }
     const price = context.prices.get(item.symbol);

@@ -11,6 +11,11 @@
   - `XSMOM_REBALANCE_CLOCK_MODE` is ignored. It can be removed from the Pi `.env`.
   - `raspberry-pi/tests/data-api.test.mjs` still has one failure that is unrelated to this cleanup: `exportCounts.recommendations` expects 3 and gets 2.
   - The list of strategies that failed the criteria is in the [strategy research register](STRATEGY_RESEARCH_REGISTER.md).
+- **Trend Pullback profit protection (2026-12-21, not deployed yet):**
+  - Update 2026-12-21 (operator decision): the profit floor is switched off by default; only the tiered trail is active (replay +€343 against +€393 without protection). The points below describe the floor for the case it is switched on again.
+  - The tiered trail and the profit floor cost about 38% of the replayed profit (two years: +€390 to +€241) and leave the portfolio drawdown at about €100 per year. The cost is higher than the cheaper partial variants (trail only +€343); each step can be switched off with its `...FromGainPct` rule.
+  - The profit floor is checked on every engine cycle (about 5 minutes) with the live bid, not every minute; a sudden fall between two cycles is sold at the price of the next cycle. The replay checks every 15 minutes, so the real effect may differ. The version stays `3.5.1-trend-pullback`, so trades before and after the change are separated by the deployment time in docs/OPERATIONS_LOG.md.
+  - The Claude observation verdicts on other strategies (`OBSERVE`) start only after the deployment and only once per AI Trader review (scan interval 60 minutes without an AI position, review interval 45 minutes with one). No review runs while entries are blocked and no AI position is open.
 - **Trend Pullback 1h (2026-12-14, `3.5.1` since the same day):**
   - It is a trend strategy: the median trade loses about €2, and the profit depends on a few large winners. Without its three best trades the last year was −€49. The last 30 days were −€27 (3 trades).
   - It trades about 1.2 times a week on average (two replayed years) and buys nothing while BTC is below its 144-hour average. `3.5.1` (8% rise, 5 positions) was chosen over `3.5.0` for activity at equal profit; the last 30 days of its replay were −€36. Loosening the RSI level or the trailing stop removes most of the profit.
@@ -210,6 +215,10 @@ Approximately 80% of BUY decisions currently fall below the Paper Trading entry 
 This suggests the confidence threshold may be a significant contributor to low trade volume.
 
 Further evaluation should be based on additional historical trade data before any threshold changes are considered.
+
+## The weak-market entry block is a weak lever (2026-12-21)
+
+The AI Trader's block on new positions in a weak market (docs/AI_TRADER_FLOW.md) rests on 43 closed AI trades over about 4.5 days. On those trades it blocks 8 buys worth EUR -2.4 (5 losers, 3 winners): about neutral: it stops four of the 2026-12-19 losers (EUR -17.4, bought into a 4 h breakdown after a 24 h rally) but also three winners of 2026-12-17/18 (EUR +18.9). A wait of 3 hours before opening again would have blocked 19 trades worth +EUR 25.9 and is therefore not used. Losses of 2026-12-19 06:00-10:00 (four trades, -EUR 14) happened with healthy 4 h breadth, so no market-state rule explains them. Re-test the rule on 80-100 trades (each review now stores `down4hPercent` and `median6hPercent` in `review_context`).
 
 ## ADJUST that lowers the target is rejected as a whole (2026-12-20)
 

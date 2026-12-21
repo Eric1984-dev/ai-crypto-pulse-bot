@@ -18,6 +18,7 @@ import {
   createClaudeCliProvider
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
+import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
 import { createPushGateState, describeMarketSituation, evaluatePushGate } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
@@ -73,7 +74,12 @@ export function readAiTraderConfig(env = process.env) {
     // moderate-conviction pick (an experiment, marked as such). 0 = never.
     forceAfterScans: readNumber(env.AI_TRADER_FORCE_AFTER_SCANS, 3, { min: 0, max: 20 }),
     // The push is paused while this percentage of the liquid markets is down over 24 h (0 = gate off).
-    pushPauseDownPercent: readNumber(env.AI_TRADER_PUSH_PAUSE_DOWN_PERCENT, 55, { min: 0, max: 100 })
+    pushPauseDownPercent: readNumber(env.AI_TRADER_PUSH_PAUSE_DOWN_PERCENT, 55, { min: 0, max: 100 }),
+    // No new AI positions while this percentage of the liquid markets is down over 4 h and the 6 h median is
+    // negative (0 = block off). Open positions are never touched.
+    weakBlockDownPercent: readNumber(env.AI_TRADER_WEAK_BLOCK_DOWN_PERCENT, 70, { min: 0, max: 100 }),
+    // Hours the market must stay clear of the weak signals before entries open again (0 = at once; 3 h cost money in the test).
+    weakBlockResumeHours: readNumber(env.AI_TRADER_WEAK_BLOCK_RESUME_HOURS, 0, { min: 0, max: 24 })
   };
   if (!/^[a-z0-9][a-z0-9._-]{2,63}$/i.test(model) || Object.values(numbers).some((value) => value === null)) {
     return disabled("An AI_TRADER_* setting is invalid");
@@ -105,7 +111,9 @@ export function describeAiTraderConfig(config) {
     planNotifyPercent: config.planNotifyPercent ?? null,
     minConfidence: config.minConfidence ?? null,
     forceAfterScans: config.forceAfterScans ?? null,
-    pushPauseDownPercent: config.pushPauseDownPercent ?? null
+    pushPauseDownPercent: config.pushPauseDownPercent ?? null,
+    weakBlockDownPercent: config.weakBlockDownPercent ?? null,
+    weakBlockResumeHours: config.weakBlockResumeHours ?? null
   });
 }
 
@@ -202,7 +210,8 @@ export function createAiTraderService({
   const prices = { inputPerMtok: config.priceInputPerMtok, outputPerMtok: config.priceOutputPerMtok };
   const pushGate = createPushGateState();
   const shareState = createCapitalShareState();
-  const state = { share: null, gate: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
+  const weakMarketGate = createWeakMarketGateState();
+  const state = { share: null, gate: null, weakBlock: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   // One push per window and reset period (kept in memory: a restart may repeat one).
   const notifiedWindows = new Set();
@@ -325,7 +334,11 @@ export function createAiTraderService({
         budgetRemainingEur = Math.min(budgetRemainingEur, state.share.roomEur);
       }
     }
-    const allowEntries = entriesAllowed && slotsFree > 0 && budgetRemainingEur > 20;
+    // Weak market: no new positions at all (open ones are untouched). Fast in, slow out; unknown data blocks too.
+    const weakBlock = evaluateWeakMarketGate(weakMarketGate, { breadth, downPercent: config.weakBlockDownPercent ?? 0, resumeHours: config.weakBlockResumeHours ?? 0, nowMs: data.current.getTime() });
+    state.weakBlock = { evaluatedAt: data.current.toISOString(), blocked: weakBlock.blocked, reason: weakBlock.reason ?? null,
+      limit: config.weakBlockDownPercent ?? 0, down4hPercent: breadth?.h4?.downPercent ?? null, median6hPercent: breadth?.h6?.median ?? null };
+    const allowEntries = entriesAllowed && !weakBlock.blocked && slotsFree > 0 && budgetRemainingEur > 20;
     const btc = data.features.find(({ symbol }) => symbol === "BTC-EUR") ?? null;
     const minConfidence = config.minConfidence ?? 60;
     const recent = (await paper.readAiTraderRuns({ limit: 8 }).catch(() => [])) ?? [];
@@ -351,7 +364,7 @@ export function createAiTraderService({
     const verdictsBySymbol = new Map();
     for (const completedRun of completed) {
       for (const item of Array.isArray(completedRun.actions) ? completedRun.actions : []) {
-        if (item?.type === "SHADOW" && typeof item.symbol === "string" && ["HOLD", "EXIT"].includes(item.status)) {
+        if (["SHADOW", "OBSERVE"].includes(item?.type) && typeof item.symbol === "string" && ["HOLD", "EXIT"].includes(item.status)) {
           const list = verdictsBySymbol.get(item.symbol) ?? [];
           if (list.length < 2) {
             list.push({ verdict: item.status, at: new Date(completedRun.started_at) });
@@ -362,7 +375,7 @@ export function createAiTraderService({
     }
     let positionFacts = new Map();
     try {
-      positionFacts = new Map(aiPositions.map((position) => [position.symbol, computePositionFacts({
+      positionFacts = new Map(data.positions.map((position) => [position.symbol, computePositionFacts({
         position, hourly: data.hourly, features: data.features, now: data.current,
         verdicts: verdictsBySymbol.get(position.symbol) ?? []
       })]));
@@ -372,7 +385,7 @@ export function createAiTraderService({
     const brief = buildBrief({
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
-      breadth, cooldowns: data.cooldowns, positionFacts,
+      breadth, cooldowns: data.cooldowns, positionFacts, entriesBlockedReason: weakBlock.blocked ? weakBlock.reason : null,
       situation: {
         label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
         downPercent: breadth?.h24?.downPercent ?? null,
@@ -381,6 +394,9 @@ export function createAiTraderService({
     });
     const prices_ = new Map(data.features.map((f) => [f.symbol, f.price]));
     const entryPrices = new Map(aiPositions.map((p) => [p.symbol, p.entry_price]));
+    // Positions of the other strategies: judged by the model for learning only, never traded.
+    const observed = new Map(data.positions.filter((p) => p.strategy_version !== AI_TRADER_STRATEGY_VERSION)
+      .map((p) => [p.symbol, { entryPrice: Number(p.entry_price), strategyVersion: p.strategy_version }]));
     const run = {
       startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
       status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
@@ -392,9 +408,12 @@ export function createAiTraderService({
       run.reviewContext = {
         promptVersion: AI_TRADER_PROMPT_VERSION,
         marketSituation: { label: describeMarketSituation(breadth?.h24?.downPercent, config.pushPauseDownPercent ?? 0),
-          downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null },
+          downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null,
+          down4hPercent: breadth?.h4?.downPercent ?? null, median6hPercent: breadth?.h6?.median ?? null },
+        weakBlock: { blocked: weakBlock.blocked === true, limit: config.weakBlockDownPercent ?? 0 },
         push: { wanted: wantedDrive !== null, paused: gate.paused === true, active: tradeDrive !== null },
         entriesAllowed: allowEntries === true, slotsFree, budgetRemainingEur: Math.round(budgetRemainingEur),
+        observedPositions: observed.size,
         shortlist: describeShortlistForLog(data.candidates)
       };
     } catch {
@@ -415,11 +434,15 @@ export function createAiTraderService({
       }
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
-        plans: data.plans, entryPrices, entriesAllowed: allowEntries, slotsFree, now: data.current,
+        plans: data.plans, entryPrices, observed, entriesAllowed: allowEntries, slotsFree, now: data.current,
         validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null,
         cooldownSymbols: new Set(data.cooldowns.map(({ symbol }) => symbol))
       });
       run.actions = checked.actions;
+      if (weakBlock.blocked) {
+        // Logged so the block can be judged later: this review could not open a position.
+        run.actions.push({ type: "BLOCK", symbol: null, status: "INFO", detail: `Entries blocked: ${weakBlock.reason}`.slice(0, 200) });
+      }
       if (wantedDrive && gate.paused) {
         // Logged so a pause can be judged later: the push was due but the market was too weak.
         run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push paused: ${gate.reason}`.slice(0, 200) });
@@ -522,7 +545,7 @@ export function createAiTraderService({
       marketView: run.market_view ?? null,
       errorCode: run.error_code ?? null,
       // Shadow verdicts have their own place on the trade pages; the activity panel keeps its actions.
-      actions: (Array.isArray(run.actions) ? run.actions : []).filter((action) => action?.type !== "SHADOW").slice(0, 14).map((action) => ({
+      actions: (Array.isArray(run.actions) ? run.actions : []).filter((action) => !["SHADOW", "OBSERVE"].includes(action?.type)).slice(0, 14).map((action) => ({
         type: String(action.type ?? "?").slice(0, 10),
         symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
         status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING"
@@ -583,6 +606,7 @@ export function createAiTraderService({
       positionPlans,
       capitalShare: state.share ? { situation: state.share.situation, share: state.share.share,
         roomEur: state.share.roomEur ?? null, evaluatedAt: state.share.evaluatedAt } : null,
+      weakBlock: state.weakBlock ? { ...state.weakBlock, reason: typeof state.weakBlock.reason === "string" ? state.weakBlock.reason.slice(0, 200) : null } : null,
       // Display only. Null until the first review after a restart.
       pushGate: state.gate ? {
         enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,

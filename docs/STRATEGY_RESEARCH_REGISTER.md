@@ -35,7 +35,7 @@ in [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md).
 |---|---|---|---|---|---|
 | Crash Rebound 1h | `3.3.0-crash-rebound` | BTC at least 20% below its 72-hour high, then a green hourly close at least 3% above the crash low; buys the five strongest rebounders among 12 large coins | 12% trailing stop on hourly closes, 72-hour time stop, 10% hard stop | 5 years: 35 trades, +€253.52, PF 2.43; 144 neighbouring variants all positive. Last 10 days: +€66.69 | [Crash Rebound](reports/CRASH_REBOUND_STRATEGY_RESEARCH_2026-12-14.md) |
 | Deep Dip 15m | `3.4.0-deep-dip` | A liquid coin closes at least 18% below its price of 12 hours earlier; stands aside when more than four coins trigger at once | 6% target on a closed 15m candle, 48-hour time stop, 15% hard stop | 2026: 13 trades, +€123.53. 2025 (not used to choose rules): 27 trades, +€146.24 | [Deep Dip](reports/DEEP_DIP_STRATEGY_RESEARCH_2026-12-15.md) |
-| Trend Pullback 1h | `3.5.1-trend-pullback` | A coin that rose at least 8% in 7 days and trades above its daily EMA20 dips to hourly RSI ≤38; only while BTC is above its 144-hour average | 4% trailing stop on hourly closes, 144-hour time stop, 6% hard stop | 2026: 63 trades, +€176, PF 1.73. 2025: 66 trades, +€133, PF 1.48 | [Trend Pullback](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md), [3.5.1](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md) |
+| Trend Pullback 1h | `3.5.1-trend-pullback` | A coin that rose at least 8% in 7 days and trades above its daily EMA20 dips to hourly RSI ≤38; only while BTC is above its 144-hour average | 4% trailing stop on hourly closes (3% after +6%, 2.5% after +10%), profit floor (entry +0.7% after +3%, +2% after +5%; built but switched off on 2026-12-21), 144-hour time stop, 6% hard stop | 2026: 63 trades, +€176, PF 1.73. 2025: 66 trades, +€133, PF 1.48 | [Trend Pullback](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md), [3.5.1](reports/MARKET_UPTREND_STRATEGY_RESEARCH_2026-12-14.md) |
 | Squeeze Breakout 1d | `3.6.0-squeeze-breakout` | BTC's last 7 daily candles within 6% and a daily close above the 5-day high; in the first hour it buys the 5 most-traded coins | 6% hard stop, 240-hour time stop | Added 2026-12-16 on a small, separate budget. Real-engine replay of all four: Y1 €675 (+€221 vs the three alone), Y2 €486 (+€57); research harness neighbours all positive both years. **Fails the top-trade rule in 2026** (without the best event −€62), so it stays small. | [Squeeze Breakout](reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md) |
 
 The Deep Dip report file name carries the date 2026-12-15, but the strategy was added on
@@ -99,6 +99,13 @@ well below 0.7% per round trip.
 | Trend Pullback with a 5% trailing stop on 3.5.1 | +€63 over two years (3.5.1: +€310) | Market uptrend |
 | Trend Pullback with 6 positions, or a 7% rise rule | lower total than 3.5.1 (+€282, +€248) | Market uptrend |
 | 1h pullback in an uptrend (EMA50 > EMA200, 2–5% target) | test PF 1.03, flat | [Range research](reports/RANGE_STRATEGY_RESEARCH_AND_DASHBOARD_FIXES_2026-12-13.md) |
+| Trend Pullback with a 4% or 3% hard stop (now 6%) | two-year total +€195 and +€114 (6%: +€390) | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: close everything when the market median falls (6 h −2%, 12 h −3%, 24 h −4%) | −€82, +€34, −€112 (only losers: +€8, +€151, +€46) | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: no new buys while the market falls (6 h −2%, 12 h −2%, 24 h −3%) | +€263, +€150, +€236 (basis +€390) | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: exit when BTC drops below its average (positions under entry, or under +1%) | +€390, +€324 | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: exit after 12 h or 24 h without +1% | +€204, +€388 (neutral) | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: sell half at +4% or +6% | +€255, +€267 | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
+| Trend Pullback: pause buying when the portfolio is €40–120 below its peak | invalid test (the pause never ended), not usable | [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md) |
 
 Re-test only if: a new filter is added that is not just another RSI, trail or rise threshold.
 

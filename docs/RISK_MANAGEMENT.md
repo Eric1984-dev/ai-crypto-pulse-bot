@@ -71,7 +71,10 @@ Two documented exceptions apply to this strategy only:
   candles) and missing, stale or invalid data stay excluded.
 
 Entries need BTC-EUR above its 144-hour average. Strategy exits are a 4% trailing
-stop on closed hourly closes (from the entry price) and a 144-hour time stop. A BUY is
+stop on closed hourly closes (from the entry price) that tightens to 3% once the best close is +6% above the entry
+and to 2.5% from +10%, an optional profit floor on the live bid (after a +3% peak the position is sold at entry +0.7%, after
++5% at entry +2%; checked every engine cycle, about every 5 minutes; SWITCHED OFF by the operator on 2026-12-21, the
+from-gains are 999) and a 144-hour time stop (tiers since 2026-12-21, [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md); set the `...FromGainPct` rules to 999 to switch a step off). A BUY is
 only executed before the next hourly candle closes; an older BUY is skipped as
 `STALE_DECISION`. See the
 [report](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md).
@@ -287,6 +290,7 @@ Paper and live use the same rule. The bot may use the whole starting capital of 
 These rules only make the AI Trader more careful or save it from wasted proposals; the Risk Manager limits above are unchanged and still have the last word.
 
 - **Weak-market gate for the experiment push.** While at least 55% of the liquid watched markets are down over 24 hours (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT`, 0 = off) the brief no longer asks the model for a moderate-conviction pick after three reviews without a buy. It resumes after 3 hours below the limit; unknown breadth pauses it. The model may still propose a buy by itself. Paper and live behave the same. Each pause is logged as a `PUSH` item.
+- **Weak-market entry block (2026-12-21).** While at least 70% of the liquid watched markets are down over 4 hours and the 6-hour median move is negative (`AI_TRADER_WEAK_BLOCK_DOWN_PERCENT`, 0 = off) the AI Trader opens no new position; it opens again as soon as that is no longer true (`AI_TRADER_WEAK_BLOCK_RESUME_HOURS`, default 0). Unknown breadth blocks. Open positions, EXIT and ADJUST are not affected, and the Risk Manager is unchanged. Paper and live behave the same. Each blocked review is logged as a `BLOCK` item.
 - **Cooldown markets** (any trade within 1 hour, a losing sell within 24 hours) are listed in the brief and rejected as `MARKET_IN_COOLDOWN`.
 - **Reward/risk** (target minus 0.7% costs, divided by the stop) must be at least 1.4 (the prompt still asks for 1.5).
 

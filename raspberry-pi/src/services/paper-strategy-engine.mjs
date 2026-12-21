@@ -121,6 +121,21 @@ export const TREND_PULLBACK_RULES = Object.freeze({
   minTurnover24hEur: 200_000,
   maxSpreadPercent: 0.25,
   trailingStopPct: 4,
+  // Profit protection (2026-12-21, docs/reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md). Once the best hourly close
+  // since entry is this far above the entry, the trailing stop tightens: 3% from +6%, 2.5% from +10%.
+  tightTrailFromGainPct: 6,
+  tightTrailPct: 3,
+  tighterTrailFromGainPct: 10,
+  tighterTrailPct: 2.5,
+  // Profit floor, checked on the live price every engine cycle: once the position's high-water mark
+  // is +3% above the entry the position is sold if the price returns to entry +0.7%; from +5% the
+  // floor is entry +2%. SWITCHED OFF (operator decision 2026-12-21): the from-gains are 999. In the replay
+  // the floor cost about EUR 100 of profit over two years and changed only one of the 17 Trend Pullback
+  // trades since 2026-12-14 in a useful way. To switch it on, set the from-gains to 3 and 5.
+  floorBreakEvenFromGainPct: 999,
+  floorBreakEvenPct: 0.7,
+  floorProfitFromGainPct: 999,
+  floorProfitPct: 2,
   hardStopPct: 6,
   maxHoldHours: 144,
   maxOpenPositions: 8
@@ -771,8 +786,9 @@ function assessDeepDipExit(context, heldPosition, indicators) {
 // Trend Pullback: buy a liquid coin that rose at least 8% over seven days and still trades
 // above its daily EMA20 when its hourly RSI14 falls to 38 or lower, but only while BTC-EUR
 // trades above its 144-hour average (momentum only pays when the market cooperates).
-// Exits: a 4% trailing stop on closed hourly closes and a 144-hour time stop (strategy
-// SELLs) and a 6% hard stop (exit policy).
+// Exits (strategy SELLs): a 4% trailing stop on closed hourly closes that tightens to 3% above a
+// +6% peak and 2.5% above +10%, a profit floor on the live price (entry +0.7% after a +3% peak,
+// entry +2% after +5%), a 144-hour time stop; plus a 6% hard stop (exit policy).
 export function measureTrendPullback(context, now) {
   const rules = TREND_PULLBACK_RULES;
   const hourly = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);
@@ -917,6 +933,26 @@ function analyzeTrendPullbackStrategy(context, heldPosition, state) {
     "TREND_PULLBACK_TRIGGERED", indicators);
 }
 
+// Trailing percentage for a position whose best hourly close is `gain` (a fraction) above the entry.
+function trendPullbackTrailPct(gain) {
+  const rules = TREND_PULLBACK_RULES;
+  if (gain * 100 >= rules.tighterTrailFromGainPct) {
+    return rules.tighterTrailPct;
+  }
+  return gain * 100 >= rules.tightTrailFromGainPct ? rules.tightTrailPct : rules.trailingStopPct;
+}
+
+// The price below which a position that once reached `peakPrice` must not end, or null while no step applies.
+export function trendPullbackFloorPrice(entryPrice, peakPrice) {
+  const rules = TREND_PULLBACK_RULES;
+  const peakGainPct = (peakPrice / entryPrice - 1) * 100;
+  if (peakGainPct >= rules.floorProfitFromGainPct) {
+    return entryPrice * (1 + rules.floorProfitPct / 100);
+  }
+  return peakGainPct >= rules.floorBreakEvenFromGainPct
+    ? entryPrice * (1 + rules.floorBreakEvenPct / 100) : null;
+}
+
 function assessTrendPullbackExit(context, heldPosition, indicators) {
   const rules = TREND_PULLBACK_RULES;
   const openedAt = heldPosition.created_at instanceof Date
@@ -941,23 +977,39 @@ function assessTrendPullbackExit(context, heldPosition, indicators) {
   let trailBroken = false;
   for (const { close } of closedSinceEntry) {
     highWater = Math.max(highWater, close);
-    if (close <= highWater * (1 - rules.trailingStopPct / 100)) {
+    if (close <= highWater * (1 - trendPullbackTrailPct(highWater / entryPrice - 1) / 100)) {
       trailBroken = true;
       break;
     }
   }
   const heldHours = (context.now.getTime() - openedAt) / ONE_HOUR_MS;
+  const activeTrailPct = trendPullbackTrailPct(highWater / entryPrice - 1);
+  // Profit floor: the position's high-water mark (kept from 1-minute candles by the exit monitor) and the
+  // live bid decide, so a fast fall inside one hour is caught without waiting for the hourly close.
+  const storedHighWater = finiteNumber(heldPosition.high_water_price);
+  const livePrice = context.marketData.available
+    ? (finiteNumber(context.marketData.bid) ?? context.marketData.price) : null;
+  const peakPrice = Math.max(entryPrice, highWater, storedHighWater ?? 0, livePrice ?? 0);
+  const floor = trendPullbackFloorPrice(entryPrice, peakPrice);
   const exitIndicators = {
     ...indicators,
     entryPrice: round(entryPrice),
     highWaterClose: round(highWater),
-    trailingStopPrice: round(highWater * (1 - rules.trailingStopPct / 100)),
+    trailingStopPrice: round(highWater * (1 - activeTrailPct / 100)),
+    trailingStopPct: activeTrailPct,
+    peakPrice: round(peakPrice),
+    peakGainPct: round((peakPrice / entryPrice - 1) * 100),
+    profitFloorPrice: floor === null ? null : round(floor),
     latestClose: round(tail.at(-1).close),
     heldHours: round(heldHours)
   };
   if (trailBroken) {
     return createDecision(TREND_PULLBACK_STRATEGY, context, "SELL",
       "TREND_PULLBACK_TRAILING_STOP", exitIndicators);
+  }
+  if (floor !== null && livePrice !== null && livePrice <= floor) {
+    return createDecision(TREND_PULLBACK_STRATEGY, context, "SELL",
+      "TREND_PULLBACK_PROFIT_FLOOR", exitIndicators);
   }
   if (heldHours >= rules.maxHoldHours) {
     return createDecision(TREND_PULLBACK_STRATEGY, context, "SELL",

@@ -309,7 +309,9 @@ test("the AI Trader is off unless explicitly enabled and fully configured", () =
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).enabled, true);
 });
 
-const CONFIG = readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_MAX_TOKENS_PER_DAY: "400000" });
+// The weak-market entry block is off here so the older tests (which have too few markets for a breadth reading) are unaffected;
+// its own tests switch it on.
+const CONFIG = { ...readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_MAX_TOKENS_PER_DAY: "400000" }), weakBlockDownPercent: 0 };
 test("the CLI provider defaults to a higher daily token cap than the API provider", () => {
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).maxTokensPerDay, 1_500_000);
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "k" }).maxTokensPerDay, 400_000);
@@ -879,6 +881,95 @@ test("the status carries the push gate and the market situation for the dashboar
   assert.equal(calm.service.capitalShare(), 0.75);
 });
 
+// ---- weak-market entry block -------------------------------------------------------------------
+
+import { createWeakMarketGateState, evaluateWeakMarketGate } from "../src/services/ai-trader-weak-market-gate.mjs";
+
+test("the weak-market block needs both signals, can wait for clear hours before opening, and blocks on unknown data", () => {
+  const state = createWeakMarketGateState();
+  const breadth = (down4, median6) => ({ markets: 130, h4: { count: 130, downPercent: down4, median: -1 }, h24: { count: 130, downPercent: 20, median: 1 }, h6: median6 === null ? null : { count: 130, downPercent: 60, median: median6 } });
+  const at = (hours) => NOW.getTime() + hours * 3_600_000;
+  const ask = (down4, median6, hours, extra = {}) => evaluateWeakMarketGate(state, { breadth: breadth(down4, median6), downPercent: 70, resumeHours: 3, nowMs: at(hours), ...extra });
+  assert.equal(ask(69, -1, 0).blocked, false, "just under the limit");
+  assert.equal(ask(80, 0.4, 1).blocked, false, "4 h breadth weak but the 6 h median is positive: not weak");
+  assert.equal(ask(60, -1.5, 2).blocked, false, "6 h median negative but breadth under the limit");
+  const blocked = ask(70, -0.01, 3);
+  assert.deepEqual([blocked.blocked, /70% of 130 liquid markets are down over 4h.*6h median is -0\.01%/.test(blocked.reason)], [true, true]);
+  assert.equal(ask(40, 0.5, 4).blocked, true, "clear for the first time: still blocked");
+  assert.equal(ask(40, 0.5, 6.9).blocked, true, "clear for 2.9 hours");
+  assert.equal(ask(40, 0.5, 7.1).blocked, false, "clear for more than 3 hours");
+  ask(85, -2, 8);
+  ask(40, 0.5, 9);
+  assert.equal(ask(80, -1, 11).blocked, true, "a new weak reading restarts the wait");
+  assert.equal(ask(80, -1, 12, { downPercent: 0 }).blocked, false, "0 switches the block off");
+  const instant = createWeakMarketGateState();
+  assert.equal(evaluateWeakMarketGate(instant, { breadth: breadth(90, -2), downPercent: 70, nowMs: at(0) }).blocked, true);
+  assert.equal(evaluateWeakMarketGate(instant, { breadth: breadth(40, 0.5), downPercent: 70, nowMs: at(1) }).blocked, false, "default: open again as soon as the market is no longer weak");
+  const unknown = evaluateWeakMarketGate(createWeakMarketGateState(), { breadth: null, downPercent: 70, nowMs: at(0) });
+  assert.deepEqual([unknown.blocked, unknown.reason], [true, "market breadth unknown"]);
+  const noSix = evaluateWeakMarketGate(createWeakMarketGateState(), { breadth: breadth(10, null), downPercent: 70, nowMs: at(0) });
+  assert.equal(noSix.blocked, true, "no 6 h reading counts as unknown data");
+});
+
+test("marketBreadth carries the 6 hour reading", () => {
+  const liquid = (symbol, r6h) => featureSet(symbol, 10, { r4h: -1, r24h: -1, r6h, turnoverEur: 2_000_000 });
+  const list = Array.from({ length: 24 }, (_, i) => liquid(`B${i}-EUR`, i < 18 ? -2 : 1));
+  const result = marketBreadth(list);
+  assert.deepEqual([result.h6.count, result.h6.median < 0, result.h6.downPercent], [24, true, 75]);
+  assert.equal(marketBreadth(list.slice(0, 10)), null, "too few markets");
+});
+
+test("a weak market blocks every new AI position but the review still runs and still handles exits", async () => {
+  const config = { ...CONFIG, pushPauseDownPercent: 55, weakBlockDownPercent: 70 };
+  let brief = "";
+  const weak = serviceFixture({ breadthDownOf: 22, onBrief: (text) => { brief = text; }, config });
+  const result = await weak.service.tick({ force: true });
+  assert.equal(result.status, "COMPLETED", "the review still runs");
+  assert.match(brief, /New entries are BLOCKED right now because the market is weak/);
+  assert.equal(weak.stored[0].signals.length, 0, "no signal reaches the Risk Manager");
+  const buy = weak.stored[0].run.actions.find((a) => a.type === "BUY");
+  assert.equal(buy.status, "REJECTED");
+  assert.equal(buy.detail, "ENTRIES_NOT_ALLOWED");
+  assert.match(weak.stored[0].run.actions.find((a) => a.type === "BLOCK").detail, /Entries blocked: \d+% of \d+ liquid markets are down over 4h/);
+  assert.equal(weak.stored[0].run.reviewContext.weakBlock.blocked, true);
+  assert.equal(weak.stored[0].run.reviewContext.marketSituation.down4hPercent >= 70, true);
+  const status = await weak.service.readStatus();
+  assert.deepEqual([status.weakBlock.blocked, status.weakBlock.limit], [true, 70]);
+  assert.equal(status.weakBlock.median6hPercent < 0, true);
+  // A healthy market is not blocked and a strong market still buys: the block does not touch normal trading.
+  const strong = serviceFixture({ breadthDownOf: 4, config });
+  await strong.service.tick({ force: true });
+  assert.equal(strong.stored[0].signals.length, 1, "strong market: the AI Trader still buys");
+  assert.ok(!strong.stored[0].run.actions.some((a) => a.type === "BLOCK"));
+  assert.equal((await strong.service.readStatus()).weakBlock.blocked, false);
+  // Block off (0): the weak market no longer stops buying.
+  const off = serviceFixture({ breadthDownOf: 22, config: { ...config, weakBlockDownPercent: 0 } });
+  await off.service.tick({ force: true });
+  assert.equal(off.stored[0].signals.length, 1);
+  assert.equal((await off.service.readStatus()).weakBlock.blocked, false);
+});
+
+test("an open AI position can still be exited while entries are blocked", async () => {
+  const config = { ...CONFIG, pushPauseDownPercent: 55, weakBlockDownPercent: 70 };
+  const position = { symbol: "AAA-EUR", strategy_version: "4.0.0-ai-trader", amount: 1, entry_price: 100, current_price: 100, created_at: new Date(NOW.getTime() - 3_600_000).toISOString() };
+  const exit = JSON.stringify({ market_view: "turning", actions: [{ type: "EXIT", symbol: "AAA-EUR", confidence: 80, thesis: "market turning" }], next_review_minutes: 30 });
+  const fixture = serviceFixture({ breadthDownOf: 22, positions: [position], text: exit, config });
+  const result = await fixture.service.tick({ force: true });
+  assert.equal(result.status, "COMPLETED");
+  const exitAction = fixture.stored[0].run.actions.find((a) => a.type === "EXIT");
+  assert.ok(exitAction && exitAction.status !== "REJECTED", "the EXIT is not blocked by the entry block");
+});
+
+test("the weak-market block setting defaults to 70 and is read from the environment", () => {
+  const read = (extra) => readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", ...extra });
+  assert.equal(read({}).weakBlockDownPercent, 70);
+  assert.equal(read({ AI_TRADER_WEAK_BLOCK_DOWN_PERCENT: "0" }).weakBlockDownPercent, 0);
+  assert.equal(read({ AI_TRADER_WEAK_BLOCK_DOWN_PERCENT: "150" }).enabled, false);
+  assert.equal(read({}).weakBlockResumeHours, 0);
+  assert.equal(read({ AI_TRADER_WEAK_BLOCK_RESUME_HOURS: "3" }).weakBlockResumeHours, 3);
+  assert.equal(read({ AI_TRADER_WEAK_BLOCK_RESUME_HOURS: "30" }).enabled, false);
+});
+
 test("candidates carry a LATE or NOT_LATE tag from their 24 hour rise", () => {
   const late = featureSet("LATE-EUR", 10, { r24h: 6.2, turnoverEur: 2_000_000 });
   const calm = featureSet("CALM-EUR", 10, { r24h: 1.1, turnoverEur: 2_000_000 });
@@ -1003,4 +1094,64 @@ test("a review sends the peak, the market move and the earlier verdicts of an op
   const broken = { ...position, created_at: "not a date" };
   const result = await serviceFixture({ positions: [broken], runs, onBrief: () => {} }).service.tick({ force: true });
   assert.equal(result.status, "COMPLETED");
+});
+
+// Observation of the other strategies' positions (2026-12-21): recorded for learning, never traded.
+const otherPosition = (overrides = {}) => ({ symbol: "AAA-EUR", strategy_version: "3.5.1-trend-pullback",
+  entry_price: 100, current_price: 97, amount: 1.5, created_at: new Date(NOW.getTime() - 5 * HOUR).toISOString(), ...overrides });
+
+test("verdicts on positions of other strategies are recorded as OBSERVE items and never become signals", () => {
+  const observed = new Map([["AAA-EUR", { entryPrice: 100, strategyVersion: "3.5.1-trend-pullback" }]]);
+  const result = validateModelOutput(reply([], { positions: [
+    { symbol: "AAA-EUR", verdict: "exit", reason: "The whole market is turning down." },
+    { symbol: "AAA-EUR", verdict: "HOLD", reason: "duplicate is ignored" },
+    { symbol: "BBB-EUR", verdict: "EXIT", reason: "not held by anyone is ignored" },
+    { symbol: "HELD-EUR", verdict: "HOLD", reason: "own position still a SHADOW item" }
+  ] }), ctx({ observed, prices: new Map([["AAA-EUR", 97], ["BBB-EUR", 50], ["HELD-EUR", 10]]) }));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.signals, [], "an observation must never create a sell signal");
+  const items = result.actions.filter(({ type }) => type === "OBSERVE");
+  assert.deepEqual(items, [{
+    type: "OBSERVE", symbol: "AAA-EUR", status: "EXIT", detail: "The whole market is turning down.",
+    price: 97, pnlPct: -3, strategyVersion: "3.5.1-trend-pullback"
+  }]);
+  assert.equal(result.actions.filter(({ type }) => type === "SHADOW").length, 1, "the AI Trader's own position keeps its SHADOW item");
+  // Without observed positions nothing changes: an unknown symbol is still ignored.
+  assert.equal(validateModelOutput(reply([], { positions: [{ symbol: "AAA-EUR", verdict: "EXIT" }] }), ctx())
+    .actions.filter(({ type }) => type === "OBSERVE").length, 0);
+});
+
+test("the brief lists the other strategies' positions with their own rules, and the prompt asks for a verdict on them", () => {
+  const text = buildBrief({
+    now: NOW, btc: null, candidates: [], positions: [otherPosition()], plans: new Map(),
+    entriesAllowed: true, slotsFree: 5, budgetRemainingEur: 500
+  });
+  assert.match(text, /Positions of other strategies \(observation only: you cannot trade them/);
+  assert.match(text, /AAA-EUR \[Trend Pullback: 4% trailing stop .*profit floor.*\] entry=100 now=97 pnl=-3\.00% heldHours=5\.0/);
+  assert.doesNotMatch(buildBrief({ now: NOW, btc: null, candidates: [], positions: [], plans: new Map(),
+    entriesAllowed: true, slotsFree: 5, budgetRemainingEur: 500 }), /Positions of other strategies/);
+  const prompt = buildSystemPrompt();
+  assert.match(prompt, /EVERY position listed under 'Positions of other strategies'/);
+  assert.match(prompt, /you can never trade them/);
+  assert.match(AI_TRADER_PROMPT_VERSION, /observe/);
+});
+
+test("a review stores OBSERVE verdicts for the other strategies' positions, with the strategy, and keeps them out of the activity list", async () => {
+  const position = otherPosition();
+  const text = JSON.stringify({ market_view: "falling", actions: [], positions: [
+    { symbol: "AAA-EUR", verdict: "EXIT", reason: "Market is rolling over." }] });
+  let brief = "";
+  const fixture = serviceFixture({ positions: [position], text, onBrief: (value) => { brief = value; } });
+  const result = await fixture.service.tick({ force: true });
+  assert.equal(result.status, "COMPLETED");
+  assert.match(brief, /Positions of other strategies/);
+  const { run, signals } = fixture.stored[0];
+  assert.deepEqual(signals, [], "observing never produces a signal");
+  const observed = run.actions.filter(({ type }) => type === "OBSERVE");
+  assert.equal(observed.length, 1);
+  assert.deepEqual([observed[0].symbol, observed[0].status, observed[0].strategyVersion], ["AAA-EUR", "EXIT", "3.5.1-trend-pullback"]);
+  assert.equal(run.reviewContext.observedPositions, 1);
+  // The activity panel keeps its actions; observations have their own place.
+  const status = await serviceFixture({ positions: [position], runs: [{ ...run, started_at: NOW, actions: run.actions }] }).service.readStatus();
+  assert.equal(status.recentRuns[0].actions.some(({ type }) => type === "OBSERVE"), false);
 });

@@ -4,6 +4,19 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Trend Pullback: winst beschermen met een getrapte trail en een winstvloer (2026-12-21)
+
+Paper trading; versie blijft `3.5.1-trend-pullback`, geen migratie. Zie het [rapport](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md).
+
+- **Aanleiding:** LISTA stond op +12% (uurclose) en werd rond +1,2% verkocht; de portefeuille ging in twee dagen van +€150 naar +€49.
+- **Getrapte trail:** de 4% meelopende stop op uurcloses wordt 3% zodra de beste uurclose 6% boven de instap ligt, en 2,5% vanaf 10%.
+- **Winstvloer UIT (besluit van de operator, 2026-12-21):** de vloer is gebouwd maar staat standaard uit (`floorBreakEvenFromGainPct` en `floorProfitFromGainPct` zijn 999). Reden: in de replay kostte hij ongeveer €100 winst over twee jaar voor weinig bescherming; alleen de getrapte trail blijft actief (+€343 tegen +€393). De regel hieronder beschrijft hoe hij werkt als hij aan staat.
+- **Winstvloer (staat uit):** na een piek van +3% verkoopt de engine bij instap +0,7% en na +5% bij instap +2%. De check gebruikt de live bid en de opgeslagen hoogste prijs en loopt elke engine-cyclus (ongeveer 5 minuten). Reden `TREND_PULLBACK_PROFIT_FLOOR`.
+- **Replay met de echte engine (twee jaar):** +€390 vóór, +€241 na (alleen trail +€343, alleen vloer +€279). Winstpercentage 42/47% naar 49/60%. De maximale terugval blijft ongeveer €100 per jaar (€91 / €74 na). De bescherming kost dus ongeveer 38% van de replay-winst en lost de portefeuilleterugval niet op.
+- **Terugdraaien:** zet de `...FromGainPct`-waarden van de trail en de vloer op 999, of draai de commit terug. De databank is niet gewijzigd.
+
+---
+
 ### Daytrade-onderzoek: geen nieuwe strategie (2026-12-14)
 
 Paper trading; geen strategiewijziging. Zie het
