@@ -700,6 +700,16 @@ const MONITORING_SQL = `
       WHERE schemaname = 'public' AND relname = 'AI_Crypto_Bot_Positions'
     ), 0)::text AS position_count_estimate
 `;
+// Trade history strategy filter: the version suffix is stable across version bumps. null = no filter.
+const HISTORY_STRATEGY_PATTERNS = Object.freeze({
+  all: null,
+  "crash-rebound": Object.freeze(["%-crash-rebound"]),
+  "deep-dip": Object.freeze(["%-deep-dip"]),
+  "trend-pullback": Object.freeze(["%-trend-pullback"]),
+  "squeeze-breakout": Object.freeze(["%-squeeze-breakout"]),
+  "ai-trader": Object.freeze(["%-ai-trader"]),
+  other: Object.freeze(["%-crash-rebound", "%-deep-dip", "%-trend-pullback", "%-squeeze-breakout", "%-ai-trader"])
+});
 const HISTORY_SORTS = Object.freeze({
   newest: "trade.created_at DESC, trade.id DESC",
   oldest: "trade.created_at ASC, trade.id ASC",
@@ -952,6 +962,7 @@ export class DashboardRepository {
     page = 1,
     side = "all",
     period = "all",
+    strategy = "all",
     search = "",
     sort = "newest",
     now = new Date(),
@@ -961,6 +972,7 @@ export class DashboardRepository {
       || pageSize < 1 || pageSize > 100 || !Object.hasOwn(HISTORY_SORTS, sort)
       || !["all", "BUY", "SELL"].includes(side)
       || !["all", "24h", "7d", "30d"].includes(period)
+      || !Object.hasOwn(HISTORY_STRATEGY_PATTERNS, strategy)
       || typeof search !== "string" || search.length > 80
       || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
       throw new TypeError("Trade history filters are invalid.");
@@ -988,11 +1000,14 @@ export class DashboardRepository {
     const cutoff = periodMs === null ? null : new Date(now.getTime() - periodMs).toISOString();
     const sideFilter = side === "all" ? null : side;
     const searchFilter = search.trim() ? `%${escapeLike(search.trim())}%` : null;
-    const filters = [portfolioId, sideFilter, cutoff, searchFilter];
+    // The strategy that opened the position (the closing trade carries the same owner); "other" = every older strategy.
+    const strategyPatterns = HISTORY_STRATEGY_PATTERNS[strategy];
+    const filters = [portfolioId, sideFilter, cutoff, searchFilter, strategyPatterns, strategy === "other"];
     const where = `trade.portfolio_id = $1::uuid
       AND ($2::text IS NULL OR trade.side = $2::text)
       AND ($3::timestamptz IS NULL OR trade.created_at >= $3::timestamptz)
-      AND ($4::text IS NULL OR trade.symbol ILIKE $4::text ESCAPE '\\')`;
+      AND ($4::text IS NULL OR trade.symbol ILIKE $4::text ESCAPE '\\')
+      AND ($5::text[] IS NULL OR (COALESCE(position.strategy_version, trade.strategy_version, '') LIKE ANY($5::text[])) <> $6::boolean)`;
 
     const [countResult, statsResult] = await Promise.all([
       queryReadOnly(
@@ -1000,6 +1015,9 @@ export class DashboardRepository {
         `WITH filtered_trades AS (
            SELECT trade.id, trade.position_id, trade.side
            FROM public."AI_Crypto_Bot_Trades" AS trade
+           LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
+             ON position.id = trade.position_id
+            AND position.portfolio_id = trade.portfolio_id
            WHERE ${where}
          ),
          sell_outcomes AS (
@@ -1055,7 +1073,7 @@ export class DashboardRepository {
         AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}
-       LIMIT $5 OFFSET $6`,
+       LIMIT $7 OFFSET $8`,
       [...filters, pageSize, offset],
       { logger: this.logger }
     );

@@ -24,6 +24,7 @@
     search = "",
     side = "all",
     period = "all",
+    strategy = "all",
     sort = "newest"
   } = {}) {
     const params = new URLSearchParams({
@@ -31,6 +32,7 @@
       page: String(page),
       side,
       period,
+      strategy,
       sort
     });
     if (search.trim()) {
@@ -340,6 +342,7 @@
     const searchInput = documentRef.querySelector("[data-history-search]");
     const sideFilter = documentRef.querySelector("[data-history-side]");
     const periodFilter = documentRef.querySelector("[data-history-period]");
+    const strategyFilter = documentRef.querySelector("[data-history-strategy]");
     const sortFilter = documentRef.querySelector("[data-history-sort]");
     const loading = documentRef.querySelector("[data-history-loading]");
     const errorMessage = documentRef.querySelector("[data-history-error]");
@@ -359,6 +362,7 @@
         search: searchInput ? searchInput.value : "",
         side: sideFilter ? sideFilter.value : "all",
         period: periodFilter ? periodFilter.value : "all",
+        strategy: strategyFilter ? strategyFilter.value : "all",
         sort: sortFilter ? sortFilter.value : "newest"
       };
     }
@@ -497,6 +501,7 @@
       retryButton?.removeEventListener("click", refresh);
       sideFilter?.removeEventListener("change", applyFilters);
       periodFilter?.removeEventListener("change", applyFilters);
+      strategyFilter?.removeEventListener("change", applyFilters);
       sortFilter?.removeEventListener("change", applyFilters);
       windowRef.removeEventListener?.("pagehide", cleanup);
     }
@@ -507,6 +512,7 @@
     retryButton?.addEventListener("click", refresh);
     sideFilter?.addEventListener("change", applyFilters);
     periodFilter?.addEventListener("change", applyFilters);
+    strategyFilter?.addEventListener("change", applyFilters);
     sortFilter?.addEventListener("change", applyFilters);
     documentRef.addEventListener?.("visibilitychange", onVisibilityChange);
     windowRef.addEventListener?.("pagehide", cleanup, { once: true });

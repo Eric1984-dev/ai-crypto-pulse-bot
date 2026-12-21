@@ -88,6 +88,7 @@ const TRADE_HISTORY_QUERY_SCHEMA = Object.freeze({
     parse: (value) => value.toLowerCase() === "all" ? "all" : value.toUpperCase()
   }),
   period: Object.freeze({ validate: (value) => ["all", "24h", "7d", "30d"].includes(value) }),
+  strategy: Object.freeze({ validate: (value) => ["all", "crash-rebound", "deep-dip", "trend-pullback", "squeeze-breakout", "ai-trader", "other"].includes(value) }),
   search: Object.freeze({ validate: (value) => value.length <= 80 }),
   sort: Object.freeze({
     validate: (value) => [
@@ -210,6 +211,7 @@ export function registerDataRoutes(router, repositories, {
           page: query.page || 1,
           side: query.side || "all",
           period: query.period || "all",
+          strategy: query.strategy || "all",
           search: query.search || "",
           sort: query.sort || "newest",
           now: new Date(readClock(now))

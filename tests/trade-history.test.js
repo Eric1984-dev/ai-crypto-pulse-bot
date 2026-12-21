@@ -30,6 +30,7 @@ test("trade history query construction preserves search, filter, sort, and page 
     search: "btc",
     side: "sell",
     period: "30d",
+    strategy: "trend-pullback",
     sort: "pnl-low"
   }), "https://cryptopulse.local");
 
@@ -39,9 +40,12 @@ test("trade history query construction preserves search, filter, sort, and page 
     page: "3",
     side: "sell",
     period: "30d",
+    strategy: "trend-pullback",
     sort: "pnl-low",
     search: "btc"
   });
+  const plain = new URL(history.buildTradeHistoryUrl({}), "https://cryptopulse.local");
+  assert.equal(plain.searchParams.get("strategy"), "all", "no strategy chosen means all strategies");
 });
 
 test("trade rows are labelled Paper Trade in paper mode and LIVE Trade in live mode", () => {

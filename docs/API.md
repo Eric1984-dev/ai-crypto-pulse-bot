@@ -60,3 +60,7 @@ Since 2026-12-17 the data-export feature is gone: the Exports page (`/exports.ht
 The former Vercel Supabase Auth/PostgREST endpoints, external-scheduler endpoints, Admin Actions, and duplicate market/status endpoints have been removed from `api/`. There is no Supabase fallback in the active dashboard proxy. PostgreSQL migrations remain in the repository as historical schema provenance and local test fixtures; they are not API routes or deployment instructions.
 
 The optional Pi-side archive CLI is a separate manual utility, not an API or trading dependency. Its Supabase source connection uses isolated archive-specific configuration documented under `archive-server/`.
+
+### Trade history strategy filter (2026-12-21)
+
+`GET /api/v1/dashboard-data?view=trade-history` accepts `strategy` next to `page`, `side`, `period`, `search` and `sort`: `all` (default), `ai-trader`, `trend-pullback`, `deep-dip`, `crash-rebound`, `squeeze-breakout` or `other` (older strategies). The filter applies to the strategy that opened the position. Any other value answers 400. The all-time statistics in the response ignore every filter.

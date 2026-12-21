@@ -806,7 +806,7 @@ test("trade history endpoint normalizes browser side filters and returns paginat
 
   await withServer({ dataRepositories: repositories }, async (baseUrl) => {
     const response = await fetch(
-      `${baseUrl}/api/v1/dashboard-data?view=trade-history&page=2&side=sell&period=7d&search=BTC&sort=pnl-low`
+      `${baseUrl}/api/v1/dashboard-data?view=trade-history&page=2&side=sell&period=7d&strategy=trend-pullback&search=BTC&sort=pnl-low`
     );
     assert.equal(response.status, 200);
     const body = await response.json();
@@ -826,9 +826,15 @@ test("trade history endpoint normalizes browser side filters and returns paginat
     assert.equal(requested.page, 2);
     assert.equal(requested.side, "SELL");
     assert.equal(requested.period, "7d");
+    assert.equal(requested.strategy, "trend-pullback");
     assert.equal(requested.search, "BTC");
     assert.equal(requested.sort, "pnl-low");
     assert.ok(requested.now instanceof Date);
+    const unfiltered = await fetch(`${baseUrl}/api/v1/dashboard-data?view=trade-history`);
+    assert.equal(unfiltered.status, 200);
+    assert.equal(requested.strategy, "all", "without a strategy parameter every strategy is shown");
+    const invalid = await fetch(`${baseUrl}/api/v1/dashboard-data?view=trade-history&strategy=grid-bot`);
+    assert.equal(invalid.status, 400, "an unknown strategy is rejected");
   });
 });
 

@@ -1081,3 +1081,49 @@ test("AI Trader trades carry the shadow verdicts of the reviews made while the p
     await database.close();
   }
 });
+
+test("trade history can be filtered by the strategy that opened the position", async () => {
+  const database = await createDatabase();
+  try {
+    const portfolio = "00000000-0000-4000-8000-000000000200";
+    const strategies = [
+      ["00000000-0000-4000-8000-000000000a01", "4.0.0-ai-trader", "AI1-EUR"],
+      ["00000000-0000-4000-8000-000000000a02", "3.5.1-trend-pullback", "TP1-EUR"],
+      ["00000000-0000-4000-8000-000000000a03", "3.4.0-deep-dip", "DD1-EUR"],
+      ["00000000-0000-4000-8000-000000000a04", "3.0.0-donchian-regime", "OLD-EUR"]
+    ];
+    for (const [id, version, symbol] of strategies) {
+      await database.exec(`
+        INSERT INTO public."AI_Crypto_Bot_Positions"
+          (id, portfolio_id, symbol, amount, entry_price, current_price, unrealized_pnl, status, strategy_version, created_at)
+        VALUES ('${id}', '${portfolio}', '${symbol}', 1, 100, 101, 0, 'CLOSED', '${version}', '2026-03-20T09:00:00.000Z');
+        INSERT INTO public."AI_Crypto_Bot_Trades"
+          (id, portfolio_id, position_id, symbol, side, price, quantity, fees, realized_pnl, created_at)
+        VALUES (gen_random_uuid(), '${portfolio}', '${id}', '${symbol}', 'BUY', 100, 1, 0.5, 0, '2026-03-20T09:00:00.000Z'),
+               (gen_random_uuid(), '${portfolio}', '${id}', '${symbol}', 'SELL', 101, 1, 0.5, 1, '2026-03-20T10:00:00.000Z');
+      `);
+    }
+    const repository = new DashboardRepository({
+      async connect() { return { query: database.query.bind(database), release() {} }; }
+    }, { logger: { error() {} } });
+    const now = new Date("2026-03-21T00:00:00.000Z");
+    const symbolsFor = async (strategy, extra = {}) => (await repository.getTradeHistory({ strategy, now, sort: "market", ...extra }))
+      .items.map((item) => item.symbol);
+    const all = await repository.getTradeHistory({ now, sort: "market" });
+    assert.equal(all.items.filter((item) => item.symbol !== "BTC-EUR").length, 8, "all strategies: every trade of the four positions");
+    assert.deepEqual([...new Set(await symbolsFor("ai-trader"))], ["AI1-EUR"]);
+    assert.deepEqual([...new Set(await symbolsFor("trend-pullback"))], ["TP1-EUR"]);
+    assert.deepEqual([...new Set(await symbolsFor("deep-dip"))], ["DD1-EUR"]);
+    assert.deepEqual(await symbolsFor("crash-rebound"), [], "a strategy without trades gives an empty list");
+    assert.deepEqual([...new Set(await symbolsFor("other"))].sort(), ["BTC-EUR", "OLD-EUR"],
+      "older strategies: every version that is none of the five current ones (and a trade without a known position)");
+    const trend = await repository.getTradeHistory({ strategy: "trend-pullback", now });
+    assert.deepEqual([trend.totalCount, trend.tradeCount, trend.totalPages], [2, 2, 1], "counts follow the strategy filter");
+    const sells = await repository.getTradeHistory({ strategy: "ai-trader", side: "SELL", now });
+    assert.deepEqual([sells.totalCount, sells.items[0].side], [1, "SELL"], "combines with the action filter");
+    assert.equal(trend.stats.closedTrades, all.stats.closedTrades, "the all-time statistics ignore filters");
+    await assert.rejects(() => repository.getTradeHistory({ strategy: "grid-bot", now }), /invalid/);
+  } finally {
+    await database.close();
+  }
+});
