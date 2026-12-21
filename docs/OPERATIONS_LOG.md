@@ -1,4 +1,9 @@
-# O
+# Operations Log
+
+Belangrijke operationele gebeurtenissen worden hier geregistreerd.
+
+---
+
 ### Date
 
 2026-12-21
@@ -10,11 +15,6 @@ Pi monitoring enabled (operator request)
 ### Summary
 
 Memory history on the Raspberry Pi was missing, so the memory peak of 2026-12-21 could not be attributed. Enabled: sysstat collection (`ENABLED="true"` in `/etc/default/sysstat`, `/etc/cron.d/sysstat` sampling every minute instead of every 10, data in `/var/log/sysstat`, read with `sar -r`) and `/etc/cron.d/cryptopulse-memtop`, which appends the six biggest processes by RSS to `/var/log/memtop.log` once a minute (daily logrotate, 7 days). No application change, no restart, no database write. Do not run test suites on the Pi while the runtime is active (904 MB RAM).
-
----
-perations Log
-
-Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ---
 
