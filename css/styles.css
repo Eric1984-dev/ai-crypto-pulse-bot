@@ -3667,9 +3667,8 @@ body[data-trading-mode="unknown"] .site-header {
   border: 1px solid var(--border);
   border-left: 6px solid var(--phase-tone);
   border-radius: 14px;
-  background: linear-gradient(145deg, var(--surface-raised), var(--surface));
-  box-shadow: 0 10px 28px rgb(0 0 0 / 18%);
 }
+.market-phase-card .eyebrow { color: var(--muted); }
 .market-phase-card[data-state="active"] { --phase-tone: var(--positive); }
 .market-phase-card[data-state="paused"] { --phase-tone: var(--warning); }
 .market-phase-card[data-state="error"] { --phase-tone: #ff6078; }
@@ -3696,10 +3695,6 @@ body[data-trading-mode="unknown"] .site-header {
 }
 .market-phase-effect-name { min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
 .market-phase-effects .status-pill { min-height: 24px; padding: 3px 10px; font-size: 11px; }
-.market-phase-history { font-size: 0.85rem; color: var(--muted); }
-.market-phase-history summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-.market-phase-history ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
-.market-phase-history li { overflow-wrap: anywhere; }
 
 @media (max-width: 1024px) {
   .market-phase-card { grid-template-columns: 1fr; padding: 18px; }

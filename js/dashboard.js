@@ -2102,22 +2102,6 @@
         return item;
       }));
     }
-    const history = documentRef.querySelector("[data-market-phase-history]");
-    if (history) {
-      const changes = known && Array.isArray(info.changes) ? info.changes.slice(0, 8) : [];
-      history.replaceChildren(...(changes.length ? changes : [null]).map((change) => {
-        const item = documentRef.createElement("li");
-        if (!change) {
-          item.textContent = "No phase changes recorded yet.";
-          return item;
-        }
-        const date = new Date(change.at);
-        const when = Number.isFinite(date.getTime())
-          ? `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")} ${clock(change.at)}` : "—";
-        item.textContent = `${when} · ${labels[change.phase] || "?"}${typeof change.reason === "string" && change.reason ? ` — ${change.reason.slice(0, 140)}` : ""}`;
-        return item;
-      }));
-    }
   }
 
   function renderMarketBadges(documentRef, status, switches) {

@@ -2553,7 +2553,7 @@ test("the hidden attribute always wins over button styles, so a hidden button is
   assert.match(styles, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
 });
 
-test("the market phase card and the header badge show OK, LATE and RISK-OFF, what each strategy may do, and the history", () => {
+test("the market phase card and the header badge show OK, LATE and RISK-OFF, and what each strategy may do", () => {
   const phaseDoc = (aiStatus) => {
     const documentRef = createAiWatchDocument();
     dashboard.renderMarketPhase(documentRef, aiStatus);
@@ -2585,10 +2585,6 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, wha
   const riskRows = node(risk, "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent, item.children[1].dataset.state]);
   assert.deepEqual(riskRows.slice(0, 3), [["AI Trader push", "OFF", "paused"], ["Trend Pullback", "PAUSED", "error"], ["Squeeze Breakout", "PAUSED", "error"]]);
   assert.deepEqual(riskRows.slice(3).map((row) => row[1]), ["OPEN", "OPEN"], "Deep Dip and Crash Rebound are never restricted");
-  const history = node(risk, "[data-market-phase-history]").children.map((item) => item.textContent);
-  assert.equal(history.length, 2);
-  assert.match(history[0], /RISK-OFF — Late-stage rally/);
-  assert.match(history[1], /OK — healthy/);
 
   const old = phaseDoc({ enabled: true, marketPhase: { phase: "RISK_OFF", fresh: false, evaluatedAt: earlier, reason: "x", changes: [], pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback"] } });
   assert.deepEqual([node(old, "[data-market-phase-badge]").dataset.state, node(old, "[data-market-phase-badge]").textContent], ["idle", "RISK-OFF · OLD"]);
