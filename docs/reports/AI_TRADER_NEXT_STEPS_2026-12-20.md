@@ -154,3 +154,15 @@ Before starting, first check the Pi journal for runtime restarts in the period (
 - All Trend Pullback entries from 12-20 13:00 UTC were made at 24h breadth 70-93% down, while the BTC regime (BTC above its 144h average) stayed ON (BTC 0.4-3.3% above it). The regime only looks at BTC.
 - First Claude OBSERVE verdicts after the restart: PEPE EXIT (engine sold 1 h later, about 0.4% lower), AERO EXIT (engine sold 1 h later, about 1% lower), ONDO EXIT twice (price rebounded, still open +EUR 1.3). Too few to judge.
 - Since the portfolio peak (2026-12-19 11:53 UTC): AI Trader 20 sales, 4 wins, -48.4; Trend Pullback 14 sales, 3 wins, -14.6; Deep Dip +15.7; open positions -5.0.
+
+### AI Trader by market phase (2026-12-21, 43 closed AI trades, UTC)
+
+| Phase | Trades | Wins | P&L |
+|---|---|---|---|
+| Before 12-19 00:00 (healthy market) | 24 | 18 | +95.8 |
+| 12-19 00:00-12:00 (top of the rally: 24h median +5..7%, 24h breadth only 4-14% down) | 9 | 2 | -17.8 |
+| After 12-19 12:00 (market turns; 4h breadth >= 70% down from about 17:00) | 10 | 1 | -31.7 |
+| Total | 43 | 21 | +46.3 |
+
+- The weak signal was not late in Claude's own words: from 12-19 02:48 the market view said "alts overbought, a broad pullback is the main risk", at 06:15 "rally stalled", at 11:49 "late-stage, 4h momentum fading", at 17:53 "risk-off drift". He still bought at almost every hourly review (19 buys in 22 hours). The experiment push (only after 3 reviews without a buy) cannot have been the cause.
+- Candidate rules on these 43 trades (fitted afterwards, tiny sample): 4h >= 70% down and 6h median < 0 (built) blocks 7 trades for -2.3; 24h median >= +4% blocks 17 trades (5 winners) for -6.8; >= +5% blocks 14 for -16.8; max 3 buys per 12 h gives +63 vs +46 but is a one-sample fit. Caution words in the market view do not separate winners from losers (17 cautious trades before 12-19: +56.3). No robust rule found; all candidates are hypotheses to re-test on 80-100 trades.
