@@ -78,7 +78,7 @@ test("all pages use a dropdown for their top navigation", () => {
         "Portfolio",
         "Settings",
         "Live Guide",
-        "Begrippen",
+        "Legend",
         "Trade History"
       ];
       if (!protectedPages.includes(page)) {
