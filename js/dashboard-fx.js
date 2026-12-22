@@ -139,7 +139,7 @@
   // --- clock ---------------------------------------------------------------------------------
   const clocks = [...documentRef.querySelectorAll("[data-dashboard-clock]")];
   if (clocks.length) {
-    const format = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    const format = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
     const tick = () => { const text = format.format(new Date()); clocks.forEach((clock) => { clock.textContent = text; }); };
     tick();
     windowRef.setInterval(tick, 1000);
