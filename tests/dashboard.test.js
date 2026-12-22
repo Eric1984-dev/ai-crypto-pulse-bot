@@ -2543,6 +2543,12 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   assert.deepEqual([node(ok, '[data-market-badge="phase"]').dataset.state, node(ok, '[data-market-badge="phase"]').textContent], ["active", "PHASE OK"]);
   assert.equal(node(ok, "[data-market-phase-card]").dataset.state, "active");
 
+  // Phase OK but the weak-market gate still paused (resumes after 3 h below the limit): the card says OFF like the header badge.
+  const gated = phaseDoc({ ...info("OK"), pushGate: { enabled: true, paused: true } });
+  assert.equal(node(gated, "[data-market-phase-effects]").children[0].children[1].textContent, "OFF");
+  const gateOff = phaseDoc({ ...info("OK"), pushGate: { enabled: false, paused: true } });
+  assert.equal(node(gateOff, "[data-market-phase-effects]").children[0].children[1].textContent, "ON", "a switched-off gate pauses nothing");
+
   const late = phaseDoc(info("LATE", { pushOff: true }));
   assert.deepEqual([node(late, "[data-market-phase-badge]").dataset.state, node(late, '[data-market-badge="phase"]').textContent], ["paused", "PHASE LATE"]);
   assert.match(node(late, "[data-market-phase-reason]").textContent, /^Moe: 41% van de liquide markten daalt over 24 uur, 63% over de laatste 4 uur, de middelste munt staat −1\.3% over 6 uur\.$/);

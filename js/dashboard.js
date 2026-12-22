@@ -2101,9 +2101,12 @@
     const effects = documentRef.querySelector("[data-market-phase-effects]");
     if (effects) {
       const restricted = new Set(fresh && Array.isArray(info.restrictedStrategies) ? info.restrictedStrategies : []);
-      const pushOff = fresh && info.pushOff === true;
+      // The push is also off while the weak-market gate is paused (it resumes only after 3 h below the limit),
+      // the same condition as the PUSH PAUSED badge at the top, so both places always agree.
+      const gatePaused = data.pushGate && typeof data.pushGate === "object" && data.pushGate.enabled !== false && data.pushGate.paused === true;
+      const pushOff = (fresh && info.pushOff === true) || gatePaused;
       const rows = [
-        ["AI Trader push", pushOff ? "OFF" : "ON", pushOff ? "paused" : "active", pushOff ? "The AI may still buy on its own strong reason." : "Nudges the AI to pick after reviews without a buy."],
+        ["AI Trader push", pushOff ? "OFF" : "ON", pushOff ? "paused" : "active", pushOff ? (gatePaused && !(fresh && info.pushOff === true) ? "Paused by the weak-market gate: it resumes after 3 hours below the limit. The AI may still buy on its own strong reason." : "The AI may still buy on its own strong reason.") : "Nudges the AI to pick after reviews without a buy."],
         ["Trend Pullback", restricted.has("3.5.1-trend-pullback") ? "PAUSED" : "OPEN", restricted.has("3.5.1-trend-pullback") ? "error" : "active", "Opens nothing in RISK-OFF."],
         ["Squeeze Breakout", restricted.has("3.6.0-squeeze-breakout") ? "PAUSED" : "OPEN", restricted.has("3.6.0-squeeze-breakout") ? "error" : "active", "Opens nothing in RISK-OFF."],
         ["Deep Dip", "OPEN", "active", "Buys weakness on purpose: never restricted."],
