@@ -534,3 +534,10 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (hover: none), (max-width: 1180px) {
   .ambient i { display: none; }
 }
+
+/* Clearer KPI labels on both sides of the brain */
+.stage .metric-card dt { color: var(--ink); font-size: 14.5px; font-weight: 600; letter-spacing: 0.01em; }
+.stage .metric-label { font-size: 14.5px; font-weight: 600; color: #fff; }
+.stage .metric-detail { color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.stage .kpi-info-trigger { border-color: rgba(250, 183, 66, 0.6); color: #ffc978; }
+@media (min-width: 760px) and (max-width: 1180px) { .stage .metric-label, .stage .metric-card dt { font-size: 13.5px; } .stage .metric-detail { font-size: 11.5px; } }
