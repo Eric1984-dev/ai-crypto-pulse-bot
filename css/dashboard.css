@@ -752,3 +752,6 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (min-width: 760px) and (max-width: 1180px) {
   .stage .agent-status-monitor { background: linear-gradient(160deg, rgba(70, 52, 150, 0.3), rgba(30, 22, 76, 0.38)); border-color: rgba(171, 146, 239, 0.16); box-shadow: none; }
 }
+
+/* The PAPER MODE badge is hidden on every device; the LIVE badge (and the unknown warning) stay visible */
+.paper-mode-badge[data-trading-mode-badge="paper"] { display: none !important; }
