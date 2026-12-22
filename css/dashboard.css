@@ -689,3 +689,13 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (min-width: 760px) and (max-width: 1180px) {
   .stage .agent-status-monitor { margin-top: -44px; }
 }
+
+/* iPad: less space between the Raspberry Pi bar and the brain card */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage { margin-top: -12px; }
+}
+
+/* iPad menu: .app made its own stacking layer, so the page scrim (z 80) covered the menu (z 90) and swallowed the taps */
+@media (min-width: 760px) and (max-width: 1280px) and (hover: none) {
+  .app { z-index: auto; }
+}
