@@ -1001,3 +1001,6 @@ has its own €650 reserve, 6% positions and five slots. No database migration i
 The change is in git only: the operator must pull it on the Raspberry Pi and restart the
 runtime. No deployment, production write or tunnel action was performed. The research,
 including the rejected ideas, is in docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEARCH_2026-12-16.md.
+
+
+Date: 2026-12-22. Event type: Deployment. At the operator's request the Pi was pulled from `f839287` to `cd72851` (`git pull --ff-only`, clean working tree, syntax check passed, no migration) and `cryptopulse-runtime` was restarted at 22:08:15 CET, right after the completed cycle of slot 21:05Z (22:07:01) and before the 21:10Z slot. Reason: the dashboard now shows the last 10 recent trades (`recentTradeLimit` default 5 to 10). No database write was made.

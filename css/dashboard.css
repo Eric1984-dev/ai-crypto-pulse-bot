@@ -668,3 +668,10 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (max-width: 759px) {
   .header-market-badges { position: relative; top: 2px; transform: none; }
 }
+
+/* Phones: header badges with whole-pixel geometry and their own layer above neighbours, so the top edge is never cut or covered */
+@media (max-width: 759px) {
+  .topbar { position: relative; z-index: 5; }
+  .header-market-badges { padding-top: 2px; top: 0; }
+  .header-market-badges .status-pill { box-sizing: border-box; height: 28px; padding-top: 0; padding-bottom: 0; line-height: 1; }
+}
