@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard: the "Live backend signal" bars under the brain move again while the agent is ACTIVE, ANALYZING or IDLE (red and fast on ERROR); the selector no longer needed the old sibling layout (operator report, display only).
 - Agent Brain: the long dash on the market ring at a held trade is gone; a trade is shown only by the dotted glowing line from its strategy lobe, the pulsing dot at the end and the label (operator request, display only).
 - Dashboard: the sticky section bar (Brain, Market phase, Strategies, Positions, AI Trader, System) is removed together with its scroll-spy code (operator request, display only).
 - Agent Brain: the dash on the market ring that marks a held trade is neutral white again instead of the strategy colour (operator request, display only); the dotted line to the strategy keeps the strategy colour.
