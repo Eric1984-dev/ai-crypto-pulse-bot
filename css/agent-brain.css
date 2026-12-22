@@ -288,3 +288,9 @@
 .brain-position-wire { stroke-width: 2.1; stroke-dasharray: 2.2 7; opacity: 1; }
 .brain-position-wire-glow { stroke-width: 10; opacity: 0.3; }
 .brain-position-packet { r: 4.4; }
+
+/* iPad: the ring caption ("LOADING CANDLES · SCAN ...") is larger and brighter */
+@media (min-width: 641px) and (max-width: 1180px) {
+  .brain-ring-label { font-size: 28px; letter-spacing: 0.14em; fill: rgba(240, 234, 255, 0.92); }
+  .brain-ring-label--ingest { fill: #d6c6ff; }
+}
