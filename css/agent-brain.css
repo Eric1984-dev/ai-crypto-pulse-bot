@@ -332,8 +332,6 @@
 
 /* Orbit, light mode (tablets and touch): no blur or glow filters anywhere in the brain and no travelling pulses, so every frame is cheap and the iPad does not run out of graphics memory */
 .brain-cortex--lite * { filter: none !important; }
-/* ...and no endless CSS animations: each one repaints the whole drawing 60 times a second next to the orbit (the status stays readable from the badge, the colours and the orbit itself) */
-.brain-cortex--lite *, .brain-cortex--lite *::before, .brain-cortex--lite *::after { animation: none !important; }
 .brain-cortex--lite .brain-synapse-pulse,
 .brain-cortex--lite .brain-position-packet { display: none; }
 .brain-cortex--lite .brain-lobe-aura, .brain-cortex--lite .brain-lobe-aura-glow { fill: none; stroke: var(--lobe-color); animation: none !important; transform: none !important; }
