@@ -305,13 +305,14 @@
 @media (max-width: 640px) { .brain-lobe-age { font-size: 21px; } }
 
 /* The status word in the core sits in a badge: green for ACTIVE */
-.brain-core-badge-bg { fill: #8d86ad; stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.5; }
-.brain-core-badge--active .brain-core-badge-bg { fill: #1fd69b; stroke: rgba(210, 255, 238, 0.7); }
-.brain-core-badge--analyzing .brain-core-badge-bg { fill: #5aa9ff; stroke: rgba(210, 232, 255, 0.7); }
-.brain-core-badge--idle .brain-core-badge-bg { fill: #a99bd8; stroke: rgba(236, 228, 255, 0.6); }
-.brain-core-badge--error .brain-core-badge-bg { fill: #ff6b86; stroke: rgba(255, 214, 222, 0.7); }
-.brain-core-badge .brain-core-status { fill: #07140f; font-size: 22px; letter-spacing: 0.1em; stroke: none; filter: none; }
-.brain-core-badge--analyzing .brain-core-status, .brain-core-badge--error .brain-core-status { fill: #060a1c; }
+.brain-core-badge { --badge-color: #8d86ad; }
+.brain-core-badge--active { --badge-color: #1fd69b; }
+.brain-core-badge--analyzing { --badge-color: #5aa9ff; }
+.brain-core-badge--idle { --badge-color: #a99bd8; }
+.brain-core-badge--error { --badge-color: #ff6b86; }
+/* same look as the NORMAL pill above the core: dark pill, coloured outline, coloured text */
+.brain-core-badge-bg { fill: rgba(10, 7, 22, 0.9); stroke: var(--badge-color); stroke-width: 1.8; }
+.brain-core-badge .brain-core-status { fill: var(--badge-color); font-size: 20px; font-weight: 700; letter-spacing: 0.22em; stroke: none; filter: none; }
 @media (max-width: 640px) { .brain-core-badge .brain-core-status { font-size: 21px; } }
 
 /* Glossy brain: shiny beads with a white highlight, gradient-lit veins and folds */

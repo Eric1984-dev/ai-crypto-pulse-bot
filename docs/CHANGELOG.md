@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain (operator request, display only): the status badge in the core now looks like the NORMAL pill above the core: dark pill, outline and text in the status colour (green ACTIVE, blue ANALYZING, violet IDLE, red ERROR, grey otherwise) instead of a filled badge.
 - Agent Brain on iPad (operator request, display only): the brain is 2% larger (width 108%) and sits a little further to the right (left margin -2%), so the portfolio values on the left stay clearly visible.
 - Menu (operator request, display only): in the left menu "Dashboard" is renamed to "Home" and sits at the very top on every page with the rail.
 - Agent Brain (operator request, display only): everything that moves inside the brain is glossy vivid purple (beads with a white highlight via `bv2-bead`, veins, folds and outline with a gradient `bv2-shine`, light glow; on tablets and phones a stroke halo instead of filters). The strategy names sit diagonally above their lobes (Crash Rebound and Trend Pullback to the left, the others to the right); the AI Trader name sits lower and further right.
