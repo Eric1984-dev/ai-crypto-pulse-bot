@@ -192,7 +192,7 @@
 @media (max-width: 640px) {
   .brain-lobe-chip rect { display: none; }
   .brain-lobe-chip text { font-size: 24px; stroke: rgba(9, 6, 19, 0.95); stroke-width: 9px; paint-order: stroke; stroke-linejoin: round; letter-spacing: 0.06em; }
-  .brain-lobe-pill { font-size: 22px; letter-spacing: 0.1em; }
+  .brain-lobe-pill { font-size: 20px; letter-spacing: 0.08em; }
   .brain-lobe-value { font-size: 46px; }
   .brain-position-label { font-size: 33px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
   .brain-position-pnl { font-size: 28px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
@@ -310,6 +310,6 @@
 .brain-core-badge--analyzing .brain-core-badge-bg { fill: #5aa9ff; stroke: rgba(210, 232, 255, 0.7); }
 .brain-core-badge--idle .brain-core-badge-bg { fill: #a99bd8; stroke: rgba(236, 228, 255, 0.6); }
 .brain-core-badge--error .brain-core-badge-bg { fill: #ff6b86; stroke: rgba(255, 214, 222, 0.7); }
-.brain-core-badge .brain-core-status { fill: #07140f; font-size: 28px; letter-spacing: 0.12em; stroke: none; filter: none; }
+.brain-core-badge .brain-core-status { fill: #07140f; font-size: 22px; letter-spacing: 0.1em; stroke: none; filter: none; }
 .brain-core-badge--analyzing .brain-core-status, .brain-core-badge--error .brain-core-status { fill: #060a1c; }
-@media (max-width: 640px) { .brain-core-badge .brain-core-status { font-size: 31px; } }
+@media (max-width: 640px) { .brain-core-badge .brain-core-status { font-size: 21px; } }
