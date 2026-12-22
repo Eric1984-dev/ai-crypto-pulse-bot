@@ -1313,3 +1313,29 @@ body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge::before { colo
 @media (prefers-reduced-motion: no-preference) {
   body.dashboard-modern[data-trading-mode="unknown"] .paper-mode-badge::before { animation: none; }
 }
+
+/* Phones (iPhone Safari): CSS filters on SVG parts are drawn at low resolution and clip into soft boxes there.
+   The brain keeps only the SVG-native glows (the filter attribute: lobe auras, position halos, core aura) and
+   drops the per-element drop-shadows; text gets a dark outline instead of a dark glow. */
+@media (max-width: 560px) {
+  body.dashboard-modern .agent-brain svg *:not([filter]) {
+    filter: none !important;
+  }
+
+  body.dashboard-modern :is(.brain-lobe-label, .brain-lobe-value, .brain-lobe-pill, .brain-lobe-age, .brain-ring-label, .brain-core-status, .brain-core-caption, .brain-core-emergency-text, .brain-position-label, .brain-position-pnl) {
+    paint-order: stroke fill;
+    stroke: #0c0e11;
+    stroke-width: 6px;
+    stroke-linejoin: round;
+    stroke-opacity: 0.8;
+  }
+
+  /* what the filters did on the lines: a slightly wider, brighter line instead of a halo */
+  body.dashboard-modern .brain-position-wire {
+    stroke-width: 3.6;
+  }
+
+  body.dashboard-modern .brain-synapse {
+    stroke-width: 3.8;
+  }
+}
