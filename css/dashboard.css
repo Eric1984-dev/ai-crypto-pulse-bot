@@ -770,3 +770,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   body[data-trading-mode="paper"] .topbar .header-market-badges,
   body[data-trading-mode="paper"] .top-banner .header-market-badges { order: 99; margin-left: auto; margin-right: 0; }
 }
+
+/* The live backend signal bar is gone on every device; the brain card is more compact without it */
+.stage .agent-status-monitor { display: none !important; }
+.stage { padding-bottom: 8px; }
+.stage-trades { max-height: calc(100% - 40px); }
