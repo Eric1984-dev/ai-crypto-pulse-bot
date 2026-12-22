@@ -747,3 +747,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage .agent-status-monitor { margin-top: -26px; }
 }
 @keyframes clock-dot { 50% { opacity: 0.35; } }
+
+/* iPad: softer background for the live backend signal bar */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage .agent-status-monitor { background: linear-gradient(160deg, rgba(70, 52, 150, 0.3), rgba(30, 22, 76, 0.38)); border-color: rgba(171, 146, 239, 0.16); box-shadow: none; }
+}
