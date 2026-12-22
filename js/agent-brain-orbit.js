@@ -27,6 +27,8 @@
   // Trades circle beside their lobe: a little further out and a few degrees ahead or behind it.
   const TRADE_EXTRA_DISTANCE = 120;
   const TRADE_ANGLE_OFFSET = (7 * Math.PI) / 180;
+  // One clock for the whole page: when the brain is redrawn (new data) the planets continue where they were.
+  const EPOCH = typeof performance !== "undefined" ? performance.now() : 0;
   const MOVING_CLASS = /brain-cortex--(active|analyzing|idle|error)\b/;
   const HALTED_CLASS = /brain-emergency--(paused|emergency_stop)\b/;
 
@@ -132,17 +134,26 @@
       el.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) scale(${scale.toFixed(3)}) translate(${-lx}px, ${-ly}px)`;
       return scale;
     };
-    const startedAt = win.performance.now();
+    // Lobes are drawn above the core and never reordered while they move (moving a node restarts its animations and flickers).
+    for (const lobe of lobes) (front || core.nextSibling ? (front || core.nextSibling).before(lobe.group) : svg.append(lobe.group));
+    if (lite) {
+      // a thin ring with a soft glow instead of the blurred disc
+      for (const lobe of lobes) {
+        const aura = lobe.group.querySelector(".brain-lobe-aura");
+        if (!aura) continue;
+        aura.setAttribute("r", "92");
+        const glow = aura.cloneNode(false);
+        glow.setAttribute("class", "brain-lobe-aura-glow");
+        glow.removeAttribute("filter");
+        aura.after(glow);
+      }
+    }
     let frameId = 0;
     let lastDraw = 0;
     let stopped = false;
 
-    function frame(now) {
-      if (stopped) return;
-      frameId = win.requestAnimationFrame(frame);
-      if (now - lastDraw < frameMs) return;
-      lastDraw = now;
-      const seconds = (now - startedAt) / 1000;
+    function draw(now) {
+      const seconds = (now - EPOCH) / 1000;
       const turn = seconds * ((2 * Math.PI) / PERIOD_SECONDS);
       for (const lobe of lobes) {
         const q = project(lobe.angle + turn, lobe.distance);
@@ -157,15 +168,6 @@
           lobe.synapse.setAttribute("d", d);
           if (!lite) for (const pulse of lobe.pulses) pulse.style.offsetPath = `path('${d}')`;
           lobe.holder.style.opacity = (0.35 + 0.65 * q.depth).toFixed(2);
-        }
-        const inFront = q.z > 0;
-        if (lobe.front !== inFront) {
-          lobe.front = inFront;
-          if (inFront) {
-            (front || core).before(lobe.group);
-          } else {
-            core.before(lobe.group);
-          }
         }
       }
       for (const trade of trades) {
@@ -189,6 +191,14 @@
         ring.style.transform = `rotate(-18deg) scaleX(${Math.cos(phi * (1 + i * 0.25)).toFixed(3)}) rotate(18deg)`;
       });
     }
+    function frame(now) {
+      if (stopped) return;
+      frameId = win.requestAnimationFrame(frame);
+      if (now - lastDraw < frameMs) return;
+      lastDraw = now;
+      draw(now);
+    }
+    draw(win.performance.now()); // first picture at once, so a redraw never shows the lobes in their old places for a frame
     frameId = win.requestAnimationFrame(frame);
     return () => {
       svg.classList.remove("brain-cortex--orbiting", "brain-cortex--lite");

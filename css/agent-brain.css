@@ -340,4 +340,6 @@
 .brain-cortex--lite .brain-position-wire { filter: none !important; }
 .brain-cortex--lite .brain-synapse-pulse,
 .brain-cortex--lite .brain-position-packet { display: none; }
-.brain-cortex--lite .brain-lobe-aura { opacity: 0.2; }
+.brain-cortex--lite .brain-lobe-aura, .brain-cortex--lite .brain-lobe-aura-glow { fill: none; stroke: var(--lobe-color); animation: none !important; transform: none !important; }
+.brain-cortex--lite .brain-lobe-aura { stroke-width: 2px; opacity: 0.75 !important; }
+.brain-cortex--lite .brain-lobe-aura-glow { stroke-width: 11px; opacity: 0.16; filter: none; }
