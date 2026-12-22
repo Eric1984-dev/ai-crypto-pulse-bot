@@ -708,7 +708,7 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* iPad / desktop: open trades list on the right of the brain (hidden on phones); win rate, realized P&L and open positions live in the P&L fold */
 .stage-right { align-self: stretch; position: relative; }
-.stage-trades { position: absolute; inset: 40px 0 26px 0; display: flex; flex-direction: column; min-height: 0; padding: 14px 6px 12px 14px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(70, 52, 150, 0.42), rgba(14, 10, 40, 0.7)); }
+.stage-trades { position: absolute; top: 40px; left: 0; right: 0; max-height: calc(100% - 66px); display: flex; flex-direction: column; min-height: 0; padding: 14px 6px 12px 14px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(70, 52, 150, 0.42), rgba(14, 10, 40, 0.7)); }
 .stage-trades-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 10px 0; border-bottom: 1px solid var(--line); }
 .stage-trades-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #fff; letter-spacing: 0.01em; }
 .stage-trades-count { min-width: 26px; padding: 2px 9px; border-radius: 999px; text-align: center; font: 600 12px var(--mono); color: #ffc978; border: 1px solid rgba(250, 183, 66, 0.5); }
