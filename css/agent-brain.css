@@ -275,3 +275,8 @@
 /* The routes the pearls travel along are clearly visible */
 .brain-trace { stroke: rgba(205, 189, 255, 0.38); stroke-width: 2.2; stroke-linecap: round; }
 .brain-packet { r: 5; }
+
+/* iPad: lobes 2% larger, scaled around their own centre */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .brain-lobe { transform: scale(1.02); transform-origin: var(--lx) var(--ly); }
+}
