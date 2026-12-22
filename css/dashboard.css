@@ -726,7 +726,7 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (max-width: 759px) { .stage-right { display: none; } }
 
 /* The live backend signal is only shown on the iPad */
-.stage .agent-status-monitor { display: none; }
+.stage .agent-status-monitor { display: flex; }
 @media (min-width: 760px) and (max-width: 1180px) {
   .stage .agent-status-monitor { display: flex; margin-top: -24px; }
 }
