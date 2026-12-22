@@ -596,7 +596,7 @@ The circuit visualization must reflect actual backend state.
 
 Opening a dashboard page must never activate circuit signals independently of the stored status.
 
-The Agent Brain (`js/agent-brain.js`) is a self-contained vector "neural cortex" in one inline SVG, bounded by 90vh; it uses no image asset, canvas or WebGL.
+The Agent Brain (`js/agent-brain.js`) is a self-contained vector "neural cortex" in one inline SVG, bounded by 90vh; it uses no image asset, canvas or WebGL. Its look (HUD style, since 2026-12-22) comes from `css/dashboard-hud.css` and the colour tables in `js/agent-brain.js`; fonts are self-hosted in `assets/fonts/`.
 
 - **Core:** the Agent Status word and an Emergency State pill (NORMAL, PAUSED, EMERGENCY STOP).
 - **Three strategy lobes** (Crash Rebound, Deep Dip, Trend Pullback): each arc shows the strategy's buy-watch progress (0 = far, 100 = buying now) with the same short status word as the buy watch. Dots under the value count that strategy's open positions. A lobe flares while it is buying and is dimmed while blocked.

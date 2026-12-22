@@ -1,0 +1,1194 @@
+/* Dashboard "HUD" theme. Loaded after dashboard-modern.css; scoped to body.dashboard-modern.
+   A holographic command display: deep navy field, cyan light, glass panels with corner brackets,
+   a globe core and soft pastel lobes. Display type is Oxanium; reading text is Instrument Sans. */
+
+body.dashboard-modern {
+  --bg: #0e1013;
+  --surface: rgb(30 33 38 / 70%);
+  --surface-2: rgb(62 68 76 / 34%);
+  --ink: #e4e8ec;
+  --muted: #98a2ad;
+  --line: rgb(150 165 180 / 22%);
+  --line-strong: rgb(150 190 205 / 38%);
+  --accent: #7fc4da;
+  --gain: #7fdcb6;
+  --loss: #f08a98;
+  --warn: #e8c38a;
+  --dm-copy: #c2c9d0;
+  --glow: 0 0 18px rgb(150 170 190 / 10%);
+
+  --dm-bg: var(--bg);
+  --dm-card: var(--surface);
+  --dm-card-strong: var(--surface-2);
+  --dm-line: var(--line);
+  --dm-line-strong: var(--line-strong);
+  --dm-text: var(--ink);
+  --dm-muted: var(--muted);
+  --dm-radius: 8px;
+  --surface-raised: var(--surface);
+  --border: var(--line);
+  --positive: var(--gain);
+  --negative: var(--loss);
+
+  --display: "Oxanium", "Segoe UI", sans-serif;
+  font-family: "Instrument Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1000px 640px at 30% -8%, rgb(170 178 190 / 13%), transparent 68%),
+    radial-gradient(900px 600px at 100% 40%, rgb(150 158 170 / 07%), transparent 70%),
+    radial-gradient(900px 600px at 0% 100%, rgb(130 136 146 / 07%), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48'%3E%3Cpath d='M14 0l14 8v16l-14 8L0 24V8zM42 24l14 8v16l-14 8-14-8V32z' fill='none' stroke='%2345d4ff' stroke-opacity='.05'/%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+body.dashboard-modern h1,
+body.dashboard-modern h2,
+body.dashboard-modern h3 {
+  font-family: var(--display);
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern h2 {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+body.dashboard-modern .eyebrow {
+  display: none;
+}
+
+body.dashboard-modern .market-phase-main .eyebrow {
+  display: block;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* Header */
+body.dashboard-modern .site-header {
+  border-bottom: 1px solid var(--line-strong);
+  background: linear-gradient(180deg, rgb(28 31 36 / 92%), rgb(17 19 23 / 82%));
+  box-shadow: 0 6px 30px rgb(30 130 255 / 18%);
+  backdrop-filter: blur(14px);
+}
+
+body.dashboard-modern .brand-mark {
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgb(127 196 218 / 55%);
+}
+
+body.dashboard-modern .paper-mode-badge {
+  border: 1px solid var(--warn);
+  border-radius: 4px;
+  background: rgb(232 195 138 / 8%);
+  color: var(--warn);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+body.dashboard-modern .nav-trigger {
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: rgb(72 78 86 / 30%);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 12px rgb(127 196 218 / 14%);
+}
+
+body.dashboard-modern .nav-menu {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: rgb(15 17 20 / 96%);
+  box-shadow: 0 0 30px rgb(30 130 255 / 28%);
+}
+
+body.dashboard-modern .nav-menu :is(a, .nav-action, .account-email) {
+  color: var(--ink);
+}
+
+/* Pills: glowing indicator lights */
+body.dashboard-modern .status-pill {
+  position: relative;
+  min-height: 28px;
+  padding: 0 12px 0 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: rgb(24 27 31 / 70%);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  box-shadow: inset 0 0 10px rgb(127 196 218 / 10%);
+}
+
+body.dashboard-modern .status-pill::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #4a6a8a;
+}
+
+body.dashboard-modern .status-pill:is([data-state="active"], [data-state="online"], [data-state="normal"], [data-state="ok"])::before {
+  background: var(--gain);
+  box-shadow: 0 0 10px var(--gain);
+}
+
+body.dashboard-modern .status-pill:is([data-state="analyzing"], [data-state="idle"])::before {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+body.dashboard-modern .status-pill:is([data-state="paused"], [data-state="warning"])::before {
+  background: var(--warn);
+  box-shadow: 0 0 10px var(--warn);
+}
+
+body.dashboard-modern .status-pill:is([data-state="error"], [data-state="offline"], [data-state="stopped"], [data-state="emergency_stop"])::before {
+  background: var(--loss);
+  box-shadow: 0 0 10px var(--loss);
+}
+
+/* Layout: the core display on the left, the readouts on the right */
+body.dashboard-modern .dashboard-shell {
+  grid-auto-flow: row dense;
+  gap: 20px;
+  padding-block: 24px 90px;
+}
+
+@media (min-width: 900px) {
+  body.dashboard-modern .dashboard-shell > .dashboard-section[aria-labelledby="summary-heading"] {
+    grid-column: 8 / -1;
+  }
+
+  body.dashboard-modern .dashboard-shell > .dashboard-grid-status {
+    grid-column: 1 / span 7;
+  }
+}
+
+/* Glass panels with corner brackets */
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-extra-metrics, .activity-strip) {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgb(44 49 56 / 55%), rgb(20 22 26 / 75%));
+  box-shadow: inset 0 0 26px rgb(40 140 255 / 8%), var(--glow);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+}
+
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::before,
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  opacity: 0.9;
+  filter: drop-shadow(0 0 4px var(--accent));
+}
+
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::before {
+  left: -1px;
+  top: -1px;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 6px;
+}
+
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 6px;
+}
+
+body.dashboard-modern .dashboard-panel {
+  padding: 20px 22px;
+}
+
+body.dashboard-modern .dashboard-section.dashboard-list-panel {
+  padding: 0 22px;
+}
+
+body.dashboard-modern .dashboard-list-panel > .panel-heading {
+  align-items: center;
+  padding: 18px 0;
+  cursor: pointer;
+}
+
+body.dashboard-modern .dashboard-list-panel[open] > .panel-heading {
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+body.dashboard-modern .dashboard-list-panel[open] {
+  padding-bottom: 22px;
+}
+
+body.dashboard-modern .panel-heading h2 {
+  font-size: 15px;
+}
+
+body.dashboard-modern .dashboard-panel-count {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+body.dashboard-modern :is(.dashboard-muted, .dashboard-empty, .metric-note, .activity-note, .card-description) {
+  color: var(--muted);
+}
+
+body.dashboard-modern .dashboard-link {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+/* Readouts */
+body.dashboard-modern .dashboard-section[aria-labelledby="summary-heading"] .section-heading {
+  display: none;
+}
+
+body.dashboard-modern .dashboard-metrics {
+  gap: 12px;
+}
+
+body.dashboard-modern .metric-card {
+  display: block;
+  min-height: 0;
+  padding: 14px 16px 16px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+body.dashboard-modern .metric-card:hover {
+  transform: none;
+  border-color: var(--line-strong);
+  box-shadow: inset 0 0 26px rgb(40 140 255 / 12%), 0 0 26px rgb(40 170 255 / 30%);
+}
+
+body.dashboard-modern .metric-card[data-value-tone="positive"],
+body.dashboard-modern .metric-card[data-value-tone="negative"] {
+  border-top: 1px solid var(--line);
+}
+
+body.dashboard-modern .metric-card dt {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern .metric-card dt .metric-detail {
+  display: inline;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+body.dashboard-modern .metric-card dd {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: clamp(26px, 2.8vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgb(127 196 218 / 35%);
+}
+
+body.dashboard-modern .metric-card-primary {
+  grid-column: 1 / -1;
+  padding: 18px 20px 20px;
+  border-color: var(--line-strong);
+  background: linear-gradient(150deg, rgb(70 77 86 / 45%), rgb(20 22 26 / 76%));
+}
+
+body.dashboard-modern .metric-card-primary dd {
+  font-size: clamp(44px, 5.4vw, 64px);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+body.dashboard-modern .metric-card-primary .metric-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+body.dashboard-modern .metric-card dd[data-value-tone="positive"],
+body.dashboard-modern [data-value-tone="positive"] {
+  color: var(--gain) !important;
+  text-shadow: 0 0 16px rgb(127 220 182 / 45%);
+}
+
+body.dashboard-modern .metric-card dd[data-value-tone="negative"],
+body.dashboard-modern [data-value-tone="negative"] {
+  color: var(--loss) !important;
+  text-shadow: 0 0 16px rgb(240 138 152 / 45%);
+}
+
+body.dashboard-modern .kpi-info-trigger {
+  margin: 0;
+  color: var(--accent);
+}
+
+body.dashboard-modern .kpi-info-popover {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: rgb(15 17 20 / 97%);
+  box-shadow: 0 0 24px rgb(40 140 255 / 35%);
+  color: var(--ink);
+}
+
+body.dashboard-modern .dashboard-extra-metrics {
+  margin-top: 4px;
+  padding: 0 4px;
+  box-shadow: none;
+  background: transparent;
+  border-color: transparent;
+}
+
+body.dashboard-modern .dashboard-extra-metrics > summary {
+  padding: 12px 0;
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Raspberry Pi strip */
+body.dashboard-modern .dashboard-pi-health {
+  color: var(--muted);
+}
+
+body.dashboard-modern .dashboard-pi-health-state,
+body.dashboard-modern .dashboard-pi-health strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+body.dashboard-modern .pi-health-kicker {
+  color: var(--accent);
+  font-family: var(--display);
+  letter-spacing: 0.14em;
+}
+
+/* Agent card: the display */
+body.dashboard-modern .status-panel {
+  padding: 18px 18px 14px;
+  border-color: var(--line-strong);
+  background:
+    radial-gradient(560px 460px at 50% 50%, rgb(30 130 255 / 20%), transparent 72%),
+    linear-gradient(160deg, rgb(8 36 80 / 70%), rgb(3 12 30 / 85%));
+}
+
+body.dashboard-modern .status-panel .panel-heading {
+  margin-bottom: 0;
+}
+
+body.dashboard-modern .agent-brain {
+  margin-top: 0;
+  border-radius: 0;
+}
+
+body.dashboard-modern .agent-brain-stage {
+  width: min(100%, 780px);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+body.dashboard-modern .agent-status-monitor {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+  box-shadow: none;
+}
+
+body.dashboard-modern .agent-status-title {
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern .agent-status-description {
+  color: var(--muted);
+}
+
+/* ---------- Brain ---------- */
+body.dashboard-modern .agent-circuit-art {
+  font-family: var(--display);
+}
+
+body.dashboard-modern .brain-backdrop circle:first-child {
+  fill: none;
+}
+
+body.dashboard-modern .brain-grid-ring {
+  stroke: #7fc4da;
+  stroke-opacity: 0.12;
+  stroke-width: 1.4;
+}
+
+body.dashboard-modern .brain-grid-spoke {
+  stroke: #7fc4da;
+  stroke-opacity: 0.08;
+}
+
+body.dashboard-modern .brain-dust {
+  fill: #7fe3ff;
+  opacity: 0.35;
+}
+
+body.dashboard-modern .brain-trace {
+  stroke: #7fc4da;
+  stroke-opacity: 0.32;
+  stroke-width: 1.8;
+}
+
+body.dashboard-modern .brain-trace-pad {
+  fill: #0e1013;
+  stroke: #7fc4da;
+  stroke-opacity: 0.7;
+  stroke-width: 2;
+}
+
+body.dashboard-modern .brain-signal {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 5px var(--status-color)) drop-shadow(0 0 12px var(--status-color));
+}
+
+body.dashboard-modern .brain-market-orbit {
+  stroke: #7fc4da;
+  stroke-opacity: 0.5;
+  stroke-width: 1.8;
+  filter: drop-shadow(0 0 6px rgb(127 196 218 / 70%));
+}
+
+body.dashboard-modern .brain-market-tick {
+  stroke: #7fe3ff;
+  stroke-opacity: 0.5;
+  stroke-width: 2.2;
+}
+
+body.dashboard-modern .brain-market-tick--held {
+  stroke: #ffffff;
+  stroke-opacity: 1;
+  stroke-width: 4;
+}
+
+body.dashboard-modern .brain-ring-label {
+  fill: #8fdcff;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 5px;
+  stroke: none;
+}
+
+body.dashboard-modern .brain-lobe-ring {
+  stroke: #7fc4da;
+  stroke-opacity: 0.35;
+  stroke-dasharray: 2 9;
+}
+
+body.dashboard-modern .brain-lobe-ring--outer {
+  stroke-opacity: 0.15;
+}
+
+body.dashboard-modern .brain-lobe-junction {
+  fill: #7fe3ff;
+  filter: drop-shadow(0 0 5px #7fc4da);
+}
+
+body.dashboard-modern .brain-synapse {
+  stroke: var(--lobe-color);
+  stroke-opacity: 0.75;
+  stroke-width: 2.6;
+}
+
+body.dashboard-modern .brain-synapse-pulse {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 6px var(--lobe-color)) drop-shadow(0 0 12px var(--lobe-color));
+}
+
+/* Lobes: soft glass orbs with a pastel ring and a light core */
+body.dashboard-modern .brain-lobe-aura {
+  opacity: 0.2;
+}
+
+body.dashboard-modern .brain-lobe--close .brain-lobe-aura {
+  opacity: 0.32;
+}
+
+body.dashboard-modern .brain-lobe--buying .brain-lobe-aura,
+body.dashboard-modern .brain-lobe--thinking .brain-lobe-aura {
+  opacity: 0.5;
+}
+
+body.dashboard-modern .brain-lobe-body {
+  fill: color-mix(in srgb, var(--lobe-color) 22%, #16191d);
+  stroke: var(--lobe-color);
+  stroke-opacity: 0.95;
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lobe-color) 55%, transparent));
+}
+
+body.dashboard-modern .brain-lobe-rim {
+  stroke: var(--lobe-color);
+  stroke-opacity: 0.4;
+  stroke-width: 1.2;
+  stroke-dasharray: 2 6;
+}
+
+body.dashboard-modern .brain-lobe-track {
+  stroke: rgb(255 255 255 / 12%);
+  stroke-width: 8;
+}
+
+body.dashboard-modern .brain-lobe-progress {
+  stroke: var(--lobe-color);
+  stroke-width: 8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--lobe-color));
+}
+
+body.dashboard-modern .brain-lobe-label {
+  paint-order: normal;
+  stroke: none;
+  fill: var(--lobe-color);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--lobe-color) 70%, transparent));
+}
+
+body.dashboard-modern .brain-lobe-sub {
+  fill: #ffffff;
+  font-weight: 500;
+}
+
+body.dashboard-modern .brain-lobe-value {
+  fill: #ffffff;
+  font-size: 46px;
+  font-weight: 600;
+  letter-spacing: 0;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--lobe-color) 60%, transparent));
+}
+
+body.dashboard-modern .brain-lobe-unit {
+  fill: rgb(255 255 255 / 70%);
+  font-size: 22px;
+  font-weight: 500;
+}
+
+body.dashboard-modern .brain-lobe-pill,
+body.dashboard-modern .brain-lobe--thinking .brain-lobe-pill {
+  fill: var(--lobe-color);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+body.dashboard-modern .brain-lobe--inactive .brain-lobe-pill {
+  fill: #ff9aa8;
+}
+
+body.dashboard-modern .brain-lobe-age {
+  fill: rgb(255 255 255 / 70%);
+  font-size: 15px;
+  stroke: none;
+}
+
+body.dashboard-modern .brain-lobe-held {
+  fill: var(--lobe-color);
+  stroke: none;
+  filter: drop-shadow(0 0 4px var(--lobe-color));
+}
+
+body.dashboard-modern .brain-lobe-flare {
+  stroke-width: 3;
+}
+
+body.dashboard-modern .brain-lobe-strike {
+  stroke: var(--loss);
+}
+
+/* Positions */
+body.dashboard-modern .brain-position-node {
+  fill: var(--node-color);
+  stroke: #0e1013;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 6px var(--node-color));
+}
+
+body.dashboard-modern .brain-position-halo {
+  fill: var(--node-color);
+  opacity: 0.2;
+}
+
+body.dashboard-modern .brain-position-wire {
+  stroke-width: 2;
+  stroke-opacity: 0.7;
+  stroke-dasharray: 2 7;
+  filter: none;
+}
+
+body.dashboard-modern .brain-cortex .brain-position-label {
+  fill: #ffffff;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  stroke: #0e1013;
+  stroke-width: 5px;
+  paint-order: stroke;
+}
+
+body.dashboard-modern .brain-cortex .brain-position-pnl {
+  font-size: 21px;
+  font-weight: 500;
+  stroke: #0e1013;
+  stroke-width: 5px;
+  paint-order: stroke;
+}
+
+body.dashboard-modern .brain-cortex .brain-pnl--up {
+  fill: var(--gain);
+}
+
+body.dashboard-modern .brain-cortex .brain-pnl--down {
+  fill: var(--loss);
+}
+
+/* Core: a glowing sphere with the brain in it */
+body.dashboard-modern .brain-core-aura {
+  opacity: 0.4;
+}
+
+body.dashboard-modern .brain-core-body {
+  stroke: var(--status-color);
+  stroke-width: 3;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 14px var(--status-color));
+}
+
+body.dashboard-modern .brain-core-gloss,
+body.dashboard-modern .brain-core-tickring {
+  stroke: var(--status-color);
+  stroke-opacity: 0.4;
+  stroke-width: 4;
+  stroke-dasharray: 1 9;
+}
+
+body.dashboard-modern .brain-core-arc {
+  stroke: var(--status-color);
+  stroke-width: 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--status-color));
+}
+
+body.dashboard-modern .brain-core-caption {
+  fill: #8fdcff;
+  stroke: none;
+  paint-order: normal;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 6px;
+}
+
+body.dashboard-modern .brain-core-status {
+  fill: #ffffff;
+  stroke: none;
+  paint-order: normal;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  filter: drop-shadow(0 0 10px var(--status-color)) drop-shadow(0 0 3px #0e1013);
+}
+
+body.dashboard-modern .brain-core-emergency-pill {
+  fill: rgb(3 16 38 / 88%);
+  stroke: var(--emergency-color);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px var(--emergency-color));
+}
+
+body.dashboard-modern .brain-core-emergency-text {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+}
+
+/* Market phase and the inner tiles */
+body.dashboard-modern .market-phase-card {
+  padding: 24px 26px;
+}
+
+body.dashboard-modern .market-phase-badge {
+  border-radius: 4px;
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+body.dashboard-modern .market-phase-side-title {
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+body.dashboard-modern :is(.market-phase-effects > li, .buy-watch-row, .ai-kpi, .infra-tile) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgb(24 27 31 / 60%);
+  box-shadow: inset 0 0 18px rgb(40 140 255 / 8%);
+  color: var(--ink);
+}
+
+body.dashboard-modern :is(.activity-strip dt, .ai-kpi-label, .infra-tile dt) {
+  color: var(--muted);
+  font-family: var(--display);
+  letter-spacing: 0.08em;
+}
+
+body.dashboard-modern .buy-watch-bar,
+body.dashboard-modern .ai-meter {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 10%);
+}
+
+body.dashboard-modern .buy-watch-bar-fill {
+  border-radius: 3px;
+  box-shadow: 0 0 10px currentColor;
+}
+
+body.dashboard-modern .dashboard-list > li {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+body.dashboard-modern .strategy-list > .strategy-item {
+  border-radius: 6px;
+  background: rgb(24 27 31 / 60%);
+}
+
+body.dashboard-modern :is(.dashboard-list > li, .dashboard-row-secondary, .buy-watch-summary, .buy-watch-steps li, .buy-watch-rules, .crash-watch-updated, .crash-watch-explain, .crash-watch-reserve, .crash-watch-next, .ai-position-list li, .infra-group-title) {
+  color: var(--dm-copy);
+}
+
+body.dashboard-modern :is(.dashboard-row-primary, .buy-watch-row-head strong, .crash-watch-headline, .infra-value) {
+  color: var(--ink);
+}
+
+body.dashboard-modern .infra-group-title {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+
+body.dashboard-modern .market-phase-badge {
+  border: 1px solid var(--line-strong);
+  background: rgb(64 70 78 / 32%);
+  color: var(--ink);
+}
+
+body.dashboard-modern .market-phase-badge[data-state="active"] {
+  border-color: var(--gain);
+  background: rgb(127 220 182 / 12%);
+  color: var(--gain);
+  box-shadow: 0 0 16px rgb(127 220 182 / 25%);
+}
+
+body.dashboard-modern .market-phase-badge[data-state="paused"] {
+  border-color: var(--warn);
+  background: rgb(232 195 138 / 12%);
+  color: var(--warn);
+}
+
+body.dashboard-modern .market-phase-badge[data-state="error"] {
+  border-color: var(--loss);
+  background: rgb(240 138 152 / 12%);
+  color: var(--loss);
+}
+
+body.dashboard-modern .dashboard-agent-error,
+body.dashboard-modern .emergency-banner {
+  border: 1px solid var(--loss);
+  border-radius: 6px;
+  background: rgb(255 80 100 / 12%);
+  box-shadow: 0 0 24px rgb(255 80 100 / 20%);
+  color: var(--ink);
+}
+
+body.dashboard-modern :is(.dashboard-agent-error-title, .dashboard-agent-error-hint) {
+  color: var(--ink);
+}
+
+body.dashboard-modern .live-mode-banner {
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: rgb(232 195 138 / 12%);
+  color: var(--warn);
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+}
+
+body.dashboard-modern :is(.button-link, .dashboard-retry) {
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: rgb(70 76 84 / 28%);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 12px rgb(127 196 218 / 12%);
+}
+
+body.dashboard-modern .button-link:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 18px rgb(127 196 218 / 40%);
+}
+
+body.dashboard-modern .button-danger {
+  border-color: var(--loss);
+  background: rgb(255 80 100 / 20%);
+  color: #ffd4da;
+}
+
+body.dashboard-modern .buy-watch-detail > summary,
+body.dashboard-modern .dashboard-list-panel summary {
+  color: var(--ink);
+}
+
+body.dashboard-modern :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+body.dashboard-modern .site-footer {
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Tablets and phones */
+@media (max-width: 899px) {
+  body.dashboard-modern .dashboard-shell {
+    gap: 16px;
+  }
+
+  body.dashboard-modern .status-panel {
+    padding: 14px 10px;
+  }
+
+  body.dashboard-modern .brain-lobe-label { font-size: 26px; letter-spacing: 0; }
+  body.dashboard-modern .brain-lobe-value { font-size: 52px; }
+  body.dashboard-modern .brain-lobe-pill { font-size: 20px; }
+  body.dashboard-modern .brain-lobe-age { font-size: 20px; }
+  body.dashboard-modern .brain-ring-label { font-size: 26px; letter-spacing: 3px; }
+  body.dashboard-modern .brain-core-status { font-size: 36px; }
+  body.dashboard-modern .brain-core-caption { font-size: 22px; }
+  body.dashboard-modern .brain-core-emergency-text { font-size: 20px; }
+  body.dashboard-modern .brain-cortex .brain-position-label { font-size: 32px; }
+  body.dashboard-modern .brain-cortex .brain-position-pnl { font-size: 28px; }
+}
+
+@media (max-width: 560px) {
+  body.dashboard-modern .agent-brain {
+    margin-inline: 0;
+  }
+
+  body.dashboard-modern .agent-brain-stage {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  body.dashboard-modern .agent-brain-stage .agent-circuit-art {
+    transform: none;
+  }
+
+  body.dashboard-modern .header-market-badges {
+    flex-basis: 100%;
+    order: 3;
+    justify-content: center;
+  }
+
+  body.dashboard-modern .metric-card dd {
+    font-size: 26px;
+  }
+
+  body.dashboard-modern .metric-card-primary dd {
+    font-size: 44px;
+  }
+
+  body.dashboard-modern .metric-card {
+    padding: 12px;
+  }
+
+  body.dashboard-modern .metric-card dt .metric-detail {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 900px) {
+  body.dashboard-modern .dashboard-pi-timestamps {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 22px;
+  }
+}
+
+/* Core glow: a lit sphere, like a hologram */
+body.dashboard-modern .brain-core-aura {
+  opacity: 1;
+  filter: blur(30px);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(1.5);
+}
+
+body.dashboard-modern .brain-core-body {
+  stroke: #d9fbff;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 12px #7fe9ff);
+}
+
+body.dashboard-modern .brain-core-tickring {
+  stroke: #bff6ff;
+  stroke-opacity: 0.7;
+  filter: drop-shadow(0 0 5px #7fe9ff);
+}
+
+body.dashboard-modern .brain-core-arc {
+  stroke: #e6fbff;
+  filter: drop-shadow(0 0 8px #7fe9ff);
+}
+
+body.dashboard-modern .brain-core-status {
+  filter: drop-shadow(0 0 4px #0c0e11) drop-shadow(0 0 10px #0c0e11) drop-shadow(0 0 14px var(--status-color));
+}
+
+body.dashboard-modern .brain-core-caption {
+  fill: #e6fbff;
+  filter: drop-shadow(0 0 4px #0c0e11);
+}
+
+/* The brain stays in the centre: two glowing hemispheres on the lit sphere */
+body.dashboard-modern .brain-core-network {
+  opacity: 0.8;
+}
+
+body.dashboard-modern .brain-core-axon {
+  stroke: #d9fbff;
+  stroke-opacity: 0.35;
+}
+
+body.dashboard-modern .brain-core-neuron {
+  fill: #ffffff;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 4px #7fe9ff);
+}
+
+body.dashboard-modern .brain-mind-outline {
+  fill-opacity: 0.1;
+  stroke: var(--half-color);
+  stroke-opacity: 1;
+  stroke-width: 3.4;
+  filter: drop-shadow(0 0 6px var(--half-color)) drop-shadow(0 0 16px var(--half-color));
+}
+
+body.dashboard-modern .brain-mind-fold {
+  stroke: #ffffff;
+  stroke-opacity: 0.85;
+  stroke-width: 2;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 4px var(--half-color));
+}
+
+body.dashboard-modern .brain-mind-half--left {
+  --half-color: #d9fbff;
+}
+
+body.dashboard-modern .brain-mind-half--right {
+  --half-color: #e6dcff;
+}
+
+/* Brain background: the same glass as the other panels (no separate blue field) */
+body.dashboard-modern .status-panel {
+  background: linear-gradient(160deg, rgb(44 49 56 / 55%), rgb(20 22 26 / 75%));
+}
+
+body.dashboard-modern .brain-core-aura {
+  opacity: 0.35;
+  filter: blur(24px);
+  transform: scale(1.15);
+}
+
+body.dashboard-modern .brain-core-body {
+  filter: drop-shadow(0 0 8px rgb(127 233 255 / 70%));
+}
+
+/* Paper versus live */
+body.dashboard-modern .live-mode-banner {
+  background: linear-gradient(90deg, rgb(120 20 40 / 85%), rgb(190 30 60 / 85%), rgb(120 20 40 / 85%));
+  border-bottom: 1px solid #ff8095;
+  box-shadow: 0 0 28px rgb(255 70 100 / 50%);
+  color: #ffe3e8;
+}
+
+body.dashboard-modern .live-mode-banner::before {
+  background: #ffffff;
+}
+
+body.dashboard-modern .live-mode-banner.is-unknown {
+  background: rgb(232 195 138 / 14%);
+  border-bottom-color: var(--warn);
+  box-shadow: 0 0 22px rgb(232 195 138 / 25%);
+  color: var(--warn);
+}
+
+body.dashboard-modern .live-mode-banner.is-unknown::before {
+  background: var(--warn);
+}
+
+body[data-trading-mode="live"]::after {
+  border: 3px solid #ff5a72;
+  box-shadow: inset 0 0 50px rgb(255 70 100 / 38%);
+}
+
+body.dashboard-modern[data-trading-mode="live"] .site-header {
+  border-bottom: 2px solid #ff5a72;
+  box-shadow: 0 6px 30px rgb(255 70 100 / 35%);
+}
+
+body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge {
+  border-color: #ff5a72;
+  background: rgb(255 70 100 / 18%);
+  color: #ffd3da;
+  font-size: 12px;
+  box-shadow: 0 0 14px rgb(255 70 100 / 45%);
+}
+
+body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge::before {
+  background: #ff5a72;
+  box-shadow: 0 0 8px #ff5a72;
+}
+
+body.dashboard-modern[data-trading-mode="paper"] .paper-mode-badge {
+  border-color: var(--accent);
+  background: rgb(127 196 218 / 10%);
+  color: var(--accent);
+  box-shadow: 0 0 12px rgb(127 196 218 / 25%);
+}
+
+body.dashboard-modern[data-trading-mode="unknown"] .paper-mode-badge {
+  border-color: var(--warn);
+  background: rgb(232 195 138 / 10%);
+  color: var(--warn);
+}
+
+/* No dotted ring around the core; the paused ring is a thin solid line */
+body.dashboard-modern .brain-core-tickring {
+  display: none;
+}
+
+body.dashboard-modern .brain-shield-ring {
+  stroke-dasharray: none;
+  stroke-width: 3;
+  stroke: #e8c38a;
+  filter: drop-shadow(0 0 6px rgb(232 195 138 / 60%));
+}
+
+/* Keep the original responsive behaviour of the KPI tiles */
+@media (min-width: 768px) {
+  body.dashboard-modern .metric-card.metric-card-mobile-only {
+    display: none;
+  }
+}
+
+/* Lines from the lobes: clearer and with more glow */
+body.dashboard-modern .brain-position-wire {
+  stroke-width: 3.2;
+  stroke-opacity: 1;
+  stroke-dasharray: 3 8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
+}
+
+body.dashboard-modern .brain-synapse {
+  stroke-width: 3.4;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 3px var(--lobe-color)) drop-shadow(0 0 9px var(--lobe-color));
+}
+
+body.dashboard-modern .brain-synapse--paused,
+body.dashboard-modern .brain-synapse--blocked {
+  filter: none;
+}
+
+body.dashboard-modern .brain-synapse-pulse {
+  r: 7px;
+  filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 14px var(--lobe-color));
+}
+
+/* System status strip: dark green with a soft glow when healthy (not neon) */
+body.dashboard-modern .dashboard-pi-health[data-state="normal"] {
+  background: linear-gradient(160deg, rgb(28 74 56 / 62%), rgb(16 34 28 / 78%));
+  border-color: rgb(96 190 150 / 42%);
+  box-shadow: 0 0 20px rgb(60 160 120 / 14%), inset 0 0 18px rgb(60 160 120 / 8%);
+}
+body.dashboard-modern .dashboard-pi-health[data-state="normal"] .pi-health-indicator {
+  background: #58b891;
+  box-shadow: 0 0 8px rgb(88 184 145 / 70%);
+}
+body.dashboard-modern .dashboard-pi-health[data-state="normal"] .pi-health-kicker { color: #8fd6b4; }
+body.dashboard-modern .dashboard-pi-health[data-state="warning"] {
+  background: linear-gradient(160deg, rgb(84 66 28 / 55%), rgb(36 30 16 / 78%));
+  border-color: rgb(214 176 100 / 40%);
+  box-shadow: 0 0 18px rgb(214 176 100 / 12%);
+}
+body.dashboard-modern .dashboard-pi-health[data-state="error"] {
+  background: linear-gradient(160deg, rgb(88 36 44 / 55%), rgb(38 18 22 / 78%));
+  border-color: rgb(226 120 134 / 40%);
+  box-shadow: 0 0 18px rgb(226 120 134 / 12%);
+}
+body.dashboard-modern .agent-brain-stage {
+  background: radial-gradient(ellipse at center, rgb(150 160 175 / 9%) 0%, rgb(10 14 23 / 0%) 70%);
+}

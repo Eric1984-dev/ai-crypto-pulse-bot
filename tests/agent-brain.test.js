@@ -342,7 +342,7 @@ test("the AI Trader lobe shows AI ACTIVE, THINKING with a flare, OFF dimmed, and
   assert.match(active, /brain-lobe--ai brain-lobe--watching/);
   assert.match(active, /class="brain-lobe-pill">AI ACTIVE</);
   assert.match(active, /class="brain-lobe-value">AI</);
-  assert.ok(active.includes("AI TRADER"));
+  assert.ok(active.includes("AI Trader"));
   const thinking = withAi({ progress: 100, pill: "THINKING" });
   assert.match(thinking, /brain-lobe--ai brain-lobe--thinking/);
   assert.match(thinking, /class="brain-lobe-flare"/);

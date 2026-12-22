@@ -40,28 +40,28 @@
   const INGESTION_MAX_AGE_MS = 20 * 60 * 1000;
 
   const statusMap = Object.freeze({
-    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#5b9cff", tint: "#7fe3ff", signalCount: 12, signalDuration: 3.2, animated: true }),
-    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7fe3ff", tint: "#5b9cff", signalCount: 24, signalDuration: 2.2, animated: true }),
-    IDLE: Object.freeze({ status: "IDLE", color: "#7188a6", tint: "#93a0b8", signalCount: 3, signalDuration: 7.5, animated: true }),
-    STOPPED: Object.freeze({ status: "STOPPED", color: "#75808d", tint: "#75808d", signalCount: 0, signalDuration: 0, animated: false }),
-    ERROR: Object.freeze({ status: "ERROR", color: "#ff6478", tint: "#ffb547", signalCount: 6, signalDuration: 2.4, animated: true }),
-    UNKNOWN: Object.freeze({ status: "UNKNOWN", color: "#75808d", tint: "#75808d", signalCount: 0, signalDuration: 0, animated: false })
+    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#7fdcbc", tint: "#8cc4e0", signalCount: 12, signalDuration: 3.2, animated: true }),
+    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7fc4da", tint: "#93b0e0", signalCount: 24, signalDuration: 2.2, animated: true }),
+    IDLE: Object.freeze({ status: "IDLE", color: "#98a8b8", tint: "#9ab8d4", signalCount: 3, signalDuration: 7.5, animated: true }),
+    STOPPED: Object.freeze({ status: "STOPPED", color: "#8590a0", tint: "#8590a0", signalCount: 0, signalDuration: 0, animated: false }),
+    ERROR: Object.freeze({ status: "ERROR", color: "#ee8a98", tint: "#e8c38a", signalCount: 6, signalDuration: 2.4, animated: true }),
+    UNKNOWN: Object.freeze({ status: "UNKNOWN", color: "#8590a0", tint: "#8590a0", signalCount: 0, signalDuration: 0, animated: false })
   });
 
   const emergencyMap = Object.freeze({
-    NORMAL: Object.freeze({ state: "NORMAL", label: "NORMAL", color: "#3ddc97" }),
-    PAUSED: Object.freeze({ state: "PAUSED", label: "PAUSED", color: "#ffb547" }),
-    EMERGENCY_STOP: Object.freeze({ state: "EMERGENCY_STOP", label: "EMERGENCY STOP", color: "#ff4d5e" }),
-    UNKNOWN: Object.freeze({ state: "UNKNOWN", label: "STATE UNKNOWN", color: "#75808d" })
+    NORMAL: Object.freeze({ state: "NORMAL", label: "NORMAL", color: "#7fdcbc" }),
+    PAUSED: Object.freeze({ state: "PAUSED", label: "PAUSED", color: "#e8c38a" }),
+    EMERGENCY_STOP: Object.freeze({ state: "EMERGENCY_STOP", label: "EMERGENCY STOP", color: "#ee8a98" }),
+    UNKNOWN: Object.freeze({ state: "UNKNOWN", label: "STATE UNKNOWN", color: "#8590a0" })
   });
 
   // The five active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "CRASH REBOUND", sub: "", color: "#f28b6b", angle: -126, distance: 266, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "DEEP DIP", sub: "", color: "#7fb8f0", angle: -54, distance: 266, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "SQUEEZE BREAKOUT", sub: "", color: "#6fd6b0", angle: 3, distance: 266, family: "-squeeze-breakout" }),
-    Object.freeze({ key: "ai", label: "AI TRADER", sub: "LLM", color: "#f2c14e", angle: 90, distance: 266, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "TREND PULLBACK", sub: "", color: "#c3a6f2", angle: 177, distance: 266, family: "-trend-pullback" })
+    Object.freeze({ key: "crash", label: "Crash Rebound", sub: "", color: "#ff9f86", angle: -126, distance: 266, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "Deep Dip", sub: "", color: "#86b8ff", angle: -54, distance: 266, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "Squeeze Breakout", sub: "", color: "#7fe6c8", angle: 3, distance: 266, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "ai", label: "AI Trader", sub: "LLM", color: "#ffd98a", angle: 90, distance: 266, family: "-ai-trader" }),
+    Object.freeze({ key: "pullback", label: "Trend Pullback", sub: "", color: "#c5a8ff", angle: 177, distance: 266, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -303,17 +303,17 @@
     const strategyGradients = strategyLobes.map((lobe) => `
         <radialGradient id="brain-lobe-fill-${lobe.key}" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="${lobe.color}" stop-opacity="0.28"/>
-          <stop offset="70%" stop-color="#0b1220" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#070b14" stop-opacity="1"/>
+          <stop offset="70%" stop-color="#1a1d22" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#0c0e11" stop-opacity="1"/>
         </radialGradient>`).join("");
     return `<defs>
         <filter id="brain-soft-glow" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="18"/>
         </filter>
-        <radialGradient id="brain-core-fill" cx="50%" cy="42%" r="60%">
-          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.55"/>
-          <stop offset="55%" stop-color="#0c1526" stop-opacity="0.96"/>
-          <stop offset="100%" stop-color="#05080f" stop-opacity="1"/>
+        <radialGradient id="brain-core-fill" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.5"/>
+          <stop offset="42%" stop-color="#0f5fcf" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="#062a66" stop-opacity="1"/>
         </radialGradient>
         <linearGradient id="brain-gloss" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#ffffff" stop-opacity="0.2"/>
@@ -321,7 +321,7 @@
         </linearGradient>
         <radialGradient id="brain-backdrop" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="${config.color}" stop-opacity="0.16"/>
-          <stop offset="60%" stop-color="#0a1020" stop-opacity="0.05"/>
+          <stop offset="60%" stop-color="#14171b" stop-opacity="0.05"/>
           <stop offset="100%" stop-color="#000" stop-opacity="0"/>
         </radialGradient>
         <linearGradient id="brain-sweep" x1="0" y1="0" x2="1" y2="0">
@@ -462,17 +462,6 @@
       const dotX = fixed(center.x - (Math.min(heldCount, 5) - 1) * 9 + index * 18);
       heldDots.push(`<circle cx="${dotX}" cy="${fixed(center.y + 46)}" r="5.5" class="brain-lobe-held"/>`);
     }
-    // Names follow the lobe's rim: over the top for the upper lobes, under the bottom for
-    // the lower one, so they never cross the core.
-    const below = lobe.angle > 0;
-    const labelRadius = below ? LOBE_RADIUS + 32 : LOBE_RADIUS + 14;
-    const rimX = labelRadius * Math.cos(Math.PI / 9);
-    // Both arcs start and end 20 degrees below the lobe's horizontal, so they stay
-    // concentric with the lobe: the lower one runs 140 degrees under it, the upper one
-    // 220 degrees over the top (a large arc with its endpoints above the center would
-    // be drawn on a circle shifted upward, leaving the name skewed off-center).
-    const rimY = labelRadius * Math.sin(Math.PI / 9);
-    const labelPath = `M${fixed(center.x - rimX)} ${fixed(center.y + rimY)}A${labelRadius} ${labelRadius} 0 ${below ? "0 0" : "1 1"} ${fixed(center.x + rimX)} ${fixed(center.y + rimY)}`;
     const flare = buying && config.animated
       ? `<circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" class="brain-lobe-flare"/>`
       : "";
@@ -516,8 +505,7 @@
         ${ageText}
         ${strike}
         ${heldDots.join("")}
-        <path id="brain-lobe-label-${lobe.key}" d="${labelPath}" fill="none"/>
-        <text class="brain-lobe-label"><textPath href="#brain-lobe-label-${lobe.key}" startOffset="50%" text-anchor="middle">${lobe.label}${lobe.sub ? `<tspan class="brain-lobe-sub" dx="8">${lobe.sub}</tspan>` : ""}</textPath></text>
+        <text x="${cx}" y="${fixed(center.y - LOBE_RADIUS - 20)}" class="brain-lobe-label">${lobe.label}${lobe.sub ? `<tspan class="brain-lobe-sub" dx="6">${lobe.sub}</tspan>` : ""}</text>
       </g>`;
   }
 
