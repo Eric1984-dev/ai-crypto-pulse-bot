@@ -582,7 +582,7 @@
       ? Math.max(0, Date.now() - strategy.reviewedAt) : null;
     const fresh = reviewAgeMs !== null && !thinking && reviewAgeMs <= 3 * 60_000;
     const ageText = reviewAgeMs === null ? ""
-      : `<text x="${cx}" y="${fixed(center.y + LOBE_RADIUS + 62)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
+      : `<text x="${cx}" y="${fixed(center.y - 12)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
     const pillText = heldCount > 0 && !inactive && !off && !blocked
       && !["BUYING", "THINKING", "BLOCKED", "PAUSED"].includes(strategy.pill) ? "HOLDING" : strategy.pill;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
@@ -611,9 +611,9 @@
         <ellipse cx="${fixed(center.x - 8)}" cy="${fixed(center.y - 38)}" rx="${LOBE_RADIUS - 24}" ry="${Math.round(LOBE_RADIUS * 0.34)}" fill="url(#bv2-gloss)" class="brain-lobe-gloss"/>
         <circle cx="${cx}" cy="${cy}" r="${trackRadius}" class="brain-lobe-track"/>
         <circle cx="${cx}" cy="${cy}" r="${trackRadius}" class="brain-lobe-progress" stroke="url(#bv2-prog-${lobe.key})" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
-        <g transform="translate(${cx} ${fixed(center.y - 26)}) scale(1.05)" class="brain-lobe-glyph"><path d="${GLYPHS[lobe.key]}"/></g>
-        <text x="${cx}" y="${fixed(center.y + 20)}" class="brain-lobe-value">${valueText}</text>
-        <text x="${cx}" y="${fixed(center.y + 44)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : pillText)}</text>
+        <g transform="translate(${cx} ${fixed(center.y - (ageText ? 42 : 26))}) scale(${ageText ? 0.9 : 1.05})" class="brain-lobe-glyph"><path d="${GLYPHS[lobe.key]}"/></g>
+        <text x="${cx}" y="${fixed(center.y + (ageText ? 26 : 20))}" class="brain-lobe-value">${valueText}</text>
+        <text x="${cx}" y="${fixed(center.y + (ageText ? 50 : 44))}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : pillText)}</text>
         ${thinkingOrbit}
         ${strike}
         ${heldDots.join("")}

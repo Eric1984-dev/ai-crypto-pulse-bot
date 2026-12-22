@@ -194,7 +194,6 @@
   .brain-lobe-chip text { font-size: 24px; stroke: rgba(9, 6, 19, 0.95); stroke-width: 9px; paint-order: stroke; stroke-linejoin: round; letter-spacing: 0.06em; }
   .brain-lobe-pill { font-size: 22px; letter-spacing: 0.1em; }
   .brain-lobe-value { font-size: 46px; }
-  .brain-lobe-age { display: none; }
   .brain-position-label { font-size: 33px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
   .brain-position-pnl { font-size: 28px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
   .brain-ring-label { font-size: 28px; letter-spacing: 0.12em; }
@@ -299,3 +298,8 @@
 .brain-neuron-pulse { fill: #c8a8ff; r: 4; filter: drop-shadow(0 0 5px #b48cff) drop-shadow(0 0 11px #9b6bff); }
 .brain-neuron { fill: #e4d4ff; opacity: 1; }
 .brain-axon-glow { stroke: #a878ff; opacity: 0.34; }
+
+/* "6m ago" sits inside the AI Trader lobe, on every device */
+.brain-lobe-age { fill: rgba(240, 234, 255, 0.82); font-size: 17px; font-weight: 600; letter-spacing: 0.04em; }
+@media (max-width: 1100px) { .brain-lobe-age { font-size: 19px; } }
+@media (max-width: 640px) { .brain-lobe-age { font-size: 21px; } }
