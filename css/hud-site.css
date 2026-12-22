@@ -1,0 +1,232 @@
+/* HUD style for every page except the dashboard (which has css/dashboard-hud.css).
+   Loaded after styles.css. It changes colours, type and surfaces only, never layout or behaviour:
+   soft grey field, glass panels with a cyan hairline, Oxanium headings, Instrument Sans text. */
+
+:root {
+  --surface: #1c1f24;
+  --surface-raised: #24282e;
+  --border: rgb(150 165 180 / 24%);
+  --muted: #98a2ad;
+  --accent: #7fc4da;
+  --accent-dark: #202c31;
+  --accent-border: rgb(127 196 218 / 46%);
+  --accent-hover: #2b3b43;
+  --accent-glow: rgb(127 196 218 / 12%);
+  --positive: #7fdcb6;
+  --positive-dark: #1b3a30;
+  --positive-border: #3f8a6c;
+  --negative: #f08a98;
+  --warning: #e8c38a;
+  --hud-ink: #e4e8ec;
+  --hud-line-strong: rgb(150 190 205 / 38%);
+  --hud-display: "Oxanium", "Segoe UI", sans-serif;
+  color: var(--hud-ink);
+  background: #0e1013;
+}
+
+body {
+  color: var(--hud-ink);
+  font-family: "Instrument Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background-color: #0e1013;
+  background-image:
+    radial-gradient(1000px 640px at 30% -8%, rgb(170 178 190 / 13%), transparent 68%),
+    radial-gradient(900px 600px at 100% 40%, rgb(150 158 170 / 7%), transparent 70%),
+    radial-gradient(900px 600px at 0% 100%, rgb(130 136 146 / 7%), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48'%3E%3Cpath d='M14 0l14 8v16l-14 8L0 24V8zM42 24l14 8v16l-14 8-14-8V32z' fill='none' stroke='%237fc4da' stroke-opacity='.05'/%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+body :is(h1, h2, h3) {
+  font-family: var(--hud-display);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+body h1 {
+  font-size: clamp(26px, 4.4vw, 40px);
+  line-height: 1.12;
+}
+
+body h2 {
+  font-size: 16px;
+}
+
+body .eyebrow {
+  color: var(--accent);
+  font-family: var(--hud-display);
+  letter-spacing: 0.14em;
+}
+
+/* Header and footer */
+body .site-header {
+  border-bottom: 1px solid var(--hud-line-strong);
+  background: linear-gradient(180deg, rgb(28 31 36 / 92%), rgb(17 19 23 / 82%));
+  box-shadow: 0 6px 30px rgb(150 170 190 / 14%);
+}
+
+body .site-footer {
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+body .brand-mark {
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgb(127 196 218 / 45%);
+}
+
+body .paper-mode-badge {
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: rgb(127 196 218 / 10%);
+  color: var(--accent);
+  font-family: var(--hud-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  box-shadow: 0 0 12px rgb(127 196 218 / 25%);
+}
+
+body .paper-mode-badge::before {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgb(127 196 218 / 70%);
+}
+
+body .nav-trigger {
+  border: 1px solid var(--hud-line-strong);
+  border-radius: 4px;
+  background: rgb(72 78 86 / 30%);
+  color: var(--hud-ink);
+  font-family: var(--hud-display);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 12px rgb(127 196 218 / 12%);
+}
+
+body .nav-trigger:hover,
+body .nav-dropdown[open] > .nav-trigger {
+  border-color: var(--accent);
+  background: rgb(72 78 86 / 45%);
+  box-shadow: 0 0 16px rgb(127 196 218 / 22%);
+}
+
+body .nav-menu {
+  border: 1px solid var(--hud-line-strong);
+  border-radius: 8px;
+  background: rgb(15 17 20 / 97%);
+  box-shadow: 0 0 30px rgb(150 170 190 / 18%);
+}
+
+body .primary-nav .nav-menu a:hover,
+body .primary-nav .nav-menu a[aria-current="page"] {
+  background: rgb(72 78 86 / 40%);
+  color: var(--hud-ink);
+}
+
+body .primary-nav .nav-menu a:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-border), 0 0 14px rgb(127 196 218 / 14%);
+}
+
+/* Glass panels */
+body :is(.metric-card, .dashboard-panel, .placeholder-card, .intro-card, .auth-card, .scanner-panel, .scanner-ranking, .recommendation-card, .glossary-item, .admin-action-summary, .history-filter-disclosure, .realtime-status, .emergency-dialog) {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgb(44 49 56 / 55%), rgb(20 22 26 / 78%));
+  box-shadow: inset 0 0 26px rgb(150 170 190 / 8%), 0 0 18px rgb(150 170 190 / 8%);
+  color: var(--hud-ink);
+}
+
+body :is(.metric-card, .dashboard-panel, .placeholder-card, .intro-card, .auth-card) {
+  position: relative;
+}
+
+body :is(.metric-card, .dashboard-panel) {
+  backdrop-filter: blur(10px);
+}
+
+/* Buttons */
+body .button-link {
+  border: 1px solid var(--hud-line-strong);
+  border-radius: 4px;
+  background: rgb(70 76 84 / 28%);
+  color: var(--hud-ink);
+  font-family: var(--hud-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 12px rgb(127 196 218 / 12%);
+}
+
+body .button-link:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgb(80 88 98 / 40%);
+  box-shadow: 0 0 18px rgb(127 196 218 / 32%);
+}
+
+body .button-link.button-danger {
+  border-color: var(--negative);
+  background: rgb(240 138 152 / 14%);
+  color: #ffd4da;
+}
+
+body :is(.secondary-button, .scanner-timeframes button, .history-search-button, .history-page-button) {
+  border-color: var(--hud-line-strong);
+  border-radius: 4px;
+  background: rgb(70 76 84 / 28%);
+  color: var(--hud-ink);
+}
+
+/* Form fields */
+body :is(input, select, textarea) {
+  border-color: var(--border);
+  background-color: rgb(16 18 21 / 80%);
+  color: var(--hud-ink);
+  font-family: inherit;
+}
+
+body :is(input, select, textarea):focus-visible,
+body :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Tables */
+body th {
+  color: var(--muted);
+  font-family: var(--hud-display);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body :is(th, td) {
+  border-color: var(--border);
+}
+
+/* Live and unknown mode keep their own colours (styles.css); only the paper badge changes above. */
+body[data-trading-mode="live"] .paper-mode-badge {
+  border-color: #ff5a72;
+  background: rgb(255 70 100 / 18%);
+  color: #ffd3da;
+  box-shadow: 0 0 14px rgb(255 70 100 / 45%);
+}
+
+body[data-trading-mode="live"] .paper-mode-badge::before {
+  background: #ff5a72;
+  box-shadow: 0 0 8px #ff5a72;
+}
+
+body[data-trading-mode="unknown"] .paper-mode-badge {
+  border-color: var(--warning);
+  background: rgb(232 195 138 / 10%);
+  color: var(--warning);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body * {
+    scroll-behavior: auto;
+  }
+}
