@@ -627,3 +627,10 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 .dashboard-list { overflow-x: hidden; overscroll-behavior-x: none; }
 .dashboard-list > li, .dashboard-list .dashboard-row-primary, .dashboard-list .dashboard-row-secondary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .dashboard-list > li { touch-action: pan-y; }
+
+/* Space between a panel's explanation text and the first card or row, and no moving cards */
+.buy-watch-intro, .dashboard-list-panel > .dashboard-muted { margin: 0 0 16px; }
+.dashboard-list-panel > p + .dashboard-list, .dashboard-list-panel > p + .strategy-cards, .buy-watch-intro + .strategy-cards { margin-top: 16px; }
+.dashboard-list-panel > .dashboard-list-panel-actions + .dashboard-list { margin-top: 12px; }
+.buy-watch-row, .buy-watch-row:hover, .dashboard-list > li, .dashboard-list > li:hover { transform: none; }
+.strategy-cards { touch-action: pan-y; overflow-x: hidden; }

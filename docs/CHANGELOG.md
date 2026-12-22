@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard (operator report, display only): the first card of "How close is each strategy to a buy?" and the first row under the text of "Current signals for open positions" no longer sit against the text above (16 px gap); the strategy cards no longer lift or move on hover/touch.
 - Dashboard (operator report, display only): the trade, position and signal blocks no longer move sideways; long text wraps inside the block and horizontal panning is blocked.
 - Agent Brain (operator request, display only): the name pills of Trend Pullback and Squeeze Breakout sit 36 units further towards the outer edges above their lobes; on iPad (760-1180 px) the lobes are 2% larger.
 - Dashboard (operator report, display only): on iPad and phones the strategy names in the brain sit on a solid pill in the lobe colour sized for their text (before they looked like separate blobs because of a thick text outline); the "Started with" line is a little less bright again.
