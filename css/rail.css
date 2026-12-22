@@ -96,3 +96,16 @@ body.has-rail .site-header .primary-nav { display: none; }
 }
 .rail-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(5, 3, 14, 0.55); }
 .rail-scrim[hidden] { display: none; }
+
+/* Top banner on every page except the dashboard: market badges, clock, trading mode */
+.top-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 20px 4px; max-width: 100%; box-sizing: border-box; }
+.top-banner .header-market-badges { display: flex; gap: 8px; flex-wrap: wrap; margin-right: auto; }
+.top-banner .status-pill { --pill: #8aa3a2; display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 28px; font-family: "Oxanium", ui-monospace, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; padding: 0 14px; border-radius: 999px; color: var(--pill); border: 1px solid color-mix(in srgb, var(--pill) 45%, transparent); background: color-mix(in srgb, var(--pill) 12%, #0d0a22); white-space: nowrap; }
+.top-banner .status-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pill); }
+.top-banner .status-pill:is([data-state="active"], [data-state="ok"]) { --pill: #46f0b8; }
+.top-banner .status-pill[data-state="paused"] { --pill: #ffcf7a; }
+.top-banner .status-pill[data-state="error"] { --pill: #ff7c90; }
+.top-banner .status-pill[data-state="idle"] { --pill: #a28fd6; }
+.top-banner .topbar-clock { font-family: "Oxanium", ui-monospace, monospace; font-size: 14px; color: #cfc6ee; padding: 7px 16px; border-radius: 999px; border: 1px solid rgba(190, 170, 255, 0.18); background: rgba(15, 11, 33, 0.45); letter-spacing: 0.06em; min-width: 110px; text-align: center; }
+.top-banner .paper-mode-badge { font-family: "Oxanium", ui-monospace, monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.18em; padding: 9px 18px; border-radius: 999px; color: #2b1a04; background: linear-gradient(135deg, #ffd98a, #f4a94e); }
+@media (max-width: 759px) { .top-banner { padding: 10px 12px 2px; } .top-banner .topbar-clock { display: none; } .top-banner .paper-mode-badge { display: none; } }

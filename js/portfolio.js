@@ -74,7 +74,7 @@
         : formatters.getOpenPositionMetrics(item);
       const unrealizedPnl = metrics ? metrics.unrealizedPnl : item.unrealized_pnl;
       const currentSignal = item.latest_ai_decision
-        ? `${item.latest_ai_decision} · ${item.latest_ai_strategy_version || "Unversioned"}`
+        ? `${item.latest_ai_decision} (${item.latest_ai_strategy_version || "Unversioned"})`
         : "No current signal";
       const scalperExitDetails = item.opened_by_strategy_version === "3.2.0-inventory-scalper"
         ? ` · Net target ${formatPercent(item.target_net_profit_pct)} · Target ${formatters.formatPrice(item.target_price)} · Stop ${formatters.formatPrice(item.stop_price)} · Expires ${formatters.formatTimestamp(item.expiry_timestamp)}`
@@ -264,7 +264,8 @@
     for (const item of items || []) {
       const row = documentRef.createElement("li");
       const title = documentRef.createElement("strong");
-      const details = documentRef.createElement("span");
+      const details = documentRef.createElement("ul");
+      details.className = "position-facts";
       const [primaryText, secondaryText, marketSymbol, tradeAction, trade] = describeItem(item);
       if (marketSymbol || tradeAction) {
         formatters.setMarketAndTradeText(
@@ -280,7 +281,11 @@
       } else {
         title.textContent = primaryText;
       }
-      formatters.setTradeDetailsText(documentRef, details, secondaryText);
+      for (const fact of String(secondaryText).split(" · ").filter(Boolean)) {
+        const bullet = documentRef.createElement("li");
+        formatters.setTradeDetailsText(documentRef, bullet, fact);
+        details.append(bullet);
+      }
       row.append(title, details);
       list.append(row);
     }

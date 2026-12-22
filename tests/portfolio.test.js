@@ -144,21 +144,21 @@ test("portfolio renders real P&L, balances, positions, and trades as text", () =
   );
   assert.match(
     elements.get("[data-portfolio-list=\"positions\"]").children[0].children[1].textContent,
-    /OPENED BY: 3\.2\.0-inventory-scalper · CURRENT SIGNAL: SELL · current-signal-v1.*Entry €\s?0\.00454 · Current €\s?0\.05671 · P&L €\s?0\.05 · Opened .*Net target 0\.5% · Target €\s?0\.06 · Stop €\s?0\.0045/s
+    /OPENED BY: 3\.2\.0-inventory-scalperCURRENT SIGNAL: SELL \(current-signal-v1\).*Entry €\s?0\.00454Current €\s?0\.05671P&L €\s?0\.05Opened .*Net target 0\.5%Target €\s?0\.06Stop €\s?0\.0045/s
   );
-  assert.ok(elements.get("[data-portfolio-list=\"positions\"]").children[0].children[1].children.some((child) => (
+  assert.ok(elements.get("[data-portfolio-list=\"positions\"]").children[0].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
     child && child.dataset && child.dataset.valueTone === "positive"
       && child.textContent === "P&L €0.05"
   )));
-  assert.ok(elements.get("[data-portfolio-list=\"positions\"]").children[1].children[1].children.some((child) => (
+  assert.ok(elements.get("[data-portfolio-list=\"positions\"]").children[1].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
     child && child.dataset && child.dataset.valueTone === "negative"
       && child.textContent === "P&L -€125.78"
   )));
   assert.match(
     elements.get("[data-portfolio-list=\"trades\"]").children[0].children[1].textContent,
-    /Strategy: 3\.2\.0-inventory-scalper · Price €1,124\.00 · Inventory Scalper net target · Net target 0\.5% · Target €1,124\.00 · Stop €990\.00 · Expires .*Gross Proceeds: €1,124\.00 · Fees: €2\.81 · Net Proceeds: €1,121\.19 · Realized P&L: \+€118\.69 · Executed .*12:00/
+    /Strategy: 3\.2\.0-inventory-scalperPrice €1,124\.00Inventory Scalper net targetNet target 0\.5%Target €1,124\.00Stop €990\.00Expires .*Gross Proceeds: €1,124\.00Fees: €2\.81Net Proceeds: €1,121\.19Realized P&L: \+€118\.69Executed .*12:00/
   );
-  assert.ok(elements.get("[data-portfolio-list=\"trades\"]").children[0].children[1].children.some((child) => (
+  assert.ok(elements.get("[data-portfolio-list=\"trades\"]").children[0].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
     child && child.dataset && child.dataset.valueTone === "warning"
       && child.textContent === "Fees: €2.81"
   )));

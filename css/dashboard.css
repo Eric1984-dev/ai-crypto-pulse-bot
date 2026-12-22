@@ -677,3 +677,6 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .header-market-badges { padding-top: 10px; top: 0; }
   .header-market-badges .status-pill { box-sizing: border-box; height: 28px; padding-top: 0; padding-bottom: 0; line-height: 1; }
 }
+
+/* Raspberry Pi banner: the status text has the same colour as last boot and last service start */
+.dashboard-pi-health .dashboard-pi-health-state { color: var(--ink-3); }

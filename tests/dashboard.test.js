@@ -1189,11 +1189,11 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
 test("dashboard list panels sit in the positions, AI and system sections and clarify latest AI signals", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const styles = fs.readFileSync(path.join(rootDirectory, "css", "dashboard.css"), "utf8");
-  // Since the 2026-12-22 redesign the list panels are open by default and live in their own sections.
+  // Since the 2026-12-22 redesign the list panels live in their own sections; since 2026-12-22 every group below the brain and portfolio is closed by default.
   const panels = [...html.matchAll(/<details class="dashboard-panel dashboard-list-panel glass"( open)?>([\s\S]*?)<\/summary>/g)];
   assert.deepEqual(panels.map(([, open, panel]) => [panel.match(/<p class="eyebrow">([^<]+)<\/p>/)[1], Boolean(open)]), [
     ["Portfolio", false],
-    ["Activity", true],
+    ["Activity", false],
     ["Buy watch", false],
     ["Latest AI signal", false]
   ]);
