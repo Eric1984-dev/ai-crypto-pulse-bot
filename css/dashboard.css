@@ -738,3 +738,12 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (min-width: 1181px) and (pointer: coarse) {
   .stage .agent-status-monitor { display: flex; margin-top: -24px; }
 }
+
+/* iPad: the big clock as a banner pill (same glass look as the badges), with a small live dot */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .topbar .topbar-bigclock { display: inline-flex; align-items: center; gap: 12px; margin-right: auto; padding: 8px 20px 8px 16px; border-radius: 999px; border: 1px solid rgba(250, 183, 66, 0.4); background: linear-gradient(160deg, rgba(70, 52, 150, 0.45), rgba(13, 10, 34, 0.9)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 26px -10px rgba(250, 183, 66, 0.6); font-size: clamp(24px, 3.6vw, 34px); letter-spacing: 0.08em; color: #ffe2a8; text-shadow: 0 0 18px rgba(250, 183, 66, 0.55); }
+  .topbar .topbar-bigclock::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #fab742; box-shadow: 0 0 10px 2px rgba(250, 183, 66, 0.7); animation: clock-dot 2s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .topbar .topbar-bigclock::before { animation: none; } }
+  .stage .agent-status-monitor { margin-top: -26px; }
+}
+@keyframes clock-dot { 50% { opacity: 0.35; } }
