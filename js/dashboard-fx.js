@@ -144,20 +144,4 @@
     tick();
     windowRef.setInterval(tick, 1000);
   }
-
-  // --- section chips -------------------------------------------------------------------------
-  const chips = [...documentRef.querySelectorAll(".jump a")];
-  if (chips.length && windowRef.IntersectionObserver) {
-    const targets = chips.map((chip) => documentRef.querySelector(chip.getAttribute("href"))).filter(Boolean);
-    const io = new windowRef.IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          for (const chip of chips) {
-            chip.classList.toggle("is-on", chip.getAttribute("href") === `#${entry.target.id}`);
-          }
-        }
-      }
-    }, { rootMargin: "-35% 0px -55% 0px" });
-    targets.forEach((target) => io.observe(target));
-  }
 }(window, document));
