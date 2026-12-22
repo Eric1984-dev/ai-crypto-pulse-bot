@@ -22,6 +22,8 @@
   const PERIOD_SECONDS = 40;
   const RING_PERIOD_SECONDS = 9;
   const FRAME_MS = 33;
+  // Touch devices and tablets: a light drawing mode (no blur filters, no travelling light pulses on the moving parts), full frame rate.
+  const LITE_QUERY = "(hover: none), (max-width: 1180px)";
   // Trades circle beside their lobe: a little further out and a few degrees ahead or behind it.
   const TRADE_EXTRA_DISTANCE = 120;
   const TRADE_ANGLE_OFFSET = (7 * Math.PI) / 180;
@@ -48,6 +50,10 @@
   }
 
   function startOrbit(win, doc, svg) {
+    const lite = typeof win.matchMedia === "function" && win.matchMedia(LITE_QUERY).matches;
+    svg.classList.add("brain-cortex--orbiting");
+    if (lite) svg.classList.add("brain-cortex--lite");
+    const frameMs = lite ? 0 : FRAME_MS;
     const lobes = [...svg.querySelectorAll(".brain-lobe")].map((group) => {
       const match = /--lx: ([\d.]+)px; --ly: ([\d.]+)px/.exec(group.getAttribute("style") || "");
       if (!match) return null;
@@ -134,7 +140,7 @@
     function frame(now) {
       if (stopped) return;
       frameId = win.requestAnimationFrame(frame);
-      if (now - lastDraw < FRAME_MS) return;
+      if (now - lastDraw < frameMs) return;
       lastDraw = now;
       const seconds = (now - startedAt) / 1000;
       const turn = seconds * ((2 * Math.PI) / PERIOD_SECONDS);
@@ -149,7 +155,7 @@
           const length = Math.hypot(dx, dy) || 1;
           const d = `M${(CENTER + (dx / length) * 120).toFixed(1)} ${(CENTER + (dy / length) * 120).toFixed(1)}L${(q.x - (dx / length) * 78 * scale).toFixed(1)} ${(q.y - (dy / length) * 78 * scale).toFixed(1)}`;
           lobe.synapse.setAttribute("d", d);
-          for (const pulse of lobe.pulses) pulse.style.offsetPath = `path('${d}')`;
+          if (!lite) for (const pulse of lobe.pulses) pulse.style.offsetPath = `path('${d}')`;
           lobe.holder.style.opacity = (0.35 + 0.65 * q.depth).toFixed(2);
         }
         const inFront = q.z > 0;
@@ -174,7 +180,7 @@
         const d = `M${(lq.x + (dx / length) * reach).toFixed(1)} ${(lq.y + (dy / length) * reach).toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
         trade.wire.setAttribute("d", d);
         if (trade.glow) trade.glow.setAttribute("d", d);
-        if (trade.packet) trade.packet.style.offsetPath = `path('${d}')`;
+        if (trade.packet && !lite) trade.packet.style.offsetPath = `path('${d}')`;
         trade.holder.style.opacity = (0.4 + 0.6 * q.depth).toFixed(2);
       }
       // The rings flip against the direction of the planets.
@@ -185,6 +191,7 @@
     }
     frameId = win.requestAnimationFrame(frame);
     return () => {
+      svg.classList.remove("brain-cortex--orbiting", "brain-cortex--lite");
       stopped = true;
       win.cancelAnimationFrame(frameId);
     };

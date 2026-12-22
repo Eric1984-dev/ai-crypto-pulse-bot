@@ -326,3 +326,18 @@
   .brain-cortex :is(.brain-neuron-pulse, .brain-packet) { filter: none; stroke: rgba(240, 190, 255, 0.6); stroke-width: 5px; }
   .brain-cortex :is(.brain-neuron, .brain-mind-fold) { filter: none; }
 }
+
+/* Orbit, light mode (tablets and touch): moving parts get no blur or glow filters and no travelling pulses, so every frame is cheap */
+.brain-cortex--lite .brain-lobe-aura,
+.brain-cortex--lite .brain-lobe-shadow,
+.brain-cortex--lite .brain-position-halo,
+.brain-cortex--lite .brain-synapse,
+.brain-cortex--lite .brain-lobe-progress,
+.brain-cortex--lite .brain-lobe-rim,
+.brain-cortex--lite .brain-lobe-held,
+.brain-cortex--lite .brain-lobe-orbit-dot,
+.brain-cortex--lite .brain-position-node,
+.brain-cortex--lite .brain-position-wire { filter: none !important; }
+.brain-cortex--lite .brain-synapse-pulse,
+.brain-cortex--lite .brain-position-packet { display: none; }
+.brain-cortex--lite .brain-lobe-aura { opacity: 0.2; }
