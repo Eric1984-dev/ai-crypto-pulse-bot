@@ -579,3 +579,16 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage .kpi-detail .metric-card-mobile-only { display: block; }
   .stage .kpi-detail { grid-template-columns: 1fr 1fr; }
 }
+
+/* iPad / narrow laptops (861-1280 px): icon rail that opens with the labels when touched */
+@media (min-width: 861px) and (max-width: 1280px) {
+  .rail { z-index: 60; width: 84px; transition: width 0.22s ease, box-shadow 0.22s ease; background: rgba(12, 9, 28, 0.94); }
+  .rail.is-expanded, .rail:focus-within { width: 268px; box-shadow: 0 30px 60px -20px #000, 0 0 0 1px var(--line-2); }
+  @media (hover: hover) { .rail:hover { width: 268px; box-shadow: 0 30px 60px -20px #000, 0 0 0 1px var(--line-2); } }
+  .rail.is-expanded .rail-name, .rail:focus-within .rail-name { display: block; }
+  .rail.is-expanded .rail-nav a span, .rail.is-expanded .rail-signout span, .rail.is-expanded .account-email,
+  .rail:focus-within .rail-nav a span, .rail:focus-within .rail-signout span, .rail:focus-within .account-email { display: inline; }
+  .rail.is-expanded .rail-nav a, .rail.is-expanded .rail-signout, .rail:focus-within .rail-nav a, .rail:focus-within .rail-signout { justify-content: flex-start; padding: 12px 14px; }
+  .rail.is-expanded .rail-brand, .rail:focus-within .rail-brand { justify-content: flex-start; padding-inline: 8px; }
+  .rail-name, .rail-nav a span { white-space: nowrap; }
+}
