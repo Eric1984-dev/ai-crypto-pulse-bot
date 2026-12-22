@@ -551,3 +551,16 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage .metric-detail { font-size: 11.7px; }
   .stage-value .hero-value [data-dashboard-value] { font-size: clamp(22.5px, 2.95vw, 32.6px); }
 }
+
+/* Phones: no Paper badge, safe area at the top, tighter gap between the system bar and the brain */
+@media (max-width: 759px) {
+  .app { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  .topbar .paper-mode-badge { display: none; }
+  .topbar { padding: 2px 2px 8px; }
+  .page { gap: 10px; }
+  .dashboard-pi-health { min-width: 0; max-width: 100%; }
+  .stage { padding-top: 8px; }
+  .stage-head { margin: 0 0 2px; justify-content: center; }
+  .stage-head .status-pill { padding: 4px 12px; font-size: 11px; }
+  .stage-grid { margin-top: 0; }
+}

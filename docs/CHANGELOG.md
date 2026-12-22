@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard on phones (operator report, display only): the Paper Mode badge is hidden, the top keeps the iPhone safe area so nothing is cut off, and the gap between the Raspberry Pi bar and the brain is smaller (the status pill sits small and centred above the brain).
 - Dashboard: P&L percentages at the trades on the brain are about 15% larger (24 px desktop, 28 px tablet, 32 px phone); on iPad the brain and the portfolio cards are 2% larger (operator request, display only).
 - Dashboard: the KPI labels left and right of the brain (Total P&L, Daily P&L (realized, UTC), Win Rate (sell trades), and the right-hand cards) are larger, bolder and brighter, with a clearer info icon (operator request, display only).
 - Dashboard: the blurred background orbs are hidden on phones and iPad (operator request, display only); the background gradient stays.
