@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain on iPad (operator request, display only): the brain is 2% larger (width 108%) and sits a little further to the right (left margin -2%), so the portfolio values on the left stay clearly visible.
 - Menu (operator request, display only): in the left menu "Dashboard" is renamed to "Home" and sits at the very top on every page with the rail.
 - Agent Brain (operator request, display only): everything that moves inside the brain is glossy vivid purple (beads with a white highlight via `bv2-bead`, veins, folds and outline with a gradient `bv2-shine`, light glow; on tablets and phones a stroke halo instead of filters). The strategy names sit diagonally above their lobes (Crash Rebound and Trend Pullback to the left, the others to the right); the AI Trader name sits lower and further right.
 - Home-screen icon and iPad (operator request, display only): the home-screen icons (`apple-touch-icon.png`, 192 and 512 px) are recoloured from navy to the indigo/violet of the app (the gold coin is unchanged); the manifest background and the theme colour of every page are the app background `#090613`; the brain on iPad is 2% larger again. After installing the update, an already-installed home-screen icon on iPad/iPhone only changes when the app is removed from the home screen and added again.
