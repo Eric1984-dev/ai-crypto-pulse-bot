@@ -612,3 +612,12 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage-grid { margin-top: -8px; }
   .stage-left { margin-top: -4px; }
 }
+
+/* Recent trades: a real bullet list */
+.dashboard-row-secondary.trade-facts { list-style: disc; margin: 6px 0 0; padding: 0 0 0 20px; display: grid; gap: 3px; font-size: 13px; color: var(--ink-2); white-space: normal; }
+.trade-facts li::marker { color: var(--teal); }
+
+/* Tighter vertical spacing between the badges, the system bar and the brain card */
+.topbar { padding-bottom: 6px; }
+.page { gap: 10px; }
+.dashboard-pi-health { padding-block: 8px; }

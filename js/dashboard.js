@@ -776,9 +776,11 @@
         const row = documentRef.createElement("li");
         const primary = documentRef.createElement("span");
         const asBullets = name === "positions";
-        const secondary = documentRef.createElement(asBullets ? "ul" : "span");
+        const tradeBullets = name === "trades";
+        const secondary = documentRef.createElement(asBullets || tradeBullets ? "ul" : "span");
         primary.className = "dashboard-row-primary";
-        secondary.className = asBullets ? "dashboard-row-secondary position-facts" : "dashboard-row-secondary";
+        secondary.className = asBullets ? "dashboard-row-secondary position-facts"
+          : tradeBullets ? "dashboard-row-secondary trade-facts" : "dashboard-row-secondary";
         if (marketSymbol || tradeAction) {
           formatters.setMarketAndTradeText(
             documentRef,
@@ -790,7 +792,25 @@
         } else {
           primary.textContent = primaryText;
         }
-        if (tradeAction) {
+        if (tradeBullets) {
+          const isSell = Boolean(tradeAction) && tradeAction.toUpperCase() === "SELL" && trade && trade.realized_pnl !== undefined;
+          for (const line of String(secondaryText).split("\n").filter(Boolean)) {
+            const bullet = documentRef.createElement("li");
+            const startsWithSide = tradeAction && line.toUpperCase().startsWith(String(tradeAction).toUpperCase());
+            if (startsWithSide) {
+              if (isSell) {
+                formatters.setTradeDetailsTone(documentRef, bullet, line, [{ text: "SELL", value: trade.realized_pnl }]);
+              } else {
+                formatters.setTradeActionText(documentRef, bullet, line, tradeAction);
+              }
+            } else if (isSell && priceText && line.includes(priceText)) {
+              formatters.setTradeDetailsTone(documentRef, bullet, line, [{ text: priceText, value: trade.realized_pnl }]);
+            } else {
+              formatters.setTradeDetailsText(documentRef, bullet, line);
+            }
+            secondary.append(bullet);
+          }
+        } else if (tradeAction) {
           if (tradeAction.toUpperCase() === "SELL" && trade && trade.realized_pnl !== undefined) {
             formatters.setTradeDetailsTone(
               documentRef,

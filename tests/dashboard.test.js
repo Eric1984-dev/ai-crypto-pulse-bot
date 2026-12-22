@@ -330,6 +330,15 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-archive-health=\"last-check\"]")[0].textContent, "—");
 });
 
+// Recent trades are a bullet list: one bullet per fact; the text joins them with line breaks.
+function tradeParts(secondary) {
+  return secondary.children.flatMap((bullet) => bullet.children);
+}
+
+function tradeLines(secondary) {
+  return secondary.children.map((bullet) => bullet.textContent).join("\n");
+}
+
 test("dashboard renders database summaries, recent lists, and an actual-snapshot chart", () => {
   const { dashboardDocument, elements } = createDashboardDocument();
   let chartConfig;
@@ -523,11 +532,11 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
   // The facts under a position are a bullet list.
   assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.length > 5);
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1]),
     /SELL · Quantity: 1\n[\s\S]*Invested: €\s?[\d,.]+\nEntry: €/
   );
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1]),
     /BUY · Quantity: 16\.35M\nInvested: €\s?[\d,.]+\nEntry: €/
   );
   assert.ok(elements.get("[data-dashboard-list=\"positions\"]")[0].children[0].children[1].children.flatMap((bullet) => bullet.children).some((child) => (
@@ -539,19 +548,14 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
       && child.textContent === "P&L -€125.78"
   )));
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1]),
     /Strategy: 3\.2\.0-inventory-scalper\nSELL · Quantity: 1\nNet target: 0\.5%\nTarget: €\s?1,124\.00\nStop: €\s?990\.00.*\+€118\.69 \(\+11\.84%\).*13:00.*Status: CLOSED/s
   );
+  const sellLabel0 = tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1]).find((child) => child.className === "trade-action-sell");
+  assert.ok(sellLabel0);
+  assert.equal(sellLabel0.dataset.valueTone, "positive");
   assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].children[1].className,
-    "trade-action-sell"
-  );
-  assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].children[1].dataset.valueTone,
-    "positive"
-  );
-  assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1].children.find((child) => child && child.dataset && child.dataset.valueTone === "positive" && String(child.textContent).startsWith("Exit:" )).dataset.valueTone,
+    tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[0].children[1]).find((child) => child && child.dataset && child.dataset.valueTone === "positive" && String(child.textContent).startsWith("Exit:")).dataset.valueTone,
     "positive"
   );
   assert.equal(
@@ -559,31 +563,28 @@ test("dashboard renders database summaries, recent lists, and an actual-snapshot
     "WIN-EUR"
   );
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1]),
     /BUY · Quantity: 16\.35M.*Entry: €\s?0\.00006123.*Current: €\s?0\.000067.*P&L: \+€.*\(\+9\.42%\).*Status: OPEN/s
   );
-  assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1].children[1].className,
-    "trade-action-buy"
-  );
-  assert.ok(elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1].children.some((child) => (
+  assert.ok(tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[1].children[1]).some((child) => child.className === "trade-action-buy"));
+  assert.ok(tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1]).some((child) => (
     child && child.dataset && child.dataset.valueTone === "negative"
       && child.textContent.startsWith("P&L: -€125.78")
   )));
   assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1].children[1].dataset.valueTone,
+    tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1]).find((child) => child.className === "trade-action-sell").dataset.valueTone,
     "negative"
   );
   assert.equal(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1].children.find((child) => child && child.dataset && child.dataset.valueTone === "negative" && String(child.textContent).startsWith("Exit:" )).dataset.valueTone,
+    tradeParts(elements.get("[data-dashboard-list=\"trades\"]")[0].children[2].children[1]).find((child) => child && child.dataset && child.dataset.valueTone === "negative" && String(child.textContent).startsWith("Exit:")).dataset.valueTone,
     "negative"
   );
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[3].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[3].children[1]),
     /SELL · Quantity: 50.*Reason: Half of the position was sold to lock in profit\..*Status: PARTIAL · Position remains open/s
   );
   assert.match(
-    elements.get("[data-dashboard-list=\"trades\"]")[0].children[4].children[1].textContent,
+    tradeLines(elements.get("[data-dashboard-list=\"trades\"]")[0].children[4].children[1]),
     /SELL · Quantity: 2.*Reason: Position closed by the Mean Reversion protective stop-loss\..*Status: CLOSED/s
   );
   assert.equal(elements.get("[data-dashboard-value=\"openPositionAiStatus\"]")[0].textContent, "2");
