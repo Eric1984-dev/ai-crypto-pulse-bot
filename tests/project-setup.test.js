@@ -139,8 +139,8 @@ test("all pages enable standalone home-screen app mode", () => {
   ));
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "/dashboard.html");
-  assert.equal(manifest.theme_color, "#0e1013");
-  assert.equal(manifest.background_color, "#0e1013");
+  assert.equal(manifest.theme_color, "#090613");
+  assert.equal(manifest.background_color, "#090613");
   assert.ok(manifest.icons.some(({ src }) => src === "/assets/icons/apple-touch-icon.png"));
   for (const [size, filename] of [
     [192, "cryptopulse-icon-192.png"],
@@ -160,7 +160,7 @@ test("all pages enable standalone home-screen app mode", () => {
     assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
     assert.match(html, page === "dashboard.html"
       ? /<meta name="theme-color" content="#090613">/
-      : /<meta name="theme-color" content="#0e1013">/);
+      : /<meta name="theme-color" content="#090613">/);
     assert.doesNotMatch(html, /<a\b[^>]*data-nav-link[^>]*target="_blank"/);
   }
 });

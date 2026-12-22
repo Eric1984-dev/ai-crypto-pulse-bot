@@ -598,7 +598,7 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* iPad: larger cards and brain, less empty space under the system bar */
 @media (min-width: 760px) and (max-width: 1180px) {
-  .stage .agent-brain-stage { width: 104%; margin-left: -2%; }
+  .stage .agent-brain-stage { width: 106%; margin-left: -3%; }
   .stage .metric-card { padding: 12px 14px 14px; }
   .stage .metric-card dd { font-size: clamp(20px, 2.7vw, 27px); }
   .stage .metric-label, .stage .metric-card dt { font-size: 14.5px; }
