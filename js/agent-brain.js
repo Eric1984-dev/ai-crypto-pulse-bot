@@ -642,7 +642,7 @@
           const reach = (LOBE_RADIUS + 22) / length;
           const end = { x: center.x + (node.x - center.x) * reach, y: center.y + (node.y - center.y) * reach };
           const route = `M${fixed(end.x)} ${fixed(end.y)}L${fixed(node.x)} ${fixed(node.y)}`;
-          return `<path d="${route}" class="brain-position-wire-glow" style="stroke: ${color}"/><path d="${route}" class="brain-position-wire" style="stroke: ${color}"/><circle r="3.4" class="brain-position-packet" style="fill: ${color}; offset-path: path('${route}')"/>`;
+          return `<path d="${route}" class="brain-position-wire-glow" style="stroke: ${color}"/><path d="${route}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/><circle r="3.4" class="brain-position-packet" style="fill: ${color}; offset-path: path('${route}')"/>`;
         })()
         : "";
       const low = node.y - CENTER > MARKET_RING_RADIUS * 0.75;
