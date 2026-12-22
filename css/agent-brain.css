@@ -87,9 +87,10 @@
 .brain-core-arc { fill: none; stroke: var(--status-color); stroke-width: 4; stroke-linecap: round; opacity: 0.9; filter: drop-shadow(0 0 6px var(--status-color)); }
 .brain-mind-outline { fill: rgba(164, 137, 238, 0.05); stroke: var(--status-color); stroke-width: 2.2; stroke-linejoin: round; filter: drop-shadow(0 0 5px var(--status-color)); }
 .brain-mind-fold { fill: none; stroke: var(--tint-color); stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
-.brain-axon { fill: none; stroke: rgba(211, 199, 246, 0.28); stroke-width: 1; }
+.brain-axon { fill: none; stroke: rgba(226, 216, 252, 0.62); stroke-width: 1.5; stroke-linecap: round; }
+.brain-axon-glow { fill: none; stroke: var(--status-color); stroke-width: 4; stroke-linecap: round; opacity: 0.22; }
 .brain-neuron { fill: #f1edfc; opacity: 0.85; }
-.brain-neuron-pulse { fill: #fff; opacity: 0; offset-rotate: 0deg; filter: drop-shadow(0 0 4px var(--status-color)); }
+.brain-neuron-pulse { fill: #fff; opacity: 0; r: 3; offset-rotate: 0deg; filter: drop-shadow(0 0 4px var(--status-color)); }
 .brain-core-caption { fill: rgba(224, 216, 249, 0.6); font-size: 17px; letter-spacing: 0.5em; text-anchor: middle; font-weight: 600; }
 .brain-core-caption--ingest { fill: var(--status-color); }
 .brain-core-caption--scan { fill: var(--status-color); opacity: 0; }

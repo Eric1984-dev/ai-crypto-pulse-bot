@@ -693,6 +693,7 @@
         <path d="${BRAIN_OUTLINE}" class="brain-mind-outline"/>
         <path d="${mirrorPath(BRAIN_OUTLINE)}" class="brain-mind-outline"/>
         ${BRAIN_FOLDS.map((fold) => `<path d="${fold}" class="brain-mind-fold"/><path d="${mirrorPath(fold)}" class="brain-mind-fold"/>`).join("")}
+        <path d="${lines}" class="brain-axon-glow"/>
         <path d="${lines}" class="brain-axon"/>
         ${dots}
         ${pulses}
