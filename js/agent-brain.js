@@ -751,7 +751,7 @@
         ${createNeuronBrain()}
         <text x="${CENTER}" y="${CENTER + 58}" class="brain-core-caption${ingesting ? " brain-core-caption--ingest" : ""}">${caption}</text>
         <text x="${CENTER}" y="${CENTER + 58}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
-        <text x="${CENTER}" y="${CENTER + 100}" class="brain-core-status">${config.status}</text>
+        <g class="brain-core-badge brain-core-badge--${config.status.toLowerCase()}"><rect x="${CENTER - Math.round((config.status.length * 26 + 40) / 2)}" y="${CENTER + 64}" width="${config.status.length * 26 + 40}" height="44" rx="22" class="brain-core-badge-bg"/><text x="${CENTER}" y="${CENTER + 94.5}" class="brain-core-status">${config.status}</text></g>
         <g class="brain-core-emergency" style="--emergency-color: ${emergency.color}">
           <rect x="${CENTER - pillWidth / 2}" y="${CENTER - CORE_RADIUS - 62}" width="${pillWidth}" height="34" rx="17" class="brain-core-emergency-pill"/>
           <text x="${CENTER}" y="${CENTER - CORE_RADIUS - 39}" class="brain-core-emergency-text">${emergency.label}</text>
