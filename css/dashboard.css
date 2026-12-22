@@ -524,3 +524,7 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage-value .hero-value [data-dashboard-value] { font-size: clamp(30px, 9vw, 44px); }
   .stage .metric-card dd { font-size: clamp(18px, 5.6vw, 24px); overflow-wrap: anywhere; }
 }
+
+/* The "Command center / Dashboard" title is gone; the badges take its place and push the rest right */
+.topbar-title { margin: 0; }
+.topbar .header-market-badges { margin-right: auto; }

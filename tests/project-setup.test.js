@@ -325,7 +325,7 @@ test("protected trading pages disclose paper-only mode and initialize the auth g
 test("dashboard uses the header paper-mode badge without the redundant paper-mode banner", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
 
-  assert.match(html, /<h1>Dashboard<\/h1>/);
+  assert.match(html, /<h1 class="visually-hidden">Dashboard<\/h1>/);
   assert.match(html, /class="paper-mode-badge">PAPER MODE<\/span>/);
   assert.doesNotMatch(html, /PAPER ACTIVE|All amounts are simulated\. This dashboard does not place real orders\./);
   assert.doesNotMatch(html, /Paper portfolio|Je agent, portefeuille en recente activiteit uit Supabase\./);

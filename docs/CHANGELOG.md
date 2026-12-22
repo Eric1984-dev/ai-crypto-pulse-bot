@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard: the visible "Command center / Dashboard" title is removed on every screen size (operator request, display only); the h1 stays visually hidden for screen readers, and the market badges move left in its place.
 - Dashboard: the label above the hero number reads "Portfolio value" without the "· 1 portfolios" count (operator request, display only).
 - Dashboard: the "Backend status / Agent Brain" title in the top-left corner of the brain card is removed (operator request, display only); the status pill stays on the right.
 - Dashboard phone fit and clock (2026-12-22, operator report, display only): on phones every stage element is now capped to the screen width (no element may be wider than the viewport, single-column minmax(0,1fr) grid, scaled KPI fonts) so the whole Agent Brain shows without pinching; the clock no longer shows the weekday.
