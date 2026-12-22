@@ -510,6 +510,7 @@
     return `<g class="brain-market-ring" aria-hidden="true">
         <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 12}" class="brain-market-orbit"/>
         ${ripples}
+        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS + 4}" class="brain-ingest-ring" pathLength="100"/><circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS + 4}" class="brain-ingest-ring brain-ingest-ring--b" pathLength="100"/>` : ""}
         ${ticks.join("")}
         <text x="40" y="62" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
@@ -632,7 +633,8 @@
           const length = Math.hypot(node.x - center.x, node.y - center.y);
           const reach = (LOBE_RADIUS + 22) / length;
           const end = { x: center.x + (node.x - center.x) * reach, y: center.y + (node.y - center.y) * reach };
-          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(end.x)} ${fixed(end.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
+          const route = `M${fixed(end.x)} ${fixed(end.y)}L${fixed(node.x)} ${fixed(node.y)}`;
+          return `<path d="${route}" class="brain-position-wire-glow" style="stroke: ${color}"/><path d="${route}" class="brain-position-wire" style="stroke: ${color}"/><circle r="3.4" class="brain-position-packet" style="fill: ${color}; offset-path: path('${route}')"/>`;
         })()
         : "";
       const low = node.y - CENTER > MARKET_RING_RADIUS * 0.75;

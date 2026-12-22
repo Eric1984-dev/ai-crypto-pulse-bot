@@ -61,7 +61,11 @@
 .brain-lobe--fresh .brain-lobe-rim { stroke-opacity: 1; stroke-width: 2.4; filter: drop-shadow(0 0 8px var(--lobe-color)); }
 
 /* --- positions ---------------------------------------------------------------------------- */
-.brain-position-wire { fill: none; stroke-width: 1.8; stroke-dasharray: 3 7; opacity: 0.6; }
+.brain-position-wire { fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 1.5 7; opacity: 0.95; }
+.brain-position-wire-glow { fill: none; stroke-width: 6; stroke-linecap: round; opacity: 0.16; }
+.brain-position-packet { opacity: 0; offset-rotate: 0deg; }
+.brain-ingest-ring { fill: none; stroke: var(--status-color); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 9 91; opacity: 0; transform-origin: 500px 500px; }
+.brain-ingest-ring--b { stroke: #ffc978; stroke-dasharray: 4 96; }
 .brain-position-halo { fill: var(--node-color); opacity: 0.3; }
 .brain-position-node { fill: var(--node-color); filter: drop-shadow(0 0 6px var(--node-color)); }
 .brain-position-ring { fill: none; stroke: var(--node-color); stroke-width: 1.6; opacity: 0.7; }
@@ -129,6 +133,12 @@
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe--thinking .brain-lobe-flare { animation: bv2-flare 1.6s ease-out infinite; }
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe-orbit { animation: bv2-spin 3.2s linear infinite; }
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-shield--paused .brain-shield-ring { animation: bv2-dash 8s linear infinite; }
+  .brain-cortex--ingesting .brain-ingest-ring { opacity: 0.95; animation: bv2-spin 2.4s linear infinite; }
+  .brain-cortex--ingesting .brain-ingest-ring--b { animation-duration: 3.6s; animation-direction: reverse; animation-delay: -1.8s; }
+  .brain-cortex--ingesting .brain-market-tick { animation: bv2-wave 2.4s linear infinite; animation-delay: var(--tick-delay); }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position-wire { animation: bv2-wire 1.1s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position-packet { animation: bv2-packet 2.6s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position-node { animation: bv2-node 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .brain-cortex--ingesting .brain-ingest-ripple { animation: bv2-ripple 3.3s ease-in infinite; }
   .brain-cortex--ingesting .brain-ring-label { animation: bv2-blink 1.6s ease-in-out infinite; }
   .brain-cortex--analyzing .brain-sweep, .agent-brain[data-burst="analysis"] .brain-cortex .brain-sweep { opacity: 1; animation: bv2-spin 4.2s linear infinite; }
@@ -146,6 +156,9 @@
 @keyframes bv2-breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.46; } }
 @keyframes bv2-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes bv2-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes bv2-wave { 0%, 100% { opacity: 0.22; stroke-width: 3; } 8% { opacity: 1; stroke-width: 8; stroke: #fff; } 22% { opacity: 0.7; stroke-width: 4; } }
+@keyframes bv2-wire { to { stroke-dashoffset: -8.5; } }
+@keyframes bv2-node { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
 @keyframes bv2-tick { 0%, 100% { opacity: 0.3; } 45% { opacity: 1; } }
 @keyframes bv2-packet { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
 @keyframes bv2-neuron-pulse { 0% { offset-distance: 0%; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
@@ -213,3 +226,13 @@
 .brain-core-aura { fill: var(--status-color); }
 .brain-core-body { filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.55)); }
 .brain-orbit-line { stroke: rgba(210, 190, 255, 0.22); }
+
+/* Tablets and touch screens: drop the costly SVG glow filters and half of the moving dots */
+@media (hover: none), (max-width: 1180px) {
+  .brain-cortex :is(.brain-synapse, .brain-synapse-pulse, .brain-packet, .brain-neuron-pulse, .brain-lobe-progress, .brain-lobe-held, .brain-lobe-orbit-dot,
+    .brain-position-node, .brain-core-rimspin, .brain-core-arc, .brain-mind-outline, .brain-core-status, .brain-orbit-dot, .brain-orbit-dot--front,
+    .brain-core-body, .brain-market-tick--held, .brain-lobe--fresh .brain-lobe-rim, .brain-shield-octagon-edge, .brain-cracks path) { filter: none; }
+  .brain-cortex .brain-packet:nth-child(even), .brain-cortex .brain-neuron-pulse:nth-child(even), .brain-cortex .brain-synapse-pulse:nth-child(3n) { display: none; }
+  .brain-cortex .brain-core-aura, .brain-cortex .brain-lobe--close .brain-lobe-aura { animation: none !important; }
+  .brain-cortex .brain-orbit-dot--back, .brain-cortex .brain-core-ripple--late { display: none; }
+}
