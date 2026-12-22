@@ -22,7 +22,7 @@
   const PERIOD_SECONDS = 40;
   const RING_PERIOD_SECONDS = 9;
   const FRAME_MS = 33;
-  // Touch devices and tablets: a light drawing mode (no blur filters, no travelling light pulses on the moving parts), full frame rate.
+  // Touch devices and tablets: a light drawing mode (no blur filters, no travelling light pulses on the moving parts), about 30 frames per second.
   const LITE_QUERY = "(hover: none), (max-width: 1180px)";
   // Trades circle beside their lobe: a little further out and a few degrees ahead or behind it.
   const TRADE_EXTRA_DISTANCE = 120;
@@ -55,7 +55,7 @@
     const lite = typeof win.matchMedia === "function" && win.matchMedia(LITE_QUERY).matches;
     svg.classList.add("brain-cortex--orbiting");
     if (lite) svg.classList.add("brain-cortex--lite");
-    const frameMs = lite ? 0 : FRAME_MS;
+    const frameMs = FRAME_MS;
     const lobes = [...svg.querySelectorAll(".brain-lobe")].map((group) => {
       const match = /--lx: ([\d.]+)px; --ly: ([\d.]+)px/.exec(group.getAttribute("style") || "");
       if (!match) return null;
@@ -153,6 +153,7 @@
     let stopped = false;
 
     function draw(now) {
+      lastDraw = now;
       const seconds = (now - EPOCH) / 1000;
       const turn = seconds * ((2 * Math.PI) / PERIOD_SECONDS);
       for (const lobe of lobes) {
@@ -195,16 +196,17 @@
       if (stopped) return;
       frameId = win.requestAnimationFrame(frame);
       if (now - lastDraw < frameMs) return;
-      lastDraw = now;
       draw(now);
     }
     draw(win.performance.now()); // first picture at once, so a redraw never shows the lobes in their old places for a frame
     frameId = win.requestAnimationFrame(frame);
-    return () => {
+    const stopOrbit = () => {
       svg.classList.remove("brain-cortex--orbiting", "brain-cortex--lite");
       stopped = true;
       win.cancelAnimationFrame(frameId);
     };
+    stopOrbit.lastDraw = () => lastDraw;
+    return stopOrbit;
   }
 
   function autoStart(win, doc) {
@@ -226,6 +228,19 @@
         stop = null; // the brain stays as drawn
       }
     }
+
+    // Safety net: if the drawing loop has stalled (a tab that was frozen, a redraw race), start it again.
+    function restart() {
+      if (stop) stop();
+      stop = null;
+      current = null;
+      refresh();
+    }
+    win.setInterval(() => {
+      if (stop && !doc.hidden && win.performance.now() - stop.lastDraw() > 1500) restart();
+    }, 2000);
+    doc.addEventListener("visibilitychange", () => { if (!doc.hidden && stop) restart(); });
+    win.addEventListener("pageshow", () => { if (stop) restart(); });
 
     function watch() {
       const stage = doc.querySelector("[data-agent-brain-stage]");
