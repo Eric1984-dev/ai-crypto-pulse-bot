@@ -723,9 +723,9 @@
 
   function createCore(config, telemetry, ingesting) {
     const emergency = telemetry.emergency;
-    // The emergency state pill sits to the right of the centre line, above the core.
-    const EMERGENCY_DX = 175;
-    const EMERGENCY_DY = 58;
+    // The emergency state pill sits centred above the core sphere.
+    const EMERGENCY_DX = 0;
+    const EMERGENCY_DY = 0;
     const pillWidth = Math.max(130, emergency.label.length * 12 + 44);
     const ticks = [];
     for (let index = 0; index < 120; index += 1) {

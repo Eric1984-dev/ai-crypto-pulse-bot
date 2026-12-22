@@ -1091,11 +1091,8 @@ test("dashboard KPI information is accessible, English-only, and covers all port
   const requiredKpis = [
     ["portfolio-value", "Portfolio Value"],
     ["total-pnl", "Total P&amp;L"],
-    ["realized-pnl", "Realized P&amp;L"],
     ["unrealized-pnl", "Open Positions Gain/Loss", "Explain gain or loss on open positions"],
     ["daily-pnl", "Daily P&amp;L"],
-    ["win-rate", "Win Rate"],
-    ["open-positions", "Open Positions"],
     ["available-balance", "Available Balance"],
     ["win-rate-m", "Win Rate", "Explain Win Rate"],
     ["open-positions-m", "Open Positions", "Explain Open Positions"],
@@ -1147,7 +1144,7 @@ test("BUY and SELL labels use the shared positive and negative colors", () => {
 
 test("dashboard keeps core metrics visible and collapses balance and tracked markets", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const winRateIndex = html.indexOf('data-dashboard-value="winRate"');
+  const winRateIndex = html.indexOf('data-dashboard-value="unrealizedPnl"');
   const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics');
   const summarySection = html.match(/<section class="stage glass" id="agent"[^>]*>([\s\S]*?)<\/section>/);
   const primaryMetrics = [summarySection[1], summarySection[1].slice(0, summarySection[1].indexOf('<details class="dashboard-extra-metrics'))];
@@ -1161,13 +1158,17 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
     "portfolioValue",
     "totalPnl",
     "dailyPnl",
-    "winRate",
-    "openPositions",
-    "unrealizedPnl",
-    "realizedPnl"
+    "unrealizedPnl"
   ]) {
     assert.match(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
   }
+  // Win Rate, Open Positions and Realized P&L live in the detailed P&L fold
+  const fold = summarySection[1].slice(summarySection[1].indexOf('<details class="dashboard-extra-metrics'));
+  for (const value of ["winRate", "openPositions", "realizedPnl"]) {
+    assert.match(fold, new RegExp(`data-dashboard-value="${value}"`));
+    assert.doesNotMatch(primaryMetrics[1], new RegExp(`data-dashboard-value="${value}"`));
+  }
+  assert.match(html, /data-stage-trades-list/);
   assert.doesNotMatch(
     primaryMetrics[1],
     /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"/
@@ -1238,10 +1239,7 @@ test("dashboard list panels sit in the positions, AI and system sections and cla
     ["Portfolio value", "portfolioValue"],
     ["Total P&amp;L", "totalPnl"],
     ["Daily P&amp;L", "dailyPnl"],
-    ["Win Rate", "winRate"],
-    ["Open Positions", "openPositions"],
-    ["Open Positions Gain/Loss", "unrealizedPnl"],
-    ["Realized P&amp;L", "realizedPnl"]
+    ["Open Positions Gain/Loss", "unrealizedPnl"]
   ]) {
     assert.match(beforeDetails, new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
   }

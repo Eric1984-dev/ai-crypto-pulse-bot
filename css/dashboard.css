@@ -705,3 +705,31 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage-grid { margin-top: -18px; }
   .stage .agent-status-monitor { margin-top: -34px; }
 }
+
+/* iPad / desktop: open trades list on the right of the brain (hidden on phones); win rate, realized P&L and open positions live in the P&L fold */
+.stage-right { align-self: stretch; position: relative; }
+.stage-trades { position: absolute; inset: 40px 0 26px 0; display: flex; flex-direction: column; min-height: 0; padding: 14px 6px 12px 14px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(70, 52, 150, 0.42), rgba(14, 10, 40, 0.7)); }
+.stage-trades-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 10px 0; border-bottom: 1px solid var(--line); }
+.stage-trades-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #fff; letter-spacing: 0.01em; }
+.stage-trades-count { min-width: 26px; padding: 2px 9px; border-radius: 999px; text-align: center; font: 600 12px var(--mono); color: #ffc978; border: 1px solid rgba(250, 183, 66, 0.5); }
+.stage-trades-list { list-style: none; margin: 0; padding: 6px 8px 0 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(171, 146, 239, 0.5) transparent; }
+.stage-trade { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: baseline; padding: 8px 0 8px 10px; border-bottom: 1px solid rgba(171, 146, 239, 0.12); border-left: 3px solid transparent; }
+.stage-trade[data-tone="positive"] { border-left-color: var(--up, #1fd69b); }
+.stage-trade[data-tone="negative"] { border-left-color: var(--down, #ff6b86); }
+.stage-trade-symbol { font: 600 13px var(--mono); color: #fff; }
+.stage-trade-pnl { font: 700 13px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.stage-trade-pct { grid-column: 1 / -1; font-size: 11px; color: var(--ink-2); }
+.stage-trade[data-tone="positive"] .stage-trade-pnl { color: var(--up, #1fd69b); }
+.stage-trade[data-tone="negative"] .stage-trade-pnl { color: var(--down, #ff6b86); }
+.stage-trades-empty { margin: 18px 0 0; text-align: center; color: var(--ink-2); font-size: 13px; }
+.stage-trades-empty[hidden] { display: none; }
+@media (max-width: 759px) { .stage-right { display: none; } }
+
+/* The live backend signal is only shown on the iPad */
+.stage .agent-status-monitor { display: none; }
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage .agent-status-monitor { display: flex; margin-top: -24px; }
+}
+
+/* The agent status badge in the top right corner of the brain card is gone (the brain core shows the status); the space stays so the layout does not move */
+.stage-head .status-pill[data-dashboard-status="agent"] { visibility: hidden; }

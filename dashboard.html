@@ -143,36 +143,6 @@
             <dd data-dashboard-value="dailyPnl">—</dd>
           </div>
 
-          <div class="metric-card metric-card-desktop-only">
-            <dt>
-              <span class="metric-label">Win Rate <span class="metric-detail">(sell trades)</span></span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Win Rate" aria-controls="kpi-info-win-rate" aria-describedby="kpi-info-win-rate" aria-expanded="false"><span aria-hidden="true">i</span></button>
-              <span class="kpi-info-popover" id="kpi-info-win-rate" role="tooltip" hidden>The percentage of recorded sell trades with a positive profit or loss value.</span>
-            </dt>
-            <dd data-dashboard-value="winRate">—</dd>
-          </div>
-                </dl>
-              </aside>
-
-              <div class="agent-brain" data-agent-brain data-state="unknown">
-                <div class="agent-brain-stage" data-agent-brain-stage role="img" aria-label="Agent circuit visualization; status UNKNOWN"></div>
-                <p class="agent-brain-fallback" data-agent-brain-fallback role="status" hidden>
-                  Circuit visualization unavailable. Agent status remains available above.
-                </p>
-              </div>
-
-              <aside class="stage-col stage-right">
-                <dl class="dashboard-metrics stage-kpis">
-
-          <div class="metric-card metric-card-desktop-only">
-            <dt>
-              <span class="metric-label">Open Positions</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Open Positions" aria-controls="kpi-info-open-positions" aria-describedby="kpi-info-open-positions" aria-expanded="false"><span aria-hidden="true">i</span></button>
-              <span class="kpi-info-popover" id="kpi-info-open-positions" role="tooltip" hidden data-live-rewrite>The number of positions currently open in your simulated portfolios.</span>
-            </dt>
-            <dd data-dashboard-value="openPositions">—</dd>
-          </div>
-
           <div class="metric-card">
             <dt>
               <span class="metric-label">Open Positions Gain/Loss</span>
@@ -181,20 +151,11 @@
             </dt>
             <dd data-dashboard-value="unrealizedPnl">—</dd>
           </div>
-
-          <div class="metric-card metric-card-desktop-only">
-            <dt>
-              <span class="metric-label">Realized P&amp;L</span>
-              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl" aria-describedby="kpi-info-realized-pnl" aria-expanded="false"><span aria-hidden="true">i</span></button>
-              <span class="kpi-info-popover" id="kpi-info-realized-pnl" role="tooltip" hidden>Profit or loss recorded on completed sell trades.</span>
-            </dt>
-            <dd data-dashboard-value="realizedPnl">—</dd>
-          </div>
                 </dl>
                 <details class="dashboard-extra-metrics glass-soft">
                   <summary>Show detailed P&amp;L</summary>
                   <dl class="dashboard-metrics kpi-detail">
-          <div class="metric-card metric-card-mobile-only">
+          <div class="metric-card">
             <dt>
               <span class="metric-label">Win Rate <span class="metric-detail">(sell trades)</span></span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Win Rate" aria-controls="kpi-info-win-rate-m" aria-describedby="kpi-info-win-rate-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -202,7 +163,7 @@
             </dt>
             <dd data-dashboard-value="winRate">—</dd>
           </div>
-          <div class="metric-card metric-card-mobile-only">
+          <div class="metric-card">
             <dt>
               <span class="metric-label">Open Positions</span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Open Positions" aria-controls="kpi-info-open-positions-m" aria-describedby="kpi-info-open-positions-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -210,7 +171,7 @@
             </dt>
             <dd data-dashboard-value="openPositions">—</dd>
           </div>
-          <div class="metric-card metric-card-mobile-only">
+          <div class="metric-card">
             <dt>
               <span class="metric-label">Realized P&amp;L</span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl-m" aria-describedby="kpi-info-realized-pnl-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -265,6 +226,21 @@
           </div>
                   </dl>
                 </details>
+              </aside>
+
+              <div class="agent-brain" data-agent-brain data-state="unknown">
+                <div class="agent-brain-stage" data-agent-brain-stage role="img" aria-label="Agent circuit visualization; status UNKNOWN"></div>
+                <p class="agent-brain-fallback" data-agent-brain-fallback role="status" hidden>
+                  Circuit visualization unavailable. Agent status remains available above.
+                </p>
+              </div>
+
+              <aside class="stage-col stage-right">
+                <section class="stage-trades" aria-labelledby="stage-trades-title">
+                  <header class="stage-trades-head"><h3 id="stage-trades-title">Open trades</h3><span class="stage-trades-count" data-stage-trades-count>0</span></header>
+                  <ul class="stage-trades-list" data-stage-trades-list></ul>
+                  <p class="stage-trades-empty" data-stage-trades-empty>No open trades</p>
+                </section>
               </aside>
             </div>
             <div class="agent-status-monitor">

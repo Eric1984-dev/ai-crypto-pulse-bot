@@ -520,6 +520,7 @@
         netIfSold
       ];
     });
+    renderStageOpenTrades(documentRef, openPositions.items);
     renderCollection(documentRef, "trades", recentTrades.items, (item) => [
       item.symbol || "—",
       describeRecentTrade(item),
@@ -857,6 +858,40 @@
     if (emptyState) {
       emptyState.hidden = safeItems.length > 0;
     }
+  }
+
+  // iPad/desktop: the list of open trades next to the brain, with the result in euro.
+  function renderStageOpenTrades(documentRef, items) {
+    const list = documentRef.querySelector("[data-stage-trades-list]");
+    if (!list) return;
+    const safeItems = Array.isArray(items) ? items : [];
+    const rows = safeItems.map((item) => {
+      const metrics = item.current_market_price === undefined ? null : formatters.getOpenPositionMetrics(item);
+      const pnl = metrics ? metrics.unrealizedPnl : item.unrealized_pnl;
+      const pct = metrics ? metrics.unrealizedPnlPercent : null;
+      return { symbol: item.symbol || "—", pnl: Number.isFinite(Number(pnl)) && pnl !== null ? Number(pnl) : null, pct: Number.isFinite(Number(pct)) && pct !== null ? Number(pct) : null };
+    }).sort((a, b) => (b.pnl ?? -Infinity) - (a.pnl ?? -Infinity));
+    list.replaceChildren();
+    for (const row of rows) {
+      const li = documentRef.createElement("li");
+      const name = documentRef.createElement("span");
+      const value = documentRef.createElement("span");
+      const detail = documentRef.createElement("span");
+      li.className = "stage-trade";
+      li.dataset.tone = row.pnl > 0 ? "positive" : row.pnl < 0 ? "negative" : "neutral";
+      name.className = "stage-trade-symbol";
+      name.textContent = row.symbol;
+      value.className = "stage-trade-pnl";
+      value.textContent = row.pnl === null ? "—" : formatCurrency(row.pnl);
+      detail.className = "stage-trade-pct";
+      detail.textContent = row.pct === null ? "" : formatSignedPercent(row.pct);
+      li.append(name, value, detail);
+      list.append(li);
+    }
+    const count = documentRef.querySelector("[data-stage-trades-count]");
+    const empty = documentRef.querySelector("[data-stage-trades-empty]");
+    if (count) count.textContent = String(rows.length);
+    if (empty) empty.hidden = rows.length > 0;
   }
 
   function renderPositionAiStatus(documentRef, items) {
