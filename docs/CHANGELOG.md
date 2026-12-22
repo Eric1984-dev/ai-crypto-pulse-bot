@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain (operator request, display only): the status word in the core (ACTIVE, ANALYZING, ...) is about 12% smaller (35 px, 40 px on phones).
 - Agent Brain (operator request, display only): the time since the AI Trader last reviewed ("6m ago") now sits inside the AI Trader lobe, between the icon and the figure, and is shown on all devices (it was hidden on phones); the icon, figure and word inside that lobe move slightly to make room.
 - Agent Brain (operator request, display only): the neuron pearls that run through the brain itself are brighter, bigger and purple with more glow; the neuron dots and the glow under the veins are a little brighter too.
 - Agent Brain on iPad (operator request, display only): the caption above the brain (LOADING CANDLES · SCAN, or the market count) is larger (28 px instead of 22 px), in a brighter colour and a few pixels higher.

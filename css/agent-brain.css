@@ -94,7 +94,7 @@
 .brain-core-caption { fill: rgba(224, 216, 249, 0.6); font-size: 17px; letter-spacing: 0.5em; text-anchor: middle; font-weight: 600; }
 .brain-core-caption--ingest { fill: var(--status-color); }
 .brain-core-caption--scan { fill: var(--status-color); opacity: 0; }
-.brain-core-status { fill: #fff; font-size: 40px; font-weight: 700; letter-spacing: 0.22em; text-anchor: middle; filter: drop-shadow(0 0 10px var(--status-color)); }
+.brain-core-status { fill: #fff; font-size: 35px; font-weight: 700; letter-spacing: 0.22em; text-anchor: middle; filter: drop-shadow(0 0 10px var(--status-color)); }
 .brain-core-emergency-pill { fill: rgba(10, 7, 22, 0.9); stroke: var(--emergency-color); stroke-width: 1.8; }
 .brain-core-emergency-text { fill: var(--emergency-color); font-size: 17px; font-weight: 700; letter-spacing: 0.22em; text-anchor: middle; }
 
@@ -197,7 +197,7 @@
   .brain-position-label { font-size: 33px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
   .brain-position-pnl { font-size: 28px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
   .brain-ring-label { font-size: 28px; letter-spacing: 0.12em; }
-  .brain-core-status { font-size: 46px; }
+  .brain-core-status { font-size: 40px; }
   .brain-core-caption { font-size: 21px; }
   .brain-core-emergency-text { font-size: 24px; }
 }
