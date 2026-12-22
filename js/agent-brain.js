@@ -369,7 +369,7 @@
     const progressGradients = strategyLobes.map((lobe) => `
         <linearGradient id="bv2-prog-${lobe.key}" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="${lobe.color}"/>
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="${lobe.color}"/>
         </linearGradient>
         <radialGradient id="bv2-orb-${lobe.key}" cx="38%" cy="30%" r="80%">
           <stop offset="0%" stop-color="${lobe.color}" stop-opacity="0.34"/>
