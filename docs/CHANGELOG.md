@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain core (operator request, display only): the moving "plasma" blobs behind the brain inside the core are removed; the core is dark and only the brain shows activity. This also removes one blur filter, which makes the brain lighter.
 - Agent Brain on iPad: the status animations (candle ingestion, analysis, error and the rest) run again; only the blur/glow filters stay off in light mode.
 - Agent Brain orbit, lighter on iPad: no filters and no endless CSS animations anywhere in the brain in light mode (they repainted the whole drawing 60 times a second and could make the iPad drop the page for a moment), drawing at about 30 frames per second, a watchdog that restarts the orbit if it ever stalls (also after the tab returns to the front), the little shadow disc under each lobe is removed, and the thin lobe ring has more shine and glow.
 - Agent Brain orbit, smoother and no flicker (iPad): the planets keep one page-wide clock, so a data refresh no longer makes them jump back to the start; the first picture of a redraw is drawn at once; lobes are no longer moved in the DOM while they circle (that restarted their animations and flickered); in light mode the ring around each lobe is a thin line with a soft glow instead of a thick band.
