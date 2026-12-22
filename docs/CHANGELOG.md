@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard (display only): the Market phase card showed "AI Trader push ON" while the badge at the top said PUSH PAUSED, because the card only looked at the market phase and not at the weak-market gate (24h breadth at or above 55% down, resumes only after 3 hours below the limit). The card now shows OFF when the gate is paused, so both places agree; a gate switched off (`AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=0`) pauses nothing. Test added in `tests/dashboard.test.js`.
 - Agent Brain (operator request, display only): the status badge in the core now looks like the NORMAL pill above the core: dark pill, outline and text in the status colour (green ACTIVE, blue ANALYZING, violet IDLE, red ERROR, grey otherwise) instead of a filled badge.
 - Agent Brain on iPad (operator request, display only): the brain is 2% larger (width 108%) and sits a little further to the right (left margin -2%), so the portfolio values on the left stay clearly visible.
 - Menu (operator request, display only): in the left menu "Dashboard" is renamed to "Home" and sits at the very top on every page with the rail.
