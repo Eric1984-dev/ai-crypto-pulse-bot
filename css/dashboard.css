@@ -216,7 +216,8 @@ button { font: inherit; color: inherit; }
 .dashboard-extra-metrics[open] summary::after, .strategy-details[open] > summary::after { transform: rotate(45deg); }
 
 /* market phase ------------------------------------------------------------------------------- */
-.market-phase-card { display: grid; gap: 14px; padding: 22px 24px; }
+.market-phase-card { display: block; }
+.market-phase-body { display: grid; gap: 14px; padding: 4px 24px 22px; }
 .market-phase-card[data-state="active"] { box-shadow: inset 0 1px 0 rgba(204, 191, 245, .1), 0 0 50px -24px var(--up); }
 .market-phase-card[data-state="paused"] { border-color: rgba(255, 207, 122, 0.35); }
 .market-phase-card[data-state="error"] { border-color: rgba(255, 124, 144, 0.4); }
@@ -465,8 +466,8 @@ meter[data-state="warning"]::-webkit-meter-suboptimum-value { background: linear
   .stage .metric-card { padding: 12px 14px; }
   .stage .agent-brain-stage { width: 112%; margin-left: -6%; }
 }
-.market-phase-card { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; }
-@media (max-width: 860px) { .market-phase-card { grid-template-columns: 1fr; } }
+.market-phase-body { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 860px) { .market-phase-body { grid-template-columns: 1fr; } }
 .stage-grid { grid-template-columns: 232px minmax(0, 960px) 232px; justify-content: center; gap: 6px; }
 .stage-left { padding-right: 4px; } .stage-right { padding-left: 4px; }
 @media (max-width: 759px) { .stage-grid { grid-template-columns: 1fr; } }

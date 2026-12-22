@@ -278,10 +278,15 @@
             </div>
           </section>
 
-      <section class="market-phase-card glass" id="phase" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
+      <details class="dashboard-panel dashboard-list-panel market-phase-card glass" id="phase" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Market phase</p>
+            <h2 id="market-phase-heading">The whole market, judged by the AI</h2>
+          </div>
+        </summary>
+        <div class="market-phase-body">
         <div class="market-phase-main">
-          <p class="eyebrow">Market phase · the whole market, judged by the AI</p>
-          <h2 id="market-phase-heading" class="visually-hidden">Market phase</h2>
           <div class="market-phase-line">
             <span class="market-phase-badge" data-market-phase-badge data-state="unknown">PHASE —</span>
             <span class="market-phase-time" data-market-phase-time>—</span>
@@ -294,7 +299,8 @@
           <p class="market-phase-side-title">What it does right now</p>
           <ul class="market-phase-effects" data-market-phase-effects></ul>
         </div>
-      </section>
+        </div>
+      </details>
 
           <div class="stack" id="groups">
       <details class="dashboard-panel dashboard-list-panel ai-trader-panel glass" open aria-labelledby="ai-trader-heading" data-ai-panel>

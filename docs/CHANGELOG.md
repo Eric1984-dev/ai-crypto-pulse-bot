@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard (operator request, display only): the Market phase card is a collapsible group like the others, closed by default (a `<details>` with the same data attributes, so the script is unchanged).
 - Agent Brain on phones (operator request, display only): the brain is another 2% larger (width 104%).
 - Dashboard (operator request, display only): the facts of each open position are a bullet list like Recent Trades (one bullet per fact) instead of small pills.
 - Analytics page (operator request, display only): it now uses the same indigo/gold style as the other pages (the old `dashboard-modern.css` and `dashboard-hud.css` and the `dashboard-modern` body class were removed from `analytics.html`). Phone header badges: fixed pixel height (28 px), their own layer above neighbours, and 10 px lower in total.
