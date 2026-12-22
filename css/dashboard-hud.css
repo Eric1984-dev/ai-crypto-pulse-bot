@@ -148,21 +148,25 @@ body.dashboard-modern .status-pill::before {
 
 body.dashboard-modern .status-pill:is([data-state="active"], [data-state="online"], [data-state="normal"], [data-state="ok"])::before {
   background: var(--gain);
+  color: var(--gain);
   box-shadow: 0 0 10px var(--gain);
 }
 
 body.dashboard-modern .status-pill:is([data-state="analyzing"], [data-state="idle"])::before {
   background: var(--accent);
+  color: var(--accent);
   box-shadow: 0 0 10px var(--accent);
 }
 
 body.dashboard-modern .status-pill:is([data-state="paused"], [data-state="warning"])::before {
   background: var(--warn);
+  color: var(--warn);
   box-shadow: 0 0 10px var(--warn);
 }
 
 body.dashboard-modern .status-pill:is([data-state="error"], [data-state="offline"], [data-state="stopped"], [data-state="emergency_stop"])::before {
   background: var(--loss);
+  color: var(--loss);
   box-shadow: 0 0 10px var(--loss);
 }
 
@@ -1282,4 +1286,29 @@ body.dashboard-modern .kpi-info-popover {
   font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* Status lights breathe: a soft glow that swells to a full glow and back.
+   Only the lights that report something (not unknown, not stopped) move; reduced motion keeps them still. */
+@keyframes hud-dot-glow {
+  0%, 100% { box-shadow: 0 0 2px 0 currentColor; opacity: 0.8; }
+  50% { box-shadow: 0 0 10px 3px currentColor; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body.dashboard-modern .status-pill:is([data-state="active"], [data-state="online"], [data-state="normal"], [data-state="ok"], [data-state="analyzing"], [data-state="idle"], [data-state="paused"], [data-state="warning"], [data-state="error"], [data-state="offline"], [data-state="emergency_stop"])::before,
+  body.dashboard-modern .pi-health-indicator,
+  body.dashboard-modern[data-trading-mode] .paper-mode-badge::before {
+    animation: hud-dot-glow 2.8s ease-in-out infinite;
+  }
+
+  body.dashboard-modern .dashboard-pi-health:not([data-state="normal"]) .pi-health-indicator {
+    animation: none;
+  }
+}
+
+body.dashboard-modern .paper-mode-badge::before { color: var(--warning); }
+body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge::before { color: #ff5a72; }
+@media (prefers-reduced-motion: no-preference) {
+  body.dashboard-modern[data-trading-mode="unknown"] .paper-mode-badge::before { animation: none; }
 }
