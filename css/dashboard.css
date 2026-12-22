@@ -657,3 +657,14 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 }
 .rail-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(5, 3, 14, 0.55); }
 .rail-scrim[hidden] { display: none; }
+
+/* Header badges on touch devices: crisp text, no glow halo (looked blurry on iPhone) */
+@media (hover: none), (max-width: 1180px) {
+  .header-market-badges .status-pill { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; background: color-mix(in srgb, var(--pill) 14%, #0d0a22); box-shadow: none; text-shadow: none; filter: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .header-market-badges .status-pill::before { box-shadow: none; animation: none; }
+}
+
+/* Phones: header badges 2px lower (whole pixels, so the text is not drawn on a half pixel) */
+@media (max-width: 759px) {
+  .header-market-badges { position: relative; top: 2px; transform: none; }
+}
