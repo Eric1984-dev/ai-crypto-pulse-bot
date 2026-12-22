@@ -2549,6 +2549,17 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   const gateOff = phaseDoc({ ...info("OK"), pushGate: { enabled: false, paused: true } });
   assert.equal(node(gateOff, "[data-market-phase-effects]").children[0].children[1].textContent, "ON", "a switched-off gate pauses nothing");
 
+  // Trend Pullback blocked by the Bitcoin 6-day-average rule (not the phase): the card says BLOCKED like the buy-watch row and the brain.
+  const btcBlockedDoc = createAiWatchDocument();
+  dashboard.renderMarketPhase(btcBlockedDoc, info("OK"), { trendPullback: { status: "BLOCKED" } });
+  assert.deepEqual(node(btcBlockedDoc, "[data-market-phase-effects]").children[1].children.map((c) => c.textContent), ["Trend Pullback", "BLOCKED"]);
+  const btcWaitingDoc = createAiWatchDocument();
+  dashboard.renderMarketPhase(btcWaitingDoc, info("OK"), { trendPullback: { status: "WAITING" } });
+  assert.equal(node(btcWaitingDoc, "[data-market-phase-effects]").children[1].children[1].textContent, "OPEN");
+  const phaseWins = createAiWatchDocument();
+  dashboard.renderMarketPhase(phaseWins, info("RISK_OFF", { restrictedStrategies: ["3.5.1-trend-pullback"] }), { trendPullback: { status: "BLOCKED" } });
+  assert.equal(node(phaseWins, "[data-market-phase-effects]").children[1].children[1].textContent, "PAUSED", "the phase pause wins over the Bitcoin block");
+
   const late = phaseDoc(info("LATE", { pushOff: true }));
   assert.deepEqual([node(late, "[data-market-phase-badge]").dataset.state, node(late, '[data-market-badge="phase"]').textContent], ["paused", "PHASE LATE"]);
   assert.match(node(late, "[data-market-phase-reason]").textContent, /^Moe: 41% van de liquide markten daalt over 24 uur, 63% over de laatste 4 uur, de middelste munt staat −1\.3% over 6 uur\.$/);

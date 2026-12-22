@@ -542,7 +542,7 @@
     renderAiTraderWatch(documentRef, view.aiTrader, view.openPositions);
     renderAiTraderPanel(documentRef, view.aiTrader, view.strategySwitches);
     renderMarketBadges(documentRef, view.aiTrader, view.strategySwitches);
-    renderMarketPhase(documentRef, view.aiTrader);
+    renderMarketPhase(documentRef, view.aiTrader, { trendPullback: view.trendPullbackWatch });
     renderEmergencyControls(documentRef, view.emergencyState && view.emergencyState.status);
     renderAiTraderPositions(documentRef, view.aiTrader, view.openPositions);
     applyStrategySwitches(documentRef, view.strategySwitches);
@@ -2040,7 +2040,7 @@
 
   // The market phase the AI states at every review (OK, LATE, RISK_OFF) and what it does per strategy.
   // Display only: the Pi applies the rules; the text is written with textContent only.
-  function renderMarketPhase(documentRef, status) {
+  function renderMarketPhase(documentRef, status, watches = {}) {
     const data = status && typeof status === "object" ? status : {};
     const info = data.marketPhase && typeof data.marketPhase === "object" ? data.marketPhase : null;
     const card = documentRef.querySelector("[data-market-phase-card]");
@@ -2107,7 +2107,13 @@
       const pushOff = (fresh && info.pushOff === true) || gatePaused;
       const rows = [
         ["AI Trader push", pushOff ? "OFF" : "ON", pushOff ? "paused" : "active", pushOff ? (gatePaused && !(fresh && info.pushOff === true) ? "Paused by the weak-market gate: it resumes after 3 hours below the limit. The AI may still buy on its own strong reason." : "The AI may still buy on its own strong reason.") : "Nudges the AI to pick after reviews without a buy."],
-        ["Trend Pullback", restricted.has("3.5.1-trend-pullback") ? "PAUSED" : "OPEN", restricted.has("3.5.1-trend-pullback") ? "error" : "active", "Opens nothing in RISK-OFF."],
+        // Trend Pullback has its own block besides the phase: Bitcoin below its 6-day average (the same BLOCKED pill
+        // as in the buy-watch row and the brain). The phase pause wins; otherwise the card shows that block too.
+        restricted.has("3.5.1-trend-pullback")
+          ? ["Trend Pullback", "PAUSED", "error", "Opens nothing in RISK-OFF."]
+          : watches && watches.trendPullback && watches.trendPullback.status === "BLOCKED"
+            ? ["Trend Pullback", "BLOCKED", "idle", "Not because of the market phase: Bitcoin is below its 6-day average, so Trend Pullback buys nothing until it is back above."]
+            : ["Trend Pullback", "OPEN", "active", "Opens nothing in RISK-OFF."],
         ["Squeeze Breakout", restricted.has("3.6.0-squeeze-breakout") ? "PAUSED" : "OPEN", restricted.has("3.6.0-squeeze-breakout") ? "error" : "active", "Opens nothing in RISK-OFF."],
         ["Deep Dip", "OPEN", "active", "Buys weakness on purpose: never restricted."],
         ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."]
