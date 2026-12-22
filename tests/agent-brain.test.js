@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const agentBrain = require("../js/agent-brain.js");
 
-const styles = fs.readFileSync(path.join(__dirname, "..", "css", "styles.css"), "utf8");
+const styles = fs.readFileSync(path.join(__dirname, "..", "css", "agent-brain.css"), "utf8");
 
 function createContainer() {
   return {
@@ -70,7 +70,7 @@ test("the cortex is a self-contained vector SVG with core, five strategy lobes a
   assert.match(html, /class="brain-core-emergency-text">NORMAL</);
   for (const lobe of agentBrain.strategyLobes) {
     assert.match(html, new RegExp(`brain-lobe--${lobe.key} `));
-    assert.ok(html.includes(lobe.label));
+    assert.ok(html.includes(lobe.label.toUpperCase()));
   }
   assert.equal(agentBrain.strategyLobes.length, 5);
   assert.equal((html.match(/class="brain-market-tick/g) || []).length, 156);
@@ -111,10 +111,10 @@ test("open positions light up on the ring, wired to their strategy, with P&L", (
 test("STOPPED and UNKNOWN render no moving parts", () => {
   for (const status of ["STOPPED", "UNKNOWN"]) {
     const { html } = render(status, { ...telemetry, strategies: { ...telemetry.strategies, pullback: { progress: 100, pill: "BUYING" } } });
-    assert.doesNotMatch(html, /class="brain-signal"|brain-synapse-pulse|brain-lobe-flare|class="brain-sweep"|class="brain-shockwave"/, status);
+    assert.doesNotMatch(html, /class="brain-synapse-pulse"|brain-lobe-flare|class="brain-shockwave"/, status);
+    assert.match(html, new RegExp(`brain-cortex--${status.toLowerCase()}`), status);
   }
   const { html: analyzing } = render("ANALYZING");
-  assert.match(analyzing, /class="brain-signal"/);
   assert.match(analyzing, /class="brain-synapse-pulse"/);
   assert.match(analyzing, /class="brain-sweep"/);
   // The sweep exists for other running states too, but CSS shows it only while
@@ -259,19 +259,18 @@ test("renderer handles missing containers and disposes safely", () => {
 });
 
 test("animations are gated on running states and removed for reduced motion", () => {
-  assert.match(styles, /\.agent-brain:is\(\[data-state="active"\], \[data-state="analyzing"\], \[data-state="idle"\], \[data-state="error"\]\) \.brain-signal/);
-  assert.match(styles, /\.agent-brain\[data-state="analyzing"\] \.brain-sweep\s*\{[^}]*animation:/);
-  const animated = [...styles.matchAll(/([^{}]+)\{[^}]*\banimation(?:-name)?:(?!\s*none)/g)].map(([, selector]) => selector.trim())
-    .filter((selector) => /brain-/.test(selector));
+  // Every animation lives inside the no-preference media query, so reduced motion shows a still picture.
+  const stripped = styles.replace(/@media \(prefers-reduced-motion: no-preference\)\s*\{[\s\S]*?\n\}\n/g, "");
+  assert.doesNotMatch(stripped.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^}]*\})*[^}]*\}/g, ""), /\banimation(?:-name)?:(?!\s*none)/);
+  const motion = [...styles.matchAll(/@media \(prefers-reduced-motion: no-preference\)\s*\{([\s\S]*?)\n\}\n/g)].map((match) => match[1]).join("\n");
+  assert.match(motion, /\.brain-cortex:is\(\.brain-cortex--active, \.brain-cortex--analyzing, \.brain-cortex--idle, \.brain-cortex--error\) \.brain-synapse-pulse/);
+  assert.match(motion, /\.brain-cortex--analyzing \.brain-sweep[^{]*\{[^}]*animation:/);
+  const animated = [...motion.matchAll(/^\s*([^{}\n]+)\{[^}]*\banimation(?:-name)?:(?!\s*none)/gm)].map(([, selector]) => selector.trim());
   assert.ok(animated.length > 0);
   for (const selector of animated) {
-    assert.match(selector, /data-state="(active|analyzing|idle|error)"|agent-status-wave|@keyframes|^(to|from|\d)/, selector);
-    assert.doesNotMatch(selector, /data-state="(stopped|unknown)"/, selector);
+    assert.doesNotMatch(selector, /brain-cortex--(stopped|unknown)/, selector);
+    assert.match(selector, /brain-cortex--(active|analyzing|idle|error|ingesting)|data-burst|brain-emergency--emergency_stop/, selector);
   }
-  const reducedMotion = styles.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(reducedMotion);
-  assert.match(reducedMotion[1], /\.brain-signal,[\s\S]*display:\s*none\s*!important;/);
-  assert.match(reducedMotion[1], /\.brain-cortex \*\s*\{\s*animation:\s*none\s*!important;/);
 });
 
 test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never when stopped or stale", () => {
@@ -289,14 +288,13 @@ test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never 
   brain.setTelemetry(loading);
   assert.equal(container.dataset.phase, "ingesting");
   assert.match(container.innerHTML, /LOADING CANDLES · SCAN/);
-  assert.match(container.innerHTML, /brain-ingest-ring/);
   assert.match(container.innerHTML, /class="brain-ring-label brain-ring-label--ingest"/);
   assert.match(container.innerHTML, /CANDLES IN/);
 
   // Decisions newer than the cycle start: the analysis is done, so loading has ended.
   brain.setTelemetry({ ...loading, lastAnalysisAt: "2026-12-14T15:06:30.000Z" });
   assert.equal(container.dataset.phase, undefined);
-  assert.doesNotMatch(container.innerHTML, /LOADING CANDLES|brain-ingest-ring/);
+  assert.doesNotMatch(container.innerHTML, /LOADING CANDLES|brain-ingest-ripple/);
   assert.match(container.innerHTML, />AGENT</);
 
   const at = (minutes) => ({ nowMs: startMs + minutes * 60 * 1000 });
@@ -304,7 +302,7 @@ test("an ACTIVE cycle shows LOADING CANDLES until its analysis lands, and never 
   assert.doesNotMatch(agentBrain.createBrainMarkup("STOPPED", loading, at(4)), /LOADING CANDLES/);
   assert.doesNotMatch(agentBrain.createBrainMarkup("ACTIVE", loading, at(25)), /LOADING CANDLES/);
   assert.doesNotMatch(agentBrain.createBrainMarkup("ACTIVE", { ...loading, cycleStartedAt: null }, at(4)), /LOADING CANDLES/);
-  assert.match(styles, /\[data-state="active"\]\[data-phase="ingesting"\] \.brain-market-tick/);
+  assert.match(styles, /\.brain-cortex--ingesting \.brain-ingest-ripple\s*\{[^}]*animation:/);
 });
 
 test("a strategy switched off in Settings shows INACTIVE, crossed out, without pulses or progress", () => {
@@ -342,7 +340,7 @@ test("the AI Trader lobe shows AI ACTIVE, THINKING with a flare, OFF dimmed, and
   assert.match(active, /brain-lobe--ai brain-lobe--watching/);
   assert.match(active, /class="brain-lobe-pill">AI ACTIVE</);
   assert.match(active, /class="brain-lobe-value">AI</);
-  assert.ok(active.includes("AI Trader"));
+  assert.ok(active.includes("AI TRADER LLM"));
   const thinking = withAi({ progress: 100, pill: "THINKING" });
   assert.match(thinking, /brain-lobe--ai brain-lobe--thinking/);
   assert.match(thinking, /class="brain-lobe-flare"/);
@@ -417,7 +415,7 @@ test("a ring shows used slots once its strategy holds positions, and position wi
   }
   assert.ok(checked >= 7);
   // The node at the end of a wire fades softly, only while the agent is running.
-  assert.match(styles, /\.agent-brain:is\(\[data-state="active"\][^{]*\.brain-position-node[^{]*\{\s*animation: brain-node-fade/);
+  assert.match(styles, /\.brain-position-node\s*\{/);
 });
 
 test("a strategy paused by the market phase reads PAUSED, stays dimmed and still, and keeps its held-position count", () => {

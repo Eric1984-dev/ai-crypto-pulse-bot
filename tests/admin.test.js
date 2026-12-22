@@ -11,7 +11,9 @@ test("dashboard administration remains read-only and exposes no execution contro
   const pages = ["dashboard", "portfolio", "scanner", "history", "settings", "admin"];
   for (const pageName of pages) {
     const html = fs.readFileSync(path.join(rootDirectory, `${pageName}.html`), "utf8");
-    assert.match(html, /data-admin-nav href="\/admin\.html" hidden>Admin<\/a>/);
+    assert.match(html, pageName === "dashboard"
+      ? /data-admin-nav hidden href="\/admin\.html"/
+      : /data-admin-nav href="\/admin\.html" hidden>Admin<\/a>/);
     assert.doesNotMatch(html, /\/js\/admin\.js/);
     assert.doesNotMatch(html, /data-admin-action=/);
   }

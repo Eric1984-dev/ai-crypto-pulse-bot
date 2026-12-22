@@ -1,0 +1,215 @@
+/* Agent Brain "Neural HUD". Movement exists only under a running status
+   (active / analyzing / idle / error). STOPPED and UNKNOWN stay completely static. */
+
+.agent-brain-stage { width: 100%; aspect-ratio: 1 / 1; }
+.brain-cortex { display: block; width: 100%; height: 100%; overflow: visible; font-family: "Oxanium", "Instrument Sans", sans-serif; }
+.brain-cortex text { font-family: "Oxanium", "Instrument Sans", sans-serif; }
+
+/* --- backdrop ------------------------------------------------------------------------------ */
+.brain-grid-ring { fill: none; stroke: rgba(191, 172, 243, 0.045); stroke-width: 1.2; }
+.brain-grid-ring--dash { stroke-dasharray: 2 10; stroke: rgba(191, 172, 243, 0.16); }
+.brain-grid-spoke { fill: none; stroke: rgba(191, 172, 243, 0.02); stroke-width: 1; }
+.brain-star { fill: #d1c5f6; opacity: 0.35; }
+.brain-trace { fill: none; stroke: rgba(171, 146, 239, 0.085); stroke-width: 1.6; stroke-linejoin: round; }
+.brain-packet { fill: #f1edfc; opacity: 0; offset-rotate: 0deg; filter: drop-shadow(0 0 5px var(--status-color)); }
+
+/* --- market ring --------------------------------------------------------------------------- */
+.brain-market-orbit { fill: none; stroke: rgba(191, 172, 243, 0.16); stroke-width: 1.5; }
+.brain-market-tick { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.5; }
+.brain-market-tick--held { stroke-width: 6; opacity: 1; filter: drop-shadow(0 0 7px currentColor); }
+.brain-ring-label { fill: rgba(218, 208, 247, 0.7); font-size: 22px; font-weight: 600; letter-spacing: 0.2em; }
+.brain-ring-label--ingest { fill: var(--status-color); }
+.brain-ingest-ripple { fill: none; stroke: var(--status-color); stroke-width: 2; opacity: 0; transform-origin: 500px 500px; }
+
+/* --- sweep -------------------------------------------------------------------------------- */
+.brain-sweep { opacity: 0; transform-origin: 500px 500px; }
+.brain-sweep-edge { stroke: var(--status-color); stroke-width: 2.4; fill: none; opacity: 0.8; }
+.brain-shockwave { fill: none; stroke: var(--status-color); stroke-width: 3; opacity: 0; transform-origin: 500px 500px; }
+
+/* --- lobe network ------------------------------------------------------------------------- */
+.brain-lobe-ring { fill: none; stroke: rgba(191, 172, 243, 0.14); stroke-width: 1.4; }
+.brain-lobe-ring--outer { stroke-dasharray: 3 9; stroke: rgba(191, 172, 243, 0.2); }
+.brain-lobe-junction { fill: #0d0a1b; stroke: rgba(191, 172, 243, 0.45); stroke-width: 1.6; }
+
+.brain-synapse { fill: none; stroke: var(--lobe-color); stroke-width: 3; stroke-linecap: round; opacity: 0.7; filter: drop-shadow(0 0 6px var(--lobe-color)); }
+.brain-synapse--paused { stroke-dasharray: 4 9; opacity: 0.35; }
+.brain-synapse--blocked { opacity: 0.16; stroke-dasharray: 2 8; }
+.brain-synapse-pulse { fill: #fff; opacity: 0; offset-rotate: 0deg; filter: drop-shadow(0 0 6px var(--lobe-color)); }
+
+.brain-lobe-aura { fill: var(--lobe-color); opacity: 0.1; }
+.brain-lobe--close .brain-lobe-aura { opacity: 0.22; }
+.brain-lobe--buying .brain-lobe-aura, .brain-lobe--thinking .brain-lobe-aura { opacity: 0.42; }
+.brain-lobe-body { stroke: none; }
+.brain-lobe-rim { fill: none; stroke: var(--lobe-color); stroke-opacity: 0.6; stroke-width: 1.6; }
+.brain-lobe-gloss { opacity: 0.7; pointer-events: none; }
+.brain-lobe-track { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 7; }
+.brain-lobe-progress { fill: none; stroke-width: 7; stroke-linecap: round; filter: drop-shadow(0 0 7px var(--lobe-color)); transition: stroke-dasharray 0.9s cubic-bezier(.2, .8, .2, 1); }
+.brain-lobe-glyph path { fill: none; stroke: var(--lobe-color); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.brain-lobe--ai .brain-lobe-glyph path { fill: var(--lobe-color); fill-opacity: 0.25; }
+.brain-lobe-value { fill: #f5f3fd; font-size: 40px; font-weight: 700; text-anchor: middle; }
+.brain-lobe-unit { font-size: 20px; fill: rgba(231, 225, 250, 0.6); font-weight: 500; }
+.brain-lobe-pill { fill: var(--lobe-color); font-size: 17px; font-weight: 700; letter-spacing: 0.16em; text-anchor: middle; }
+.brain-lobe-age { fill: rgba(231, 225, 250, 0.55); font-size: 18px; letter-spacing: 0.08em; text-anchor: middle; }
+.brain-lobe-held { fill: var(--lobe-color); filter: drop-shadow(0 0 5px var(--lobe-color)); }
+.brain-lobe-chip rect { fill: rgba(9, 6, 19, 0.62); stroke: none; }
+.brain-lobe-chip text { fill: #f1edfc; font-size: 17.5px; font-weight: 700; letter-spacing: 0.1em; text-anchor: middle; dominant-baseline: central; }
+.brain-lobe-flare { fill: none; stroke: var(--lobe-color); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.brain-lobe-orbit-dot { fill: var(--lobe-color); filter: drop-shadow(0 0 6px var(--lobe-color)); }
+.brain-lobe-strike { stroke: rgba(255, 140, 150, 0.85); stroke-width: 4; stroke-linecap: round; }
+.brain-lobe--blocked, .brain-lobe--inactive, .brain-lobe--off { opacity: 0.5; }
+.brain-lobe--inactive .brain-lobe-pill, .brain-lobe--off .brain-lobe-pill { fill: #8fa3a6; }
+.brain-lobe--fresh .brain-lobe-rim { stroke-opacity: 1; stroke-width: 2.4; filter: drop-shadow(0 0 8px var(--lobe-color)); }
+
+/* --- positions ---------------------------------------------------------------------------- */
+.brain-position-wire { fill: none; stroke-width: 1.8; stroke-dasharray: 3 7; opacity: 0.6; }
+.brain-position-halo { fill: var(--node-color); opacity: 0.3; }
+.brain-position-node { fill: var(--node-color); filter: drop-shadow(0 0 6px var(--node-color)); }
+.brain-position-ring { fill: none; stroke: var(--node-color); stroke-width: 1.6; opacity: 0.7; }
+.brain-position-label { fill: #f6f4fd; font-size: 24px; font-weight: 700; letter-spacing: 0.06em; }
+.brain-position-pnl { font-size: 21px; font-weight: 600; fill: rgba(231, 225, 250, 0.7); }
+.brain-pnl--up { fill: #5df2c4; }
+.brain-pnl--down { fill: #ff8a9b; }
+
+/* --- core --------------------------------------------------------------------------------- */
+.brain-core-aura { fill: var(--status-color); opacity: 0.34; }
+.brain-core-body { stroke: none; }
+.brain-core-rim { fill: none; stroke: rgba(211, 199, 246, 0.22); stroke-width: 1.5; }
+.brain-core-rimspin { fill: none; stroke: url(#bv2-rimspin); stroke-width: 3.5; stroke-linecap: round; transform-origin: 500px 500px; filter: drop-shadow(0 0 8px var(--status-color)); }
+.brain-core-gloss { opacity: 0.55; }
+.brain-core-dash { fill: none; stroke: var(--status-color); stroke-opacity: 0.55; stroke-width: 1.6; stroke-dasharray: 2 8; transform-origin: 500px 500px; }
+.brain-core-tickpath { fill: none; stroke: rgba(211, 199, 246, 0.22); stroke-width: 1.8; }
+.brain-core-ticks { transform-origin: 500px 500px; }
+.brain-core-arcs { transform-origin: 500px 500px; }
+.brain-core-arc { fill: none; stroke: var(--status-color); stroke-width: 4; stroke-linecap: round; opacity: 0.9; filter: drop-shadow(0 0 6px var(--status-color)); }
+.brain-mind-outline { fill: rgba(164, 137, 238, 0.05); stroke: var(--status-color); stroke-width: 2.2; stroke-linejoin: round; filter: drop-shadow(0 0 5px var(--status-color)); }
+.brain-mind-fold { fill: none; stroke: var(--tint-color); stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
+.brain-axon { fill: none; stroke: rgba(211, 199, 246, 0.28); stroke-width: 1; }
+.brain-neuron { fill: #f1edfc; opacity: 0.85; }
+.brain-neuron-pulse { fill: #fff; opacity: 0; offset-rotate: 0deg; filter: drop-shadow(0 0 4px var(--status-color)); }
+.brain-core-caption { fill: rgba(224, 216, 249, 0.6); font-size: 17px; letter-spacing: 0.5em; text-anchor: middle; font-weight: 600; }
+.brain-core-caption--ingest { fill: var(--status-color); }
+.brain-core-caption--scan { fill: var(--status-color); opacity: 0; }
+.brain-core-status { fill: #fff; font-size: 40px; font-weight: 700; letter-spacing: 0.22em; text-anchor: middle; filter: drop-shadow(0 0 10px var(--status-color)); }
+.brain-core-emergency-pill { fill: rgba(10, 7, 22, 0.9); stroke: var(--emergency-color); stroke-width: 1.8; }
+.brain-core-emergency-text { fill: var(--emergency-color); font-size: 17px; font-weight: 700; letter-spacing: 0.22em; text-anchor: middle; }
+
+.brain-shield-ring { fill: none; stroke: #ffd27d; stroke-width: 3; stroke-dasharray: 10 12; }
+.brain-shield-octagon { fill: rgba(255, 90, 110, 0.07); stroke: none; }
+.brain-shield-octagon-edge { fill: none; stroke: #ff6b7e; stroke-width: 4; stroke-linejoin: round; filter: drop-shadow(0 0 10px #ff6b7e); }
+.brain-cracks path { fill: none; stroke: #ff6b7e; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px #ff6b7e); }
+.brain-cortex--error .brain-mind-outline { stroke: #ff8a9b; }
+.brain-emergency--emergency_stop .brain-core-rim { stroke: #ff6b7e; }
+
+/* --- static states: dim ------------------------------------------------------------------- */
+.brain-cortex--stopped, .brain-cortex--unknown { filter: saturate(0.35) brightness(0.85); }
+.brain-cortex--stopped .brain-core-aura, .brain-cortex--unknown .brain-core-aura { opacity: 0.08; }
+
+/* --- motion: only for a running status ---------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) {
+    --run: running;
+  }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-aura { animation: bv2-breathe 4.2s ease-in-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-ticks { animation: bv2-spin 90s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-arcs { animation: bv2-spin 14s linear infinite reverse; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-dash { animation: bv2-spin 60s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-neuron { animation: bv2-twinkle 3.4s ease-in-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--error) .brain-neuron-pulse { animation: bv2-neuron-pulse 2.4s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-star { animation: bv2-twinkle 5s ease-in-out infinite; animation-delay: var(--star-delay); }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--error) .brain-market-tick { animation: bv2-tick 2.4s ease-in-out infinite; animation-delay: var(--tick-delay); }
+  .brain-cortex--idle .brain-market-tick { animation: bv2-tick 6s ease-in-out infinite; animation-delay: var(--tick-delay); }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-packet { animation: bv2-packet linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-synapse-pulse { animation: bv2-packet linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-synapse:not(.brain-synapse--blocked):not(.brain-synapse--paused) { stroke-dasharray: 6 10; animation: bv2-flow 1.6s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position-ring { animation: bv2-ring 2.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe-junction { animation: bv2-twinkle 3s ease-in-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe--close .brain-lobe-aura { animation: bv2-breathe 2.6s ease-in-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe--buying .brain-lobe-flare { animation: bv2-flare 2s ease-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe-flare--late { animation-delay: -1s !important; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe--thinking .brain-lobe-flare { animation: bv2-flare 1.6s ease-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe-orbit { animation: bv2-spin 3.2s linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-shield--paused .brain-shield-ring { animation: bv2-dash 8s linear infinite; }
+  .brain-cortex--ingesting .brain-ingest-ripple { animation: bv2-ripple 3.3s ease-in infinite; }
+  .brain-cortex--ingesting .brain-ring-label { animation: bv2-blink 1.6s ease-in-out infinite; }
+  .brain-cortex--analyzing .brain-sweep, .agent-brain[data-burst="analysis"] .brain-cortex .brain-sweep { opacity: 1; animation: bv2-spin 4.2s linear infinite; }
+  .agent-brain[data-burst="analysis"] .brain-cortex .brain-shockwave { animation: bv2-shock 2.6s ease-out infinite; }
+  .agent-brain[data-burst="analysis"] .brain-cortex .brain-core-caption:not(.brain-core-caption--scan) { opacity: 0; }
+  .agent-brain[data-burst="analysis"] .brain-cortex .brain-core-caption--scan { opacity: 1; animation: bv2-blink 1s ease-in-out infinite; }
+  .brain-cortex--error .brain-core-body { animation: bv2-glitch 3.4s steps(1) infinite; }
+  .brain-cortex--error .brain-cracks { animation: bv2-blink 1.2s steps(2) infinite; }
+  .brain-emergency--emergency_stop .brain-shield-octagon-edge { animation: bv2-blink 1.1s ease-in-out infinite; }
+}
+
+@keyframes bv2-spin { to { transform: rotate(360deg); } }
+@keyframes bv2-dash { to { stroke-dashoffset: -88; } }
+@keyframes bv2-flow { to { stroke-dashoffset: -32; } }
+@keyframes bv2-breathe { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.46; } }
+@keyframes bv2-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes bv2-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes bv2-tick { 0%, 100% { opacity: 0.3; } 45% { opacity: 1; } }
+@keyframes bv2-packet { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes bv2-neuron-pulse { 0% { offset-distance: 0%; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes bv2-ring { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes bv2-flare { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(1.55); opacity: 0; } }
+@keyframes bv2-ripple { 0% { transform: scale(1); opacity: 0; } 15% { opacity: 0.7; } 100% { transform: scale(0.42); opacity: 0; } }
+@keyframes bv2-shock { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(3); opacity: 0; } }
+@keyframes bv2-glitch { 0%, 92%, 100% { transform: none; } 93% { transform: translate(-3px, 1px); } 95% { transform: translate(3px, -1px); } 97% { transform: translate(-1px, 0); } }
+
+/* plasma core + depth parallax (pointer-driven, only while a running status is shown) */
+.brain-plasma-a, .brain-plasma-b, .brain-plasma-c { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-a { animation: bv2-plasma-a 9s ease-in-out infinite alternate; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-b { animation: bv2-plasma-b 11s ease-in-out infinite alternate; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-c { animation: bv2-plasma-c 7s ease-in-out infinite alternate; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-rimspin { animation: bv2-spin 6s linear infinite; }
+  .brain-cortex--analyzing .brain-core-rimspin { animation-duration: 2.4s; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core,
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe,
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position { transition: transform 0.25s ease-out; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core { transform: translate(calc(var(--tx, 0) * 9px), calc(var(--ty, 0) * 9px)); }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe { transform: translate(calc(var(--tx, 0) * -5px), calc(var(--ty, 0) * -5px)); }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position { transform: translate(calc(var(--tx, 0) * -11px), calc(var(--ty, 0) * -11px)); }
+}
+@keyframes bv2-plasma-a { to { transform: translate(60px, 40px) scale(1.2); } }
+@keyframes bv2-plasma-b { to { transform: translate(-70px, -30px) scale(0.85); } }
+@keyframes bv2-plasma-c { to { transform: translate(40px, 70px) scale(1.25); } }
+
+/* phones and small tablets: fewer, larger labels (the picture is scaled down to the screen width) */
+@media (max-width: 640px) {
+  .brain-lobe-chip rect { display: none; }
+  .brain-lobe-chip text { font-size: 24px; stroke: rgba(9, 6, 19, 0.95); stroke-width: 9px; paint-order: stroke; stroke-linejoin: round; letter-spacing: 0.06em; }
+  .brain-lobe-pill { font-size: 22px; letter-spacing: 0.1em; }
+  .brain-lobe-value { font-size: 46px; }
+  .brain-lobe-age { display: none; }
+  .brain-position-label { font-size: 33px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
+  .brain-position-pnl { font-size: 28px; stroke: rgba(9, 6, 19, 0.9); stroke-width: 8px; paint-order: stroke; }
+  .brain-ring-label { font-size: 28px; letter-spacing: 0.12em; }
+  .brain-core-status { font-size: 46px; }
+  .brain-core-caption { font-size: 21px; }
+  .brain-core-emergency-text { font-size: 24px; }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  .brain-lobe-chip text { font-size: 20px; }
+  .brain-position-label { font-size: 28px; }
+  .brain-position-pnl { font-size: 24px; }
+}
+
+.brain-orbit-line { fill: none; stroke: rgba(191, 172, 243, 0.14); stroke-width: 1.2; }
+.brain-orbit-dot { fill: #fff; offset-rotate: 0deg; filter: drop-shadow(0 0 8px var(--status-color)) drop-shadow(0 0 3px #fff); opacity: 0; }
+.brain-core-ripple { fill: none; stroke: var(--status-color); stroke-width: 2; opacity: 0; transform-origin: 500px 500px; }
+@media (prefers-reduced-motion: no-preference) {
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-orbit-dot { opacity: 1; animation: bv2-orbit linear infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--error) .brain-core-ripple { animation: bv2-core-ripple 3.6s ease-out infinite; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--error) .brain-core-ripple--late { animation-delay: -1.8s; }
+}
+@keyframes bv2-orbit { to { offset-distance: 100%; } }
+@keyframes bv2-core-ripple { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
+
+/* 3D depth: orbit halves, ground shadows */
+.brain-orbit-line--front { stroke: rgba(210, 190, 255, 0.42); stroke-width: 1.6; }
+.brain-orbit-dot--front { filter: drop-shadow(0 0 10px #ffc978) drop-shadow(0 0 3px #fff); fill: #fff3d6; }
+.brain-orbit-dot--back { opacity: 0; fill: #b79cff; }
+.brain-lobe-shadow { fill: var(--lobe-color); opacity: 0.38; }
+.brain-core-aura { fill: var(--status-color); }
+.brain-core-body { filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.55)); }
+.brain-orbit-line { stroke: rgba(210, 190, 255, 0.22); }

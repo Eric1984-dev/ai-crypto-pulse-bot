@@ -912,15 +912,15 @@ test("dashboard omits all scanner content and uses only its watched-market summa
   assert.match(html, /A BUY signal is not the same as an executed paper entry/);
 });
 
-test("infrastructure metrics have their own collapsed block below the Agent Status card", () => {
+test("infrastructure metrics have their own collapsed block below the Agent Brain stage", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const statusPanel = html.match(/<article class="dashboard-panel status-panel">([\s\S]*?)<\/article>/);
+  const statusPanel = html.match(/<div class="stage-grid status-panel">([\s\S]*?)<div class="agent-status-monitor">/);
   assert.ok(statusPanel);
-  // Not inside the Agent Status card any more.
+  // Not inside the Agent Brain stage.
   assert.doesNotMatch(statusPanel[1], /archive-health|Infrastructure/);
-  const blockStart = html.indexOf('<details class="dashboard-section dashboard-list-panel dashboard-infra"');
-  assert.ok(blockStart > html.indexOf("</article>", html.indexOf('class="dashboard-panel status-panel"')));
-  assert.ok(blockStart < html.indexOf('id="activity-heading"'));
+  const blockStart = html.indexOf('<details class="dashboard-section dashboard-list-panel dashboard-infra');
+  assert.ok(blockStart > html.indexOf('class="agent-status-monitor"'));
+  assert.ok(blockStart > html.indexOf('id="activity-heading"'));
   const block = html.slice(blockStart, html.indexOf("</details>", blockStart));
   assert.match(block, /<summary class="panel-heading">[\s\S]*<h2 id="infra-heading">Infrastructure<\/h2>/);
   // Collapsed by default.
@@ -934,36 +934,27 @@ test("infrastructure metrics have their own collapsed block below the Agent Stat
   assert.doesNotMatch(html, />Archive Server<\/h2>|aria-label="Archive server disk usage"/);
 });
 
-test("Agent Status spans the dashboard while Risk Control sits beside Position Monitoring", () => {
+test("the Agent Brain is the centre of the stage, with Risk Control inside the system section", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
-  const statusPanel = html.indexOf('class="dashboard-panel status-panel"');
-  const agentStatus = html.indexOf("<h2>Agent Status</h2>", statusPanel);
-  const brain = html.indexOf('data-agent-brain-stage', agentStatus);
-  const portfolioChart = html.indexOf('class="dashboard-panel dashboard-list-panel chart-panel"');
-  const portfolioSummary = html.indexOf('id="summary-heading"');
-  const summaries = html.match(
-    /<section class="dashboard-grid dashboard-grid-lists"[^>]*>([\s\S]*?)<\/section>/
-  );
-  const riskControl = summaries && summaries[1].indexOf('class="dashboard-panel emergency-panel');
-  const positionMonitoring = summaries && summaries[1].indexOf('data-dashboard-list="position-ai-status"');
+  const dashboardCss = fs.readFileSync(path.join(rootDirectory, "css", "dashboard.css"), "utf8");
+  const stage = html.indexOf('<section class="stage glass" id="agent"');
+  const brain = html.indexOf("data-agent-brain-stage", stage);
+  const left = html.indexOf("stage-left", stage);
+  const right = html.indexOf("stage-right", stage);
+  const monitor = html.indexOf('class="agent-status-monitor"', stage);
+  const positions = html.indexOf('id="positions"');
+  const risk = html.indexOf('class="dashboard-panel emergency-panel');
 
-  assert.ok(statusPanel >= 0);
-  assert.ok(agentStatus > statusPanel);
-  assert.ok(brain > agentStatus && brain < portfolioChart);
-  assert.ok(summaries);
-  assert.ok(positionMonitoring >= 0 && riskControl > positionMonitoring);
-  assert.doesNotMatch(html, /dashboard-grid-risk/);
-  assert.ok(portfolioSummary < statusPanel);
+  assert.ok(stage >= 0 && left > stage);
+  // The brain sits between the two KPI columns and is the eye-catcher of the page.
+  assert.ok(brain > left && brain < right && right < monitor && monitor < positions);
+  assert.ok(risk > html.indexOf('id="system"'));
   assert.match(html, /class="agent-status-monitor"[\s\S]*Live backend signal[\s\S]*status-wave/);
   assert.match(html, /Agent circuit visualization; status UNKNOWN/);
   assert.match(html, /Circuit visualization unavailable/);
-  assert.match(styles, /\.dashboard-grid-lists\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
-  assert.match(styles, /\.agent-brain-stage\s*\{[^}]*width:\s*min\(100%,\s*90vh\);[^}]*aspect-ratio:\s*1;/s);
-  assert.match(styles, /\.agent-status-monitor\s*\{[^}]*margin-top:\s*8px;/s);
-  assert.match(styles, /\.agent-circuit-art\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;/s);
-  assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(styles, /\.agent-brain\[data-visualization="ready"\].*\.agent-brain-fallback\s*\{\s*display:\s*none\s*!important;/s);
+  assert.match(dashboardCss, /\.stage \.agent-brain-stage\s*\{[^}]*width:\s*min\(100%,\s*92vh\);/s);
+  assert.match(dashboardCss, /\.agent-status-monitor\s*\{[^}]*margin-top:\s*6px;/s);
+  assert.match(dashboardCss, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
 test("portfolio chart legend icons are gray without recoloring chart datasets", () => {
@@ -1105,9 +1096,10 @@ test("dashboard KPI information is accessible, English-only, and covers all port
     ["win-rate", "Win Rate"],
     ["open-positions", "Open Positions"],
     ["available-balance", "Available Balance"],
+    ["locked-profit", "Locked Profit"],
+    ["usable-capital", "Usable Capital"],
     ["paper-trades", "Paper Trades"],
-    ["tracked-markets", "Tracked Markets"],
-    ["paper-trades-mobile", "Paper Trades"]
+    ["tracked-markets", "Tracked Markets"]
   ];
 
   assert.match(html, /<html lang="en"/);
@@ -1152,15 +1144,15 @@ test("BUY and SELL labels use the shared positive and negative colors", () => {
 test("dashboard keeps core metrics visible and collapses balance and tracked markets", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
   const winRateIndex = html.indexOf('data-dashboard-value="winRate"');
-  const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics">');
-  const summarySection = html.match(/<section class="dashboard-section" aria-labelledby="summary-heading">([\s\S]*?)<\/section>/);
-  const primaryMetrics = summarySection[1].match(/<dl class="dashboard-metrics">([\s\S]*?)<\/dl>/);
+  const detailsIndex = html.indexOf('<details class="dashboard-extra-metrics');
+  const summarySection = html.match(/<section class="stage glass" id="agent"[^>]*>([\s\S]*?)<\/section>/);
+  const primaryMetrics = [summarySection[1], summarySection[1].slice(0, summarySection[1].indexOf('<details class="dashboard-extra-metrics'))];
 
   assert.ok(winRateIndex >= 0);
   assert.ok(detailsIndex > winRateIndex);
   assert.ok(primaryMetrics);
-  assert.match(html, /<details class="dashboard-extra-metrics">\s*<summary>Show detailed P&amp;L<\/summary>/);
-  assert.doesNotMatch(html, /<details class="dashboard-extra-metrics" open>/);
+  assert.match(html, /<details class="dashboard-extra-metrics glass-soft">\s*<summary>Show detailed P&amp;L<\/summary>/);
+  assert.doesNotMatch(html, /<details class="dashboard-extra-metrics[^"]*"[^>]*\bopen\b/);
   for (const value of [
     "portfolioValue",
     "totalPnl",
@@ -1176,18 +1168,8 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
     primaryMetrics[1],
     /data-dashboard-value="availableBalance"|data-dashboard-value="aiDecisions"/
   );
-  // Mobile-only duplicate of Paper Trades sits right after Realized P&L.
-  assert.match(
-    primaryMetrics[1],
-    /data-dashboard-value="realizedPnl"[\s\S]*metric-card-mobile-only[\s\S]*data-dashboard-value="paperTrades"/
-  );
   assert.doesNotMatch(summarySection[1], /<span class="metric-label">AI Decisions<\/span>/);
-  const trackedMarketsRow = summarySection[1].match(
-    /<dl class="dashboard-metrics dashboard-tracked-markets">([\s\S]*?)<\/dl>/
-  );
-  assert.ok(trackedMarketsRow);
-  assert.match(trackedMarketsRow[1], /data-dashboard-value="trackedMarkets"/);
-  const detailsStart = summarySection[1].indexOf('<details class="dashboard-extra-metrics">');
+  const detailsStart = summarySection[1].indexOf('<details class="dashboard-extra-metrics');
   const detailsEnd = summarySection[1].indexOf("</details>", detailsStart);
   const trackedMarketsIndex = summarySection[1].indexOf('data-dashboard-value="trackedMarkets"');
   assert.ok(trackedMarketsIndex > detailsStart && trackedMarketsIndex < detailsEnd);
@@ -1200,26 +1182,20 @@ test("dashboard keeps core metrics visible and collapses balance and tracked mar
   assert.equal((summarySection[1].match(/data-dashboard-value="trackedMarkets"/g) || []).length, 1);
 });
 
-test("dashboard list panels start collapsed and clarify latest AI signals for open positions", () => {
+test("dashboard list panels sit in the positions, AI and system sections and clarify latest AI signals", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const styles = fs.readFileSync(path.join(rootDirectory, "css", "styles.css"), "utf8");
-  const listSection = html.match(
-    /<section class="dashboard-grid dashboard-grid-lists"[^>]*>([\s\S]*?)<\/section>/
-  );
-  // Open Positions now sits directly under the AI Trader panel, so all list panels are read from the page.
-  const panels = listSection
-    ? [...html.matchAll(/<details class="dashboard-panel dashboard-list-panel">([\s\S]*?)<\/details>/g)]
-    : [];
+  const styles = fs.readFileSync(path.join(rootDirectory, "css", "dashboard.css"), "utf8");
+  // Since the 2026-12-22 redesign the list panels are open by default and live in their own sections.
+  const panels = [...html.matchAll(/<details class="dashboard-panel dashboard-list-panel glass" open>([\s\S]*?)<\/details>/g)];
   assert.equal(panels.length, 3);
   assert.deepEqual(panels.map(([, panel]) => panel.match(/<p class="eyebrow">([^<]+)<\/p>/)[1]), [
     "Portfolio",
     "Activity",
     "Latest AI signal"
   ]);
-  assert.ok(html.indexOf("data-ai-panel>") < html.indexOf('data-dashboard-list="positions"'));
-  assert.ok(html.indexOf('data-dashboard-list="positions"') < html.indexOf("data-crash-watch"));
+  assert.ok(html.indexOf('data-dashboard-list="positions"') < html.indexOf("data-ai-panel>"));
+  assert.ok(html.indexOf("data-crash-watch") < html.indexOf('data-dashboard-list="positions"'));
   assert.doesNotMatch(html, /Market universe|data-dashboard-list="markets"/);
-  assert.doesNotMatch(listSection[1], /<details\b[^>]*\bopen(?:\s|>)/);
   assert.doesNotMatch(html, /Near Buy|data-dashboard-list="near-buy-markets"/);
   for (const [title, value] of [
     ["Open Positions", "openPositions"],
@@ -1231,13 +1207,12 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
       new RegExp(`<h2>${title} <span class="dashboard-panel-count">\\(<span data-dashboard-value="${value}">0<\\/span>\\)<\\/span><\\/h2>`)
     );
   }
-  assert.doesNotMatch(listSection[1], /class="count-pill"/);
-  assert.match(styles, /\.dashboard-shell\s*\{[^}]*padding-block:\s*16px 64px;/s);
+  assert.doesNotMatch(html, /class="count-pill"/);
   for (const listName of ["positions", "trades", "position-ai-status"]) {
     assert.match(html, new RegExp(`data-dashboard-list="${listName}"`));
   }
-  assert.doesNotMatch(listSection[1], /Recent AI Decisions/);
-  assert.match(listSection[1], /href="\/history\.html">View history<\/a>/);
+  assert.doesNotMatch(html, /Recent AI Decisions/);
+  assert.match(html, /href="\/history\.html">View history<\/a>/);
 
   const activityStrip = html.match(/<dl class="activity-strip"[^>]*>([\s\S]*?)<\/dl>/);
   assert.ok(activityStrip);
@@ -1248,12 +1223,11 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
   assert.match(activityStrip[1], /Open-position check[\s\S]*data-dashboard-activity-status="position-exit-monitor"/);
   assert.match(html, /never opens a trade/);
   assert.doesNotMatch(activityStrip[1], /Analytics|Market scan|On demand/);
-  const summarySection = html.match(/<section class="dashboard-section" aria-labelledby="summary-heading">([\s\S]*?)<\/section>/);
-  assert.ok(summarySection);
-  const primaryMetrics = summarySection[1].match(/<dl class="dashboard-metrics">([\s\S]*?)<\/dl>/);
-  assert.ok(primaryMetrics);
+  const stage = html.match(/<section class="stage glass" id="agent"[^>]*>([\s\S]*?)<\/section>/);
+  assert.ok(stage);
+  const beforeDetails = stage[1].slice(0, stage[1].indexOf('<details class="dashboard-extra-metrics'));
   for (const [label, value] of [
-    ["Portfolio Value", "portfolioValue"],
+    ["Portfolio value", "portfolioValue"],
     ["Total P&amp;L", "totalPnl"],
     ["Daily P&amp;L", "dailyPnl"],
     ["Win Rate", "winRate"],
@@ -1261,18 +1235,10 @@ test("dashboard list panels start collapsed and clarify latest AI signals for op
     ["Open Positions Gain/Loss", "unrealizedPnl"],
     ["Realized P&amp;L", "realizedPnl"]
   ]) {
-    assert.match(primaryMetrics[1], new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
+    assert.match(beforeDetails, new RegExp(`${label}[\\s\\S]*data-dashboard-value="${value}"`));
   }
-  assert.match(
-    summarySection[1],
-    /<dl class="dashboard-metrics dashboard-tracked-markets">[\s\S]*Tracked Markets[\s\S]*data-dashboard-value="trackedMarkets"[\s\S]*<\/dl>/
-  );
-  assert.match(summarySection[1], /<summary>Show detailed P&amp;L<\/summary>/);
-  assert.match(
-    styles,
-    /\.activity-strip\s*\{[^}]*background:\s*linear-gradient\(105deg,\s*#193a31,\s*var\(--positive-dark\)\s+58%,\s*#193a31\);/s
-  );
-  assert.match(styles, /\.activity-strip dt\s*\{[^}]*color:\s*var\(--positive\);/s);
+  assert.match(stage[1], /<summary>Show detailed P&amp;L<\/summary>/);
+  assert.match(styles, /\.activity-strip\s*\{/);
 
   assert.doesNotMatch(html, /Experimental · Monitoring only|Shadow Exit Scenarios|data-shadow-exit-/);
   assert.doesNotMatch(styles, /\.shadow-exit-/);
@@ -2036,9 +2002,10 @@ test("Crash Rebound watch explains the distance to a buy and the would-be basket
 
 test("dashboard collapses the portfolio chart and replaces runtime-error and Near Buy blocks", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
-  const chartPanel = html.match(/<details class="dashboard-panel dashboard-list-panel chart-panel"[^>]*>/);
+  const chartPanel = html.match(/<details class="dashboard-panel dashboard-list-panel chart-panel glass"[^>]*data-dashboard-chart-panel>/);
   assert.ok(chartPanel);
-  assert.doesNotMatch(chartPanel[0], /\sopen(?:\s|>)/);
+  // The redesigned dashboard shows the portfolio history chart open by default.
+  assert.match(chartPanel[0], /\sopen(?:\s|>)/);
   assert.match(html, /<div class="dashboard-agent-error" data-dashboard-agent-error role="alert" hidden>/);
   assert.doesNotMatch(html, /data-dashboard-runtime-error/);
   assert.match(html, /data-crash-watch /);

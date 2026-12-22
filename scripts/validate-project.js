@@ -48,7 +48,9 @@ function validateProject() {
     if (!html.toLowerCase().includes("<!doctype html>")) {
       errors.push(`Missing HTML doctype: ${page}`);
     }
-    if (!html.includes('href="/css/styles.css"')) {
+    // dashboard.html has its own stylesheet (css/dashboard.css, 2026-12-22 redesign).
+    const sharedStylesheet = page === "dashboard.html" ? 'href="/css/dashboard.css"' : 'href="/css/styles.css"';
+    if (!html.includes(sharedStylesheet)) {
       errors.push(`Missing shared stylesheet: ${page}`);
     }
     if (!html.includes('src="/js/main.js"')) {

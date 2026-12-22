@@ -1,4 +1,4 @@
-// Agent Brain: a status-driven vector "neural cortex", drawn as a brain: two hemispheres with a
+// Agent Brain (Neural HUD): a status-driven vector "neural cortex", drawn as a brain: two hemispheres with a
 // fissure and a folded rim (see ringRadius).
 //
 // - The core shows the Agent Status (from AI_Crypto_Bot_Status) and the Emergency State.
@@ -21,9 +21,9 @@
 })(globalThis, function createAgentBrainApi() {
   const SIZE = 1000;
   const CENTER = SIZE / 2;
-  const CORE_RADIUS = 122;
-  const LOBE_RADIUS = 84;
-  const LOBE_RING_RADIUS = 196;
+  const CORE_RADIUS = 140;
+  const LOBE_RADIUS = 70;
+  const LOBE_RING_RADIUS = 226;
   const MARKET_RING_RADIUS = 392;
   const MAX_MARKET_TICKS = 360;
   const MAX_POSITION_NODES = 12;
@@ -40,11 +40,11 @@
   const INGESTION_MAX_AGE_MS = 20 * 60 * 1000;
 
   const statusMap = Object.freeze({
-    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#7fdcbc", tint: "#8cc4e0", signalCount: 12, signalDuration: 3.2, animated: true }),
-    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7fc4da", tint: "#93b0e0", signalCount: 24, signalDuration: 2.2, animated: true }),
-    IDLE: Object.freeze({ status: "IDLE", color: "#98a8b8", tint: "#9ab8d4", signalCount: 3, signalDuration: 7.5, animated: true }),
+    ACTIVE: Object.freeze({ status: "ACTIVE", color: "#a98bff", tint: "#ffc978", signalCount: 12, signalDuration: 3.2, animated: true }),
+    ANALYZING: Object.freeze({ status: "ANALYZING", color: "#7cc4ff", tint: "#c9a8ff", signalCount: 24, signalDuration: 2.2, animated: true }),
+    IDLE: Object.freeze({ status: "IDLE", color: "#9aa6d6", tint: "#b7a8e8", signalCount: 3, signalDuration: 7.5, animated: true }),
     STOPPED: Object.freeze({ status: "STOPPED", color: "#8590a0", tint: "#8590a0", signalCount: 0, signalDuration: 0, animated: false }),
-    ERROR: Object.freeze({ status: "ERROR", color: "#ee8a98", tint: "#e8c38a", signalCount: 6, signalDuration: 2.4, animated: true }),
+    ERROR: Object.freeze({ status: "ERROR", color: "#ff7aa8", tint: "#ffc978", signalCount: 6, signalDuration: 2.4, animated: true }),
     UNKNOWN: Object.freeze({ status: "UNKNOWN", color: "#8590a0", tint: "#8590a0", signalCount: 0, signalDuration: 0, animated: false })
   });
 
@@ -57,11 +57,11 @@
 
   // The five active strategies, at fixed places around the core.
   const strategyLobes = Object.freeze([
-    Object.freeze({ key: "crash", label: "Crash Rebound", sub: "", color: "#ff9f86", angle: -126, distance: 266, family: "-crash-rebound" }),
-    Object.freeze({ key: "dip", label: "Deep Dip", sub: "", color: "#86b8ff", angle: -54, distance: 266, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "Squeeze Breakout", sub: "", color: "#7fe6c8", angle: 3, distance: 266, family: "-squeeze-breakout" }),
-    Object.freeze({ key: "ai", label: "AI Trader", sub: "LLM", color: "#ffd98a", angle: 90, distance: 266, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "Trend Pullback", sub: "", color: "#c5a8ff", angle: 177, distance: 266, family: "-trend-pullback" })
+    Object.freeze({ key: "crash", label: "Crash Rebound", sub: "", color: "#ff9f86", angle: -126, distance: 296, family: "-crash-rebound" }),
+    Object.freeze({ key: "dip", label: "Deep Dip", sub: "", color: "#86b8ff", angle: -54, distance: 296, family: "-deep-dip" }),
+    Object.freeze({ key: "squeeze", label: "Squeeze Breakout", sub: "", color: "#7fe6c8", angle: 3, distance: 296, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "ai", label: "AI Trader", sub: "LLM", color: "#ffd98a", angle: 90, distance: 312, family: "-ai-trader" }),
+    Object.freeze({ key: "pullback", label: "Trend Pullback", sub: "", color: "#c5a8ff", angle: 177, distance: 296, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.
@@ -299,97 +299,203 @@
     return all.map((position) => ({ ...position, angle: ((position.angle % 360) + 360) % 360 }));
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Visual layer (v2 "Neural HUD"). Everything below only turns telemetry into SVG markup; every
+  // movement is a CSS animation that exists only under .brain-cortex--active / --analyzing /
+  // --idle / --error (see css/agent-brain.css). STOPPED and UNKNOWN render no moving parts.
+  // ---------------------------------------------------------------------------------------------
+  const STATUS_COLORS = Object.freeze({ cyan: "#5eead4", violet: "#a78bfa" });
+
+  // Small line glyphs (24 x 24 box around 0,0) for the five strategies.
+  const GLYPHS = Object.freeze({
+    crash: "M-10,-9 L-3,5 Q0,10 3,5 L10,-9",
+    dip: "M0,-10 L0,4 M-6,-2 L0,4 L6,-2 M-9,9 L9,9",
+    pullback: "M-10,8 L-3,-3 L1,2 L10,-9",
+    squeeze: "M-10,-9 L-3,-2 M-10,9 L-3,2 M10,-9 L3,-2 M10,9 L3,2 M-3,0 L3,0",
+    ai: "M0,-11 L2.6,-2.6 L11,0 L2.6,2.6 L0,11 L-2.6,2.6 L-11,0 L-2.6,-2.6 Z"
+  });
+
+  // A constellation brain: two hemispheres, neurons placed with a seeded random, linked to their
+  // nearest neighbours. Built once; the same picture is reused for every render.
+  const NEURON_BRAIN = (() => {
+    const random = seededRandom(7741);
+    const left = [];
+    let guard = 0;
+    while (left.length < 30 && guard < 4000) {
+      guard += 1;
+      const x = -98 + random() * 94;
+      const y = -72 + random() * 136;
+      const nx = (x + 48) / 51;
+      const ny = (y + 4) / 68;
+      if (nx * nx + ny * ny > 0.92 || x > -5) {
+        continue;
+      }
+      if (left.some((other) => Math.hypot(other.x - x, other.y - y) < 17)) {
+        continue;
+      }
+      left.push({ x, y });
+    }
+    const nodes = [];
+    left.forEach((node) => {
+      nodes.push({ x: fixed(node.x), y: fixed(node.y) });
+      nodes.push({ x: fixed(-node.x + (random() - 0.5) * 3), y: fixed(node.y + (random() - 0.5) * 3) });
+    });
+    const edges = [];
+    const seen = new Set();
+    nodes.forEach((a, index) => {
+      nodes
+        .map((b, other) => ({ other, distance: Math.hypot(a.x - b.x, a.y - b.y) }))
+        .filter(({ other, distance }) => other !== index && distance < 48)
+        .sort((x, y) => x.distance - y.distance)
+        .slice(0, 3)
+        .forEach(({ other }) => {
+          const key = index < other ? `${index}-${other}` : `${other}-${index}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            edges.push([index, other]);
+          }
+        });
+    });
+    return Object.freeze({ nodes, edges });
+  })();
+
+  const NEURON_PULSE_EDGES = Object.freeze(
+    NEURON_BRAIN.edges.filter((edge, index) => index % 5 === 0).slice(0, 16)
+  );
+
+  const ORBITS = Object.freeze([[330, 104, -22, 17], [356, 120, 26, 23]]);
+
   function createDefs(config) {
-    const strategyGradients = strategyLobes.map((lobe) => `
-        <radialGradient id="brain-lobe-fill-${lobe.key}" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="${lobe.color}" stop-opacity="0.28"/>
-          <stop offset="70%" stop-color="#1a1d22" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#0c0e11" stop-opacity="1"/>
+    const progressGradients = strategyLobes.map((lobe) => `
+        <linearGradient id="bv2-prog-${lobe.key}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${lobe.color}"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.92"/>
+        </linearGradient>
+        <radialGradient id="bv2-orb-${lobe.key}" cx="38%" cy="30%" r="80%">
+          <stop offset="0%" stop-color="${lobe.color}" stop-opacity="0.34"/>
+          <stop offset="55%" stop-color="#0b1020" stop-opacity="0.94"/>
+          <stop offset="100%" stop-color="#05070f" stop-opacity="1"/>
         </radialGradient>`).join("");
     return `<defs>
-        <filter id="brain-soft-glow" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="18"/>
-        </filter>
-        <radialGradient id="brain-core-fill" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.5"/>
-          <stop offset="42%" stop-color="#0f5fcf" stop-opacity="0.95"/>
-          <stop offset="100%" stop-color="#062a66" stop-opacity="1"/>
+        <filter id="bv2-blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="16"/></filter>
+        <clipPath id="bv2-core-clip"><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}"/></clipPath>
+        <filter id="bv2-plasma" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
+        <radialGradient id="bv2-vignette" cx="50%" cy="46%" r="62%">
+          <stop offset="55%" stop-color="#030614" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#030614" stop-opacity="0.88"/>
         </radialGradient>
-        <linearGradient id="brain-gloss" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.2"/>
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        <linearGradient id="bv2-rimspin" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+          <stop offset="35%" stop-color="${config.color}" stop-opacity="0.9"/>
+          <stop offset="70%" stop-color="${config.tint}" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="${config.color}" stop-opacity="0.5"/>
         </linearGradient>
-        <radialGradient id="brain-backdrop" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.16"/>
-          <stop offset="60%" stop-color="#14171b" stop-opacity="0.05"/>
+        <filter id="bv2-blur-s" x="-100%" y="-300%" width="300%" height="700%"><feGaussianBlur stdDeviation="7"/></filter>
+        ${ORBITS.map(([rx, ry, tilt], index) => `<clipPath id="bv2-front-${index}"><rect x="-300" y="${CENTER}" width="1600" height="900" transform="rotate(${tilt} ${CENTER} ${CENTER})"/></clipPath><clipPath id="bv2-back-${index}"><rect x="-300" y="-400" width="1600" height="${CENTER + 400}" transform="rotate(${tilt} ${CENTER} ${CENTER})"/></clipPath>`).join("")}
+        <filter id="bv2-glow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="5" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <radialGradient id="bv2-nebula" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.22"/>
+          <stop offset="45%" stop-color="#6d5dfc" stop-opacity="0.07"/>
           <stop offset="100%" stop-color="#000" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="brain-sweep" x1="0" y1="0" x2="1" y2="0">
+        <radialGradient id="bv2-core" cx="42%" cy="34%" r="78%">
+          <stop offset="0%" stop-color="${config.color}" stop-opacity="0.55"/>
+          <stop offset="38%" stop-color="#1b2a6b" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#070a1c" stop-opacity="1"/>
+        </radialGradient>
+        <linearGradient id="bv2-rim" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${config.color}"/>
+          <stop offset="100%" stop-color="${config.tint}" stop-opacity="0.35"/>
+        </linearGradient>
+        <linearGradient id="bv2-sweep" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="${config.color}" stop-opacity="0"/>
           <stop offset="100%" stop-color="${config.color}" stop-opacity="0.34"/>
         </linearGradient>
-        <pattern id="brain-hazard" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="13" height="26" fill="#ff4d5e"/>
-          <rect x="13" width="13" height="26" fill="#1a0b10"/>
-        </pattern>
-        ${strategyGradients}
+        <linearGradient id="bv2-gloss" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fff" stop-opacity="0.2"/>
+          <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+        </linearGradient>
+        ${progressGradients}
       </defs>`;
   }
 
   function createBackdrop() {
-    const rings = [170, 240, 330, MARKET_RING_RADIUS + 34]
-      .map((radius) => `<circle cx="${CENTER}" cy="${CENTER}" r="${radius}" class="brain-grid-ring"/>`)
-      .join("");
-    const spokes = [];
-    for (let angle = 0; angle < 360; angle += 15) {
-      spokes.push(`<path d="M${point(150, angle)}L${point(ringRadius(angle) - 14, angle)}" class="brain-grid-spoke"/>`);
-    }
-    const random = seededRandom(7);
-    const dust = [];
+    const random = seededRandom(99);
+    const stars = [];
     for (let index = 0; index < 70; index += 1) {
-      const radius = 140 + random() * 330;
+      const radius = 120 + random() * 380;
       const angle = random() * 360;
       const { x, y } = polar(radius, angle);
-      dust.push(`<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(1 + random() * 1.8)}" class="brain-dust"/>`);
+      stars.push(`<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${(0.8 + random() * 1.6).toFixed(1)}" class="brain-star" style="--star-delay: -${(random() * 6).toFixed(2)}s"/>`);
+    }
+    const spokes = [];
+    for (let index = 0; index < 48; index += 1) {
+      spokes.push(`M${point(CORE_RADIUS + 70, index * 7.5)}L${point(MARKET_RING_RADIUS - 26, index * 7.5)}`);
     }
     return `<g class="brain-backdrop" aria-hidden="true">
-        <circle cx="${CENTER}" cy="${CENTER}" r="${CENTER}" fill="url(#brain-backdrop)"/>
-        ${rings}${spokes.join("")}${dust.join("")}
+        <circle cx="${CENTER}" cy="${CENTER}" r="490" fill="url(#bv2-nebula)"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 26}" class="brain-grid-ring"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="340" class="brain-grid-ring"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS + 70}" class="brain-grid-ring brain-grid-ring--dash"/>
+        <path d="${spokes.join("")}" class="brain-grid-spoke"/>
+        ${stars.join("")}
+        ${createOrbits()}
       </g>`;
   }
 
-  function createTraces() {
-    const traces = signalRoutes.map((route) => `<path d="${route}" class="brain-trace"/>`).join("");
-    const pads = signalRoutes.map((route) => {
-      const start = route.slice(1).split("L")[0].split(" ").map(Number);
-      return `<circle cx="${start[0]}" cy="${start[1]}" r="5.5" class="brain-trace-pad"/>`;
-    }).join("");
-    return `<g class="brain-traces" aria-hidden="true">${traces}${pads}</g>`;
+  // Two tilted orbits around the core with a light riding on each (the lights only move while running).
+  function orbitPath(rx, ry, tilt) {
+    const rad = tilt * Math.PI / 180;
+    const dx = rx * Math.cos(rad);
+    const dy = rx * Math.sin(rad);
+    const a = `${fixed(CENTER + dx)} ${fixed(CENTER + dy)}`;
+    const b = `${fixed(CENTER - dx)} ${fixed(CENTER - dy)}`;
+    return `M${a}A${rx} ${ry} ${tilt} 1 1 ${b}A${rx} ${ry} ${tilt} 1 1 ${a}`;
   }
 
-  function createDataSignals(config) {
-    if (!config.animated || config.signalCount === 0) {
-      return "";
-    }
-    const signals = [];
-    for (let index = 0; index < config.signalCount; index += 1) {
-      const route = signalRoutes[(index * 7 + 3) % signalRoutes.length];
-      const duration = config.signalDuration + (index % 4) * 0.37;
-      const delay = -((index * 0.61) % duration);
-      signals.push(`<circle r="${index % 5 === 0 ? 7 : 5}" class="brain-signal" style="offset-path: path('${route}'); animation-duration: ${duration.toFixed(2)}s; animation-delay: ${delay.toFixed(2)}s"/>`);
-    }
-    return `<g class="brain-signals brain-signals--${config.status.toLowerCase()}" aria-hidden="true">${signals.join("")}</g>`;
+  // Back half of each orbit (behind the core) and front half (in front of it): the light that rides
+  // the orbit really passes behind and in front of the sphere.
+  function createOrbits() {
+    return ORBITS.map(([rx, ry, tilt, seconds], index) => {
+      const path = orbitPath(rx, ry, tilt);
+      return `<path d="${path}" class="brain-orbit-line" clip-path="url(#bv2-back-${index})"/><circle r="5" class="brain-orbit-dot brain-orbit-dot--back" clip-path="url(#bv2-back-${index})" style="offset-path: path('${path}'); animation-duration: ${seconds}s; animation-delay: -${index * 7}s"/>`;
+    }).join("");
+  }
+
+  function createOrbitsFront() {
+    return `<g class="brain-orbits-front" aria-hidden="true">${ORBITS.map(([rx, ry, tilt, seconds], index) => {
+      const path = orbitPath(rx, ry, tilt);
+      return `<path d="${path}" class="brain-orbit-line brain-orbit-line--front" clip-path="url(#bv2-front-${index})"/><circle r="7.5" class="brain-orbit-dot brain-orbit-dot--front" clip-path="url(#bv2-front-${index})" style="offset-path: path('${path}'); animation-duration: ${seconds}s; animation-delay: -${index * 7}s"/>`;
+    }).join("")}</g>`;
+  }
+
+  // PCB-style data lines from the market ring to the core, with a light packet running along each.
+  function createTraces(config) {
+    const traces = signalRoutes.map((route) => `<path d="${route}" class="brain-trace"/>`).join("");
+    const packets = config.animated
+      ? signalRoutes.filter((route, index) => index < config.signalCount).map((route, index) =>
+        `<circle r="4" class="brain-packet" style="offset-path: path('${route}'); animation-duration: ${config.signalDuration}s; animation-delay: -${((index * 0.61) % config.signalDuration).toFixed(2)}s"/>`).join("")
+      : "";
+    return `<g class="brain-traces" aria-hidden="true">${traces}${packets}</g>`;
   }
 
   function createMarketRing(telemetry, placedPositions, ingesting) {
     const count = telemetry.trackedMarkets;
     const ticks = [];
+    const random = seededRandom(31337);
     if (count > 0) {
       const step = 360 / count;
       for (let index = 0; index < count; index += 1) {
         const angle = index * step;
-        const held = placedPositions.some((position) => angularDistance(position.angle, angle) <= step / 2);
-        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 8, angle)}L${point(MARKET_RING_RADIUS + 8, angle)}" class="brain-market-tick${held ? " brain-market-tick--held" : ""}" style="--tick-delay: ${(((angle + 90) % 360) / 360 * 2.2).toFixed(2)}s"/>`);
+        const heldPosition = placedPositions.find((position) => angularDistance(position.angle, angle) <= step / 2);
+        const heldLobe = heldPosition ? strategyLobes.find((lobe) => lobe.key === heldPosition.strategy) : null;
+        const length = heldPosition ? 36 : 7 + random() * 15;
+        const hue = Math.round(252 + ((angle / 360) * 88));
+        const stroke = heldPosition ? (heldLobe ? heldLobe.color : "#e8f1ff") : `hsl(${hue} 82% 64%)`;
+        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 6, angle)}L${point(MARKET_RING_RADIUS - 6 + length, angle)}" class="brain-market-tick${heldPosition ? " brain-market-tick--held" : ""}" style="stroke: ${stroke}; --tick-delay: ${(((angle + 90) % 360) / 360 * 2.4).toFixed(2)}s"/>`);
       }
     }
     const scan = telemetry.lastAnalysisAt === null
@@ -398,16 +504,17 @@
     const label = ingesting
       ? `LOADING CANDLES${scan}`
       : `${count > 0 ? `${count} MARKETS` : "MARKETS"}${scan}`;
+    const ripples = ingesting
+      ? [0, 1, 2].map((index) => `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 10}" class="brain-ingest-ripple" style="animation-delay: -${index * 1.1}s"/>`).join("")
+      : "";
     return `<g class="brain-market-ring" aria-hidden="true">
-        <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS}" class="brain-market-orbit"/>
-        ${ingesting ? `<circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 22}" class="brain-ingest-ring"/>` : ""}
+        <circle cx="${CENTER}" cy="${CENTER}" r="${MARKET_RING_RADIUS - 12}" class="brain-market-orbit"/>
+        ${ripples}
         ${ticks.join("")}
-        <text x="${CENTER}" y="72" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
+        <text x="40" y="62" class="brain-ring-label${ingesting ? " brain-ring-label--ingest" : ""}">${label}</text>
       </g>`;
   }
 
-  // The radar sweep runs continuously while ANALYZING, and during a scan burst for any
-  // other running status. STOPPED and UNKNOWN never get it.
   function createSweep(config) {
     if (!config.animated) {
       return "";
@@ -415,7 +522,7 @@
     const radius = MARKET_RING_RADIUS;
     return `<circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 20}" class="brain-shockwave" aria-hidden="true"/>
       <g class="brain-sweep" aria-hidden="true">
-        <path d="M${CENTER} ${CENTER}L${point(radius, -38)}A${radius} ${radius} 0 0 1 ${point(radius, 0)}Z" fill="url(#brain-sweep)"/>
+        <path d="M${CENTER} ${CENTER}L${point(radius, -46)}A${radius} ${radius} 0 0 1 ${point(radius, 0)}Z" fill="url(#bv2-sweep)"/>
         <path d="M${CENTER} ${CENTER}L${point(radius, 0)}" class="brain-sweep-edge"/>
       </g>`;
   }
@@ -425,9 +532,9 @@
   }
 
   function synapsePath(lobe) {
-    const start = polar(CORE_RADIUS + 8, lobe.angle);
-    const end = polar(lobe.distance - LOBE_RADIUS - 6, lobe.angle);
-    const bend = polar((CORE_RADIUS + lobe.distance - LOBE_RADIUS) / 2, lobe.angle + 9);
+    const start = polar(CORE_RADIUS + 14, lobe.angle);
+    const end = polar(lobe.distance - LOBE_RADIUS - 20, lobe.angle);
+    const bend = polar((CORE_RADIUS + lobe.distance - LOBE_RADIUS) / 2, lobe.angle + 11);
     return `M${fixed(start.x)} ${fixed(start.y)}Q${fixed(bend.x)} ${fixed(bend.y)} ${fixed(end.x)} ${fixed(end.y)}`;
   }
 
@@ -445,45 +552,39 @@
     const thinking = !inactive && !off && strategy.pill === "THINKING";
     const buying = !inactive && (strategy.pill === "BUYING" || thinking);
     const paused = telemetry.emergency.state === "PAUSED";
-    // While a strategy holds positions the ring shows how many of its slots are in use (8 of 10
-    // = 80%), or, for a strategy without a cap, its share of all open positions, instead of the
-    // buy closeness; without positions it shows the buy closeness.
+    // With positions the ring shows slot use (capped strategies) or the share of all open
+    // positions; without positions it shows the closeness of the next buy.
     const capacity = SLOT_CAPACITY[lobe.key] ?? null;
     const slotFill = heldCount > 0 && !inactive && !off
       ? Math.min(100, Math.round(heldCount / (capacity ?? Math.max(telemetry.totalHeld, heldCount)) * 100)) : null;
     const progress = hardBlocked ? 0 : phasePaused ? slotFill ?? 0 : slotFill ?? strategy.progress;
-    const pulseDuration = (3.4 - 2.6 * progress / 100).toFixed(2);
+    const pulseDuration = (3.6 - 2.7 * progress / 100).toFixed(2);
     const path = synapsePath(lobe);
     const pulses = config.animated && !blocked && !paused
-      ? [0, 1, 2].map((index) => `<circle r="6" class="brain-synapse-pulse" style="offset-path: path('${path}'); animation-duration: ${pulseDuration}s; animation-delay: -${(index * pulseDuration / 3).toFixed(2)}s"/>`).join("")
+      ? [0, 1, 2].map((index) => `<circle r="5" class="brain-synapse-pulse" style="offset-path: path('${path}'); animation-duration: ${pulseDuration}s; animation-delay: -${(index * pulseDuration / 3).toFixed(2)}s"/>`).join("")
       : "";
     const heldDots = [];
-    for (let index = 0; index < Math.min(heldCount, 5); index += 1) {
-      const dotX = fixed(center.x - (Math.min(heldCount, 5) - 1) * 9 + index * 18);
-      heldDots.push(`<circle cx="${dotX}" cy="${fixed(center.y + 46)}" r="5.5" class="brain-lobe-held"/>`);
+    for (let index = 0; index < Math.min(heldCount, 6); index += 1) {
+      const dotX = fixed(center.x - (Math.min(heldCount, 6) - 1) * 8 + index * 16);
+      heldDots.push(`<circle cx="${dotX}" cy="${fixed(center.y + LOBE_RADIUS + 34)}" r="4.5" class="brain-lobe-held"/>`);
     }
     const flare = buying && config.animated
-      ? `<circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" class="brain-lobe-flare"/>`
+      ? `<circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 6}" class="brain-lobe-flare"/><circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 6}" class="brain-lobe-flare brain-lobe-flare--late"/>`
       : "";
-    // A switched-off strategy is crossed out by a diagonal strike through its lobe.
+    const thinkingOrbit = thinking && config.animated
+      ? `<g class="brain-lobe-orbit" style="transform-origin: ${cx}px ${cy}px"><circle cx="${cx}" cy="${fixed(center.y - LOBE_RADIUS - 24)}" r="5" class="brain-lobe-orbit-dot"/><circle cx="${cx}" cy="${fixed(center.y + LOBE_RADIUS + 24)}" r="3.5" class="brain-lobe-orbit-dot"/></g>`
+      : "";
     const strike = inactive
-      ? `<path d="M${fixed(center.x - LOBE_RADIUS * 0.72)} ${fixed(center.y - LOBE_RADIUS * 0.72)}L${fixed(center.x + LOBE_RADIUS * 0.72)} ${fixed(center.y + LOBE_RADIUS * 0.72)}" class="brain-lobe-strike"/>`
+      ? `<path d="M${fixed(center.x - LOBE_RADIUS * 0.7)} ${fixed(center.y - LOBE_RADIUS * 0.7)}L${fixed(center.x + LOBE_RADIUS * 0.7)} ${fixed(center.y + LOBE_RADIUS * 0.7)}" class="brain-lobe-strike"/>`
       : "";
-    // AI Trader only: how long ago the model last reviewed the market. A review in the last
-    // few minutes leaves a steady (not animated) afterglow so a short run is not missed.
     const reviewAgeMs = lobe.key === "ai" && !inactive && !off && Number.isFinite(strategy.reviewedAt)
       ? Math.max(0, Date.now() - strategy.reviewedAt) : null;
     const fresh = reviewAgeMs !== null && !thinking && reviewAgeMs <= 3 * 60_000;
     const ageText = reviewAgeMs === null ? ""
-      : `<text x="${cx}" y="${fixed(center.y - 42)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
-    // A strategy that holds positions reads HOLDING unless it is really buying or being asked
-    // right now, so the number (positions held) and the word agree; how close a next buy is stays on
-    // the dashboard's buy-watch rows.
+      : `<text x="${cx}" y="${fixed(center.y + LOBE_RADIUS + 62)}" class="brain-lobe-age">${reviewAgeMs < 60_000 ? "just now" : reviewAgeMs < 90 * 60_000 ? `${Math.round(reviewAgeMs / 60_000)}m ago` : `${Math.round(reviewAgeMs / 3_600_000)}h ago`}</text>`;
     const pillText = heldCount > 0 && !inactive && !off && !blocked
       && !["BUYING", "THINKING", "BLOCKED", "PAUSED"].includes(strategy.pill) ? "HOLDING" : strategy.pill;
     const lobeState = inactive ? "inactive" : off ? "off" : blocked ? "blocked" : thinking ? "thinking" : buying ? "buying" : progress >= 70 ? "close" : "watching";
-    // Holding positions: the value reads used/total slots (8/10) for a capped strategy and the
-    // plain number of positions otherwise; the AI Trader without positions reads "AI".
     const valueText = slotFill !== null && !hardBlocked
       ? capacity === null
         ? `${heldCount}`
@@ -491,72 +592,111 @@
       : lobe.key === "ai"
         ? `AI`
         : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
+    const label = `${lobe.label}${lobe.sub ? ` ${lobe.sub}` : ""}`.toUpperCase();
+    const chipWidth = Math.round(label.length * 12.6 + 34);
+    const chipY = fixed(center.y - LOBE_RADIUS - 52);
+    const trackRadius = LOBE_RADIUS + 13;
     return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}${fresh ? " brain-lobe--fresh" : ""}" style="--lobe-color: ${lobe.color}">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
         ${pulses}
         ${flare}
-        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 10}" class="brain-lobe-aura" filter="url(#brain-soft-glow)"/>
-        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" fill="url(#brain-lobe-fill-${lobe.key})" class="brain-lobe-body"/>
-        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 6}" class="brain-lobe-rim"/>
-        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-track"/>
-        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS - 12}" class="brain-lobe-progress" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
-        <text x="${cx}" y="${fixed(center.y + 4)}" class="brain-lobe-value">${valueText}</text>
-        <text x="${cx}" y="${fixed(center.y + 30)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : pillText)}</text>
-        ${ageText}
+        <ellipse cx="${cx}" cy="${fixed(center.y + LOBE_RADIUS + 26)}" rx="${LOBE_RADIUS - 8}" ry="11" class="brain-lobe-shadow" filter="url(#bv2-blur-s)"/>
+        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS + 18}" class="brain-lobe-aura" filter="url(#bv2-blur)"/>
+        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" fill="url(#bv2-orb-${lobe.key})" class="brain-lobe-body"/>
+        <circle cx="${cx}" cy="${cy}" r="${LOBE_RADIUS}" class="brain-lobe-rim"/>
+        <ellipse cx="${fixed(center.x - 8)}" cy="${fixed(center.y - 38)}" rx="${LOBE_RADIUS - 24}" ry="${Math.round(LOBE_RADIUS * 0.34)}" fill="url(#bv2-gloss)" class="brain-lobe-gloss"/>
+        <circle cx="${cx}" cy="${cy}" r="${trackRadius}" class="brain-lobe-track"/>
+        <circle cx="${cx}" cy="${cy}" r="${trackRadius}" class="brain-lobe-progress" stroke="url(#bv2-prog-${lobe.key})" pathLength="100" stroke-dasharray="${progress} 100" transform="rotate(-90 ${cx} ${cy})"/>
+        <g transform="translate(${cx} ${fixed(center.y - 26)}) scale(1.05)" class="brain-lobe-glyph"><path d="${GLYPHS[lobe.key]}"/></g>
+        <text x="${cx}" y="${fixed(center.y + 20)}" class="brain-lobe-value">${valueText}</text>
+        <text x="${cx}" y="${fixed(center.y + 44)}" class="brain-lobe-pill">${escapeText(halted && !inactive ? (telemetry.emergency.state === "PAUSED" ? "PAUSED" : "STOPPED") : pillText)}</text>
+        ${thinkingOrbit}
         ${strike}
         ${heldDots.join("")}
-        <text x="${cx}" y="${fixed(center.y - LOBE_RADIUS - 20)}" class="brain-lobe-label">${lobe.label}${lobe.sub ? `<tspan class="brain-lobe-sub" dx="6">${lobe.sub}</tspan>` : ""}</text>
+        ${ageText}
+        <g class="brain-lobe-chip">
+          <rect x="${fixed(center.x - chipWidth / 2)}" y="${fixed(center.y - LOBE_RADIUS - 74)}" width="${chipWidth}" height="36" rx="18"/>
+          <text x="${cx}" y="${fixed(Number(chipY) + 0.5)}">${escapeText(label)}</text>
+        </g>
       </g>`;
   }
 
   function createPositions(placedPositions) {
     return placedPositions.map((position) => {
       const lobe = strategyLobes.find((candidate) => candidate.key === position.strategy);
-      const color = lobe ? lobe.color : "#c9d4e3";
-      const node = polar(MARKET_RING_RADIUS, position.angle);
+      const color = lobe ? lobe.color : "#cfd9ee";
+      const node = polar(MARKET_RING_RADIUS + 34, position.angle);
       const wire = lobe
         ? (() => {
-          // A straight line from the node to just outside its own lobe (never touching it).
           const center = polar(lobe.distance, lobe.angle);
           const length = Math.hypot(node.x - center.x, node.y - center.y);
-          const reach = (LOBE_RADIUS + 14) / length;
+          const reach = (LOBE_RADIUS + 22) / length;
           const end = { x: center.x + (node.x - center.x) * reach, y: center.y + (node.y - center.y) * reach };
-          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(end.x)} ${fixed(end.y)}" class="brain-position-wire" style="stroke: ${color}; color: ${color}"/>`;
+          return `<path d="M${fixed(node.x)} ${fixed(node.y)}L${fixed(end.x)} ${fixed(end.y)}" class="brain-position-wire" style="stroke: ${color}"/>`;
         })()
         : "";
-      // Low on the ring (near the bottom of the picture) the text goes beside the node, outwards,
-      // instead of under it, so it is never cropped.
-      const low = node.y - CENTER > MARKET_RING_RADIUS * 0.7;
+      const low = node.y - CENTER > MARKET_RING_RADIUS * 0.75;
       const labelPoint = low
-        ? { x: node.x + (node.x >= CENTER ? 26 : -26), y: node.y - 2 }
-        : polar(MARKET_RING_RADIUS + 34, position.angle);
-      // Near the left and right edge the text is centred under (or over) the node so it never leaves the picture.
+        ? { x: node.x + (node.x >= CENTER ? 26 : -26), y: node.y + 2 }
+        : polar(MARKET_RING_RADIUS + 66, position.angle);
       const sideways = !low && Math.abs(labelPoint.x - CENTER) > 360;
       const anchor = low ? (node.x >= CENTER ? "start" : "end")
         : sideways ? "middle" : labelPoint.x < CENTER - 40 ? "end" : labelPoint.x > CENTER + 40 ? "start" : "middle";
-      // Text that grows outwards stays inside the part of the picture that is always visible.
       if (anchor === "end") {
-        labelPoint.x = Math.max(labelPoint.x, 170);
+        labelPoint.x = Math.max(labelPoint.x, 150);
       } else if (anchor === "start") {
-        labelPoint.x = Math.min(labelPoint.x, 830);
+        labelPoint.x = Math.min(labelPoint.x, 850);
       }
       const pnlClass = position.pnlPercent === null ? "" : position.pnlPercent >= 0 ? " brain-pnl--up" : " brain-pnl--down";
       const pnlText = position.pnlPercent === null
         ? ""
         : `${position.pnlPercent >= 0 ? "+" : "−"}${Math.abs(position.pnlPercent).toFixed(1)}%`;
-      const verticalShift = low ? 0 : labelPoint.y < CENTER - 300 ? -14 : labelPoint.y > CENTER + 300 ? 18 : sideways ? (labelPoint.y < CENTER ? -28 : 30) : 0;
-      return `<g class="brain-position" style="--node-color: ${color}">
+      const verticalShift = low ? 0 : labelPoint.y < CENTER - 300 ? -10 : labelPoint.y > CENTER + 300 ? 16 : sideways ? (labelPoint.y < CENTER ? -26 : 28) : 0;
+      return `<g class="brain-position${position.pnlPercent !== null && position.pnlPercent < 0 ? " brain-position--down" : ""}" style="--node-color: ${color}">
           ${wire}
-          <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="20" class="brain-position-halo" filter="url(#brain-soft-glow)"/>
-          <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="10" class="brain-position-node"/>
+          <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="22" class="brain-position-halo" filter="url(#bv2-blur)"/>
+          <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="9.5" class="brain-position-node"/>
+          <circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="15" class="brain-position-ring"/>
           <text x="${fixed(labelPoint.x)}" y="${fixed(labelPoint.y + verticalShift)}" text-anchor="${anchor}" class="brain-position-label">${escapeText(shortSymbol(position.symbol))}</text>
           ${pnlText ? `<text x="${fixed(labelPoint.x)}" y="${fixed(labelPoint.y + verticalShift + 26)}" text-anchor="${anchor}" class="brain-position-pnl${pnlClass}">${pnlText}</text>` : ""}
         </g>`;
     }).join("");
   }
 
-  // A stylised brain: two hemispheres with a central fissure and folds (gyri), drawn in
-  // coordinates relative to the core centre. The right half mirrors the left.
+  // Two arcs of light that link the five lobes to each other.
+  function createLobeRing() {
+    const junctions = strategyLobes.map((lobe, index) => {
+      const next = strategyLobes[(index + 1) % strategyLobes.length];
+      const mid = lobe.angle + (((next.angle - lobe.angle) % 360 + 360) % 360) / 2;
+      const { x, y } = polar(LOBE_RING_RADIUS, mid);
+      return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="4.5" class="brain-lobe-junction"/>`;
+    }).join("");
+    return `<g class="brain-lobe-network" aria-hidden="true">
+        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS}" class="brain-lobe-ring"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS + 12}" class="brain-lobe-ring brain-lobe-ring--outer"/>
+        ${junctions}
+      </g>`;
+  }
+
+  function createNeuronBrain() {
+    const { nodes, edges } = NEURON_BRAIN;
+    const lines = edges.map(([a, b]) => `M${nodes[a].x} ${nodes[a].y}L${nodes[b].x} ${nodes[b].y}`).join("");
+    const dots = nodes.map((node, index) =>
+      `<circle cx="${node.x}" cy="${node.y}" r="${index % 5 === 0 ? 3.6 : 2.3}" class="brain-neuron" style="animation-delay: -${((index * 0.43) % 4).toFixed(2)}s"/>`).join("");
+    const pulses = NEURON_PULSE_EDGES.map(([a, b], index) => {
+      const route = `M${nodes[a].x} ${nodes[a].y}L${nodes[b].x} ${nodes[b].y}`;
+      return `<circle r="2.6" class="brain-neuron-pulse" style="offset-path: path('${route}'); animation-delay: -${((index * 0.37) % 2.4).toFixed(2)}s"/>`;
+    }).join("");
+    return `<g class="brain-mind" transform="translate(${CENTER} ${CENTER - 30}) scale(1.0)" aria-hidden="true">
+        <path d="${BRAIN_OUTLINE}" class="brain-mind-outline"/>
+        <path d="${mirrorPath(BRAIN_OUTLINE)}" class="brain-mind-outline"/>
+        ${BRAIN_FOLDS.map((fold) => `<path d="${fold}" class="brain-mind-fold"/><path d="${mirrorPath(fold)}" class="brain-mind-fold"/>`).join("")}
+        <path d="${lines}" class="brain-axon"/>
+        ${dots}
+        ${pulses}
+      </g>`;
+  }
+
   const BRAIN_OUTLINE = "M-3,-64 C-26,-78 -66,-72 -84,-44 C-100,-30 -100,-4 -90,8 C-98,24 -88,44 -70,50 C-62,66 -34,70 -18,58 C-12,62 -6,60 -3,54 Z";
   const BRAIN_FOLDS = Object.freeze([
     "M-72,-40 C-56,-52 -36,-46 -40,-30 C-44,-16 -22,-14 -18,-30",
@@ -570,85 +710,43 @@
     return path.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (match, x, y) => `${-Number(x)},${y}`);
   }
 
-  // The two hemispheres inside the core ring (they stay within CORE_RADIUS): the left in the status colour, the right in
-  // its tint (both from the dashboard palette), each with its folds.
-  function createMind() {
-    const half = (side, mirror) => {
-      const outline = mirror ? mirrorPath(BRAIN_OUTLINE) : BRAIN_OUTLINE;
-      const folds = BRAIN_FOLDS.map((path) => (mirror ? mirrorPath(path) : path))
-        .map((path) => `<path d="${path}" class="brain-mind-fold"/>`).join("");
-      return `<g class="brain-mind-half brain-mind-half--${side}"><path d="${outline}" class="brain-mind-outline"/>${folds}</g>`;
-    };
-    return `<g class="brain-core-mind" transform="translate(${CENTER} ${CENTER}) scale(1.12)" aria-hidden="true">${half("left", false)}${half("right", true)}</g>`;
-  }
-
-  // A ring that links the five lobes to each other, with a junction between each pair.
-  function createLobeRing() {
-    const junctions = strategyLobes.map((lobe, index) => {
-      const next = strategyLobes[(index + 1) % strategyLobes.length];
-      const mid = lobe.angle + (((next.angle - lobe.angle) % 360 + 360) % 360) / 2;
-      const { x, y } = polar(LOBE_RING_RADIUS, mid);
-      return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="5" class="brain-lobe-junction"/>`;
-    }).join("");
-    return `<g class="brain-lobe-network" aria-hidden="true">
-        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS}" class="brain-lobe-ring"/>
-        <circle cx="${CENTER}" cy="${CENTER}" r="${LOBE_RING_RADIUS + 14}" class="brain-lobe-ring brain-lobe-ring--outer"/>
-        ${junctions}
-      </g>`;
-  }
-
   function createCore(config, telemetry, ingesting) {
-    const neurons = [];
-    const random = seededRandom(42);
-    const nodes = [];
-    for (let index = 0; index < 30; index += 1) {
-      const radius = 24 + random() * 82;
-      const angle = random() * 360;
-      nodes.push(polar(radius, angle));
-    }
-    // Every neuron connects to its two nearest neighbours: a dense but readable network.
-    const linked = new Set();
-    nodes.forEach((a, index) => {
-      nodes
-        .map((b, other) => ({ other, distance: Math.hypot(a.x - b.x, a.y - b.y) }))
-        .filter(({ other }) => other !== index)
-        .sort((left, right) => left.distance - right.distance)
-        .slice(0, 2)
-        .forEach(({ other }) => {
-          const key = index < other ? `${index}-${other}` : `${other}-${index}`;
-          if (!linked.has(key)) {
-            linked.add(key);
-            const b = nodes[other];
-            neurons.push(`<path d="M${fixed(a.x)} ${fixed(a.y)}L${fixed(b.x)} ${fixed(b.y)}" class="brain-core-axon"/>`);
-          }
-        });
-    });
-    nodes.forEach((node, index) => {
-      neurons.push(`<circle cx="${fixed(node.x)}" cy="${fixed(node.y)}" r="${index % 4 === 0 ? 4.5 : 2.8}" class="brain-core-neuron" style="animation-delay: -${(index * 0.37).toFixed(2)}s"/>`);
-    });
-    const arcs = [0, 120, 240].map((start) => {
-      const from = polar(CORE_RADIUS + 18, start);
-      const to = polar(CORE_RADIUS + 18, start + 80);
-      return `<path d="M${fixed(from.x)} ${fixed(from.y)}A${CORE_RADIUS + 18} ${CORE_RADIUS + 18} 0 0 1 ${fixed(to.x)} ${fixed(to.y)}" class="brain-core-arc"/>`;
-    }).join("");
     const emergency = telemetry.emergency;
-    const pillWidth = Math.max(110, emergency.label.length * 12 + 40);
+    const pillWidth = Math.max(130, emergency.label.length * 12 + 44);
+    const ticks = [];
+    for (let index = 0; index < 120; index += 1) {
+      const long = index % 5 === 0;
+      ticks.push(`M${point(CORE_RADIUS + 40 - (long ? 7 : 0), index * 3)}L${point(CORE_RADIUS + 48, index * 3)}`);
+    }
+    const arcs = [0, 120, 240].map((start) => {
+      const radius = CORE_RADIUS + 22;
+      return `<path d="M${point(radius, start + 8)}A${radius} ${radius} 0 0 1 ${point(radius, start + 92)}" class="brain-core-arc"/>`;
+    }).join("");
+    const caption = ingesting ? "CANDLES IN" : "AGENT";
     return `<g class="brain-core">
-        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 30}" class="brain-core-aura" filter="url(#brain-soft-glow)"/>
-        <g class="brain-core-ticks"><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 30}" class="brain-core-tickring"/></g>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 36}" class="brain-core-aura" filter="url(#bv2-blur)"/>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 2}" class="brain-core-ripple"/><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 2}" class="brain-core-ripple brain-core-ripple--late"/>
+        <g class="brain-core-ticks"><path d="${ticks.join("")}" class="brain-core-tickpath"/></g>
         <g class="brain-core-arcs">${arcs}</g>
-        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#brain-core-fill)" class="brain-core-body"/>
-        <ellipse cx="${CENTER}" cy="${CENTER - 64}" rx="${CORE_RADIUS - 30}" ry="${Math.round(CORE_RADIUS * 0.42)}" fill="url(#brain-gloss)" class="brain-core-gloss"/>
-        <g class="brain-core-network">${neurons.join("")}</g>
-        ${createMind()}
-        ${ingesting
-          ? `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--ingest">CANDLES IN</text>`
-          : `<text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption">AGENT</text>`}
-        <text x="${CENTER}" y="${CENTER - 36}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
-        <text x="${CENTER}" y="${CENTER + 14}" class="brain-core-status">${config.status}</text>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 12}" class="brain-core-dash"/>
+        <g clip-path="url(#bv2-core-clip)" class="brain-core-body">
+          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="#050918"/>
+          <g class="brain-plasma" filter="url(#bv2-plasma)">
+            <circle class="brain-plasma-a" cx="${CENTER - 36}" cy="${CENTER - 20}" r="88" fill="${config.color}" opacity="0.62"/>
+            <circle class="brain-plasma-b" cx="${CENTER + 46}" cy="${CENTER + 24}" r="82" fill="#7c5cff" opacity="0.55"/>
+            <circle class="brain-plasma-c" cx="${CENTER + 4}" cy="${CENTER - 54}" r="66" fill="#ff7ab8" opacity="0.5"/>
+          </g>
+          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#bv2-vignette)"/>
+        </g>
+        <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" class="brain-core-rim"/><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS - 1}" class="brain-core-rimspin"/>
+        <ellipse cx="${CENTER}" cy="${CENTER - 92}" rx="${CORE_RADIUS - 44}" ry="${Math.round(CORE_RADIUS * 0.3)}" fill="url(#bv2-gloss)" class="brain-core-gloss"/>
+        ${createNeuronBrain()}
+        <text x="${CENTER}" y="${CENTER + 58}" class="brain-core-caption${ingesting ? " brain-core-caption--ingest" : ""}">${caption}</text>
+        <text x="${CENTER}" y="${CENTER + 58}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
+        <text x="${CENTER}" y="${CENTER + 100}" class="brain-core-status">${config.status}</text>
         <g class="brain-core-emergency" style="--emergency-color: ${emergency.color}">
-          <rect x="${CENTER - pillWidth / 2}" y="${CENTER + 38}" width="${pillWidth}" height="36" rx="18" class="brain-core-emergency-pill"/>
-          <text x="${CENTER}" y="${CENTER + 63}" class="brain-core-emergency-text">${emergency.label}</text>
+          <rect x="${CENTER - pillWidth / 2}" y="${CENTER - CORE_RADIUS - 62}" width="${pillWidth}" height="34" rx="17" class="brain-core-emergency-pill"/>
+          <text x="${CENTER}" y="${CENTER - CORE_RADIUS - 39}" class="brain-core-emergency-text">${emergency.label}</text>
         </g>
       </g>`;
   }
@@ -657,13 +755,13 @@
     const state = telemetry.emergency.state;
     if (state === "PAUSED") {
       return `<g class="brain-shield brain-shield--paused" aria-hidden="true">
-          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 52}" class="brain-shield-ring"/>
+          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 66}" class="brain-shield-ring"/>
         </g>`;
     }
     if (state === "EMERGENCY_STOP") {
       const octagon = [];
       for (let index = 0; index < 8; index += 1) {
-        octagon.push(point(CORE_RADIUS + 62, index * 45 + 22.5));
+        octagon.push(point(CORE_RADIUS + 78, index * 45 + 22.5));
       }
       return `<g class="brain-shield brain-shield--stop" aria-hidden="true">
           <polygon points="${octagon.join(" ")}" class="brain-shield-octagon"/>
@@ -678,8 +776,8 @@
       return "";
     }
     return `<g class="brain-cracks" aria-hidden="true">
-        <path d="M${CENTER - 60} ${CENTER - 98}L${CENTER - 38} ${CENTER - 62}L${CENTER - 54} ${CENTER - 40}L${CENTER - 26} ${CENTER - 12}"/>
-        <path d="M${CENTER + 92} ${CENTER + 70}L${CENTER + 64} ${CENTER + 54}L${CENTER + 70} ${CENTER + 30}"/>
+        <path d="M${CENTER - 80} ${CENTER - 120}L${CENTER - 50} ${CENTER - 70}L${CENTER - 70} ${CENTER - 44}L${CENTER - 30} ${CENTER - 6}"/>
+        <path d="M${CENTER + 110} ${CENTER + 84}L${CENTER + 78} ${CENTER + 62}L${CENTER + 88} ${CENTER + 30}"/>
       </g>`;
   }
 
@@ -699,14 +797,14 @@
       ${createDefs(config)}
       ${createBackdrop()}
       ${createSweep(config)}
-      ${createTraces()}
-      ${createDataSignals(config)}
+      ${createTraces(config)}
       ${createMarketRing(telemetry, placedPositions, ingesting)}
       ${createPositions(placedPositions)}
       ${createLobeRing()}
       ${lobes}
       ${createEmergencyShield(telemetry)}
       ${createCore(config, telemetry, ingesting)}
+      ${createOrbitsFront()}
       ${createErrorCracks(config)}
     </svg>`;
   }

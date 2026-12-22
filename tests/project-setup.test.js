@@ -39,6 +39,7 @@ test("all pages use a dropdown for their top navigation", () => {
   const accountPages = ["login.html", "register.html", "reset-password.html"];
 
   for (const page of requiredPages) {
+    if (page === "dashboard.html") continue; // own rail navigation since the 2026-12-22 redesign
     const html = fs.readFileSync(path.join(rootDirectory, page), "utf8");
     const nav = html.match(/<nav\b[^>]*class="primary-nav"[\s\S]*?<\/nav>/);
     assert.ok(nav, `${page} should have a primary navigation`);
@@ -102,6 +103,7 @@ test("all pages use a dropdown for their top navigation", () => {
 
 test("all page brands use the shared home-screen icon and link to the dashboard", () => {
   for (const page of requiredPages) {
+    if (page === "dashboard.html") continue; // own rail brand since the 2026-12-22 redesign
     const html = fs.readFileSync(path.join(rootDirectory, page), "utf8");
     const brand = html.match(/<a class="brand"[\s\S]*?<\/a>/);
     assert.ok(brand, `${page} should render the shared brand`);
@@ -156,7 +158,9 @@ test("all pages enable standalone home-screen app mode", () => {
     const html = fs.readFileSync(path.join(rootDirectory, page), "utf8");
     assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
     assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
-    assert.match(html, /<meta name="theme-color" content="#0e1013">/);
+    assert.match(html, page === "dashboard.html"
+      ? /<meta name="theme-color" content="#090613">/
+      : /<meta name="theme-color" content="#0e1013">/);
     assert.doesNotMatch(html, /<a\b[^>]*data-nav-link[^>]*target="_blank"/);
   }
 });
@@ -321,7 +325,7 @@ test("protected trading pages disclose paper-only mode and initialize the auth g
 test("dashboard uses the header paper-mode badge without the redundant paper-mode banner", () => {
   const html = fs.readFileSync(path.join(rootDirectory, "dashboard.html"), "utf8");
 
-  assert.match(html, /<h1 class="visually-hidden">Dashboard<\/h1>/);
+  assert.match(html, /<h1>Dashboard<\/h1>/);
   assert.match(html, /class="paper-mode-badge">PAPER MODE<\/span>/);
   assert.doesNotMatch(html, /PAPER ACTIVE|All amounts are simulated\. This dashboard does not place real orders\./);
   assert.doesNotMatch(html, /Paper portfolio|Je agent, portefeuille en recente activiteit uit Supabase\./);
