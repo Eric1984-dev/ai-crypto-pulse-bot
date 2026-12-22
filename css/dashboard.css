@@ -568,7 +568,7 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* Phones: brain 2% larger, portfolio values pulled up against it; the grouped sections below are collapsible */
 @media (max-width: 759px) {
-  .stage .agent-brain-stage { width: 102%; margin-left: -1%; }
+  .stage .agent-brain-stage { width: 104%; margin-left: -2%; }
   .stage .agent-brain { margin-bottom: -18px; }
   .stage-left { margin-top: -6px; }
 }
@@ -673,6 +673,6 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 /* Phones: header badges with whole-pixel geometry and their own layer above neighbours, so the top edge is never cut or covered */
 @media (max-width: 759px) {
   .topbar { position: relative; z-index: 5; }
-  .header-market-badges { padding-top: 8px; top: 0; }
+  .header-market-badges { padding-top: 10px; top: 0; }
   .header-market-badges .status-pill { box-sizing: border-box; height: 28px; padding-top: 0; padding-bottom: 0; line-height: 1; }
 }
