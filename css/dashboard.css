@@ -764,3 +764,9 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* Live backend signal bar 15 px lower in height; the top edge stays where it is (margin-top unchanged) */
 .stage .agent-status-monitor { padding-block: 6.5px; }
+
+/* Paper mode (no PAPER badge, nothing to collide with): the three market badges sit at the far right. In live mode they stay where they were, so they never cover the LIVE badge. */
+@media (min-width: 760px) {
+  body[data-trading-mode="paper"] .topbar .header-market-badges,
+  body[data-trading-mode="paper"] .top-banner .header-market-badges { order: 99; margin-left: auto; margin-right: 0; }
+}
