@@ -6,6 +6,28 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-22
+
+### Event Type
+
+Watched markets: two added, 27 removal candidates waiting for operator confirmation (data change, no migration, no restart)
+
+### Summary
+
+Research on the market universe (Bitvavo public API, 62 daily candles per candidate, three order-book samples; own candles for the watched markets). Criteria for adding: at least 20 closed daily candles, median daily turnover (close x volume, last 20 days, same definition as `medianDailyTurnover` in `paper-strategy-engine.mjs`, floor EUR 100,000) of at least EUR 100,000, 60-day median of at least EUR 60,000 (not only a recent surge), spread at most 0.25% in three samples. Of 264 unwatched trading EUR markets only CC-EUR, CFG-EUR and RECALL-EUR passed; RECALL-EUR failed the final fresh spread check (0.27-0.28%). Not added but to re-check in about two weeks: SAPIEN-EUR, C-EUR, MOG-EUR, MANTRA-EUR (median above 100k but the 60-day median is below 60k, a recent surge), BIRB-EUR (spread right at 0.25%), GEN-EUR and STRN-EUR (listed less than 20 days ago). One-day pumps such as HOME-EUR and GTC-EUR (85% and 57% of 20-day turnover in one day, median 17k and 6k) correctly fail.
+
+With the operator's authorisation to add markets, `CC-EUR` (priority 161) and `CFG-EUR` (priority 162) were inserted into `AI_Crypto_Bot_Watched_Markets` as `enabled` in one transaction (`sudo -u postgres psql`, database `ai_crypto_bot_store`, `WHERE NOT EXISTS` guard). Enabled markets went from 153 to 155. No restart was needed: the runtime reads the enabled markets every cycle and bootstraps up to 150 candles per interval for a new market; until enough closed candles exist the strategies exclude it (`INSUFFICIENT_CLOSED_CANDLES`), which is the safe state. Rollback: `UPDATE ... SET enabled = false WHERE symbol IN ('CC-EUR','CFG-EUR')` (no position can exist yet).
+
+Applied after the operator's confirmation (2026-12-22): the nine markets with 0% admission in the archive (MASK, AUDIO, BNT, CTC, RON, STRAX, ENSO, WIN, FUN, all `-EUR`) were set to `enabled = false` in one transaction (`sudo -u postgres psql`, `UPDATE ... WHERE NOT EXISTS` an OPEN position; 9 rows, no restart, rows and candle history kept). Enabled markets: 155 to 146. Rollback: `UPDATE ... SET enabled = true WHERE symbol IN (...)`. The other 18 candidates below stay enabled and are re-checked later.
+
+Removal candidates (the nine above are done; the other 18 stay enabled): 27 enabled markets that did not reach EUR 200,000 turnover on any single day in the last 60 days (so no gate of Squeeze Breakout 200k, AI Trader brief 300k, Deep Dip 500k or the engine median floor 100k can be met), with zero trades, zero AI signals, zero BUY/SELL decisions and zero open positions ever: XYO, LMWR, MASK, AUDIO, BNT, CHR, 1INCH, PIXEL, CTC, RON, STRAX, SNX, ENSO, GRT, LRC, MAGIC, CRO, ATOM, WIN, ALICE, FUN, OGN, XDC, ENJ, MLN, JTO and HNT (all `-EUR`; highest single day EUR 193,693). This is a statement about the last 60 days only. Zero trades and zero decisions cover just the live paper history (trades and AI runs since 2026-12-16, decisions since 2026-12-13): the engine writes no decision at all for a market that fails its turnover filter, so 103 of the 155 enabled markets have never had one. The two-year 15m archive (`_research-data`, 2024-09 to 2026-12-14) shows these 27 were not always dead: the 20-day median would have passed the EUR 100k floor on 0-22% of days (JTO 22%, SNX 17%, ATOM 12%, PIXEL 11%, MAGIC 10%, ENJ 10%, ALICE 8%, CHR 7%, MLN 7%, HNT 6%, CRO 5%, LRC 4%, XYO 3%, LMWR 3%, 1INCH 3%, GRT 3%, OGN 3%, XDC 2%, and 0% for MASK, AUDIO, BNT, CTC, RON, STRAX, ENSO, WIN, FUN), with single days up to several million EUR (MLN 12.1M, MAGIC 5.1M, ALICE 5.0M, OGN 4.4M, ENJ 4.0M, JTO 3.4M). Whether the strategies would have traded them profitably was not replayed. Safest subset to remove first: the nine with 0% (MASK, AUDIO, BNT, CTC, RON, STRAX, ENSO, WIN, FUN). Re-enabling later is possible but the market then restarts with a bootstrap of 150 candles per interval and the strategies skip it until enough closed candles exist.
+
+Another 48 enabled markets have a 20-day median below 100k but did reach 200k on some day; they are kept because LISTA-EUR (median 37k) earned +28.68 on a spike day. Rules when removing: set `enabled = false` (never delete, history stays), only for symbols without an OPEN position (checked inside the same statement), because price reads for the brief and the exit refresh filter on `enabled`; the only open position at the time of research was ONDO-EUR (Deep Dip), which stays. Removal lowers ingestion load and the tracked-markets count and shifts research baselines (replays run on the watched markets).
+
+---
+
+### Date
+
 2026-12-21
 
 ### Event Type
