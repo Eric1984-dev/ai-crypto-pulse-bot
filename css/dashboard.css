@@ -595,3 +595,20 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* "Started with ..." under the portfolio value: whiter */
 .stage .metric-note[data-dashboard-portfolio-start] { color: #e6e0f7; }
+
+/* iPad: larger cards and brain, less empty space under the system bar */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage .agent-brain-stage { width: 104%; margin-left: -2%; }
+  .stage .metric-card { padding: 12px 14px 14px; }
+  .stage .metric-card dd { font-size: clamp(20px, 2.7vw, 27px); }
+  .stage .metric-label, .stage .metric-card dt { font-size: 14.5px; }
+  .stage .metric-detail { font-size: 12.3px; }
+  .stage-value .hero-value [data-dashboard-value] { font-size: clamp(24px, 3.2vw, 35px); }
+  .stage-grid { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) minmax(150px, 190px); }
+  .topbar { padding-bottom: 8px; }
+  .page { gap: 12px; }
+  .stage { padding-top: 6px; }
+  .stage-head { margin: 0; min-height: 0; }
+  .stage-grid { margin-top: -8px; }
+  .stage-left { margin-top: -4px; }
+}

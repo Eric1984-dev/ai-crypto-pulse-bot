@@ -1,0 +1,130 @@
+/* CryptoPulse indigo theme for every page except the dashboard (which has css/dashboard.css).
+   Loaded after css/hud-site.css. Colours, surfaces and shapes only, never layout or behaviour:
+   deep indigo field, violet glass panels with a soft hairline, gold accent, rounded corners. */
+
+:root {
+  --surface: #14102c;
+  --surface-raised: #1c1640;
+  --border: rgb(171 146 239 / 20%);
+  --muted: #b3a8d6;
+  --accent: #fab742;
+  --accent-dark: #2a2150;
+  --accent-border: rgb(250 183 66 / 50%);
+  --accent-hover: #3a2d6e;
+  --accent-glow: rgb(250 183 66 / 14%);
+  --positive: #46f0b8;
+  --positive-dark: #123a36;
+  --positive-border: #2f9c83;
+  --negative: #ff7c90;
+  --warning: #ffcf7a;
+  --hud-ink: #f0ecfc;
+  --hud-line-strong: rgb(171 146 239 / 34%);
+  color: var(--hud-ink);
+  background: #090613;
+}
+
+body {
+  background-color: #090613;
+  background-image:
+    radial-gradient(1100px 720px at 8% 108%, rgb(139 92 246 / 30%), transparent 62%),
+    radial-gradient(1000px 700px at 98% -8%, rgb(214 112 190 / 22%), transparent 60%),
+    linear-gradient(180deg, #0a0820, #0d0a2b 55%, #080618);
+  background-attachment: fixed;
+}
+
+body .eyebrow { color: #ffc978; }
+body :is(h1, h2, h3) { text-transform: none; letter-spacing: 0.01em; }
+
+/* Header and footer */
+body .site-header {
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgb(24 17 58 / 90%), rgb(12 9 30 / 78%));
+  box-shadow: 0 10px 40px -18px rgb(0 0 0 / 80%);
+}
+body .site-footer { border-top: 1px solid var(--border); color: var(--muted); }
+body .brand-mark {
+  border-radius: 14px;
+  border-color: rgb(250 183 66 / 55%);
+  background: linear-gradient(145deg, #fab742, #2c205f);
+  box-shadow: 0 0 22px rgb(250 183 66 / 40%);
+}
+body .paper-mode-badge {
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd27a, #f5a623);
+  color: #2a1a00;
+  box-shadow: 0 0 22px -4px rgb(250 183 66 / 70%);
+}
+body .paper-mode-badge::before { background: #2a1a00; box-shadow: none; color: #2a1a00; }
+
+body .nav-trigger {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgb(36 26 84 / 50%);
+  box-shadow: none;
+  letter-spacing: 0.08em;
+}
+body .nav-trigger:hover,
+body .nav-dropdown[open] > .nav-trigger {
+  border-color: var(--accent-border);
+  background: rgb(58 45 110 / 60%);
+  box-shadow: 0 0 22px -6px rgb(250 183 66 / 55%);
+}
+body .nav-menu {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: rgb(12 9 30 / 97%);
+  box-shadow: 0 30px 60px -20px #000, 0 0 0 1px rgb(171 146 239 / 10%);
+}
+body .primary-nav .nav-menu a { border-radius: 12px; }
+body .primary-nav .nav-menu a:hover,
+body .primary-nav .nav-menu a[aria-current="page"] { background: rgb(58 45 110 / 55%); color: #fff; }
+body .primary-nav .nav-menu a:hover { box-shadow: inset 0 0 0 1px var(--accent-border); }
+body .primary-nav .nav-menu a[aria-current="page"] { box-shadow: inset 0 0 0 1px var(--accent-border), 0 0 18px -6px rgb(250 183 66 / 50%); }
+
+/* Glass panels */
+body :is(.metric-card, .dashboard-panel, .placeholder-card, .intro-card, .auth-card, .scanner-panel, .scanner-ranking, .recommendation-card, .glossary-item, .analytics-insight, .history-filter-disclosure, .admin-action-summary) {
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgb(70 52 150 / 38%), rgb(14 10 40 / 72%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 24px 50px -30px #000;
+  color: var(--hud-ink);
+}
+body :is(.metric-card, .dashboard-panel) { backdrop-filter: none; }
+body .metric-card dd, body .metric-value { font-family: "Oxanium", "Segoe UI", sans-serif; }
+
+/* Buttons */
+body .button-link {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgb(36 26 84 / 55%);
+  letter-spacing: 0.06em;
+  box-shadow: none;
+}
+body .button-link:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: rgb(58 45 110 / 65%);
+  box-shadow: 0 0 22px -6px rgb(250 183 66 / 55%);
+}
+body .button-link.button-danger { border-color: var(--negative); background: rgb(255 124 144 / 14%); }
+body :is(.secondary-button, .scanner-timeframes button, .history-search-button, .history-page-button) {
+  border-color: var(--border);
+  border-radius: 999px;
+  background: rgb(36 26 84 / 55%);
+}
+
+/* Fields, tables */
+body :is(input, select, textarea) { border-color: var(--border); border-radius: 14px; background-color: rgb(12 9 30 / 75%); }
+body :is(input, select, textarea):focus-visible,
+body :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body th { color: #cfc4ee; letter-spacing: 0.06em; }
+body :is(th, td) { border-color: var(--border); }
+body .history-table th { background: #1a1440; }
+
+body :is(.status-pill, .market-phase-badge, .count-pill) { border-radius: 999px; }
+
+/* Live and unknown mode keep their own colours */
+body[data-trading-mode="live"] .paper-mode-badge { border: 1px solid #ff5a72; background: rgb(255 70 100 / 18%); color: #ffd3da; }
+body[data-trading-mode="live"] .paper-mode-badge::before { background: #ff5a72; box-shadow: 0 0 8px #ff5a72; color: #ff5a72; }
+body[data-trading-mode="unknown"] .paper-mode-badge { border: 1px solid var(--warning); background: rgb(255 207 122 / 10%); color: var(--warning); box-shadow: none; }
+body[data-trading-mode="unknown"] .paper-mode-badge::before { background: var(--warning); color: var(--warning); }
