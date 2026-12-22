@@ -755,3 +755,9 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* The PAPER MODE badge is hidden on every device; the LIVE badge (and the unknown warning) stay visible */
 .paper-mode-badge[data-trading-mode-badge="paper"] { display: none !important; }
+
+/* iPad: the trade names and results next to the brain are larger (not the list on the right) */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage .brain-cortex .brain-position-label { font-size: 34px; stroke-width: 9px; }
+  .stage .brain-cortex .brain-position-pnl { font-size: 30px; stroke-width: 9px; }
+}
