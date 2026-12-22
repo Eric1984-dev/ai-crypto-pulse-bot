@@ -733,3 +733,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 
 /* The agent status badge in the top right corner of the brain card is gone (the brain core shows the status); the space stays so the layout does not move */
 .stage-head .status-pill[data-dashboard-status="agent"] { visibility: hidden; }
+
+/* Larger iPads (iPad Pro, 1181+ px wide, touch) also show the live backend signal; a desktop with a mouse does not */
+@media (min-width: 1181px) and (hover: none) {
+  .stage .agent-status-monitor { display: flex; margin-top: -24px; }
+}
