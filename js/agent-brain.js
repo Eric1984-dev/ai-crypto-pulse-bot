@@ -595,7 +595,7 @@
         : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
     const label = `${lobe.label}${lobe.sub ? ` ${lobe.sub}` : ""}`.toUpperCase();
     const chipWidth = Math.round(label.length * 12.6 + 34);
-    const chipDx = lobe.key === "pullback" ? -36 : lobe.key === "squeeze" ? 36 : 0;
+    const chipDx = lobe.key === "pullback" ? -64 : lobe.key === "squeeze" ? 50 : 0;
     const chipWidthMid = Math.round(label.length * 15.4 + 36);
     const chipWidthLarge = Math.round(label.length * 18.2 + 38);
     const chipY = fixed(center.y - LOBE_RADIUS - 52);
