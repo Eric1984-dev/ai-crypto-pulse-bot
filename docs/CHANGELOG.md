@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain (operator request, display only): Trend Pullback and Squeeze Breakout sit lower on the ring (angles 164 and 16 degrees); active lobes (watching, close, buying, thinking) have a stronger glow in their own colour, extra warm yellow for the AI Trader and extra blue for Deep Dip. Off, inactive and blocked lobes stay dim.
 - Dashboard (operator request, display only): the facts under each Recent Trade are a real bullet list (one bullet per fact, same colours as before), and the vertical space between the market badges, the Raspberry Pi bar and the brain card is smaller.
 - Dashboard (operator request, display only): on iPad the portfolio cards are larger again, the brain another 2% larger, and there is less empty space between the Raspberry Pi bar and the brain; strategy names in the brain are dark text on the colour of their own lobe instead of white on black. New `css/theme-v2.css` gives every other page the same indigo/gold look (colours, surfaces and shapes only; the header and menu markup stay).
 - Dashboard: the "Started with ... on ..." line under the portfolio value is whiter (operator request, display only).

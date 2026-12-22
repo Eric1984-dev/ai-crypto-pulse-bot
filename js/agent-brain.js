@@ -59,9 +59,9 @@
   const strategyLobes = Object.freeze([
     Object.freeze({ key: "crash", label: "Crash Rebound", sub: "", color: "#ff9f86", angle: -126, distance: 296, family: "-crash-rebound" }),
     Object.freeze({ key: "dip", label: "Deep Dip", sub: "", color: "#86b8ff", angle: -54, distance: 296, family: "-deep-dip" }),
-    Object.freeze({ key: "squeeze", label: "Squeeze Breakout", sub: "", color: "#7fe6c8", angle: 3, distance: 296, family: "-squeeze-breakout" }),
+    Object.freeze({ key: "squeeze", label: "Squeeze Breakout", sub: "", color: "#7fe6c8", angle: 16, distance: 296, family: "-squeeze-breakout" }),
     Object.freeze({ key: "ai", label: "AI Trader", sub: "LLM", color: "#ffd98a", angle: 90, distance: 312, family: "-ai-trader" }),
-    Object.freeze({ key: "pullback", label: "Trend Pullback", sub: "", color: "#c5a8ff", angle: 177, distance: 296, family: "-trend-pullback" })
+    Object.freeze({ key: "pullback", label: "Trend Pullback", sub: "", color: "#c5a8ff", angle: 164, distance: 296, family: "-trend-pullback" })
   ]);
 
   // Buy-watch pill texts the brain accepts, mapped to a short word that fits in a lobe.

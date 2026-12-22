@@ -250,3 +250,12 @@
   .brain-lobe-chip rect { display: none; }
   .brain-lobe-chip text { fill: #120a2e; stroke: var(--lobe-color); stroke-width: 13px; paint-order: stroke; stroke-linejoin: round; }
 }
+
+/* Glow for the active lobes (watching, close, buying, thinking); off, inactive and blocked lobes stay dim */
+.brain-lobe:is(.brain-lobe--watching, .brain-lobe--close, .brain-lobe--buying, .brain-lobe--thinking) .brain-lobe-aura { opacity: 0.36; transform-box: fill-box; transform-origin: center; transform: scale(1.1); }
+.brain-lobe--close .brain-lobe-aura { opacity: 0.52; }
+.brain-lobe:is(.brain-lobe--buying, .brain-lobe--thinking) .brain-lobe-aura { opacity: 0.72; transform: scale(1.2); }
+/* AI Trader: a warmer, yellower glow; Deep Dip: a bluer glow */
+.brain-lobe--ai:is(.brain-lobe--watching, .brain-lobe--close, .brain-lobe--buying, .brain-lobe--thinking) .brain-lobe-aura { opacity: 0.6; transform: scale(1.28); }
+.brain-lobe--dip:is(.brain-lobe--watching, .brain-lobe--close, .brain-lobe--buying, .brain-lobe--thinking) .brain-lobe-aura { opacity: 0.55; transform: scale(1.22); }
+.brain-lobe--ai:is(.brain-lobe--watching, .brain-lobe--close, .brain-lobe--buying, .brain-lobe--thinking) .brain-lobe-rim { stroke-opacity: 1; }
