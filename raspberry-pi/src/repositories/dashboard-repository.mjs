@@ -784,7 +784,7 @@ export class DashboardRepository {
     return (await this.readTradingMode()) === "LIVE" ? LIVE_PROFILE_ID : SYSTEM_PROFILE_ID;
   }
 
-  async getSystemDashboardData({ recentTradeLimit = 5, snapshotLimit = 100 } = {}) {
+  async getSystemDashboardData({ recentTradeLimit = 10, snapshotLimit = 100 } = {}) {
     const portfolioResult = await queryReadOnly(
       this.pool,
       PORTFOLIO_SQL,

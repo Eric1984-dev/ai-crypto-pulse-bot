@@ -142,7 +142,7 @@
             <dd data-dashboard-value="dailyPnl">—</dd>
           </div>
 
-          <div class="metric-card">
+          <div class="metric-card metric-card-desktop-only">
             <dt>
               <span class="metric-label">Win Rate <span class="metric-detail">(sell trades)</span></span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Win Rate" aria-controls="kpi-info-win-rate" aria-describedby="kpi-info-win-rate" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -163,7 +163,7 @@
               <aside class="stage-col stage-right">
                 <dl class="dashboard-metrics stage-kpis">
 
-          <div class="metric-card">
+          <div class="metric-card metric-card-desktop-only">
             <dt>
               <span class="metric-label">Open Positions</span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Open Positions" aria-controls="kpi-info-open-positions" aria-describedby="kpi-info-open-positions" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -181,7 +181,7 @@
             <dd data-dashboard-value="unrealizedPnl">—</dd>
           </div>
 
-          <div class="metric-card">
+          <div class="metric-card metric-card-desktop-only">
             <dt>
               <span class="metric-label">Realized P&amp;L</span>
               <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl" aria-describedby="kpi-info-realized-pnl" aria-expanded="false"><span aria-hidden="true">i</span></button>
@@ -193,6 +193,30 @@
                 <details class="dashboard-extra-metrics glass-soft">
                   <summary>Show detailed P&amp;L</summary>
                   <dl class="dashboard-metrics kpi-detail">
+          <div class="metric-card metric-card-mobile-only">
+            <dt>
+              <span class="metric-label">Win Rate <span class="metric-detail">(sell trades)</span></span>
+              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Win Rate" aria-controls="kpi-info-win-rate-m" aria-describedby="kpi-info-win-rate-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
+              <span class="kpi-info-popover" id="kpi-info-win-rate-m" role="tooltip" hidden>The percentage of recorded sell trades with a positive profit or loss value.</span>
+            </dt>
+            <dd data-dashboard-value="winRate">—</dd>
+          </div>
+          <div class="metric-card metric-card-mobile-only">
+            <dt>
+              <span class="metric-label">Open Positions</span>
+              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Open Positions" aria-controls="kpi-info-open-positions-m" aria-describedby="kpi-info-open-positions-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
+              <span class="kpi-info-popover" id="kpi-info-open-positions-m" role="tooltip" hidden data-live-rewrite>The number of positions currently open in your simulated portfolios.</span>
+            </dt>
+            <dd data-dashboard-value="openPositions">—</dd>
+          </div>
+          <div class="metric-card metric-card-mobile-only">
+            <dt>
+              <span class="metric-label">Realized P&amp;L</span>
+              <button class="kpi-info-trigger" data-dashboard-kpi-info type="button" aria-label="Explain Realized P&amp;L" aria-controls="kpi-info-realized-pnl-m" aria-describedby="kpi-info-realized-pnl-m" aria-expanded="false"><span aria-hidden="true">i</span></button>
+              <span class="kpi-info-popover" id="kpi-info-realized-pnl-m" role="tooltip" hidden>Profit or loss recorded on completed sell trades.</span>
+            </dt>
+            <dd data-dashboard-value="realizedPnl">—</dd>
+          </div>
 
           <div class="metric-card">
             <dt>
@@ -252,6 +276,7 @@
               </div>
             </div>
           </section>
+
       <section class="market-phase-card glass" id="phase" data-market-phase-card data-state="unknown" aria-labelledby="market-phase-heading">
         <div class="market-phase-main">
           <p class="eyebrow">Market phase · the whole market, judged by the AI</p>
@@ -270,14 +295,69 @@
         </div>
       </section>
 
-          <section class="strategies buy-watch-panel crash-watch-panel" id="strategies" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
-            <div class="section-head">
-              <div>
-                <p class="eyebrow">Buy watch</p>
-                <h2 id="buy-watch-heading">How close is each strategy to a buy?</h2>
-              </div>
-              <p class="dashboard-muted buy-watch-intro">A full bar means the strategy buys at the next check (every 5 minutes), if risk limits allow it.</p>
-            </div>
+          <div class="stack" id="groups">
+      <details class="dashboard-panel dashboard-list-panel ai-trader-panel glass" open aria-labelledby="ai-trader-heading" data-ai-panel>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">AI Trader</p>
+            <h2 id="ai-trader-heading">AI activity and usage</h2>
+          </div>
+          <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
+        </summary>
+        <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
+        <ul class="ai-kpis" aria-label="AI usage today">
+          <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 5 hours</span><strong data-ai-kpi="plan5">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 5-hour window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan5"><span></span></div><small data-ai-kpi-note="plan5"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 7 days</span><strong data-ai-kpi="plan7">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 7-day window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan7"><span></span></div><small data-ai-kpi-note="plan7"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
+          <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
+        </ul>
+        <section class="ai-positions" aria-labelledby="ai-positions-heading" data-ai-positions hidden>
+          <h3 id="ai-positions-heading" class="ai-positions-title">Open AI positions: the AI's latest verdict</h3>
+          <ul class="ai-position-list" data-ai-position-list></ul>
+          <p class="dashboard-muted" data-ai-positions-note>Only the AI's opinion at its last review; it sells nothing by itself. A sale follows the target, the stop, the holding time or an EXIT proposal.</p>
+        </section>
+        <details class="buy-watch-detail">
+          <summary>Last 7 days</summary>
+          <ol class="ai-daily" data-ai-daily></ol>
+        </details>
+        <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
+      </details>
+      <details class="dashboard-panel dashboard-list-panel glass">
+        <summary class="panel-heading">
+          <div><p class="eyebrow">Portfolio</p><h2>Open Positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositions">0</span>)</span></h2></div>
+        </summary>
+        <ul class="dashboard-list" data-dashboard-list="positions" hidden></ul>
+        <p class="dashboard-empty" data-dashboard-empty="positions">No open positions.</p>
+      </details>
+      <details class="dashboard-panel dashboard-list-panel chart-panel glass" data-dashboard-chart-panel>
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Portfolio</p>
+            <h2 id="portfolio-chart-heading">Portfolio history</h2>
+          </div>
+        </summary>
+        <div class="chart-frame">
+          <canvas data-portfolio-chart aria-label="Portfolio value history chart" role="img" hidden></canvas>
+          <p class="dashboard-empty" data-dashboard-chart-empty>Portfolio history will appear after the first database snapshot.</p>
+        </div>
+      </details>
+        <details class="dashboard-panel dashboard-list-panel glass" open>
+          <summary class="panel-heading">
+            <div><p class="eyebrow">Activity</p><h2>Recent Trades <span class="dashboard-panel-count">(<span data-dashboard-value="recentTradeItems">0</span>)</span></h2></div>
+          </summary>
+          <div class="dashboard-list-panel-actions">
+            <a class="dashboard-link" href="/history.html">View history</a>
+          </div>
+          <ul class="dashboard-list" data-dashboard-list="trades" hidden></ul>
+          <p class="dashboard-empty" data-dashboard-empty="trades" data-live-rewrite>No paper trades recorded.</p>
+        </details>
+<section class="strategies buy-watch-panel crash-watch-panel" id="strategies" aria-labelledby="buy-watch-heading" data-crash-watch data-state="unavailable">
+        <details class="dashboard-panel dashboard-list-panel glass">
+          <summary class="panel-heading"><div><p class="eyebrow">Buy watch</p><h2 id="buy-watch-heading">How close is each strategy to a buy?</h2></div></summary>
+          <p class="dashboard-muted buy-watch-intro">A full bar means the strategy buys at the next check (every 5 minutes), if risk limits allow it.</p>
+          
         <ul class="buy-watch-overview strategy-cards" aria-label="Distance to a buy per strategy">
           <li class="buy-watch-row strategy-item-crash" data-buy-watch-row="crash">
             <div class="buy-watch-row-head"><strong>Crash Rebound</strong><span class="status-pill" data-crash-watch-status data-state="unknown">NO DATA</span></div>
@@ -369,122 +449,8 @@
           <p class="dashboard-muted crash-watch-updated" data-buy-watch-updated="ai"></p>
         </details>
             </details>
-          </section>
-
-          <section class="split" id="positions">
-      <details class="dashboard-panel dashboard-list-panel glass" open>
-        <summary class="panel-heading">
-          <div><p class="eyebrow">Portfolio</p><h2>Open Positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositions">0</span>)</span></h2></div>
-        </summary>
-        <ul class="dashboard-list" data-dashboard-list="positions" hidden></ul>
-        <p class="dashboard-empty" data-dashboard-empty="positions">No open positions.</p>
-      </details>
-      <details class="dashboard-panel dashboard-list-panel chart-panel glass" open data-dashboard-chart-panel>
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">Portfolio</p>
-            <h2 id="portfolio-chart-heading">Portfolio history</h2>
-          </div>
-        </summary>
-        <div class="chart-frame">
-          <canvas data-portfolio-chart aria-label="Portfolio value history chart" role="img" hidden></canvas>
-          <p class="dashboard-empty" data-dashboard-chart-empty>Portfolio history will appear after the first database snapshot.</p>
-        </div>
-      </details>
-          </section>
-
-          <section class="stack" id="ai">
-      <details class="dashboard-panel dashboard-list-panel ai-trader-panel glass" open aria-labelledby="ai-trader-heading" data-ai-panel>
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">AI Trader</p>
-            <h2 id="ai-trader-heading">AI activity and usage</h2>
-          </div>
-          <span class="status-pill" data-ai-panel-status data-state="unknown">NO DATA</span>
-        </summary>
-        <p class="dashboard-muted" data-ai-panel-summary>Waiting for the first status…</p>
-        <ul class="ai-kpis" aria-label="AI usage today">
-          <li class="ai-kpi"><span class="ai-kpi-label">Requests today</span><strong data-ai-kpi="calls">—</strong><div class="ai-meter" role="meter" aria-label="Requests used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="calls"><span></span></div></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Tokens today</span><strong data-ai-kpi="tokens">—</strong><div class="ai-meter" role="meter" aria-label="Tokens used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="tokens"><span></span></div></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 5 hours</span><strong data-ai-kpi="plan5">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 5-hour window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan5"><span></span></div><small data-ai-kpi-note="plan5"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Plan used · 7 days</span><strong data-ai-kpi="plan7">—</strong><div class="ai-meter" role="meter" aria-label="Subscription 7-day window used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-ai-meter="plan7"><span></span></div><small data-ai-kpi-note="plan7"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Last request</span><strong data-ai-kpi="last">—</strong><small data-ai-kpi-note="last"></small></li>
-          <li class="ai-kpi"><span class="ai-kpi-label">Next request (about)</span><strong data-ai-kpi="next">—</strong><small data-ai-kpi-note="next"></small></li>
-        </ul>
-        <section class="ai-positions" aria-labelledby="ai-positions-heading" data-ai-positions hidden>
-          <h3 id="ai-positions-heading" class="ai-positions-title">Open AI positions: the AI's latest verdict</h3>
-          <ul class="ai-position-list" data-ai-position-list></ul>
-          <p class="dashboard-muted" data-ai-positions-note>Only the AI's opinion at its last review; it sells nothing by itself. A sale follows the target, the stop, the holding time or an EXIT proposal.</p>
-        </section>
-        <details class="buy-watch-detail">
-          <summary>Last 7 days</summary>
-          <ol class="ai-daily" data-ai-daily></ol>
         </details>
-        <p class="dashboard-muted"><a class="dashboard-link" href="/settings.html#settings-ai-trader">Change the request limits or switch the AI off in Settings</a></p>
-      </details>
-            <div class="triple">
-        <details class="dashboard-panel dashboard-list-panel glass" open>
-          <summary class="panel-heading">
-            <div><p class="eyebrow">Activity</p><h2>Recent Trades <span class="dashboard-panel-count">(<span data-dashboard-value="recentTradeItems">0</span>)</span></h2></div>
-          </summary>
-          <div class="dashboard-list-panel-actions">
-            <a class="dashboard-link" href="/history.html">View history</a>
-          </div>
-          <ul class="dashboard-list" data-dashboard-list="trades" hidden></ul>
-          <p class="dashboard-empty" data-dashboard-empty="trades" data-live-rewrite>No paper trades recorded.</p>
-        </details>
-        <details class="dashboard-panel dashboard-list-panel glass" open>
-          <summary class="panel-heading">
-            <div>            <p class="eyebrow">Latest AI signal</p><h2>Current signals for open positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositionAiStatus">0</span>)</span></h2></div>
-          </summary>
-          <p class="dashboard-muted" data-live-rewrite>Latest stored signal for this market, not necessarily the signal that opened the position. Paper BUY/SELL execution is handled separately and remains subject to risk checks.</p>
-          <ul class="dashboard-list" data-dashboard-list="position-ai-status" hidden></ul>
-          <p class="dashboard-empty" data-dashboard-empty="position-ai-status">No open positions to monitor.</p>
-        </details>
-            </div>
           </section>
-
-          <section class="stack" id="system">
-      <details class="dashboard-section dashboard-activity dashboard-list-panel glass" aria-labelledby="activity-heading">
-        <summary class="panel-heading">
-          <div>
-            <p class="eyebrow">Runtime</p>
-            <h2 id="activity-heading">Recent system activity</h2>
-          </div>
-        </summary>
-        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
-          <div>
-            <dt>AI analysis</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
-              <time data-dashboard-activity="ai-analysis">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt data-live-rewrite>Paper-trading run</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
-              <time data-dashboard-activity="paper-trading-run">—</time>
-            </dd>
-          </div>
-          <div>
-            <dt>Market data updated</dt>
-            <dd><time data-dashboard-activity="market-data">—</time></dd>
-          </div>
-          <div>
-            <dt data-live-rewrite>Last paper trade</dt>
-            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
-          </div>
-          <div>
-            <dt>Open-position check</dt>
-            <dd>
-              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
-              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
-            </dd>
-          </div>
-        </dl>
-        <p class="activity-note" data-live-rewrite>AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
-      </details>
       <details class="dashboard-section dashboard-list-panel dashboard-infra glass" data-dashboard-infra aria-labelledby="infra-heading">
         <summary class="panel-heading">
           <div>
@@ -560,7 +526,55 @@
           </section>
         </div>
       </details>
-        <details class="dashboard-panel emergency-panel dashboard-list-panel glass" open>
+        <details class="dashboard-panel dashboard-list-panel glass">
+          <summary class="panel-heading">
+            <div>            <p class="eyebrow">Latest AI signal</p><h2>Current signals for open positions <span class="dashboard-panel-count">(<span data-dashboard-value="openPositionAiStatus">0</span>)</span></h2></div>
+          </summary>
+          <p class="dashboard-muted" data-live-rewrite>Latest stored signal for this market, not necessarily the signal that opened the position. Paper BUY/SELL execution is handled separately and remains subject to risk checks.</p>
+          <ul class="dashboard-list" data-dashboard-list="position-ai-status" hidden></ul>
+          <p class="dashboard-empty" data-dashboard-empty="position-ai-status">No open positions to monitor.</p>
+        </details>
+      <details class="dashboard-section dashboard-activity dashboard-list-panel glass" aria-labelledby="activity-heading">
+        <summary class="panel-heading">
+          <div>
+            <p class="eyebrow">Runtime</p>
+            <h2 id="activity-heading">Recent system activity</h2>
+          </div>
+        </summary>
+        <dl class="activity-strip" data-dashboard-activity-strip data-agent-state="unknown">
+          <div>
+            <dt>AI analysis</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="ai-analysis">No run yet</span>
+              <time data-dashboard-activity="ai-analysis">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt data-live-rewrite>Paper-trading run</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="paper-trading">No run yet</span>
+              <time data-dashboard-activity="paper-trading-run">—</time>
+            </dd>
+          </div>
+          <div>
+            <dt>Market data updated</dt>
+            <dd><time data-dashboard-activity="market-data">—</time></dd>
+          </div>
+          <div>
+            <dt data-live-rewrite>Last paper trade</dt>
+            <dd><time data-dashboard-activity="paper-trade">—</time></dd>
+          </div>
+          <div>
+            <dt>Open-position check</dt>
+            <dd>
+              <span class="activity-status" data-dashboard-activity-status="position-exit-monitor">Not available yet</span>
+              <time data-dashboard-activity="position-exit-monitor" aria-label="Last open-position check">—</time>
+            </dd>
+          </div>
+        </dl>
+        <p class="activity-note" data-live-rewrite>AI analysis and paper-trading times show when each stage finished; older runtime data is marked as scheduled. The open-position check is due each minute; if the main cycle is busy, it waits for a safe point between stages. It checks positions you already hold and never opens a trade.</p>
+      </details>
+        <details class="dashboard-panel emergency-panel dashboard-list-panel glass">
           <summary class="panel-heading">
             <div>
               <p class="eyebrow">Risk control</p>
@@ -590,8 +604,7 @@
             <button type="button" class="button-link button-danger" data-emergency-confirm data-emergency-action="confirm-sell-all">Stop trading and sell everything</button>
           </div>
         </dialog>
-          </section>
-
+          </div>
         </main>
         <footer class="site-footer">
           <p>CryptoPulse AI Agent · <span data-current-year></span></p><p data-text-live="REAL MONEY · live orders on Bitvavo">No real orders.</p>

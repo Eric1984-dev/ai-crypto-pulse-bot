@@ -564,3 +564,18 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage-head .status-pill { padding: 4px 12px; font-size: 11px; }
   .stage-grid { margin-top: 0; }
 }
+
+/* Phones: brain 2% larger, portfolio values pulled up against it; the grouped sections below are collapsible */
+@media (max-width: 759px) {
+  .stage .agent-brain-stage { width: 102%; margin-left: -1%; }
+  .stage .agent-brain { margin-bottom: -18px; }
+  .stage-left { margin-top: -6px; }
+}
+
+/* Phones: Open Positions, Win Rate and Realized P&L live in the "Show detailed P&L" fold */
+.metric-card-mobile-only { display: none; }
+@media (max-width: 759px) {
+  .metric-card-desktop-only { display: none; }
+  .stage .kpi-detail .metric-card-mobile-only { display: block; }
+  .stage .kpi-detail { grid-template-columns: 1fr 1fr; }
+}
