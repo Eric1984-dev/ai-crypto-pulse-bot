@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain (operator request, display only): the neuron pearls that run through the brain itself are brighter, bigger and purple with more glow; the neuron dots and the glow under the veins are a little brighter too.
 - Agent Brain on iPad (operator request, display only): the caption above the brain (LOADING CANDLES · SCAN, or the market count) is larger (28 px instead of 22 px), in a brighter colour and a few pixels higher.
 - Agent Brain (operator request, display only): the synapse pearls from the core to the lobes are in the colour of their strategy, and the dotted lines from a strategy to its trades are thicker (2.1) with a stronger glow.
 - Agent Brain (operator request, display only): the name pills of Trend Pullback and Squeeze Breakout are moved further outwards (64 and 50 units; Squeeze Breakout is limited so the pill stays inside the picture on phones).

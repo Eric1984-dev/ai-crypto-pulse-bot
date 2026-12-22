@@ -294,3 +294,8 @@
   .brain-ring-label { font-size: 28px; letter-spacing: 0.14em; fill: rgba(240, 234, 255, 0.92); transform: translateY(-14px); }
   .brain-ring-label--ingest { fill: #d6c6ff; }
 }
+
+/* Neurons running through the brain: brighter, purple and with more glow */
+.brain-neuron-pulse { fill: #c8a8ff; r: 4; filter: drop-shadow(0 0 5px #b48cff) drop-shadow(0 0 11px #9b6bff); }
+.brain-neuron { fill: #e4d4ff; opacity: 1; }
+.brain-axon-glow { stroke: #a878ff; opacity: 0.34; }
