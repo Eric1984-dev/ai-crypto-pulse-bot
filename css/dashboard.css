@@ -592,3 +592,6 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .rail.is-expanded .rail-brand, .rail:focus-within .rail-brand { justify-content: flex-start; padding-inline: 8px; }
   .rail-name, .rail-nav a span { white-space: nowrap; }
 }
+
+/* "Started with ..." under the portfolio value: whiter */
+.stage .metric-note[data-dashboard-portfolio-start] { color: #e6e0f7; }
