@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard (operator report, display only): the trade, position and signal blocks no longer move sideways; long text wraps inside the block and horizontal panning is blocked.
 - Agent Brain (operator request, display only): the name pills of Trend Pullback and Squeeze Breakout sit 36 units further towards the outer edges above their lobes; on iPad (760-1180 px) the lobes are 2% larger.
 - Dashboard (operator report, display only): on iPad and phones the strategy names in the brain sit on a solid pill in the lobe colour sized for their text (before they looked like separate blobs because of a thick text outline); the "Started with" line is a little less bright again.
 - Dashboard: the "Started with ..." line under the portfolio value is pure white and slightly heavier (operator request, display only).

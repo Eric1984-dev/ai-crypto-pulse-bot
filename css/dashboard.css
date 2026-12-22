@@ -622,3 +622,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 .page { gap: 10px; }
 .dashboard-pi-health { padding-block: 8px; }
 .stage .stage-value .metric-note[data-dashboard-portfolio-start] { color: #f1edfb; opacity: 1; font-weight: 400; font-size: 13px; }
+
+/* Lists never scroll sideways: long text wraps inside the row */
+.dashboard-list { overflow-x: hidden; overscroll-behavior-x: none; }
+.dashboard-list > li, .dashboard-list .dashboard-row-primary, .dashboard-list .dashboard-row-secondary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.dashboard-list > li { touch-action: pan-y; }
