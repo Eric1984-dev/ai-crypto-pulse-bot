@@ -170,7 +170,11 @@
 @keyframes bv2-glitch { 0%, 92%, 100% { transform: none; } 93% { transform: translate(-3px, 1px); } 95% { transform: translate(3px, -1px); } 97% { transform: translate(-1px, 0); } }
 
 /* plasma core + depth parallax (pointer-driven, only while a running status is shown) */
+.brain-plasma-a, .brain-plasma-b, .brain-plasma-c { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) {
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-a { animation: bv2-plasma-a 9s ease-in-out infinite alternate; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-b { animation: bv2-plasma-b 11s ease-in-out infinite alternate; }
+  .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-plasma-c { animation: bv2-plasma-c 7s ease-in-out infinite alternate; }
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core-rimspin { animation: bv2-spin 6s linear infinite; }
   .brain-cortex--analyzing .brain-core-rimspin { animation-duration: 2.4s; }
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-core,
@@ -180,6 +184,9 @@
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-lobe { transform: translate(calc(var(--tx, 0) * -5px), calc(var(--ty, 0) * -5px)); }
   .brain-cortex:is(.brain-cortex--active, .brain-cortex--analyzing, .brain-cortex--idle, .brain-cortex--error) .brain-position { transform: translate(calc(var(--tx, 0) * -11px), calc(var(--ty, 0) * -11px)); }
 }
+@keyframes bv2-plasma-a { to { transform: translate(60px, 40px) scale(1.2); } }
+@keyframes bv2-plasma-b { to { transform: translate(-70px, -30px) scale(0.85); } }
+@keyframes bv2-plasma-c { to { transform: translate(40px, 70px) scale(1.25); } }
 
 /* phones and small tablets: fewer, larger labels (the picture is scaled down to the screen width) */
 @media (max-width: 640px) {
@@ -319,14 +326,3 @@
   .brain-cortex :is(.brain-neuron-pulse, .brain-packet) { filter: none; stroke: rgba(240, 190, 255, 0.6); stroke-width: 5px; }
   .brain-cortex :is(.brain-neuron, .brain-mind-fold) { filter: none; }
 }
-
-/* Orbit: the little disc under each lobe (its shadow) is gone while the lobes circle */
-.brain-cortex--orbiting .brain-lobe-shadow { display: none; }
-
-/* Orbit, light mode (tablets and touch): no blur or glow filters anywhere in the brain and no travelling pulses, so every frame is cheap and the iPad does not run out of graphics memory */
-.brain-cortex--lite * { filter: none !important; }
-.brain-cortex--lite .brain-synapse-pulse,
-.brain-cortex--lite .brain-position-packet { display: none; }
-.brain-cortex--lite .brain-lobe-aura, .brain-cortex--lite .brain-lobe-aura-glow { fill: none; stroke: var(--lobe-color); animation: none !important; transform: none !important; }
-.brain-cortex--lite .brain-lobe-aura { stroke: color-mix(in srgb, var(--lobe-color) 55%, #fff); stroke-width: 2.4px; opacity: 0.95 !important; }
-.brain-cortex--lite .brain-lobe-aura-glow { stroke-width: 15px; opacity: 0.28; }
