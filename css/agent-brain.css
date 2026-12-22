@@ -313,3 +313,15 @@
 .brain-core-badge .brain-core-status { fill: #07140f; font-size: 22px; letter-spacing: 0.1em; stroke: none; filter: none; }
 .brain-core-badge--analyzing .brain-core-status, .brain-core-badge--error .brain-core-status { fill: #060a1c; }
 @media (max-width: 640px) { .brain-core-badge .brain-core-status { font-size: 21px; } }
+
+/* Glossy brain: shiny beads with a white highlight, gradient-lit veins and folds */
+.brain-neuron-pulse, .brain-packet { fill: url(#bv2-bead); r: 5; opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 7px #c46bff); }
+.brain-neuron { fill: url(#bv2-bead); opacity: 1; filter: drop-shadow(0 0 3px rgba(240, 190, 255, 0.8)); }
+.brain-axon-glow { stroke: #c46bff; stroke-width: 4; opacity: 0.4; }
+.brain-axon { stroke: url(#bv2-shine); stroke-width: 1.8; }
+.brain-mind-outline { fill: rgba(170, 90, 255, 0.14); stroke: url(#bv2-shine); stroke-width: 2.8; }
+.brain-mind-fold { stroke: url(#bv2-shine); opacity: 1; stroke-width: 2; filter: drop-shadow(0 0 2px rgba(255, 200, 255, 0.7)); }
+@media (hover: none), (max-width: 1180px) {
+  .brain-cortex :is(.brain-neuron-pulse, .brain-packet) { filter: none; stroke: rgba(240, 190, 255, 0.6); stroke-width: 5px; }
+  .brain-cortex :is(.brain-neuron, .brain-mind-fold) { filter: none; }
+}

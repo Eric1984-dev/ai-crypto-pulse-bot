@@ -377,6 +377,8 @@
           <stop offset="100%" stop-color="#05070f" stop-opacity="1"/>
         </radialGradient>`).join("");
     return `<defs>
+        <radialGradient id="bv2-bead" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.3" stop-color="#f0b8ff"/><stop offset="0.7" stop-color="#b02cff"/><stop offset="1" stop-color="#6a10d6"/></radialGradient>
+        <linearGradient id="bv2-shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd9ff"/><stop offset="0.35" stop-color="#c04bff"/><stop offset="0.7" stop-color="#ff7ae8"/><stop offset="1" stop-color="#9a5bff"/></linearGradient>
         <filter id="bv2-blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="16"/></filter>
         <clipPath id="bv2-core-clip"><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}"/></clipPath>
         <filter id="bv2-plasma" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
@@ -595,10 +597,11 @@
         : `${progress}<tspan class="brain-lobe-unit" dx="2">%</tspan>`;
     const label = `${lobe.label}${lobe.sub ? ` ${lobe.sub}` : ""}`.toUpperCase();
     const chipWidth = Math.round(label.length * 12.6 + 34);
-    const chipDx = lobe.key === "pullback" ? -64 : lobe.key === "squeeze" ? 50 : 0;
+    const chipDx = { crash: -64, pullback: -64, dip: 50, squeeze: 50, ai: 94 }[lobe.key] ?? 0;
+    const chipDy = lobe.key === "ai" ? 20 : 0;
     const chipWidthMid = Math.round(label.length * 15.4 + 36);
     const chipWidthLarge = Math.round(label.length * 18.2 + 38);
-    const chipY = fixed(center.y - LOBE_RADIUS - 52);
+    const chipY = fixed(center.y - LOBE_RADIUS - 52 + chipDy);
     const trackRadius = LOBE_RADIUS + 13;
     return `<g class="brain-lobe brain-lobe--${lobe.key} brain-lobe--${lobeState}${fresh ? " brain-lobe--fresh" : ""}" style="--lobe-color: ${lobe.color}; --lx: ${cx}px; --ly: ${cy}px">
         <path d="${path}" class="brain-synapse${paused ? " brain-synapse--paused" : ""}${blocked ? " brain-synapse--blocked" : ""}"/>
@@ -619,9 +622,9 @@
         ${heldDots.join("")}
         ${ageText}
         <g class="brain-lobe-chip">
-          <rect x="${fixed(center.x + chipDx - chipWidth / 2)}" y="${fixed(center.y - LOBE_RADIUS - 74)}" width="${chipWidth}" height="36" rx="18"/>
-          <rect x="${fixed(center.x + chipDx - chipWidthMid / 2)}" y="${fixed(center.y - LOBE_RADIUS - 74)}" width="${chipWidthMid}" height="40" rx="20" class="brain-chip-bg brain-chip-bg--mid"/>
-          <rect x="${fixed(center.x + chipDx - chipWidthLarge / 2)}" y="${fixed(center.y - LOBE_RADIUS - 76)}" width="${chipWidthLarge}" height="44" rx="22" class="brain-chip-bg brain-chip-bg--large"/>
+          <rect x="${fixed(center.x + chipDx - chipWidth / 2)}" y="${fixed(center.y - LOBE_RADIUS - 74 + chipDy)}" width="${chipWidth}" height="36" rx="18"/>
+          <rect x="${fixed(center.x + chipDx - chipWidthMid / 2)}" y="${fixed(center.y - LOBE_RADIUS - 74 + chipDy)}" width="${chipWidthMid}" height="40" rx="20" class="brain-chip-bg brain-chip-bg--mid"/>
+          <rect x="${fixed(center.x + chipDx - chipWidthLarge / 2)}" y="${fixed(center.y - LOBE_RADIUS - 76 + chipDy)}" width="${chipWidthLarge}" height="44" rx="22" class="brain-chip-bg brain-chip-bg--large"/>
           <text x="${fixed(Number(cx) + chipDx)}" y="${fixed(Number(chipY) + 0.5)}">${escapeText(label)}</text>
         </g>
       </g>`;
