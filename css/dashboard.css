@@ -684,3 +684,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 /* LIVE badge: red like the emergency sell button, with a large dollar banknote in front */
 .paper-mode-badge[data-trading-mode-badge="live"] { display: inline-flex; align-items: center; gap: 10px; color: #2a0610; background: #ff7c90; box-shadow: 0 0 26px -6px rgba(255, 124, 144, 0.9); }
 .paper-mode-badge[data-trading-mode-badge="live"]::before { content: "\1F4B5"; flex: none; font-size: 26px; line-height: 1; }
+
+/* iPad: the live backend signal sits much closer to the brain */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage .agent-status-monitor { margin-top: -44px; }
+}
