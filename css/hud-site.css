@@ -230,3 +230,8 @@ body[data-trading-mode="unknown"] .paper-mode-badge {
     scroll-behavior: auto;
   }
 }
+
+body .metric-card:has(.kpi-info-popover:not([hidden])),
+body .metric-card:has(.kpi-info-trigger[aria-expanded="true"]) {
+  z-index: 30;
+}

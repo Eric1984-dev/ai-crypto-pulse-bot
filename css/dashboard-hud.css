@@ -1254,3 +1254,32 @@ body.dashboard-modern :is(.dashboard-infra, .dashboard-activity) {
     margin-top: -3.5px;
   }
 }
+
+/* A card with its info popover open rises above the cards after it (each card is its own layer) */
+body.dashboard-modern .metric-card:has(.kpi-info-popover:not([hidden])),
+body.dashboard-modern .metric-card:has(.kpi-info-trigger[aria-expanded="true"]) {
+  z-index: 30;
+}
+
+/* The KPI tiles are two columns wide (after the full-width Portfolio Value card) up to 1440 px and beyond:
+ the left column (even child numbers) opens its info popover to the right, the right column to the left */
+
+body.dashboard-modern .metric-card:nth-child(even) .kpi-info-popover {
+  right: auto;
+  left: 0;
+}
+
+body.dashboard-modern .metric-card:nth-child(odd) .kpi-info-popover {
+  right: 0;
+  left: auto;
+}
+
+body.dashboard-modern .kpi-info-popover {
+  width: min(260px, calc(100vw - 48px));
+}
+
+body.dashboard-modern .kpi-info-popover {
+  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
