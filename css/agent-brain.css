@@ -280,3 +280,11 @@
 @media (min-width: 760px) and (max-width: 1180px) {
   .brain-lobe { transform: scale(1.02); transform-origin: var(--lx) var(--ly); }
 }
+
+/* Core to lobes: the neurons (synapse and its pearls) take the colour of their strategy */
+.brain-synapse { stroke: var(--lobe-color); opacity: 0.85; }
+.brain-synapse-pulse { fill: var(--lobe-color); r: 6; filter: drop-shadow(0 0 8px var(--lobe-color)); }
+/* Dotted lines from the strategy to its trades: a bit thicker, more glow */
+.brain-position-wire { stroke-width: 2.1; stroke-dasharray: 2.2 7; opacity: 1; }
+.brain-position-wire-glow { stroke-width: 10; opacity: 0.3; }
+.brain-position-packet { r: 4.4; }
