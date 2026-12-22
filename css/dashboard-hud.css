@@ -934,9 +934,9 @@ body.dashboard-modern .site-footer {
 }
 
 @media (max-width: 560px) {
-  /* Phones: the brain is about 3% larger (a little more of the card width) */
+  /* Phones only: the brain uses the whole card width and is drawn slightly larger (about 8% more than the original) */
   body.dashboard-modern .agent-brain {
-    margin-inline: -5px;
+    margin-inline: -10px;
   }
 
   body.dashboard-modern .agent-brain-stage {
@@ -945,7 +945,7 @@ body.dashboard-modern .site-footer {
   }
 
   body.dashboard-modern .agent-brain-stage .agent-circuit-art {
-    transform: scale(1.0);
+    transform: scale(1.02);
   }
 
   body.dashboard-modern .header-market-badges {
