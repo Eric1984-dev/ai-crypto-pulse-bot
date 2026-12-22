@@ -723,6 +723,9 @@
 
   function createCore(config, telemetry, ingesting) {
     const emergency = telemetry.emergency;
+    // The emergency state pill sits to the right of the centre line, above the core.
+    const EMERGENCY_DX = 175;
+    const EMERGENCY_DY = 58;
     const pillWidth = Math.max(130, emergency.label.length * 12 + 44);
     const ticks = [];
     for (let index = 0; index < 120; index += 1) {
@@ -756,8 +759,8 @@
         <text x="${CENTER}" y="${CENTER + 58}" class="brain-core-caption brain-core-caption--scan">NEW SCAN</text>
         <g class="brain-core-badge brain-core-badge--${config.status.toLowerCase()}"><rect x="${CENTER - Math.round((config.status.length * 18 + 26) / 2)}" y="${CENTER + 64}" width="${config.status.length * 18 + 26}" height="32" rx="16" class="brain-core-badge-bg"/><text x="${CENTER}" y="${CENTER + 86}" class="brain-core-status">${config.status}</text></g>
         <g class="brain-core-emergency" style="--emergency-color: ${emergency.color}">
-          <rect x="${CENTER - pillWidth / 2}" y="${CENTER - CORE_RADIUS - 62}" width="${pillWidth}" height="34" rx="17" class="brain-core-emergency-pill"/>
-          <text x="${CENTER}" y="${CENTER - CORE_RADIUS - 39}" class="brain-core-emergency-text">${emergency.label}</text>
+          <rect x="${CENTER + EMERGENCY_DX - pillWidth / 2}" y="${CENTER - CORE_RADIUS - 62 + EMERGENCY_DY}" width="${pillWidth}" height="34" rx="17" class="brain-core-emergency-pill"/>
+          <text x="${CENTER + EMERGENCY_DX}" y="${CENTER - CORE_RADIUS - 39 + EMERGENCY_DY}" class="brain-core-emergency-text">${emergency.label}</text>
         </g>
       </g>`;
   }

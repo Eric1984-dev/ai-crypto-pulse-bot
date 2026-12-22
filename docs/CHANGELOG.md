@@ -8,6 +8,8 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- LIVE badge and brain (operator request, display only): in live mode the mode badge is red (#ff7c90, the red of the emergency sell button) with a large dollar banknote icon in front (CSS, no emoji); PAPER stays yellow. In the Agent Brain the emergency state pill (NORMAL, PAUSED, EMERGENCY STOP) sits to the right of the centre line instead of in the middle.
+- Pages with the menu (operator request, display only): the empty space between the top banner and the page title is removed (top padding of the page 68 px to 16 px). 
 - Pages with the menu (operator request, display only): the old header strip with the logo and the mode badge is hidden, because the left menu has the logo and the top banner shows the trading mode.
 - Dashboard (operator request, display only): the status text in the Raspberry Pi banner ("System running normally") has the same colour as "Last boot" and "Last service start".
 - Dashboard and other pages (operator request, display only): (1) every group on the dashboard below the brain and portfolio, including the AI Trader panel and Recent Trades, is closed by default; (2) Open Positions and Recent Paper Trades on the Portfolio page are bullet lists like on the dashboard (one bullet per fact); (3) the top banner (market situation, market phase, push gate, clock, trading mode) is shown on every page with the menu, through the new `js/top-banner.js` which reads `/api/v1/dashboard-data` (no Raspberry Pi info there). The Trade History page keeps its table.
