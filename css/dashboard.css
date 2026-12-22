@@ -699,3 +699,9 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 @media (min-width: 760px) and (max-width: 1280px) and (hover: none) {
   .app { z-index: auto; }
 }
+
+/* iPad: brain and the candle ingestion text 10 px higher; the signal bar keeps its place */
+@media (min-width: 760px) and (max-width: 1180px) {
+  .stage-grid { margin-top: -18px; }
+  .stage .agent-status-monitor { margin-top: -34px; }
+}
