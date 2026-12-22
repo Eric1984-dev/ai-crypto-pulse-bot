@@ -243,12 +243,19 @@
 @media (min-width: 641px) and (max-width: 1100px) { .brain-position-pnl { font-size: 28px; } }
 @media (max-width: 640px) { .brain-position-pnl { font-size: 32px; } }
 
-/* Strategy names: dark text on the colour of their own lobe */
+/* Strategy names: dark text on a pill in the colour of their own lobe; the pill is sized for the text of each screen */
 .brain-lobe-chip rect { fill: var(--lobe-color); }
 .brain-lobe-chip text { fill: #120a2e; }
+.brain-chip-bg { display: none; }
 @media (max-width: 1100px) {
   .brain-lobe-chip rect { display: none; }
-  .brain-lobe-chip text { fill: #120a2e; stroke: var(--lobe-color); stroke-width: 13px; paint-order: stroke; stroke-linejoin: round; }
+  .brain-lobe-chip rect.brain-chip-bg--mid { display: block; }
+  .brain-lobe-chip text { font-size: 20px; letter-spacing: 0.06em; stroke: none; }
+}
+@media (max-width: 640px) {
+  .brain-lobe-chip rect.brain-chip-bg--mid { display: none; }
+  .brain-lobe-chip rect.brain-chip-bg--large { display: block; }
+  .brain-lobe-chip text { font-size: 24px; letter-spacing: 0.06em; stroke: none; }
 }
 
 /* Glow for the active lobes (watching, close, buying, thinking); off, inactive and blocked lobes stay dim */

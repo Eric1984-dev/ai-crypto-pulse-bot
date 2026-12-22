@@ -621,4 +621,4 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 .topbar { padding-bottom: 6px; }
 .page { gap: 10px; }
 .dashboard-pi-health { padding-block: 8px; }
-.stage .stage-value .metric-note[data-dashboard-portfolio-start] { color: #fff; opacity: 1; font-weight: 500; font-size: 13.5px; }
+.stage .stage-value .metric-note[data-dashboard-portfolio-start] { color: #f1edfb; opacity: 1; font-weight: 400; font-size: 13px; }

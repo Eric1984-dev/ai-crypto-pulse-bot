@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard (operator report, display only): on iPad and phones the strategy names in the brain sit on a solid pill in the lobe colour sized for their text (before they looked like separate blobs because of a thick text outline); the "Started with" line is a little less bright again.
 - Dashboard: the "Started with ..." line under the portfolio value is pure white and slightly heavier (operator request, display only).
 - Agent Brain (operator request, display only): the routes that the pearls travel along on the brain backdrop (previously almost invisible) are clearly visible: about four times brighter and thicker, and the pearls are slightly larger. The pages other than the dashboard get the dashboard menu on the left (`css/rail.css`, `js/rail.js`): fixed rail on desktop, icon rail that opens on touch on iPad, bottom bar on phones; the header keeps the paper-mode badge but its dropdown menu is replaced by the rail.
 - Agent Brain (operator request, display only): the text in the core (CANDLES IN, NEW SCAN, the status word) is easier to read at the same size: brighter, bolder, with a dark outline and a little less letter spacing.
