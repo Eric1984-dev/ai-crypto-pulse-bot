@@ -382,9 +382,14 @@
         <filter id="bv2-blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="16"/></filter>
         <clipPath id="bv2-core-clip"><circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}"/></clipPath>
         <filter id="bv2-plasma" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26"/></filter>
+        <radialGradient id="bv2-core-fill" cx="50%" cy="44%" r="64%">
+          <stop offset="0%" stop-color="#5b40bd"/>
+          <stop offset="55%" stop-color="#34237c"/>
+          <stop offset="100%" stop-color="#130e36"/>
+        </radialGradient>
         <radialGradient id="bv2-vignette" cx="50%" cy="46%" r="62%">
           <stop offset="55%" stop-color="#030614" stop-opacity="0"/>
-          <stop offset="100%" stop-color="#030614" stop-opacity="0.88"/>
+          <stop offset="100%" stop-color="#030614" stop-opacity="0.4"/>
         </radialGradient>
         <linearGradient id="bv2-rimspin" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
@@ -744,7 +749,7 @@
         <g class="brain-core-arcs">${arcs}</g>
         <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS + 12}" class="brain-core-dash"/>
         <g clip-path="url(#bv2-core-clip)" class="brain-core-body">
-          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="#050918"/>
+          <circle cx="${CENTER}" cy="${CENTER}" r="${CORE_RADIUS}" fill="url(#bv2-core-fill)"/>
           <g class="brain-plasma" filter="url(#bv2-plasma)">
             <circle class="brain-plasma-a" cx="${CENTER - 36}" cy="${CENTER - 20}" r="88" fill="${config.color}" opacity="0.62"/>
             <circle class="brain-plasma-b" cx="${CENTER + 46}" cy="${CENTER + 24}" r="82" fill="#7c5cff" opacity="0.55"/>

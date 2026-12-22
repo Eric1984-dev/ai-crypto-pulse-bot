@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain core (operator request, display only, all devices): the core is no longer plain black but a purple radial fade (lighter purple in the middle, dark violet at the edge) so it also looks right where the moving plasma is not drawn (iPad).
 - Dashboard layout (operator request, display only): Open Positions Gain/Loss takes the place of Win Rate; Win Rate, Realized P&L and Open Positions moved into the "Show detailed P&L" fold on all devices. On iPad/desktop a scrollable "Open trades" list with the result in euro stands right of the brain (hidden on phones; fed from the existing open-positions data, no new endpoint). The Live backend signal bar shows on iPad only. The agent status badge in the top right of the brain card is hidden; the NORMAL emergency pill is centred above the core again. iPad: menu no longer covered by the scrim, tighter spacing around the brain. Tests in tests/dashboard.test.js updated to the new layout.
 - Agent Brain (operator request, display only): the progress arc around each strategy lobe is in the colour of the lobe instead of fading to white.
 - LIVE badge and brain (operator request, display only): in live mode the mode badge is red (#ff7c90, the red of the emergency sell button) with a large coloured dollar banknote (💵, drawn in CSS before the text); PAPER stays yellow. In the Agent Brain the emergency state pill (NORMAL, PAUSED, EMERGENCY STOP) sits to the right of the centre line instead of in the middle.
