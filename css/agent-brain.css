@@ -291,6 +291,6 @@
 
 /* iPad: the ring caption ("LOADING CANDLES · SCAN ...") is larger and brighter */
 @media (min-width: 641px) and (max-width: 1180px) {
-  .brain-ring-label { font-size: 28px; letter-spacing: 0.14em; fill: rgba(240, 234, 255, 0.92); }
+  .brain-ring-label { font-size: 28px; letter-spacing: 0.14em; fill: rgba(240, 234, 255, 0.92); transform: translateY(-14px); }
   .brain-ring-label--ingest { fill: #d6c6ff; }
 }
