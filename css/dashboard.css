@@ -529,3 +529,8 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 /* The "Command center / Dashboard" title is gone; the badges take its place and push the rest right */
 .topbar-title { margin: 0; }
 .topbar .header-market-badges { margin-right: auto; }
+
+/* Phones and iPad: no background orbs */
+@media (hover: none), (max-width: 1180px) {
+  .ambient i { display: none; }
+}
