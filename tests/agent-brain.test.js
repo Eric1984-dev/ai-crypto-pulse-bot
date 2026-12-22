@@ -105,7 +105,7 @@ test("open positions light up on the ring, wired to their strategy, with P&L", (
   assert.match(html, /class="brain-position-pnl brain-pnl--down">−2\.1%</);
   // A retired-version position has no lobe, so no wire.
   assert.equal((html.match(/class="brain-position-wire"/g) || []).length, 3);
-  assert.ok((html.match(/class="brain-market-tick brain-market-tick--held"/g) || []).length >= 1);
+  assert.doesNotMatch(html, /brain-market-tick--held/);
 });
 
 test("STOPPED and UNKNOWN render no moving parts", () => {

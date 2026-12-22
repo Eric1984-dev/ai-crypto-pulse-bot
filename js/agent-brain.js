@@ -492,10 +492,10 @@
         const angle = index * step;
         const heldPosition = placedPositions.find((position) => angularDistance(position.angle, angle) <= step / 2);
         const heldLobe = heldPosition ? strategyLobes.find((lobe) => lobe.key === heldPosition.strategy) : null;
-        const length = heldPosition ? 36 : 7 + random() * 15;
+        const length = 7 + random() * 15;
         const hue = Math.round(252 + ((angle / 360) * 88));
-        const stroke = heldPosition ? "#e8f1ff" : `hsl(${hue} 82% 64%)`;
-        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 6, angle)}L${point(MARKET_RING_RADIUS - 6 + length, angle)}" class="brain-market-tick${heldPosition ? " brain-market-tick--held" : ""}" style="stroke: ${stroke}; --tick-delay: ${(((angle + 90) % 360) / 360 * 2.4).toFixed(2)}s"/>`);
+        const stroke = `hsl(${hue} 82% 64%)`;
+        ticks.push(`<path d="M${point(MARKET_RING_RADIUS - 6, angle)}L${point(MARKET_RING_RADIUS - 6 + length, angle)}" class="brain-market-tick" style="stroke: ${stroke}; --tick-delay: ${(((angle + 90) % 360) / 360 * 2.4).toFixed(2)}s"/>`);
       }
     }
     const scan = telemetry.lastAnalysisAt === null
