@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard: the label above the hero number reads "Portfolio value" without the "· 1 portfolios" count (operator request, display only).
 - Dashboard: the "Backend status / Agent Brain" title in the top-left corner of the brain card is removed (operator request, display only); the status pill stays on the right.
 - Dashboard phone fit and clock (2026-12-22, operator report, display only): on phones every stage element is now capped to the screen width (no element may be wider than the viewport, single-column minmax(0,1fr) grid, scaled KPI fonts) so the whole Agent Brain shows without pinching; the clock no longer shows the weekday.
 - Dashboard follow-up (2026-12-22, operator report, display only): during candle ingestion a bright wave and two arcs run around the market ring again; every strategy-to-trade line is now thin, dotted and glowing with a travelling dot and a pulsing end dot; on iPad (760-1180 px) the three-column stage of the desktop is kept, a big clock replaces the title, and the 3D tilt, backdrop blur, drop-shadow filters and half of the moving dots are switched off on tablets and touch screens to stop the analysis animation from stuttering.
