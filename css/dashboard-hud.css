@@ -1339,3 +1339,13 @@ body.dashboard-modern[data-trading-mode="live"] .paper-mode-badge::before { colo
     stroke-width: 3.8;
   }
 }
+
+/* Phones: the market badge (WEAK, STRONG...) keeps its status light. styles.css hides this ::before
+   on phones because it carried the word MARKET there; here it is the light. */
+@media (max-width: 560px) {
+  body.dashboard-modern .header-market-badges [data-market-badge="situation"]::before {
+    display: block;
+    margin-right: 0;
+    opacity: 1;
+  }
+}

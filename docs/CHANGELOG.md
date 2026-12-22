@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Market badge light on phones (2026-12-22, operator report, display only): the first header badge (WEAK 81%, STRONG ...) showed no status light on phones, because `styles.css` hides the `::before` of that badge on screens up to 560 px (it carried the word MARKET there) and the light uses the same `::before`. The light is now shown again on phones. CSS only (`css/dashboard-hud.css`).
 - Agent Brain glows on phones (2026-12-22, operator report from an iPhone, display only, screens up to 560 px wide). The per-element CSS drop-shadows on the brain are off on phones (Safari draws them at low resolution); the SVG-native glows (lobe auras, position halos, core aura) stay, text gets a dark outline, and the dotted lines are slightly wider. Desktop and tablet unchanged. Not verified in Safari itself (only in Chrome at 390 px). CSS only (`css/dashboard-hud.css`). Tests: `agent-brain`, `dashboard` (69/69).
 - Agent Brain 5% larger again on phones (2026-12-22, operator request, display only, phones only: screens up to 560 px wide): the brain now uses the full card width and is drawn 2% larger inside it (390 px wide screen: 340 px to 357 px). Tablet and desktop unchanged. CSS only (`css/dashboard-hud.css`).
 - Agent Brain about 3% larger on phones (2026-12-22, operator request, display only): the brain takes 5 px more of the card width on each side (390 px wide screen: 330 px to 340 px). CSS only (`css/dashboard-hud.css`).
