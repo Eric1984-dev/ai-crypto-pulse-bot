@@ -762,5 +762,5 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
   .stage .brain-cortex .brain-position-pnl { font-size: 30px; stroke-width: 9px; }
 }
 
-/* Live backend signal bar 5 px lower in height; the top edge stays where it is (margin-top unchanged) */
-.stage .agent-status-monitor { padding-block: 11.5px; }
+/* Live backend signal bar 15 px lower in height; the top edge stays where it is (margin-top unchanged) */
+.stage .agent-status-monitor { padding-block: 6.5px; }
