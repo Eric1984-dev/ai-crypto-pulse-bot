@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Dashboard: P&L percentages at the trades on the brain are about 15% larger (24 px desktop, 28 px tablet, 32 px phone); on iPad the brain and the portfolio cards are 2% larger (operator request, display only).
 - Dashboard: the KPI labels left and right of the brain (Total P&L, Daily P&L (realized, UTC), Win Rate (sell trades), and the right-hand cards) are larger, bolder and brighter, with a clearer info icon (operator request, display only).
 - Dashboard: the blurred background orbs are hidden on phones and iPad (operator request, display only); the background gradient stays.
 - Dashboard: the "Live backend signal" bars under the brain move again while the agent is ACTIVE, ANALYZING or IDLE (red and fast on ERROR); the selector no longer needed the old sibling layout (operator report, display only).

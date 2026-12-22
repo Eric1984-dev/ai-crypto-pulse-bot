@@ -237,3 +237,8 @@
   .brain-cortex .brain-core-aura, .brain-cortex .brain-lobe--close .brain-lobe-aura { animation: none !important; }
   .brain-cortex .brain-orbit-dot--back, .brain-cortex .brain-core-ripple--late { display: none; }
 }
+
+/* Larger P&L figures at the trades */
+.brain-position-pnl { font-size: 24px; }
+@media (min-width: 641px) and (max-width: 1100px) { .brain-position-pnl { font-size: 28px; } }
+@media (max-width: 640px) { .brain-position-pnl { font-size: 32px; } }
