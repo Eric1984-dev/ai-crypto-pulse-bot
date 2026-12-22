@@ -184,7 +184,7 @@ body.dashboard-modern .dashboard-shell {
 }
 
 /* Glass panels with corner brackets */
-body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-extra-metrics, .activity-strip) {
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-extra-metrics, .activity-strip, .dashboard-infra, .dashboard-activity) {
   position: relative;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -194,8 +194,8 @@ body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, 
   color: var(--ink);
 }
 
-body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::before,
-body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::after {
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-infra, .dashboard-activity)::before,
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-infra, .dashboard-activity)::after {
   content: "";
   position: absolute;
   width: 14px;
@@ -206,7 +206,7 @@ body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health):
   filter: drop-shadow(0 0 4px var(--accent));
 }
 
-body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::before {
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-infra, .dashboard-activity)::before {
   left: -1px;
   top: -1px;
   border-right: 0;
@@ -214,7 +214,7 @@ body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health):
   border-top-left-radius: 6px;
 }
 
-body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health)::after {
+body.dashboard-modern :is(.dashboard-panel, .metric-card, .dashboard-pi-health, .dashboard-infra, .dashboard-activity)::after {
   right: -1px;
   bottom: -1px;
   border-left: 0;
@@ -1191,4 +1191,66 @@ body.dashboard-modern .dashboard-pi-health[data-state="error"] {
 }
 body.dashboard-modern .agent-brain-stage {
   background: radial-gradient(ellipse at center, rgb(150 160 175 / 9%) 0%, rgb(10 14 23 / 0%) 70%);
+}
+
+/* Infrastructure and Activity are glass cards with corner brackets like the other panels */
+body.dashboard-modern :is(.dashboard-infra, .dashboard-activity) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgb(44 49 56 / 55%), rgb(20 22 26 / 75%));
+}
+
+/* Phones */
+@media (max-width: 560px) {
+  /* Brand and Menu on the first row, the market badges on their own row below (never over the Menu) */
+  body.dashboard-modern .header-inner {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding-block: 8px;
+  }
+
+  body.dashboard-modern .primary-nav {
+    position: relative;
+    z-index: 5;
+  }
+
+  body.dashboard-modern .header-market-badges {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+
+  /* Service tiles: the label and the status light stay inside the tile */
+  body.dashboard-modern .infra-tile {
+    padding: 10px 8px;
+    overflow: hidden;
+  }
+
+  body.dashboard-modern .infra-tile dt {
+    font-size: 9px;
+    letter-spacing: 0;
+    overflow-wrap: normal;
+  }
+
+  body.dashboard-modern .infra-body {
+    padding-inline: 12px;
+  }
+
+  body.dashboard-modern .infra-tiles--services {
+    gap: 6px;
+  }
+
+  body.dashboard-modern .infra-tiles--services .status-pill {
+    min-height: 24px;
+    max-width: 100%;
+    padding: 0 6px 0 18px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+
+  body.dashboard-modern .infra-tiles--services .status-pill::before {
+    left: 6px;
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+  }
 }
