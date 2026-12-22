@@ -109,3 +109,6 @@ body.has-rail .site-header .primary-nav { display: none; }
 .top-banner .topbar-clock { font-family: "Oxanium", ui-monospace, monospace; font-size: 14px; color: #cfc6ee; padding: 7px 16px; border-radius: 999px; border: 1px solid rgba(190, 170, 255, 0.18); background: rgba(15, 11, 33, 0.45); letter-spacing: 0.06em; min-width: 110px; text-align: center; }
 .top-banner .paper-mode-badge { font-family: "Oxanium", ui-monospace, monospace; font-weight: 700; font-size: 12px; letter-spacing: 0.18em; padding: 9px 18px; border-radius: 999px; color: #2b1a04; background: linear-gradient(135deg, #ffd98a, #f4a94e); }
 @media (max-width: 759px) { .top-banner { padding: 10px 12px 2px; } .top-banner .topbar-clock { display: none; } .top-banner .paper-mode-badge { display: none; } }
+
+/* The old header strip (logo + mode badge) is gone on pages with the menu: the top banner shows the mode */
+body.has-rail .site-header { display: none; }

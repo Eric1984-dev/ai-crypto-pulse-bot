@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Pages with the menu (operator request, display only): the old header strip with the logo and the mode badge is hidden, because the left menu has the logo and the top banner shows the trading mode.
 - Dashboard (operator request, display only): the status text in the Raspberry Pi banner ("System running normally") has the same colour as "Last boot" and "Last service start".
 - Dashboard and other pages (operator request, display only): (1) every group on the dashboard below the brain and portfolio, including the AI Trader panel and Recent Trades, is closed by default; (2) Open Positions and Recent Paper Trades on the Portfolio page are bullet lists like on the dashboard (one bullet per fact); (3) the top banner (market situation, market phase, push gate, clock, trading mode) is shown on every page with the menu, through the new `js/top-banner.js` which reads `/api/v1/dashboard-data` (no Raspberry Pi info there). The Trade History page keeps its table.
 - Dashboard (operator request, display only): the Market phase card is a collapsible group like the others, closed by default (a `<details>` with the same data attributes, so the script is unchanged).
