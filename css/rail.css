@@ -73,3 +73,26 @@ body.has-rail .site-header .primary-nav { display: none; }
   .rail-nav a, .rail-signout { padding-block: 8px; }
   .rail-foot { padding-top: 8px; }
 }
+
+/* iPad (touch, 760-1280 px): the menu is hidden, the page gets the full width; a tap on the screen slides the menu in */
+@media (min-width: 760px) and (max-width: 1280px) and (hover: none) {
+  .rail, .rail.is-expanded, .rail:focus-within {
+    position: fixed; z-index: 90; top: 12px; left: 12px; bottom: 12px; right: auto; width: 272px; height: auto;
+    flex-direction: column; padding: 18px 14px; border-radius: 26px; overflow: hidden auto;
+    background: linear-gradient(170deg, rgba(36, 26, 84, 0.97), rgba(12, 9, 30, 0.99));
+    transform: translateX(calc(-100% - 24px)); transition: transform 0.26s ease; box-shadow: none;
+  }
+  .rail.is-open { transform: none; box-shadow: 0 30px 70px -10px #000, 0 0 0 1px rgba(171, 146, 239, 0.3); }
+  .rail-brand, .rail-foot { display: flex; }
+  .rail-foot { display: grid; }
+  .rail-brand { justify-content: flex-start; padding: 6px 8px 18px; }
+  .rail-name { display: block; white-space: nowrap; }
+  .rail-nav { flex-direction: column; overflow: visible; width: auto; gap: 8px; }
+  .rail-nav a, .rail-signout { width: 100%; justify-content: flex-start; padding: 12px 14px; }
+  .rail-nav a span, .rail-signout span { display: inline; white-space: nowrap; }
+  .account-email { display: block; }
+  .app { display: block; padding: 16px; }
+  body.has-rail { padding-left: 0; padding-bottom: 0; }
+}
+.rail-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(5, 3, 14, 0.55); }
+.rail-scrim[hidden] { display: none; }

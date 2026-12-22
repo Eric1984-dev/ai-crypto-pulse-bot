@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Menu on iPad (touch, 760-1280 px wide, operator request, display only): the menu is hidden so the page uses the full width; a tap on an empty spot of the screen slides the menu in over the page (the page dims), a tap outside it or Escape hides it, and choosing an item loads the page. Phones keep the bottom bar and mouse screens keep the left menu. Logic in `js/rail.js` (now also loaded on the dashboard).
 - Menu (operator request, display only): "Begrippen" is called "Legend" in the menus, and the left menu on every page is sorted alphabetically (Admin, AI Recommendations, Analytics, Dashboard, Legend, Live Guide, Market Scanner, Portfolio, Settings, Strategies, Trade History). The page `begrippen.html` itself, its address and its own title are unchanged.
 - Agent Brain (operator request, display only): the status word in the core (ACTIVE, ANALYZING, ...) is about 12% smaller (35 px, 40 px on phones).
 - Agent Brain (operator request, display only): the time since the AI Trader last reviewed ("6m ago") now sits inside the AI Trader lobe, between the icon and the figure, and is shown on all devices (it was hidden on phones); the icon, figure and word inside that lobe move slightly to make room.
