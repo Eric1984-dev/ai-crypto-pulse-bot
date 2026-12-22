@@ -1,0 +1,75 @@
+/* The dashboard's left menu (rail) on every other signed-in page: fixed at the left on desktop,
+   an icon rail that opens with labels on touch on iPad, a bottom bar on phones.
+   Loaded after css/theme-v2.css. The page header stays, but its dropdown menu is replaced by the rail. */
+
+:root {
+  --rail-ink: #f0ecfc;
+  --rail-ink-2: #c0b6dc;
+  --rail-line: rgba(171, 146, 239, 0.13);
+  --rail-line-2: rgba(171, 146, 239, 0.24);
+  --rail-gold: #fab742;
+}
+
+body.has-rail { padding-left: 300px; }
+body.has-rail .site-header .primary-nav { display: none; }
+
+.rail {
+  position: fixed; z-index: 60; top: 16px; left: 16px; bottom: 16px; width: 268px;
+  display: flex; flex-direction: column; padding: 18px 14px; overflow: hidden auto;
+  border-radius: 26px; border: 1px solid var(--rail-line);
+  background: linear-gradient(170deg, rgba(36, 26, 84, 0.78), rgba(12, 9, 30, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 30px 60px -30px #000;
+  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+}
+.rail-brand { display: flex; align-items: center; gap: 12px; padding: 6px 8px 18px; text-decoration: none; color: var(--rail-ink); }
+.rail-logo { width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(145deg, #fab742, #2c205f); box-shadow: 0 0 28px rgba(250, 183, 66, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; flex: none; }
+.rail-logo img { width: 30px; height: 30px; border-radius: 8px; }
+.rail-name { font-family: "Oxanium", ui-monospace, monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.05; }
+.rail-name small { display: block; font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--rail-gold); font-weight: 600; margin-top: 4px; }
+.rail-nav { display: flex; flex-direction: column; gap: 8px; }
+.rail-nav a, .rail-signout {
+  display: flex; align-items: center; gap: 13px; padding: 12px 14px; border-radius: 16px; text-decoration: none; color: var(--rail-ink-2); font-weight: 500;
+  border: 1px solid var(--rail-line); background: rgba(15, 11, 33, 0.38); cursor: pointer; transition: all 0.25s; font-size: 14.5px; width: 100%; text-align: left; font-family: inherit;
+}
+.rail-nav a[hidden] { display: none; }
+.rail-nav a svg, .rail-signout svg { width: 21px; height: 21px; flex: none; opacity: 0.85; }
+.rail-nav a:hover, .rail-signout:hover { color: #fff; border-color: var(--rail-line-2); background: rgba(42, 30, 90, 0.38); transform: translateX(2px); }
+.rail-nav a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, rgba(250, 183, 66, 0.3), rgba(50, 36, 107, 0.18)); border-color: rgba(250, 183, 66, 0.5); box-shadow: 0 0 24px -6px rgba(250, 183, 66, 0.6); }
+.rail-nav a[aria-current="page"] svg { color: var(--rail-gold); opacity: 1; }
+.rail-foot { margin-top: auto; padding-top: 16px; display: grid; gap: 10px; }
+.account-email { font-size: 12px; color: #8f82c2; overflow-wrap: anywhere; padding: 0 6px; }
+
+/* iPad / narrow laptops: icon rail that opens with the labels when touched */
+@media (min-width: 861px) and (max-width: 1280px) {
+  body.has-rail { padding-left: 116px; }
+  .rail { width: 84px; padding: 14px 10px; transition: width 0.22s ease, box-shadow 0.22s ease; }
+  .rail-name, .rail-nav a span, .rail-signout span, .account-email { display: none; }
+  .rail-nav a, .rail-signout { justify-content: center; padding: 13px 0; }
+  .rail-brand { justify-content: center; padding-inline: 0; }
+  .rail.is-expanded, .rail:focus-within { width: 268px; box-shadow: 0 30px 60px -20px #000, 0 0 0 1px var(--rail-line-2); }
+  @media (hover: hover) { .rail:hover { width: 268px; box-shadow: 0 30px 60px -20px #000, 0 0 0 1px var(--rail-line-2); } }
+  .rail.is-expanded .rail-name, .rail:focus-within .rail-name { display: block; }
+  .rail.is-expanded :is(.rail-nav a span, .rail-signout span, .account-email), .rail:focus-within :is(.rail-nav a span, .rail-signout span, .account-email) { display: inline; }
+  .rail.is-expanded :is(.rail-nav a, .rail-signout), .rail:focus-within :is(.rail-nav a, .rail-signout) { justify-content: flex-start; padding: 12px 14px; }
+  .rail.is-expanded .rail-brand, .rail:focus-within .rail-brand { justify-content: flex-start; padding-inline: 8px; }
+  .rail-name, .rail-nav a span { white-space: nowrap; }
+}
+
+/* Phones: bottom bar */
+@media (max-width: 860px) {
+  body.has-rail { padding-left: 0; padding-bottom: 96px; }
+  .rail { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; height: auto; flex-direction: row; padding: 8px; border-radius: 26px; background: rgba(9, 7, 20, 0.94); }
+  .rail-brand, .rail-foot { display: none; }
+  .rail-name, .rail-nav a span, .rail-signout span, .account-email { display: none; }
+  .rail-nav { flex-direction: row; overflow-x: auto; width: 100%; scrollbar-width: none; gap: 6px; }
+  .rail-nav a { flex: none; width: 52px; padding: 12px 0; justify-content: center; }
+  .rail-nav a:hover { transform: none; }
+}
+
+@media (min-width: 861px) and (max-height: 780px) {
+  .rail { padding-block: 12px; }
+  .rail-brand { padding-bottom: 8px; }
+  .rail-nav { gap: 5px; }
+  .rail-nav a, .rail-signout { padding-block: 8px; }
+  .rail-foot { padding-top: 8px; }
+}

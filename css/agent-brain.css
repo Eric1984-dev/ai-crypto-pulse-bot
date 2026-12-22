@@ -264,3 +264,7 @@
 .brain-core-caption { fill: #f4f0ff; font-weight: 700; letter-spacing: 0.34em; stroke: rgba(9, 6, 19, 0.9); stroke-width: 5px; paint-order: stroke; stroke-linejoin: round; }
 .brain-core-caption--ingest, .brain-core-caption--scan { fill: #ffe2a3; }
 .brain-core-status { stroke: rgba(9, 6, 19, 0.85); stroke-width: 6px; paint-order: stroke; stroke-linejoin: round; }
+
+/* The routes the pearls travel along are clearly visible */
+.brain-trace { stroke: rgba(205, 189, 255, 0.38); stroke-width: 2.2; stroke-linecap: round; }
+.brain-packet { r: 5; }
