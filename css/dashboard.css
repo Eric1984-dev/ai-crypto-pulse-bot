@@ -294,8 +294,9 @@ button { font: inherit; color: inherit; }
 .dashboard-row-primary { font-weight: 600; }
 .market-symbol { font-family: var(--mono); font-weight: 700; letter-spacing: 0.02em; color: #fff; padding: 2px 10px; border-radius: 8px; background: rgba(250, 183, 66, 0.14); border: 1px solid rgba(250, 183, 66, 0.3); margin-right: 4px; }
 .dashboard-row-secondary { color: var(--ink-2); font-size: 13px; }
-.position-facts { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.position-facts li { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid var(--line); font-size: 12.5px; }
+.dashboard-row-secondary.position-facts { list-style: disc; margin: 6px 0 0; padding: 0 0 0 20px; display: grid; gap: 3px; font-size: 13px; color: var(--ink-2); white-space: normal; }
+.position-facts li { display: list-item; padding: 0; border: 0; background: none; border-radius: 0; font-size: inherit; }
+.position-facts li::marker { color: var(--teal); }
 .trade-action-buy { color: var(--up); font-weight: 700; } .trade-action-sell { color: var(--down); font-weight: 700; }
 [data-value-tone="positive"] { color: var(--up); } [data-value-tone="negative"] { color: var(--down); }
 .dashboard-sell-now { justify-self: start; padding: 7px 16px; font-size: 13px; margin-top: 4px; }
@@ -672,6 +673,6 @@ html, body.dashboard-page { max-width: 100%; overflow-x: clip; }
 /* Phones: header badges with whole-pixel geometry and their own layer above neighbours, so the top edge is never cut or covered */
 @media (max-width: 759px) {
   .topbar { position: relative; z-index: 5; }
-  .header-market-badges { padding-top: 2px; top: 0; }
+  .header-market-badges { padding-top: 8px; top: 0; }
   .header-market-badges .status-pill { box-sizing: border-box; height: 28px; padding-top: 0; padding-bottom: 0; line-height: 1; }
 }
