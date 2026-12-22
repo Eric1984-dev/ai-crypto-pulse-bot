@@ -8,6 +8,7 @@ This is the single changelog of the project (merged on 2026-12-20 from the forme
 
 ## [Unreleased]
 
+- Agent Brain: the dash on the market ring that marks a held trade is neutral white again instead of the strategy colour (operator request, display only); the dotted line to the strategy keeps the strategy colour.
 - Agent Brain: the veins inside the brain (the lines the pearls travel along) are clearer: brighter, thicker and with a soft glow in the status colour; the pearls are slightly larger (operator request, display only).
 - Dashboard: the visible "Command center / Dashboard" title is removed on every screen size (operator request, display only); the h1 stays visually hidden for screen readers, and the market badges move left in its place.
 - Dashboard: the label above the hero number reads "Portfolio value" without the "· 1 portfolios" count (operator request, display only).
