@@ -128,7 +128,7 @@ The brief carries a line "Markets in cooldown after a recent trade" (any trade i
 
 ## Weak-market gate for the push (2026-12-19)
 
-The experiment push is paused while at least `AI_TRADER_PUSH_PAUSE_DOWN_PERCENT` (default 55) percent of the liquid watched markets are down over 24 hours (the same breadth the brief shows). It resumes after 3 hours below the limit; unknown breadth pauses it; 0 switches the gate off. The model is still asked every review and may propose a buy by itself. A pause that blocked a due push is logged as a `PUSH` item in the run. Same behaviour in paper and live; the Risk Manager is unchanged. Code: `raspberry-pi/src/services/ai-trader-push-gate.mjs`.
+The experiment push is paused while at least `AI_TRADER_PUSH_PAUSE_DOWN_PERCENT` (default 55) percent of the liquid watched markets are down over 24 hours (the same breadth the brief shows). It resumes after 3 hours below the limit; unknown breadth pauses it; 0 switches the gate off. The model is still asked every review and may propose a buy by itself. A pause that blocked a due push is logged as a `PUSH` item in the run. Same behaviour in paper and live; the Risk Manager is unchanged. Since 2026-12-23 the pause is rebuilt from the stored reviews after a restart (the 3-hour wait no longer restarts at zero). Code: `raspberry-pi/src/services/ai-trader-push-gate.mjs`.
 
 ## Weak-market entry block (2026-12-21)
 

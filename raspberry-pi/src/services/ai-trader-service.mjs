@@ -20,7 +20,7 @@ import {
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
 import { PHASE_ENTRY_RESTRICTIONS, pushOffForPhase, resolveMarketPhase } from "./ai-trader-market-phase.mjs";
 import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
-import { createPushGateState, describeMarketSituation, evaluatePushGate } from "./ai-trader-push-gate.mjs";
+import { createPushGateState, describeMarketSituation, evaluatePushGate, restorePushGateState } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
@@ -360,6 +360,20 @@ export function createAiTraderService({
     const minConfidence = config.minConfidence ?? 60;
     const recent = (await paper.readAiTraderRuns({ limit: 8 }).catch(() => [])) ?? [];
     const completed = recent.filter(({ status }) => status === "COMPLETED");
+    if (!state.pushGateRestored) {
+      // First review after a start: rebuild the pause from the stored reviews instead of starting open.
+      state.pushGateRestored = true;
+      try {
+        const restored = restorePushGateState(typeof paper.readAiTraderPhases === "function" ? await paper.readAiTraderPhases({ limit: 60 }) : [], { pausePercent: config.pushPauseDownPercent ?? 0 });
+        if (restored) {
+          pushGate.paused = restored.paused;
+          pushGate.belowSinceMs = restored.belowSinceMs;
+          log("info", "ai_trader_push_gate_restored", { paused: restored.paused, belowSince: restored.belowSinceMs === null ? null : new Date(restored.belowSinceMs).toISOString() });
+        }
+      } catch {
+        log("warn", "ai_trader_push_gate_restore_failed");
+      }
+    }
     const gate = evaluatePushGate(pushGate, { breadth, pausePercent: config.pushPauseDownPercent ?? 0, nowMs: data.current.getTime() });
     // Kept for the dashboard badges: the market situation and whether the push is paused, as of this review.
     state.gate = { evaluatedAt: data.current.toISOString(), paused: gate.paused, reason: gate.reason ?? null,

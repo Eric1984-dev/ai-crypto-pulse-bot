@@ -55,3 +55,41 @@ export function describeMarketSituation(downPercent, pausePercent) {
   const limit = pausePercent > 0 ? pausePercent : 55;
   return downPercent >= limit ? "WEAK" : downPercent >= limit - 15 ? "MIXED" : "STRONG";
 }
+
+// After a restart the gate state in memory is gone, which used to end a pause at once (2026-12-22 21:08: the
+// pause ended after 51 minutes instead of 3 hours). The state is rebuilt from the stored reviews instead:
+// every review stores whether the push was paused (`review_context.push.paused`) and the 24 h breadth.
+// rows: completed reviews, newest first: { startedAt|started_at, pushPaused|push_paused, down24 }.
+// Returns { paused, belowSinceMs } or null when the newest review carries no usable data (the gate then starts
+// as before). A pause that was running keeps running: it only ends 3 hours after the first review below the limit.
+export function restorePushGateState(rows, { pausePercent } = {}) {
+  if (!(pausePercent > 0) || !Array.isArray(rows)) {
+    return null;
+  }
+  const read = (row) => {
+    const flag = row?.pushPaused ?? row?.push_paused;
+    const paused = flag === true || flag === "true" ? true : flag === false || flag === "false" ? false : null;
+    const down = row?.down24 === null || row?.down24 === undefined || row?.down24 === "" ? NaN : Number(row.down24);
+    const at = new Date(row?.startedAt ?? row?.started_at).getTime();
+    return { paused, down, at };
+  };
+  const reviews = rows.map(read);
+  const latest = reviews[0];
+  if (!latest || latest.paused === null || !Number.isFinite(latest.at)) {
+    return null;
+  }
+  if (latest.paused === false) {
+    return { paused: false, belowSinceMs: null };
+  }
+  if (!Number.isFinite(latest.down) || latest.down >= pausePercent) {
+    return { paused: true, belowSinceMs: null };
+  }
+  let belowSinceMs = latest.at;
+  for (const review of reviews.slice(1)) {
+    if (review.paused !== true || !Number.isFinite(review.down) || review.down >= pausePercent || !Number.isFinite(review.at)) {
+      break;
+    }
+    belowSinceMs = review.at;
+  }
+  return { paused: true, belowSinceMs };
+}

@@ -813,7 +813,7 @@ test("a review sends the cooldown list to the model and survives a failed cooldo
 
 // ---- push gate -------------------------------------------------------------------------------
 
-import { createPushGateState, evaluatePushGate } from "../src/services/ai-trader-push-gate.mjs";
+import { createPushGateState, evaluatePushGate, restorePushGateState } from "../src/services/ai-trader-push-gate.mjs";
 
 test("the push gate pauses at the limit and resumes only after three hours below it", () => {
   const state = createPushGateState();
@@ -1208,4 +1208,23 @@ test("the experiment push is off after a LATE or RISK_OFF review, but the model 
     assert.equal(off.fixture.stored[0].signals.length, 1, "the model may still buy by itself");
   }
   assert.equal((await run(recent("LATE", 50))).brief.includes("Experiment:"), true, "a phase older than 45 minutes is ignored");
+});
+
+test("a restart restores the push pause from the stored reviews instead of ending it", () => {
+  const T = NOW.getTime();
+  const row = (minutesAgo, paused, down24) => ({ started_at: new Date(T - minutesAgo * 60_000).toISOString(), push_paused: String(paused), down24: String(down24) });
+  // 2026-12-22 20:11 to 20:54: paused, 24 h breadth fell from 56 to 16 percent; the review at 20:33 was the first below 55.
+  const rows = [row(0, true, 16), row(21, true, 19), row(43, true, 56), row(75, true, 77)];
+  const restored = restorePushGateState(rows, { pausePercent: 55 });
+  assert.deepEqual(restored, { paused: true, belowSinceMs: T - 21 * 60_000 });
+  const state = createPushGateState();
+  Object.assign(state, restored);
+  const breadth = { markets: 43, h24: { count: 43, downPercent: 12 } };
+  assert.equal(evaluatePushGate(state, { breadth, pausePercent: 55, nowMs: T + 30 * 60_000 }).paused, true, "still inside the three hours");
+  assert.equal(evaluatePushGate(state, { breadth, pausePercent: 55, nowMs: T - 21 * 60_000 + 3 * 3_600_000 + 1 }).paused, false, "three hours after the first review below the limit");
+  assert.deepEqual(restorePushGateState([row(0, true, 70)], { pausePercent: 55 }), { paused: true, belowSinceMs: null }, "still at or above the limit");
+  assert.deepEqual(restorePushGateState([row(0, false, 20)], { pausePercent: 55 }), { paused: false, belowSinceMs: null });
+  assert.equal(restorePushGateState([{ started_at: new Date(T).toISOString(), down24: "20" }], { pausePercent: 55 }), null, "an old review without the flag changes nothing");
+  assert.equal(restorePushGateState([], { pausePercent: 55 }), null);
+  assert.equal(restorePushGateState(rows, { pausePercent: 0 }), null, "gate switched off");
 });

@@ -1832,6 +1832,17 @@ test("the market phase RISK_OFF stops Trend Pullback and Squeeze Breakout but no
     }
   });
 
+  await t.test("a signal that a loss cooldown refuses anyway is logged as COOLDOWN_ACTIVE, not as the phase", async () => {
+    const lossExit = async () => ({
+      all: new Map([[SYMBOL, new Date(NOW.getTime() - 2 * 60 * 60 * 1000)]]),
+      lossExit: new Map([[SYMBOL, new Date(NOW.getTime() - 14 * 60 * 60 * 1000)]])
+    });
+    const repository = makeRepository({ listLatestDecisions: async () => [trend()], listCooldowns: lossExit });
+    const result = await makeService(repository, [], null, LEGACY_LIMITS, riskOff).run();
+    assert.equal(result.tradesExecuted, 0);
+    assert.equal(repository.auditAttempts[0].reasonCode, "COOLDOWN_ACTIVE");
+  });
+
   await t.test("Deep Dip still buys in RISK_OFF", async () => {
     const repository = makeRepository({ listLatestDecisions: async () => [deepDip()] });
     assert.equal((await makeService(repository, [], null, LEGACY_LIMITS, riskOff).run()).tradesExecuted, 1);

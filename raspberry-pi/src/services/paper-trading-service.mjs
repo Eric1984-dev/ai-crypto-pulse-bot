@@ -797,19 +797,6 @@ export function createPaperTradingService({
               }
 
               if (decision.decision === "BUY") {
-                const phaseSkip = phaseBlocksEntry(decision.strategy_version, marketPhaseNow);
-                if (phaseSkip === "MARKET_PHASE_RISK_OFF") {
-                  result.skipped += 1;
-                  await recordAttempt({
-                    evaluationRunId,
-                    portfolioId: portfolio.id,
-                    decision,
-                    evaluatedAt: currentTime,
-                    outcome: "SKIPPED",
-                    reasonCode: phaseSkip
-                  });
-                  continue;
-                }
                 const skipReason = getBuySkipReason({
                   decision,
                   emergencyStatus,
@@ -836,6 +823,22 @@ export function createPaperTradingService({
                     evaluatedAt: currentTime,
                     outcome: "SKIPPED",
                     reasonCode: skipReason
+                  });
+                  continue;
+                }
+                // The market phase is checked last (2026-12-23): a signal that a position limit, a cooldown or another
+                // rule refuses anyway is logged with that reason, so MARKET_PHASE_RISK_OFF counts only the entries the
+                // phase alone stopped.
+                const phaseSkip = phaseBlocksEntry(decision.strategy_version, marketPhaseNow);
+                if (phaseSkip === "MARKET_PHASE_RISK_OFF") {
+                  result.skipped += 1;
+                  await recordAttempt({
+                    evaluationRunId,
+                    portfolioId: portfolio.id,
+                    decision,
+                    evaluatedAt: currentTime,
+                    outcome: "SKIPPED",
+                    reasonCode: phaseSkip
                   });
                   continue;
                 }

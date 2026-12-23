@@ -87,7 +87,8 @@ const AI_TRADER_PHASES_SQL = `
   SELECT started_at, market_view, review_context ->> 'marketPhase' AS market_phase,
          review_context #>> '{marketSituation,downPercent}' AS down24,
          review_context #>> '{marketSituation,down4hPercent}' AS down4h,
-         review_context #>> '{marketSituation,median6hPercent}' AS median6h
+         review_context #>> '{marketSituation,median6hPercent}' AS median6h,
+         review_context #>> '{push,paused}' AS push_paused
   FROM public."AI_Crypto_Bot_AI_Trader_Runs"
   WHERE status = 'COMPLETED'
   ORDER BY started_at DESC, id DESC
