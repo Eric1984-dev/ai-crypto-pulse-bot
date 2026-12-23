@@ -10,6 +10,21 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Raspberry Pi: persistent journal (7 days) instead of a 9-hour RAM journal (no application change, no restart of the runtime)
+
+### Summary
+
+The journal of the Pi was volatile: `/var/log/journal` was empty, so journald logged to `/run` (tmpfs, RAM) and kept only about 9 hours (17 MB; the oldest runtime line was 12-23 03:20 local), which made restart, gap and failure analysis of earlier days impossible. With the operator's approval (condition: no extra load on the Pi) `/etc/systemd/journald.conf.d/cryptopulse.conf` was added: `Storage=persistent`, `SystemMaxUse=300M`, `SystemKeepFree=2G`, `MaxRetentionSec=7day`; then `systemd-tmpfiles --create --prefix /var/log/journal`, `systemctl restart systemd-journald` and `journalctl --flush` (11:53 UTC). The runtime service kept logging without a restart (39 lines in the next two minutes, `cryptopulse-runtime` active). Load: the journal grows about 43 MB a day, 0.15% of the roughly 30 GB a day the SD card already writes (541 GB since boot, mostly PostgreSQL); CPU load average unchanged (0.2 to 0.4), `/run` RAM use fell from 19 MB to 1 MB, available memory 409 to 473 MB. The 17 MB held in RAM was copied to disk (24 MB total). Rollback: delete the conf file and `sudo systemctl restart systemd-journald`. The journal stays on the SD card also after the PostgreSQL storage moves to an SSD (it would need its own move). Not yet checked: the size after a full week (expected about 300 MB, the limit).
+
+---
+
+
+### Date
+
+2026-12-23
+
+### Event Type
+
 Deployment: market phase audit order and push pause restore (pull and runtime restart on the Raspberry Pi, no migration)
 
 ### Summary
