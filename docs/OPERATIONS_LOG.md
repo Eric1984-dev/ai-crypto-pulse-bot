@@ -6,6 +6,21 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-23
+
+### Event Type
+
+Deployment: market phase audit order and push pause restore (pull and runtime restart on the Raspberry Pi, no migration)
+
+### Summary
+
+Commit `76e5b55`. The Pi was pulled from `cd72851` to `76e5b55` (`git pull --ff-only`, clean working tree, `node --check` on the four changed files; 167 focused tests passed on the development machine: ai-trader and paper-trading-service). The runtime was restarted at 11:18:07 UTC (12:18 CET), right after the cycle of slot 11:15 UTC had completed, with no Claude process running, using `sudo -n systemctl restart cryptopulse-runtime.service` over SSH. The service came back active (pid 230416 to 255680, NRestarts 0, `runtime_started` with database connected and contracts valid). The first cycle (slot 11:20) completed after 335.9 s (the known slow first cycle); no warnings, errors or RUNTIME_ACTIVITY_INTERRUPTED lines. The first AI review after the restart (11:27 UTC) logged `ai_trader_push_gate_restored` with `paused:false, belowSince:null`, which matches the last stored review (push not paused), so the restore path ran; a restore with a running pause could not be observed because no pause was active. Use 11:18:07 UTC to separate audit rows: from then on `MARKET_PHASE_RISK_OFF` is only written for signals that no cooldown or limit refuses. Content: docs/CHANGELOG.md (2026-12-23) and docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md (market phase review of 2026-12-23).
+
+---
+
+
+### Date
+
 2026-12-22
 
 ### Event Type
