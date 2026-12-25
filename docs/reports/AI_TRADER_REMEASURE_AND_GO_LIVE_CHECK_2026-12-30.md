@@ -45,3 +45,7 @@ None of this is automatic; the operator decides. Live trading stays off (`ENABLE
 ## Reminder
 
 Memory note `todo-remeasure-ai-trades-2026-12-30` asks Claude to remind the operator when a session is opened on or after 2026-12-30.
+
+## Update 2026-12-25: evidence-based, not date-based
+
+Operator question 2026-12-25: wait for a date or for data? The interim check ([AI_TRADER_NEXT_STEPS_2026-12-20.md](AI_TRADER_NEXT_STEPS_2026-12-20.md), section "Interim check 2026-12-25") found 50 closed AI trades (95% interval -0.45 to +2.71) and no falling day yet. The go-live check therefore starts on **2026-12-30 or later, but only counts when at least 100 closed AI trades exist and at least 2 falling market days are in the sample**. On 2026-12-30 check whether both are met; if not, extend and say so. Always state the sample size and the number of independent market days.
