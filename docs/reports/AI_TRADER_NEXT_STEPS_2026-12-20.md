@@ -199,3 +199,23 @@ Data: 82 completed reviews 2026-12-21 21:39 to 2026-12-23 10:39 UTC (no gap over
 - Push buys still go ahead when Claude calls the market selective (all five buys of 12-23, TAO to PROM, carry texts like "BTC rally on thin volume", "selective, small-risk entries only"); phase OK is a wide label. Candidate: pace the push (one per 2 hours while 4 h breadth is above 50% down or the 6 h median is negative) or let a "cash" market_view switch the push off. Needs measurement first; five open positions are at -1.0% to +0.8%.
 - Journal retention on the Pi is about 9 hours (journald holds 17 MB; the oldest line is 12-23 03:20 local), so restart, gap and failure analysis of earlier days is no longer possible. Candidate (needs a root change on the Pi, operator decision): raise the journald limit (SystemMaxUse) so at least 7 days stay.
 - Health: since 12-23 02:20 UTC 111 cycles completed, no partial ingestion, no warning or error lines; 0 failed AI runs since 12-19; cost about USD 3 per day at about 19k input tokens per review.
+
+### Push pacing and 4 h breadth rule: simulated on the real push buys (2026-12-23, evening)
+
+Trigger: six push buys of 12-23 (TAO, ENA, SUI, QNT, PROM, TRUST), all "[experiment pick]" at confidence 60-62, all `push.wanted = true`, all in phase OK with 24 h breadth STRONG (14-27% down), while the model's own market view said "selective, BTC rally on thin volume". QNT hit its stop (-3.8%), TRUST was exited by the model after one hour (-2.5%). The phase turned LATE only at 14:33, after the last buy. Question: would pacing the push (at most one buy per 2 hours) plus switching it off while at least 50% of the liquid markets are down over 4 h have helped?
+
+Data: the 47 push buys of 12-16 to 12-23 that became a position (each matched to its signal; proposals the validator or Risk Manager rejected are not in it), real realized P&L (open ones at the unrealized value), 4 h breadth rebuilt from candles (mean error 4.5 points against the stored value on 50 reviews). Script `research-engine/scripts/ai-trader-sim/push-pacing-sim.mjs`, rows `push-pacing-rows-2026-12-23.json`, query `push-pacing-rows.sql`.
+
+| Rule | Buys kept | P&L (EUR) | Difference |
+|---|---|---|---|
+| none (actual) | 47 | +37.19 | |
+| 4 h breadth >= 50% down | 30 | +8.74 | **-28.45** |
+| at most one per 2 hours | 34 | +47.22 | +10.03 |
+| both | 25 | +14.01 | -23.18 |
+| 4 h >= 60% and pace 2 h | 29 | +32.19 | -5.00 |
+
+- The 4 h rule blocks 17 buys worth **+28.45** (10 winners): weak 4 h tape was often a rebound (12-18: ICNT, WLFI, BCH, SOL, UNI winners). Same conclusion as the 2026-12-21 note ("no market-state rule separates the losers cleanly yet"). **Rejected.** On 12-23 alone it would have removed the two winners (TAO, PROM) and cost -2.85.
+- Pacing alone: +10.03 on 47 buys (+5.82 on the 6 of 12-23), but the standard deviation per trade is about EUR 5 (standard error of the sum about EUR 35), so this is inside the noise; blocked buys are removed without a replacement (upper bound); capital, slots and cooldowns are ignored. **Open as a hypothesis, no build.** Keep it on the candidate list with the earlier note on pacing.
+- Also checked: the "stricter" Trend Pullback rules of the last days are the BTC regime (since 12-14), the RISK_OFF pause (12-21 22:30) and the tiered trail (exit, 12-21); the position limits became looser (5 to 8 to none on 12-19). The Trend Pullback entry limits and market-fall blocks were already rejected with a two-year replay (see above), so the "TP blocked in LATE" and "max TP entries per hour" ideas are **not** re-proposed. One open observation: CC-EUR (Trend Pullback) was bought at 15:04 while the AI said LATE ("entries blocked"); LATE does not pause Trend Pullback, only RISK_OFF does. One case, no evidence yet.
+
+**Re-run rule:** a new analysis of the push, of pacing or of a market-state gate must re-run this simulation on the then-current data instead of quoting these numbers: regenerate the rows with `push-pacing-rows.sql` (tunnel needed; from 2026-12-21 17:00 the stored `down4hPercent` exists and is used first), run `node push-pacing-sim.mjs rows.json --cut=<date>`, and state the number of buys and the number of days. Do it at the 2026-12-30 measurement at the latest, and split by market day type (a falling day is still missing from the sample).

@@ -105,6 +105,9 @@ function createDashboardDocument() {
     "[data-archive-health=\"database\"]",
     "[data-archive-health=\"disk-usage\"]",
     "[data-archive-health=\"disk-sizes\"]",
+    "[data-archive-health=\"ssd-usage\"]",
+    "[data-archive-health=\"ssd-sizes\"]",
+    "[data-archive-health-meter=\"ssd-usage\"]",
     "[data-archive-health=\"database-size\"]",
     "[data-archive-health=\"last-check\"]",
     "[data-archive-health-meter]",
@@ -174,6 +177,12 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
         usedBytes: 3500000000,
         availableBytes: 6000000000,
         usedPercent: 40
+      },
+      dataDisk: {
+        totalBytes: 250000000000,
+        usedBytes: 5000000000,
+        availableBytes: 245000000000,
+        usedPercent: 2
       }
     },
     runtime: {
@@ -293,6 +302,9 @@ test("dashboard distinguishes offline services from unavailable monitoring data"
   assert.equal(elements.get("[data-dashboard-pi-service-start-time]")[0].dateTime, "2026-11-06T11:50:00.000Z");
   assert.equal(elements.get("[data-archive-health=\"disk-usage\"]")[0].textContent, "12.5%");
   assert.equal(elements.get("[data-archive-health=\"disk-sizes\"]")[0].textContent, "3.5 GB used · 10.0 GB total");
+  assert.equal(elements.get("[data-archive-health=\"ssd-usage\"]")[0].textContent, "2%");
+  assert.equal(elements.get("[data-archive-health=\"ssd-sizes\"]")[0].textContent, "5.0 GB used · 250.0 GB total");
+  assert.equal(elements.get("[data-archive-health-meter=\"ssd-usage\"]")[0].hidden, false);
   assert.equal(elements.get("[data-archive-health-meter]")[0].value, 12.5);
   assert.equal(elements.get("[data-archive-health=\"database-size\"]")[0].textContent, "<b>2.3 GB</b>");
   assert.match(elements.get("[data-archive-health=\"last-check\"]")[0].textContent, /2026/);

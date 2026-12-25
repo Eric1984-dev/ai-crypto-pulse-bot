@@ -6,6 +6,21 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-25
+
+### Event Type
+
+Raspberry Pi: planned shutdown for an SD card image and an SSD connection (no application change, no migration)
+
+### Summary
+
+At the operator's request the Pi was shut down to make a full image of the SD card and to attach an SSD. The shutdown ran right after a completed cycle and exit check (16:07 UTC): `cryptopulse-runtime`, `cloudflared` and `postgresql@17-main` were stopped in that order (all `inactive`), then `shutdown -h now`. One paper position, CC-EUR (Trend Pullback, entry 0.07429), stayed open by decision of the operator; no exit rules ran while the Pi was off (trailing stop 0.0701, price about 0.0787). The SD card image was made on the operator's PC (read-only, raw, `pi-sdcard-2026-12-25.img`, 32,010,928,128 bytes) and verified with SHA-256 (image and card identical, `2D39B3E2B4E6749B1F7DD9DBCAA88F25A76C7A9BFC838AD04ED5BA24A2C44341`); the image holds the database state of 16:07 UTC and can be written to another SD card as a spare (never run two Pis with the same card, they share the Cloudflare Tunnel). The Pi was started again at about 18:17 UTC (about 2 h 10 min downtime): the three services were `active`, the first cycle was running and CC-EUR was still open (price 0.0803, unrealized +8.13 EUR, exit check 18:18 UTC without exit). The SSD (PHILIPS SSD 250GB, exFAT) was detected and auto-mounted at `/media/eric/PHILIPS SSD`; it was empty (512 KB). Later the same evening, with the operator's approval, it was formatted to ext4 (`/dev/sda1`, label `cryptopulse-ssd`, UUID `932c30aa-bbc3-417e-8d40-3a15871693a3`) and mounted at `/mnt/cryptopulse-ssd` through `/etc/fstab` (`nofail`; backup `/etc/fstab.bak-2026-12-25`); target directories were created and tested (29 MB/s write, 35 MB/s read, USB 2 on a Pi 3B+, no throttling). Later that evening (19:41 to 19:45 CET) PostgreSQL was moved to the SSD with the operator's approval: backup first (`pg_dump`, 149 MB), runtime and PostgreSQL stopped right after a completed cycle (about 3 minutes down), `rsync` of the cluster to `/mnt/cryptopulse-ssd/postgresql/17/main`, `data_directory` changed (old file `postgresql.conf.bak-2026-12-25`), `RequiresMountsFor` drop-in added, old directory kept as `main.sd-old-2026-12-25`, runtime started again (first cycle after the restart finished at the 18:50 UTC slot). Verified: `diff -r` identical, positions, trades and portfolios counts unchanged, CC-EUR still open, three services active, `get_throttled` `0x0`, no I/O errors. SD card writes fell from 2.30 MB/s to 0.01 MB/s in a normal cycle; the SD card still holds 11.4 GB until the old directory (1.3 GB) is deleted. Details and rollback: docs/POSTGRES_SSD_MIGRATION.md. Side effect on the AI Trader push: the push pause (24 h breadth at or above 55% down) started at 14:51 UTC (58% down, then 86 to 88% down), and the first review after the downtime (18:18 UTC) had no breadth data (UNKNOWN, which also pauses by design). The first review below the limit was 18:48 UTC (30% down, market phase OK); the pause ends only after 3 hours below the limit, so not before about 21:48 UTC, and the review after a RISK_OFF review also keeps the push off for one more review (`phasePushOff`). Expect a gap of about 2 h 10 min in candles, decisions and cycle data on 2026-12-25 (16:07 to about 18:17 UTC).
+
+---
+
+
+### Date
+
 2026-12-23
 
 ### Event Type

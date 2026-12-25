@@ -1,5 +1,8 @@
 import os from "node:os";
 import fs from "node:fs/promises";
+import path from "node:path";
+
+const DEFAULT_DATA_DISK_PATH = "/mnt/cryptopulse-ssd";
 
 let previousCpuSample = null;
 
@@ -8,12 +11,14 @@ export async function collectSystemMetrics({
   processRef = process,
   fsRef = fs,
   cwd = process.cwd(),
+  dataDiskPath = DEFAULT_DATA_DISK_PATH,
   temperaturePath = "/sys/class/thermal/thermal_zone0/temp",
   modelPath = "/proc/device-tree/model",
   now = Date.now
 } = {}) {
-  const [disk, temperatureC, model] = await Promise.all([
+  const [disk, dataDisk, temperatureC, model] = await Promise.all([
     readDiskMetrics(fsRef, cwd),
+    readDataDiskMetrics(fsRef, dataDiskPath),
     readTemperature(fsRef, temperaturePath),
     readHardwareModel(fsRef, modelPath)
   ]);
@@ -37,8 +42,33 @@ export async function collectSystemMetrics({
       usedPercent: percentage(memoryTotalBytes, memoryAvailableBytes)
     }),
     temperatureC,
-    disk
+    disk,
+    dataDisk
   });
+}
+
+// The SSD that holds the PostgreSQL data directory (docs/POSTGRES_SSD_MIGRATION.md). It is only
+// reported when the path is a real mount point of its own; otherwise a missing SSD would silently
+// show the numbers of the SD card. Returns null when the SSD is not mounted or cannot be read.
+async function readDataDiskMetrics(fsRef, dataDiskPath) {
+  if (typeof fsRef.stat !== "function" || typeof fsRef.statfs !== "function") {
+    return null;
+  }
+  try {
+    const [mountStat, parentStat] = await Promise.all([
+      fsRef.stat(dataDiskPath),
+      fsRef.stat(path.posix.dirname(dataDiskPath))
+    ]);
+    if (mountStat.dev === parentStat.dev) {
+      return null;
+    }
+    return await readDiskMetrics(fsRef, dataDiskPath);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+      return null;
+    }
+    throw error;
+  }
 }
 
 function timestampFromUptime(uptimeSeconds, nowMilliseconds) {

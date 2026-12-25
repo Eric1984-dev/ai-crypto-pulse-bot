@@ -264,6 +264,7 @@
         ? `${formatGigabytes(diskUsedBytes)} used · ${formatGigabytes(diskTotalBytes)} total`
         : "—";
     }
+    renderDataDisk(system.dataDisk, documentRef);
     renderRuntimeActivity(health, documentRef, now);
     const modelElement = documentRef.querySelector("[data-archive-health=\"model\"]");
     const model = typeof system.model === "string" ? system.model.trim() : "";
@@ -2696,6 +2697,41 @@
       timeElement.title = deferredAt
         ? "Scheduled check time; waiting for a safe point in the main cycle"
         : lastCheckedAt ? "Last check time" : "";
+    }
+  }
+
+  // SSD that holds the PostgreSQL data (null when the runtime does not report it).
+  function renderDataDisk(dataDisk, documentRef) {
+    const disk = dataDisk && typeof dataDisk === "object" ? dataDisk : {};
+    const usageElement = documentRef.querySelector("[data-archive-health=\"ssd-usage\"]");
+    const sizesElement = documentRef.querySelector("[data-archive-health=\"ssd-sizes\"]");
+    const meter = documentRef.querySelector("[data-archive-health-meter=\"ssd-usage\"]");
+    const totalBytes = Number.isSafeInteger(disk.totalBytes) && disk.totalBytes > 0
+      ? disk.totalBytes
+      : null;
+    const usedBytes = Number.isSafeInteger(disk.usedBytes) && disk.usedBytes >= 0
+      ? disk.usedBytes
+      : null;
+    const usedPercent = typeof disk.usedPercent === "number"
+      && Number.isFinite(disk.usedPercent) && disk.usedPercent >= 0 && disk.usedPercent <= 100
+      ? disk.usedPercent
+      : null;
+    const validSizes = totalBytes !== null && usedBytes !== null && usedBytes <= totalBytes;
+    if (usageElement) {
+      usageElement.textContent = usedPercent === null
+        ? "—"
+        : `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(usedPercent)}%`;
+    }
+    if (sizesElement) {
+      sizesElement.textContent = validSizes
+        ? `${formatGigabytes(usedBytes)} used · ${formatGigabytes(totalBytes)} total`
+        : "—";
+    }
+    if (meter) {
+      meter.hidden = usedPercent === null;
+      if (usedPercent !== null) {
+        meter.value = usedPercent;
+      }
     }
   }
 

@@ -64,6 +64,43 @@ test("system metrics leave used disk space unavailable when free blocks are miss
   assert.equal(metrics.disk.usedBytes, null);
 });
 
+test("system metrics report the SSD only when its path is a separate mount point", async () => {
+  const options = createSystemMetricsOptions();
+  options.dataDiskPath = "/mnt/ssd";
+  options.fsRef.stat = async (target) => ({ dev: target === "/mnt/ssd" ? 2 : 1 });
+  options.fsRef.statfs = async (target) => target === "/mnt/ssd"
+    ? { blocks: 1000, bsize: 100, bfree: 900, bavail: 850 }
+    : { blocks: 10, bsize: 100, bfree: 5, bavail: 4 };
+
+  const metrics = await collectSystemMetrics(options);
+
+  assert.deepEqual(metrics.dataDisk, {
+    totalBytes: 100000,
+    usedBytes: 10000,
+    availableBytes: 85000,
+    usedPercent: 15
+  });
+  assert.equal(metrics.disk.totalBytes, 1000);
+});
+
+test("system metrics do not show the SD card as SSD when the SSD is not mounted", async () => {
+  const unmounted = createSystemMetricsOptions();
+  unmounted.dataDiskPath = "/mnt/ssd";
+  unmounted.fsRef.stat = async () => ({ dev: 1 });
+  assert.equal((await collectSystemMetrics(unmounted)).dataDisk, null);
+
+  const missing = createSystemMetricsOptions();
+  missing.dataDiskPath = "/mnt/ssd";
+  missing.fsRef.stat = async () => {
+    const error = new Error("missing");
+    error.code = "ENOENT";
+    throw error;
+  };
+  assert.equal((await collectSystemMetrics(missing)).dataDisk, null);
+
+  assert.equal((await collectSystemMetrics(createSystemMetricsOptions())).dataDisk, null);
+});
+
 test("system metrics report a missing device model as unavailable", async () => {
   const metrics = await collectSystemMetrics(createSystemMetricsOptions({ model: null }));
 

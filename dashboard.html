@@ -477,11 +477,19 @@
             <h3 class="infra-group-title">Resources</h3>
             <dl class="infra-tiles infra-tiles--resources">
               <div class="infra-tile">
-                <dt>Disk usage</dt>
+                <dt>Disk usage (SD card)</dt>
                 <dd class="archive-health-disk">
                   <span class="infra-value" data-archive-health="disk-usage">—</span>
                   <meter data-archive-health-meter min="0" max="100" value="0" aria-label="Disk usage" hidden></meter>
                   <span class="archive-health-disk-sizes" data-archive-health="disk-sizes">—</span>
+                </dd>
+              </div>
+              <div class="infra-tile">
+                <dt>SSD storage (database)</dt>
+                <dd class="archive-health-disk">
+                  <span class="infra-value" data-archive-health="ssd-usage">—</span>
+                  <meter data-archive-health-meter="ssd-usage" min="0" max="100" value="0" aria-label="SSD storage usage" hidden></meter>
+                  <span class="archive-health-disk-sizes" data-archive-health="ssd-sizes">—</span>
                 </dd>
               </div>
               <div class="infra-tile">
