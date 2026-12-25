@@ -4,6 +4,17 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Trend Pullback: vangnet (winstvloer) aan met ruime niveaus (2026-12-26)
+
+Paper trading; versie blijft `3.5.1-trend-pullback`, geen migratie. Besluit van de operator na [PROFIT_LOCK_RESEARCH_2026-12-26.md](reports/PROFIT_LOCK_RESEARCH_2026-12-26.md). Uitroltijd: zie docs/OPERATIONS_LOG.md.
+
+- Na een piek van +6% verkoopt de engine bij instap +0,7%; na +11% bij instap +8% (`floorBreakEvenFromGainPct` 6, `floorProfitFromGainPct` 11, `floorProfitPct` 8). Live bid, elke engine-cyclus (ongeveer 5 minuten). Reden `TREND_PULLBACK_PROFIT_FLOOR`.
+- Replay met de echte engine, twee jaar: €343 zonder en €357 met. Klein en mogelijk toeval.
+- Geldt ook voor posities die al open stonden.
+- Terugdraaien: zet beide `...FromGainPct`-waarden op 999.
+
+---
+
 ### Trend Pullback: winst beschermen met een getrapte trail en een winstvloer (2026-12-21)
 
 Paper trading; versie blijft `3.5.1-trend-pullback`, geen migratie. Zie het [rapport](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md).

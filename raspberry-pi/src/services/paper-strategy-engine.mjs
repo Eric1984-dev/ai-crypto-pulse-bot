@@ -127,15 +127,15 @@ export const TREND_PULLBACK_RULES = Object.freeze({
   tightTrailPct: 3,
   tighterTrailFromGainPct: 10,
   tighterTrailPct: 2.5,
-  // Profit floor, checked on the live price every engine cycle: once the position's high-water mark
-  // is +3% above the entry the position is sold if the price returns to entry +0.7%; from +5% the
-  // floor is entry +2%. SWITCHED OFF (operator decision 2026-12-21): the from-gains are 999. In the replay
-  // the floor cost about EUR 100 of profit over two years and changed only one of the 17 Trend Pullback
-  // trades since 2026-12-14 in a useful way. To switch it on, set the from-gains to 3 and 5.
-  floorBreakEvenFromGainPct: 999,
+  // Profit floor (safety net), checked on the live price every engine cycle: once the position's high-water
+  // mark is +6% above the entry it is sold if the price returns to entry +0.7%; from +11% the floor is
+  // entry +8%. Switched on by the operator on 2026-12-26 with these wide levels
+  // (docs/reports/PROFIT_LOCK_RESEARCH_2026-12-26.md: +EUR 14 in a two-year replay). The closer levels
+  // (+3% and +5% peaks) lose money and stayed off. A from-gain of 999 switches a step off.
+  floorBreakEvenFromGainPct: 6,
   floorBreakEvenPct: 0.7,
-  floorProfitFromGainPct: 999,
-  floorProfitPct: 2,
+  floorProfitFromGainPct: 11,
+  floorProfitPct: 8,
   hardStopPct: 6,
   maxHoldHours: 144,
   maxOpenPositions: 8
@@ -787,8 +787,8 @@ function assessDeepDipExit(context, heldPosition, indicators) {
 // above its daily EMA20 when its hourly RSI14 falls to 38 or lower, but only while BTC-EUR
 // trades above its 144-hour average (momentum only pays when the market cooperates).
 // Exits (strategy SELLs): a 4% trailing stop on closed hourly closes that tightens to 3% above a
-// +6% peak and 2.5% above +10%, a profit floor on the live price (entry +0.7% after a +3% peak,
-// entry +2% after +5%), a 144-hour time stop; plus a 6% hard stop (exit policy).
+// +6% peak and 2.5% above +10%, a profit floor on the live price (entry +0.7% after a +6% peak,
+// entry +8% after +11%), a 144-hour time stop; plus a 6% hard stop (exit policy).
 export function measureTrendPullback(context, now) {
   const rules = TREND_PULLBACK_RULES;
   const hourly = contiguousTail(context.candles.get("1h").candles, ONE_HOUR_MS);

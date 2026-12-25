@@ -72,9 +72,9 @@ Two documented exceptions apply to this strategy only:
 
 Entries need BTC-EUR above its 144-hour average. Strategy exits are a 4% trailing
 stop on closed hourly closes (from the entry price) that tightens to 3% once the best close is +6% above the entry
-and to 2.5% from +10%, an optional profit floor on the live bid (after a +3% peak the position is sold at entry +0.7%, after
-+5% at entry +2%; checked every engine cycle, about every 5 minutes; SWITCHED OFF by the operator on 2026-12-21, the
-from-gains are 999) and a 144-hour time stop (tiers since 2026-12-21, [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md); set the `...FromGainPct` rules to 999 to switch a step off). A BUY is
+and to 2.5% from +10%, a profit floor on the live bid (after a +6% peak the position is sold at entry +0.7%, after
++11% at entry +8%; checked every engine cycle, about every 5 minutes; switched on by the operator on 2026-12-26 with
+these levels, [profit lock research](reports/PROFIT_LOCK_RESEARCH_2026-12-26.md); it is a sell signal, not a guaranteed price) and a 144-hour time stop (tiers since 2026-12-21, [profit protection](reports/PROFIT_PROTECTION_RESEARCH_2026-12-21.md); set the `...FromGainPct` rules to 999 to switch a step off). A BUY is
 only executed before the next hourly candle closes; an older BUY is skipped as
 `STALE_DECISION`. See the
 [report](reports/TREND_PULLBACK_STRATEGY_RESEARCH_2026-12-14.md).

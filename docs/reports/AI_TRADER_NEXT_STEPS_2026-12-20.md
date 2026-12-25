@@ -268,3 +268,7 @@ Question: CFG-EUR is rising but fails the EUR 200k turnover filter (Trend Pullba
 - **Risk of taking thin markets:** the worst single trade does not change (Trend Pullback -9.5 EUR, Deep Dip -22.6 EUR), so the hard stops hold in the replay. What the replay cannot show is real depth: in live trading a thin book fills worse than the order-book spread suggests, and a stop may not fill at the stop price. EUR 150 is about 0.3% of a EUR 50k day, so size is not the problem, but exits are. That is the live risk, not the paper risk.
 - **Bias note:** the 146 watched markets were chosen with hindsight (a survivor set), so thin-coin results here are, if anything, flattered.
 - **Verdict:** together at most about +20 EUR in two years (about +5% of the Deep Dip result, and zero for Trend Pullback) against a clear cost and live-risk side. **Do not lower the thresholds.** CFG-EUR stays a candidate to disable at the 2027-01-05 watched-markets re-check.
+
+### Profit lock research (2026-12-26, operator question)
+
+Evidence: [PROFIT_LOCK_RESEARCH_2026-12-26.md](PROFIT_LOCK_RESEARCH_2026-12-26.md). Operator 2026-12-26: floor +6% -> +0.7% and +11% -> +8% switched on (replay +14 EUR in two years, small). Open: the same floor for Squeeze Breakout and Crash Rebound is untested; shadow candidate "4 h breadth >= 80% down and gain > 6% -> trail 2%" (+13 to +17). Rejected: locks closer than about 4 points under the peak, any lock below +6%, take-profit under +30%, volatility-based stops, a sell right for Claude.

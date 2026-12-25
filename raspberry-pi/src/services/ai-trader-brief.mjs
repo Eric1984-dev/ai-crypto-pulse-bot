@@ -36,7 +36,7 @@ export const AI_TRADER_PROMPT_VERSION = "2026-12-21-phase";
 const OBSERVED_STRATEGY_RULES = Object.freeze({
   "3.3.0-crash-rebound": "Crash Rebound: 12% trailing stop on hourly bars, 72 h time stop, 10% hard stop",
   "3.4.0-deep-dip": "Deep Dip: sells at +6% target, 48 h time stop, 15% hard stop",
-  "3.5.1-trend-pullback": "Trend Pullback: 4% trailing stop on hourly closes (3% above +6%, 2.5% above +10%), profit floor (entry +0.7% after a +3% peak, +2% after +5%), 144 h time stop, 6% hard stop",
+  "3.5.1-trend-pullback": "Trend Pullback: 4% trailing stop on hourly closes (3% above +6%, 2.5% above +10%), profit floor (entry +0.7% after a +6% peak, +8% after +11%), 144 h time stop, 6% hard stop",
   "3.6.0-squeeze-breakout": "Squeeze Breakout: 10 day hold, 6% hard stop"
 });
 export const describeObservedStrategy = (version) => OBSERVED_STRATEGY_RULES[version] ?? "another strategy";

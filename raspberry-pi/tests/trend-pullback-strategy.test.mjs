@@ -9,10 +9,6 @@ import {
   TREND_PULLBACK_RULES,
   TREND_PULLBACK_STRATEGY_VERSION
 } from "../src/services/paper-strategy-engine.mjs";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { assessPositionExit } from "../src/services/position-exit-policy.mjs";
 import { CANDLE_INTERVAL_MS } from "../src/services/candle-intervals.mjs";
 
@@ -352,43 +348,19 @@ test("Trend Pullback tightens its trailing stop to 3% above a +6% peak and 2.5% 
   assert.equal(holdDecision.indicators.trailingStopPct, 2.5);
 });
 
-// The profit floor is switched off by default (from-gains 999, operator decision 2026-12-21). Its code stays covered by
-// running the same engine source with the floor on, the way the replay in research-engine/ does.
-const floorOnSource = fs.readFileSync(new URL("../src/services/paper-strategy-engine.mjs", import.meta.url), "utf8")
-  .replace(/floorBreakEvenFromGainPct: 999/, "floorBreakEvenFromGainPct: 3")
-  .replace(/floorProfitFromGainPct: 999/, "floorProfitFromGainPct: 5");
-const floorOnPath = path.join(os.tmpdir(), `trend-pullback-floor-on-${process.pid}.mjs`);
-fs.writeFileSync(floorOnPath, floorOnSource.replace(/from "\.\//g, `from "${pathToFileURL(path.resolve("src/services")).href}/`));
-const floorEngine = await import(pathToFileURL(floorOnPath).href);
-fs.unlinkSync(floorOnPath);
-function analyzeFloor(rows, openPositions = []) {
-  return floorEngine.analyzePaperStrategies({
-    markets: rows.map(({ market }) => market),
-    candlesBySymbol: new Map(rows.map(({ market, candles }) => [market.symbol, candles])),
-    snapshotsBySymbol: new Map(rows.map(({ market, snapshot }) => [market.symbol, snapshot])),
-    openPositions, now: NOW
-  });
-}
-
-test("Trend Pullback profit floor is switched off by default", () => {
-  assert.deepEqual([TREND_PULLBACK_RULES.floorBreakEvenFromGainPct, TREND_PULLBACK_RULES.floorProfitFromGainPct], [999, 999]);
-  const flat = history([]);
-  const result = analyze([btc(), heldRow("A-EUR", flat, 101.9)], [{ symbol: "A-EUR", ...heldAt(5, { high_water_price: 106 }) }]);
-  assert.equal(tpDecision(result, "A-EUR").decision, "HOLD", "a +6% peak and a live price of +1.9% do not sell while the floor is off");
-  assert.equal(tpDecision(result, "A-EUR").indicators.profitFloorPrice, null);
-});
-
-test("Trend Pullback profit floor (switched on in a copy of the engine): entry +2% after a +5% peak, entry +0.7% after a +3% peak, live price", () => {
+test("Trend Pullback profit floor: entry +0.7% after a +6% peak, entry +8% after a +11% peak, live price", () => {
+  assert.deepEqual([TREND_PULLBACK_RULES.floorBreakEvenFromGainPct, TREND_PULLBACK_RULES.floorBreakEvenPct,
+    TREND_PULLBACK_RULES.floorProfitFromGainPct, TREND_PULLBACK_RULES.floorProfitPct], [6, 0.7, 11, 8]);
   const flat = history([]);
   const cases = [
     // [symbol, stored high-water price, live price, expected decision]
-    ["A-EUR", 106, 101.9, "SELL"], // peak +6%: floor 102, live 101.9
-    ["B-EUR", 106, 102.5, "HOLD"], // above the floor
-    ["C-EUR", 104, 100.6, "SELL"], // peak +4%: floor 100.7, live 100.6
-    ["D-EUR", 104, 101, "HOLD"],
-    ["E-EUR", 102, 98, "HOLD"] // peak only +2%: no floor, the trail (96) and the hard stop decide
+    ["A-EUR", 112, 107.9, "SELL"], // peak +12%: floor 108, live 107.9
+    ["B-EUR", 112, 108.5, "HOLD"], // above the floor
+    ["C-EUR", 107, 100.6, "SELL"], // peak +7%: floor 100.7, live 100.6
+    ["D-EUR", 107, 101, "HOLD"],
+    ["E-EUR", 105, 98, "HOLD"] // peak only +5%: no floor, the trail (96) and the hard stop decide
   ];
-  const result = analyzeFloor([btc(), ...cases.map(([symbol, , live]) => heldRow(symbol, flat, live))],
+  const result = analyze([btc(), ...cases.map(([symbol, , live]) => heldRow(symbol, flat, live))],
     cases.map(([symbol, high]) => ({ symbol, ...heldAt(5, { high_water_price: high }) })));
   for (const [symbol, , , expected] of cases) {
     const decision = tpDecision(result, symbol);
@@ -397,19 +369,19 @@ test("Trend Pullback profit floor (switched on in a copy of the engine): entry +
       assert.match(decision.reason, /^TREND_PULLBACK_PROFIT_FLOOR:/);
     }
   }
-  assert.equal(tpDecision(result, "A-EUR").indicators.profitFloorPrice, 102);
+  assert.equal(tpDecision(result, "A-EUR").indicators.profitFloorPrice, 108);
   assert.equal(tpDecision(result, "E-EUR").indicators.profitFloorPrice, null);
 });
 
 test("Trend Pullback profit floor needs fresh market data and never sells on a missing high-water mark", () => {
   const flat = history([]);
   const stale = new Date(NOW.getTime() - 2 * HOUR);
-  const result = analyzeFloor([
+  const result = analyze([
     btc(),
     heldRow("OLD-EUR", flat, 100.2, stale), // stale quote: the floor does not act on it
     heldRow("NEW-EUR", flat, 100.2) // no stored high-water mark: no peak, no floor
   ], [
-    { symbol: "OLD-EUR", ...heldAt(5, { high_water_price: 106 }) },
+    { symbol: "OLD-EUR", ...heldAt(5, { high_water_price: 112 }) },
     { symbol: "NEW-EUR", ...heldAt(5) }
   ]);
   assert.equal(tpDecision(result, "OLD-EUR").decision, "HOLD");
