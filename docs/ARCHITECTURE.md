@@ -15,6 +15,8 @@ Browser
 
 Supabase is no longer used by this project. The complete backend runs on the Raspberry Pi: API, PostgreSQL access, ingestion, AI, paper trading, scheduling, and monitoring. Vercel hosts the static dashboard and retains only three functions: auth/session proxy, protected-page delivery, and allowlisted Pi API proxy. The Pi API remains loopback-bound behind Cloudflare Tunnel; the dashboard is read-only.
 
+**Storage (since 2026-12-25):** the PostgreSQL cluster `17/main` stores its data on an SSD (`/dev/sda1`, ext4, label `cryptopulse-ssd`, mounted at `/mnt/cryptopulse-ssd` through `/etc/fstab` with `nofail`); `data_directory` is `/mnt/cryptopulse-ssd/postgresql/17/main`. The unit `postgresql@17-main` has a drop-in with `RequiresMountsFor=/mnt/cryptopulse-ssd`, so the database never starts before the SSD is mounted; if the SSD is missing the database stays down and the agent fails safe (no new positions, AGENTS.md section 34). The SSD is attached over USB 2 (about 30 MB/s, 3.7 times faster than the SD card for small synchronous writes). The SD card keeps the operating system, the application code and the journal. Backups of the database are written to `/mnt/cryptopulse-ssd/backups`. Details: [POSTGRES_SSD_MIGRATION.md](POSTGRES_SSD_MIGRATION.md).
+
 The former standalone archive server is retired and is no longer used. The dashboard monitoring card reads the Pi runtime's `/api/v1/monitoring` route.
 
 The operator's live-state report is not an independent production check. See [deployment](./DEPLOYMENT.md), [API contracts](./API.md), the [Phase 9 authentication report](../raspberry-pi/docs/phase-9-dashboard-authentication.md), and the [Phase 10 cleanup report](./post-migration-cleanup-report.md).

@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Raspberry Pi: reboot test with the database on the SSD (no application change, no migration)
+
+### Summary
+
+Commit `d819acf` (SSD tile in Infrastructure) was pulled on the Pi and the runtime restarted at 20:04 CET right after a completed cycle (before that, `system.dataDisk` read correctly on the Pi: SSD 1.5 of 245 GB). At 21:32:54 CET, with the operator's approval, the Pi was rebooted (`systemctl reboot`) right after a completed cycle and with no Claude process running; the state before: SSD mounted on `/dev/sda1`, data directory on the SSD, CC-EUR the only open position. It was back in about 50 seconds (booted 21:33:11, SSH 21:34:01). `mnt-cryptopulse-ssd.mount` was active at 21:33:08 and `postgresql@17-main` at 21:33:23, so the database started after the mount; `data_directory` was the SSD path and the cluster not in recovery; `cryptopulse-runtime` started with `database: connected` and `contracts: valid`; the first cycle (slot 20:35 UTC) completed after 304 s (the known slow first cycle) with no warnings or errors; CC-EUR stayed open (+8.35 EUR) and the exit checks ran without exit; `get_throttled` `0x0`, nothing in `dmesg` about ext4, the SSD or under-voltage. Gap in the data: about 3 minutes around 21:33. Side notes: `sudo` on the Pi asked for a password between 20:35 and 21:28 (a first wait script for the reboot failed for that reason and was stopped, nothing changed) and again right after the reboot, until the operator re-enabled it; the old data directory `/var/lib/postgresql/17/main.sd-old-2026-12-25` (1.3 GB) was left in place by decision of the operator; speed SD card against SSD was measured the same evening (small synchronous writes 10.8 ms against 2.9 ms, see docs/POSTGRES_SSD_MIGRATION.md). The push gate clock (`belowSince` 18:48:04 UTC) was still correct after the 20:04 restart; after the reboot it was not yet checked (the next AI review was due about 21:50 CET). The documents that now state that the database is on the SSD: README.md, AGENTS.md (development environment), docs/ARCHITECTURE.md, docs/DEPLOYMENT.md, docs/DATABASE.md, docs/API.md, docs/KNOWN_ISSUES.md, docs/TESTING.MD, raspberry-pi/README.md.
+
+---
+
+### Date
+
+2026-12-25
+
+### Event Type
+
 Raspberry Pi: planned shutdown for an SD card image and an SSD connection (no application change, no migration)
 
 ### Summary

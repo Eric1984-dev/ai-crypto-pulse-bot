@@ -2,6 +2,10 @@
 
 > **Current runtime:** Supabase is no longer used by this project. The complete backend runs on the Raspberry Pi, and its existing PostgreSQL database is the operational source of truth. SQL files under `PostgreSQL/migrations/` are retained only as historical schema provenance and local PGlite test fixtures; they are not applied to production or used to connect to a Supabase project.
 
+## Where the data lives (since 2026-12-25)
+
+The production cluster `17/main` stores its data on an SSD: `data_directory = /mnt/cryptopulse-ssd/postgresql/17/main` (ext4, owner `postgres`, mode 700). The SD card no longer holds the live database; the old directory `/var/lib/postgresql/17/main.sd-old-2026-12-25` is a stale copy and is deleted only with the operator's approval. No schema change was involved, so there is no migration. Backups: `pg_dump -Fc` files in `/mnt/cryptopulse-ssd/backups` (first one: `ai_crypto_bot_store-2026-12-25-1928.dump`, 149 MB). See [POSTGRES_SSD_MIGRATION.md](POSTGRES_SSD_MIGRATION.md).
+
 ## Operator-managed PostgreSQL access
 
 For development diagnostics, the operator can open a local SSH tunnel to the Raspberry Pi:

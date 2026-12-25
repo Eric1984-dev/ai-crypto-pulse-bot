@@ -991,7 +991,7 @@ Update (2026-12-20): the AI Trader (`4.0.0-ai-trader`, docs/AI_TRADER_FLOW.md) c
 
 ## Development Environment
 
-The current production database is PostgreSQL on the Raspberry Pi. Supabase is no longer used by the active runtime.
+The current production database is PostgreSQL on the Raspberry Pi. Supabase is no longer used by the active runtime. Since 2026-12-25 the PostgreSQL data directory is on an SSD mounted at `/mnt/cryptopulse-ssd` (not on the SD card); see docs/POSTGRES_SSD_MIGRATION.md. Do not delete the old data directory `/var/lib/postgresql/17/main.sd-old-2026-12-25` on the SD card without the operator's approval.
 
 The assistant (Claude Code; GitHub Copilot until 2026-12-13) may:
 

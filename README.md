@@ -17,6 +17,8 @@ The bridge preserves the single-admin session cookie and forwards only allowlist
 
 Supabase is no longer used by this project. The complete backend—including the API, database access, ingestion, AI, paper trading, scheduling, and monitoring—runs on the Raspberry Pi. Vercel serves the static dashboard and its small authentication/data bridge only.
 
+**Where the database lives (since 2026-12-25):** the PostgreSQL data directory is on a 250 GB SSD (ext4, USB), mounted at `/mnt/cryptopulse-ssd`, not on the SD card. The cluster is `17/main` with `data_directory = /mnt/cryptopulse-ssd/postgresql/17/main`, started only after the mount is up. The SD card holds the operating system, the code, the journal and a stale copy of the old data directory (`/var/lib/postgresql/17/main.sd-old-2026-12-25`, to be deleted with the operator's approval). The dashboard Infrastructure card shows SD card and SSD storage separately. Procedure, rollback and measurements: [docs/POSTGRES_SSD_MIGRATION.md](docs/POSTGRES_SSD_MIGRATION.md).
+
 The Pi runtime (`cryptopulse-runtime`), PostgreSQL, ingestion, scheduler, paper trading, the dashboard and the authentication run on the Raspberry Pi; on 2026-12-20 the Pi checkout was equal to the `main` branch of this repository (commit `84c05f2`, runtime restarted the same evening). Paper trading is the active mode. Live trading with real money is prepared in code but off by default (`ENABLE_LIVE_TRADING=false`); see "Live trading" at the end of this file.
 
 The project is developed by the operator together with Claude (Claude Code); until 2026-12-13 it was developed with GitHub Copilot. There is no development phase plan: the bot is up to date and is improved step by step. See "How the phase numbers are used" below.

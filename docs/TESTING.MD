@@ -153,3 +153,10 @@ ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `ras
 ### Market phase (2026-12-21)
 
 `raspberry-pi/tests/ai-trader-market-phase.test.mjs` (phase parsing, freshness, history, which strategies are restricted), the market phase tests in `raspberry-pi/tests/ai-trader.test.mjs` (validation, storage, push off in LATE and RISK_OFF, stale phase ignored, status) and `raspberry-pi/tests/paper-trading-service.test.mjs` (RISK_OFF stops Trend Pullback and Squeeze Breakout, not Deep Dip; LATE, a stale or unknown phase and a failing source restrict nothing), plus `tests/dashboard.test.js` (card, header badge, push badge, buy-watch BLOCKED). Layout checked by screenshot at 1440, 820 and 390 px wide on a static copy of the card markup, not on the live dashboard.
+
+
+# SSD storage and database move (2026-12-25)
+
+Automated: `raspberry-pi/tests/system-metrics.test.mjs` (6 tests, 2 new: the SSD is reported only when its path is a separate mount point, and an unmounted or missing SSD gives `null` instead of the SD card's numbers) and `tests/dashboard.test.js` (49 tests: SSD usage, sizes and meter). `raspberry-pi/tests/data-api.test.mjs` (27) and `tests/project-setup.test.js` (20) pass unchanged.
+
+Manual, on the Pi (results in [OPERATIONS_LOG.md](OPERATIONS_LOG.md) and [POSTGRES_SSD_MIGRATION.md](POSTGRES_SSD_MIGRATION.md)): `pg_dump` backup and `pg_restore --list` check, `diff -r` of old and new data directory (identical), row counts of positions, trades and portfolios before and after (equal), 1.2 GB write and read stress test with `get_throttled` polling (`0x0`), SD card write load before and after (2.30 MB/s to 0.01 MB/s), SD and SSD speed comparison, and a reboot test (SSD mounted by itself, PostgreSQL started after the mount, runtime and first cycle clean, open position intact). Not covered: SSD SMART health (no `smartmontools`), a boot with the SSD unplugged, a power loss.

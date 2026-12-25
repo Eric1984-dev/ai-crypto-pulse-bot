@@ -1,6 +1,6 @@
 # CryptoPulse Raspberry Pi Runtime Foundation
 
-This folder is an isolated Node.js runtime for the existing Raspberry Pi PostgreSQL database. It is not part of the Vercel dashboard and is excluded from Vercel deployment inputs.
+This folder is an isolated Node.js runtime for the existing Raspberry Pi PostgreSQL database (its data directory is on an SSD at `/mnt/cryptopulse-ssd` since 2026-12-25, see [../docs/POSTGRES_SSD_MIGRATION.md](../docs/POSTGRES_SSD_MIGRATION.md)). It is not part of the Vercel dashboard and is excluded from Vercel deployment inputs.
 
 ## Phase 5 scope
 
