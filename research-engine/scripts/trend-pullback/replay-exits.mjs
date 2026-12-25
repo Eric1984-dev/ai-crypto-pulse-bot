@@ -29,7 +29,7 @@ const DIR = (process.env.DATA_DIR || "data") + "/";
 const FROM = Date.parse(process.env.FROM || "2025-12-14T00:00:00Z");
 const TO = Date.parse(process.env.TO || "2026-12-14T00:00:00Z");
 const Q = 900e3, H = 3600e3, D = 86400e3;
-const FEE = 0.0025, SLIP = 0.001, START = +(process.env.START || 100000);
+const FEE = 0.0025, SLIP = +(process.env.SLIP || 0.001), START = +(process.env.START || 100000);
 const EX = JSON.parse(process.env.EXITS || "{}");
 const NOTIONAL = +(process.env.NOTIONAL || 150), MAXPOS = +(process.env.MAXPOS || 60);
 // PAPER_TRADING_RULES.regularPortfolioReserve: the most all regular strategies may have invested together.

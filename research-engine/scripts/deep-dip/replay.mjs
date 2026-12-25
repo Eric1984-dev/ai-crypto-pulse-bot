@@ -6,15 +6,17 @@ import os from "node:os";
 import { pathToFileURL } from "node:url";
 const REPO = new URL("../../../raspberry-pi/src/services/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 let enginePath = REPO + "paper-strategy-engine.mjs";
-if (process.env.RULES) {
-  const o = JSON.parse(process.env.RULES);
+if (process.env.RULES || process.env.SHARED_TURNOVER) {
+  const o = JSON.parse(process.env.RULES || "{}");
   let src = fs.readFileSync(enginePath, "utf8");
+  // SHARED_TURNOVER=<eur> also replaces the shared 20-day median daily turnover filter (MIN_DAILY_TURNOVER_EUR).
+  if (process.env.SHARED_TURNOVER) src = src.replace(/export const MIN_DAILY_TURNOVER_EUR = [0-9_]+/, "export const MIN_DAILY_TURNOVER_EUR = " + process.env.SHARED_TURNOVER);
   for (const [k, v] of Object.entries(o)) {
     const re = new RegExp("(export const DEEP_DIP_RULES = Object\\.freeze\\(\\{[\\s\\S]*?\\n\\s*" + k + ": )[^,\\r\\n]+");
     if (!re.test(src)) throw new Error("rule not found " + k);
     src = src.replace(re, "$1" + v);
   }
-  enginePath = (process.env.TMP_DIR || os.tmpdir()) + "/deep-dip-engine-" + Buffer.from(process.env.RULES).toString("hex").slice(0, 40) + "_" + process.pid + ".mjs";
+  enginePath = (process.env.TMP_DIR || os.tmpdir()) + "/deep-dip-engine-" + Buffer.from((process.env.RULES || "") + (process.env.SHARED_TURNOVER || "")).toString("hex").slice(0, 40) + "_" + process.pid + ".mjs";
   fs.writeFileSync(enginePath, src);
 }
 const { analyzePaperStrategies, DEEP_DIP_RULES, DEEP_DIP_STRATEGY_VERSION: DD } =
@@ -24,7 +26,10 @@ const DIR = (process.env.DATA_DIR || "data") + "/";
 const FROM = Date.parse(process.env.FROM || "2025-12-14T00:00:00Z");
 const TO = Date.parse(process.env.TO || "2026-12-14T00:00:00Z");
 const Q = 900e3, H = 3600e3, D = 86400e3;
-const FEE = 0.0025, SLIP = 0.001, START = 2000;
+const FEE = 0.0025, SLIP = +(process.env.SLIP || 0.001), START = +(process.env.START || 2000);
+// NOTIONAL=150 gives the live sizing (EUR 150 per position, no shared budget); default keeps the 2026-12-15 research setup.
+const NOTIONAL = process.env.NOTIONAL ? +process.env.NOTIONAL : null;
+const WATCH = process.env.WATCH ? new Set(fs.readFileSync(process.env.WATCH, "utf8").trim().split(",")) : null;
 const STABLE = new Set(["EURC-EUR", "USDC-EUR", "USDT-EUR", "EURS-EUR", "DAI-EUR"]);
 
 const book = JSON.parse(fs.readFileSync(process.env.BOOK || DIR + "_book.json"));
@@ -44,7 +49,7 @@ function aggregate(rows, step) {
 const M = new Map();
 for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith("_15m.json"))) {
   const sym = f.replace("_15m.json", "");
-  if (STABLE.has(sym) || !spreadOf.has(sym) || !(spreadOf.get(sym) * 100 <= Number(process.env.UNIVERSE_SPREAD ?? 99))) continue;
+  if (STABLE.has(sym) || (WATCH && !WATCH.has(sym)) || !spreadOf.has(sym) || !(spreadOf.get(sym) * 100 <= Number(process.env.UNIVERSE_SPREAD ?? 99))) continue;
   const raw = JSON.parse(fs.readFileSync(DIR + f)).map((r) => r.map(Number));
   if (raw.length < 2000) continue;
   const q = raw.map((r) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
@@ -134,7 +139,7 @@ for (let barStart = Math.floor(FROM / Q) * Q; barStart < TO; barStart += Q) {
     const lt = lastTrade.get(d.symbol), ll = lastLoss.get(d.symbol);
     if ((lt !== undefined && now - lt < H) || (ll !== undefined && now - ll < D)) { skipped.cooldown++; continue; }
     const invested = [...open.values()].reduce((s, p) => s + p.notional, 0);
-    const notional = Math.min(pv * 0.10, (1100 - invested) / (1 + FEE));
+    const notional = NOTIONAL ?? Math.min(pv * 0.10, (1100 - invested) / (1 + FEE));
     if (notional <= 1 || cash < notional * (1 + FEE)) { skipped.budget++; continue; }
     const px = nextPrice(d.symbol); if (!px) continue;
     const fill = px * (1 + SLIP);

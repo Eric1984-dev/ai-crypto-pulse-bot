@@ -245,3 +245,26 @@ Documents used: the 12-30 measurement spec, this list, OPERATIONS_LOG, CHANGELOG
 - **CC/CFG candles:** CC-EUR and CFG-EUR have 1m/15m/1h/4h/1d candles through 12-25 20:00 UTC. CC-EUR has 684 decisions since 12-23, CFG-EUR 0. Only 37 of 146 enabled markets have any decision row since 12-23; **checked later on 12-25: normal.** The latest analysis runs cover all 146 markets (CFG-EUR and CC-EUR are in the universe) but store only about 18 decisions per run: each strategy writes a decision only for markets that pass its own pre-filter (Crash Rebound for a fixed set of large markets, Trend Pullback for markets in an uptrend or watched/held, Deep Dip for markets near a dip). CFG-EUR simply never passed a pre-filter. Verified later: CFG-EUR fails the liquidity filter. Its 24 h turnover is about EUR 49k against the EUR 200k minimum of Trend Pullback and Deep Dip (rise over 7 days about +11% and price above the daily average would pass). Crash Rebound records only a fixed list of large markets. CFG-EUR is therefore analysed but too thin to trade; no bug. Decision for the 2027-01-05 watched-markets re-check: CFG-EUR is a candidate to disable if it stays this thin.
 - **SSD:** one unexplained USB disconnect 65 s after the 19:17 boot, not repeated; SMART not available (smartmontools not installed, operator declined).
 - **Status of the list:** C3 built, C5 verified, C6 rejected, C7 open (low), push pacing still an open hypothesis (re-run the simulation on fresh rows at the 12-30 check), tighter trail rejected.
+
+### Thin markets: what a lower turnover threshold would earn (2026-12-25, operator question after CFG-EUR)
+
+Question: CFG-EUR is rising but fails the EUR 200k turnover filter (Trend Pullback, Deep Dip) and the EUR 300k brief filter (AI Trader). Do we leave profit on the table, and what is the risk? Read-only. Real engine replays (`trend-pullback/replay-exits.mjs`, `deep-dip/replay.mjs`, both now with `SLIP`, `WATCH`, `NOTIONAL` and, for Deep Dip, `SHARED_TURNOVER` options), 146 watched markets (99 in year 2), two years (2024-12-20 to 2025-12-14 and 2025-12-14 to 2026-12-15), EUR 150 per position, 60 positions, 0.25% fee. Thresholds: 200k (now), 100k, 50k and none (Deep Dip also lowers its shared 20-day median filter to half). The 0.25% spread gate stays on (spreads come from the 2026-12-15 order book). Two cost cases: slippage 0.10% (as always) and 0.30% per side (thin coins). Summary script: `research-engine/scripts/trend-pullback/thin-market-summary.mjs`.
+
+| Strategy | Threshold | Trades | Net, slip 0.10% | Net, slip 0.30% | Extra trades vs now (0.10% / 0.30%) |
+|---|---|---|---|---|---|
+| Trend Pullback | 200k (now) | 157 | +343 | +251 | - |
+| Trend Pullback | 100k | 175 | +333 | +230 | 18 trades: -10 / -20 |
+| Trend Pullback | 50k | 182 | +340 | +211 | 25 trades: -3 / -40 |
+| Trend Pullback | none | 183 | +333 | +205 | 26 trades: -10 / -46 |
+| Deep Dip | 200k (now) | 40 | +180 | +160 | - |
+| Deep Dip | 100k | 46 | +201 | +182 | 6 trades: +21 / +22 |
+| Deep Dip | 50k | 48 | +188 | +169 | 8 trades: +9 / +9 |
+| Deep Dip | none | 52 | +200 | +179 | 12 trades: +20 / +19 |
+
+- **Trend Pullback: nothing left on the table.** The extra thin-market trades (up to 26 in two years, 19 markets) net -3 to -10 EUR at normal costs and -20 to -46 EUR at higher slippage. Winners (+96) and losers (-106) cancel. The 2026-12-14 finding that thin coins "wake up" is true, but it is already caught by the 200k gate; below it the gain disappears into costs.
+- **Deep Dip: about +20 EUR over two years at best (about 10 per year), 6-12 extra trades.** Not stable (100k +21, 50k +9, none +20), inside the noise, and the sample is tiny. Not worth a rule change.
+- **Crash Rebound and Squeeze Breakout: by design nothing to gain.** Crash Rebound trades a fixed list of 12 large markets; Squeeze Breakout buys only the 5 most liquid markets on an event day, so a lower threshold changes nothing.
+- **AI Trader: not testable with a replay** (the model cannot be replayed); its EUR 300k brief filter stays.
+- **Risk of taking thin markets:** the worst single trade does not change (Trend Pullback -9.5 EUR, Deep Dip -22.6 EUR), so the hard stops hold in the replay. What the replay cannot show is real depth: in live trading a thin book fills worse than the order-book spread suggests, and a stop may not fill at the stop price. EUR 150 is about 0.3% of a EUR 50k day, so size is not the problem, but exits are. That is the live risk, not the paper risk.
+- **Bias note:** the 146 watched markets were chosen with hindsight (a survivor set), so thin-coin results here are, if anything, flattered.
+- **Verdict:** together at most about +20 EUR in two years (about +5% of the Deep Dip result, and zero for Trend Pullback) against a clear cost and live-risk side. **Do not lower the thresholds.** CFG-EUR stays a candidate to disable at the 2027-01-05 watched-markets re-check.
