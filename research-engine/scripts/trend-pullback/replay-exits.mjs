@@ -143,6 +143,8 @@ function breadthDown(hourStart, hours) {
   for (const m of M.values()) { const a = m.h1idx.get(hourStart), b = m.h1idx.get(hourStart - hours * H); if (a !== undefined && b !== undefined) { n++; if (m.h1[a].c < m.h1[b].c) d++; } }
   const v = n >= 30 ? d / n * 100 : null; bCache.set(key, v); return v;
 }
+// BLOCK: optional JSON file with hour timestamps (ms) in which no new position is opened (entry-condition research).
+const BLOCKED = new Set(process.env.BLOCK ? JSON.parse(fs.readFileSync(process.env.BLOCK)) : []);
 const entryTimes = [];
 let cash = START; const open = new Map(); const trades = []; const lastTrade = new Map(); const lastLoss = new Map();
 let maxDDeur = 0; let peak = START, maxDD = 0, skipped = { budget: 0, limit: 0, cooldown: 0 };
@@ -232,6 +234,7 @@ for (let hourStart = Math.floor(FROM / H) * H; hourStart < TO; hourStart += H) {
   const pv = value(closeT);
   for (const d of ds.filter((d) => d.decision === "BUY").sort((a, b) => a.indicators.rank - b.indicators.rank)) {
     if (open.has(d.symbol)) continue;
+    if (BLOCKED.has(closeT)) { skipped.block = (skipped.block || 0) + 1; continue; }
     if (EX.ddPause && peak - pv >= EX.ddPause) { skipped.ddPause = (skipped.ddPause || 0) + 1; continue; }
     if (EX.btcMargin !== undefined) { const mg = btcMargin(hourStart); if (mg === null || mg < EX.btcMargin) { skipped.btcMargin = (skipped.btcMargin || 0) + 1; continue; } }
     if (EX.breadth) { const [bh, bp, bh2, bp2] = EX.breadth; const b1 = breadthDown(hourStart, bh); const b2 = bh2 ? breadthDown(hourStart, bh2) : null; if (b1 !== null && b1 >= bp && (!bh2 || (b2 !== null && b2 >= bp2))) { skipped.breadth = (skipped.breadth || 0) + 1; continue; } }

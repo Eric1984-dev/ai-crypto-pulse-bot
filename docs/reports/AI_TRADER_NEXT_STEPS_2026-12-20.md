@@ -347,3 +347,17 @@ Data: Binance spot 5m BTC and ETH candles with taker buy volume, two years; same
 - Not tested: USDT dominance (no free history; rises mechanically when crypto falls), Nasdaq/DXY (closed on the night in question: 03:40 CET on a Saturday after Christmas), put/call and social data (paid or heavy), option expiry (about 24 monthly events in two years, too few; the drop came the night after the December quarterly expiry of 12-25, one case).
 
 **Verdict: nothing built.** If followed up, test this and the ETH selling condition together on the real Trend Pullback engine.
+
+### The two entry conditions on the real Trend Pullback engine: rejected (2026-12-26)
+
+Two-year replay (`replay-exits.mjs` with `BLOCK=`, times from `market-turn-derivatives/entry-block-times.mjs`, watched list of 2026-12-26, thresholds from year 1, three time-shifted placebos per condition). Without a block: +148.1 / +208.7 = +356.9 EUR.
+
+| Block new buys when | Year 1 | Year 2 | Total | Difference | Placebo totals |
+|---|---|---|---|---|---|
+| ETH CVD 1 h bottom 3% | +148.2 | +184.1 | +332.3 | -24.6 | 297 / 356 / 361 |
+| ETH CVD 4 h bottom 10% | +191.0 | +109.6 | +300.6 | -56.3 | 290 / 353 / 362 |
+| ETH CVD 4 h bottom 3% | +174.4 | +191.7 | +366.1 | +9.3 | 297 / 359 / 369 |
+| Altcoins falling, BTC flat (4 h, bottom 10%) | +184.6 | +191.4 | +376.0 | +19.1 | 350 / 357 / 361 |
+| ETH CVD 4 h 10% or altcoins | +246.2 | +109.6 | +355.8 | -1.1 | 291 / 353 / 366 |
+
+No condition helps in both years; the small gains sit within the spread of the placebos. **Not built.** The advantage seen on the simulated entries does not carry over to the real strategy.
