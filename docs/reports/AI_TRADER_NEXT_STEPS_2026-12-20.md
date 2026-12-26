@@ -313,3 +313,37 @@ On 2026-12-26 a cap of 3 would have skipped HYPE (+2.7 EUR).
 ### Turn-risk measurement built (2026-12-26)
 
 Operator request after the market-turn research: does Claude see a turn earlier with faster data? Built as measurement only (docs/AI_TRADER_FLOW.md, "Turn-risk measurement", with the evaluation rules). Evaluate not before 2027-01-09. Do not act on the rating before that.
+
+### Derivatives data as a turn signal: tested, nothing usable (2026-12-26, operator question)
+
+Data: Binance USD-M public open interest, long/short ratios, taker ratio and funding for BTC and ETH, 5-minute, 2024-12-10 to 2026-12-26 (`D:\GIT\Bots\_research-data\binance-derivatives`, scripts in `research-engine/scripts/market-turn-derivatives/`). 7,326 hourly moments and the simulated entries of the market-turn research. Sharp fall = the median liquid Bitvavo market is 1% or more lower within 2 h (base rate 22% in year 1, 15% in year 2). Thresholds from year 1, year 2 as the check; 80 signal variants, so single good cells are expected by chance.
+
+- Extreme open interest moves make sharp falls more frequent (up to about 33%), but sharp rises too: it is mostly volatility, as price volatility alone also shows.
+- Best survivor: ETH open interest up in 1 h (top 10%): fall 27% / 25% against 22% / 15%, above all three time-shifted placebos in both years. Still no fall in about 3 of 4 cases, and the simulated entries are not worse in both years (+0.24 / -0.69 point).
+- "Top long/short ratio high" and "long/short falling" do not beat the placebo on the entries; our own trades bought while "long/short top 10%" was on made +48.7 EUR (14 trades).
+- Night of 2026-12-26: no signal was on before the drop of 02:40 UTC (open interest and long/short were flat or falling slowly; the first flag, BTC open interest up, came at 04:30, during the fall).
+
+**Verdict: nothing built, not added to the brief.** Not tested: liquidations (no free history) and order book data.
+
+### Order flow (CVD) as a turn signal (2026-12-26, operator question)
+
+Data: Binance spot 5m BTC and ETH candles with taker buy volume, two years; same moments, simulated entries and placebo method as the derivatives test. CVD = (aggressive buys - aggressive sells) / volume.
+
+- Divergence (price up while sellers dominate) and BTC CVD: no consistent excess over the placebo.
+- **Sharp falls are not predicted** by heavy selling (no lift over base).
+- **Entry condition candidate:** simulated entries made while ETH CVD over 1 h (bottom 3%) or 4 h (bottom 3% and 10%) was very negative did worse than other entries by 0.7 to 1.5 point in both years, beyond the worst of three time-shifted placebos. Small overall effect (skipping the 10% variant is worth about 0.08 point per trade), found among about 80 variants, simulated entries only. Our own trades: 2 buys flagged since 12-16 (-5.6 EUR); none of the night of 12-26.
+- Rare variant: ETH falling 15 min while buyers are aggressive (1% of the time) precedes more falls; it never fired on a trade of ours.
+- Night of 2026-12-26: CVD turned negative together with the price (about 03:00 UTC), not before it.
+
+**Verdict: nothing built.** Next step if wanted: the ETH CVD entry condition on the real Trend Pullback engine over two years. Order book and liquidations have no free history and could only be measured forward.
+
+### Capital rotation as a turn signal (2026-12-26, operator question)
+
+`rotation.mjs`, 48 variants (ETH/BTC, BTC against the median altcoin, over 4 h, 24 h, 7 d), same moments, entries and time-shifted placebos.
+
+- BTC beating the altcoins strongly over 4 h (top 10%): sharp falls a little more frequent than every placebo in both years (+7.5 / +9.6 point), entries not worse.
+- **Entry condition candidate:** altcoins falling over 4 h while BTC is within 1% (bottom 10%): simulated entries 1.6 / 2.2 point worse in both years (worst placebo -0.5). No consistent warning of a sharp fall.
+- Neither was on before the drop of 2026-12-26 (altcoins were flat to slightly up).
+- Not tested: USDT dominance (no free history; rises mechanically when crypto falls), Nasdaq/DXY (closed on the night in question: 03:40 CET on a Saturday after Christmas), put/call and social data (paid or heavy), option expiry (about 24 monthly events in two years, too few; the drop came the night after the December quarterly expiry of 12-25, one case).
+
+**Verdict: nothing built.** If followed up, test this and the ETH selling condition together on the real Trend Pullback engine.
