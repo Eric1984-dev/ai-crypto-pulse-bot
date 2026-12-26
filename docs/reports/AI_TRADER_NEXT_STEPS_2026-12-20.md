@@ -361,3 +361,21 @@ Two-year replay (`replay-exits.mjs` with `BLOCK=`, times from `market-turn-deriv
 | ETH CVD 4 h 10% or altcoins | +246.2 | +109.6 | +355.8 | -1.1 | 291 / 353 / 366 |
 
 No condition helps in both years; the small gains sit within the spread of the placebos. **Not built.** The advantage seen on the simulated entries does not carry over to the real strategy.
+
+### Trend sleeve and other untested ideas (2026-12-26, operator question: how to earn more)
+
+Daily Bitvavo candles 2020-01 to 2026-12-25, 0.35% per side, signal on the daily close, trade at the next open (`research-engine/scripts/trend-sleeve/`).
+
+**C8 (rejected): hold BTC and ETH (half each) only while the coin closes above its 50-day average, otherwise cash.** Not built: rejected by the operator on 2026-12-26 (long holds, about 3 of 4 entries lose a little). Do not propose again without new evidence.
+
+- 2020-2026: +58.7% per year, largest fall 52% (buy and hold: +41%, 74%). This period includes the 2020-2021 bull market; do not expect it.
+- Decided at six different hours, 2022-2026 only: +10% to +20% per year, largest fall 36-46%, 2022 about -40%, 2023-2026 positive every year.
+- Neighbours 30 to 75 days: +42% to +62% per year (2020-2026). Better than the same rule with a random delay (95th percentile +37%).
+- Replay windows (year 1 / year 2): +19.6% / +13.8%, fall 20%. SMA100: +11.7% / -5.9%. Last 90 days: -9%.
+- With EUR 500 next to Trend Pullback + Deep Dip (EUR 150 per trade): year 1 +116 on top of +261, year 2 +86 on top of +276; monthly correlation about 0.6; monthly drawdown 50->85 and 92->114 EUR.
+- Weaknesses: on other single coins the rule is mixed (LTC, LINK, BCH, DOT lose); BTC+ETH and 50 days were picked after comparing variants.
+- State on 2026-12-26: BTC 10% and ETH 3% below their average, so the sleeve would hold cash now.
+
+**Rejected:** Donchian ensemble from the literature (Zarattini et al.), top 5/10/20 with volatility sizing: +8% to +19% per year with a small fall (14-29%), but negative in both replay windows (-13% / -0.5% on top 10). Weekly momentum top 5 of 20: depends on the rebalance weekday (+21% to +41%) and window (7 days +14%, 60 days +9%), inflated by missing delisted coins. BTC calendar rules (turn of month, weekend, Monday): no result after costs. Listing effect: already rejected 2026-12-14. Lower costs: the next Bitvavo fee tier needs about EUR 100k per month; maker orders were already worse. Staking: ETH 0.6-2.0%, SOL 1.1-3.2% per year, only on coins held.
+
+**Trade size (no new rule, operator setting):** replay over two years at EUR 150: Trend Pullback +357, Deep Dip +180 (40 trades, worst -22.6). Live since 12-13: Trend Pullback -23 (16 sales, 3 wins), Deep Dip +15 (3), AI Trader +47 (54 sales, fees 37; not proven). A size per strategy would need a code change.
