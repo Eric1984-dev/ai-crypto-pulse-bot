@@ -5,11 +5,14 @@ import { WatchedMarketsRepository } from "../repositories/watched-markets-reposi
 import { createPostgresPool } from "../database/pool.mjs";
 import { createAiAnalysisDatabaseConfig } from "../analyze-ai.mjs";
 import { createIngestionDatabaseConfig } from "../ingest-market-data.mjs";
-import { createBitvavoPublicClient } from "../services/bitvavo-public-client.mjs";
+import { createBitvavoPublicClient, createBitvavoRateState } from "../services/bitvavo-public-client.mjs";
 import { createAiAnalysisService } from "../services/ai-analysis-service.mjs";
 import { createMarketDataIngestionService } from "../services/market-data-ingestion.mjs";
 import { validateAIAnalysisRuntimeContracts } from "../services/ai-analysis-contract-validation.mjs";
 import { validateIngestionRuntimeContracts } from "../services/contract-validation.mjs";
+
+// One budget for every stage: they all use the same public IP address.
+const bitvavoRateState = createBitvavoRateState();
 
 export async function runMarketIngestionStage({
   config,
@@ -29,7 +32,7 @@ export async function runMarketIngestionStage({
     const ingestion = createMarketDataIngestionService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
       ingestionRepository: new MarketIngestionRepository(pool, { logger }),
-      bitvavoClient: createBitvavoPublicClient({ fetchImpl }),
+      bitvavoClient: createBitvavoPublicClient({ fetchImpl, rateState: bitvavoRateState }),
       logger
     });
     return ingestion.run({ intervals, includeSnapshots, onCheckpoint });
@@ -54,7 +57,7 @@ export async function runPositionExitIngestionStage({
     const ingestion = createMarketDataIngestionService({
       watchedMarketsRepository: new WatchedMarketsRepository(pool, { logger }),
       ingestionRepository: new MarketIngestionRepository(pool, { logger }),
-      bitvavoClient: createBitvavoPublicClient({ fetchImpl }),
+      bitvavoClient: createBitvavoPublicClient({ fetchImpl, rateState: bitvavoRateState }),
       logger
     });
     return ingestion.refreshPositionExitData({ symbols });

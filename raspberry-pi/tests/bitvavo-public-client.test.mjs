@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BitvavoProviderError,
-  createBitvavoPublicClient
+  createBitvavoPublicClient,
+  createBitvavoRateState
 } from "../src/services/bitvavo-public-client.mjs";
 import {
   runMarketDataIngestionCommand,
@@ -61,7 +62,39 @@ test("Bitvavo public requests stay below the shared unauthenticated rate limit",
 
   assert.equal(starts.length, 4);
   assert.ok(starts.slice(1).every((startedAt, index) =>
-    startedAt - starts[index] >= 300));
+    startedAt - starts[index] >= 120));
+});
+
+function limited(remaining, resetAt, status = 200) {
+  const headers = { "bitvavo-ratelimit-remaining": String(remaining), "bitvavo-ratelimit-resetat": String(resetAt) };
+  return { ...response([{ market: "BTC-EUR" }], { status }), headers: { get: (name) => headers[name] ?? null } };
+}
+
+test("Bitvavo client waits for the counter to reset when the remaining budget is low", async () => {
+  const starts = [];
+  let resetAt = 0;
+  const client = createBitvavoPublicClient({
+    fetchImpl: async () => {
+      starts.push(Date.now());
+      resetAt ||= Date.now() + 600;
+      return limited(starts.length === 1 ? 299 : 900, resetAt);
+    }
+  });
+  await client.fetchTickers();
+  await client.fetchTickers();
+  assert.ok(starts[1] >= resetAt, "the second request waits for the reset");
+});
+
+test("Bitvavo client sends nothing after a 429, also from a client that shares the rate state", async () => {
+  const rateState = createBitvavoRateState();
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return limited(0, Date.now() + 1000, 429);
+  };
+  await assert.rejects(createBitvavoPublicClient({ fetchImpl, rateState }).fetchTickers(), { code: "RATE_LIMITED" });
+  await assert.rejects(createBitvavoPublicClient({ fetchImpl, rateState }).fetchTickers(), { code: "RATE_LIMITED" });
+  assert.equal(calls, 1);
 });
 
 test("Bitvavo client requests a single-market ticker with the documented market parameter", async () => {

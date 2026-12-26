@@ -45,8 +45,11 @@ and the daily XSMOM rebalance clock were removed on 2026-12-14; see the
 The 156-market universe requires a separate 1m candle request per market. The
 runtime keeps checkpoint reads and writes in batches of at most five markets,
 and processes up to two batches concurrently (at most ten candle requests in
-flight) to limit bursts into its serialized PostgreSQL write queue. Public Bitvavo requests are paced to at most 180 rate-limit points per
-minute; single-market ticker and candlestick endpoints cost one point, while
+flight) to limit bursts into its serialized PostgreSQL write queue. Public Bitvavo requests are paced to at most 450 rate-limit points per
+minute (180 until 2026-12-26; the pace, not Bitvavo, then decided how long a candle run took). Two guards
+protect against Bitvavo's 15-minute IP block: below 300 remaining points (header
+`bitvavo-ratelimit-remaining`) the client waits for the counter to reset, and after an HTTP 429 it sends nothing
+for 15 minutes. All runtime stages share that state; single-market ticker and candlestick endpoints cost one point, while
 the all-ticker request costs 25. Bitvavo documents a default unauthenticated
 allowance of 1,000 points per minute. This leaves substantial headroom for
 other requests sharing the Pi's public IP. It does not guarantee

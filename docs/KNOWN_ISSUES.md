@@ -233,6 +233,8 @@ PostgreSQL runs from an SSD on the Pi 3B+, which has USB 2 only (shared with the
 
 ## First cycle after a runtime restart is slow (2026-12-20)
 
+Since 2026-12-26 Bitvavo requests are paced at 450 per minute (was 180), so the durations in the next paragraph are from before that change; see docs/OPERATIONS_LOG.md. Heavy public API use from the same public IP address (for example a research download on the operator's PC) shares Bitvavo's 1,000 points per minute with the Pi.
+
 The scheduler starts with all six candle intervals pending, so the first cycle after every start of `cryptopulse-runtime` refetches 1m, 5m, 15m, 1h, 4h and 1d for all markets: about 313-330 s instead of about 105 s (160 s on quarter-hours). The cycles in between are skipped, so exits can be decided later than usual. A restart during a running cycle waits 120 s, is then killed by systemd and the next start sends a RUNTIME_ACTIVITY_INTERRUPTED notification. Not a bug; restart only when needed and right after a completed cycle. When investigating slow cycles, late exits or backend errors, check `runtime_started` lines in the journal first. Possible later improvement (not planned): after a start, refresh only the intervals that are actually stale in the database.
 
 ## The market phase rule rests on a keyword back-test (2026-12-21)

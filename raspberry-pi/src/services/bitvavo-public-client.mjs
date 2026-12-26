@@ -3,7 +3,14 @@ import { performance } from "node:perf_hooks";
 const BITVAVO_API_BASE = "https://api.bitvavo.com/v2";
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-const MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE = 180;
+// Our own pace, 45% of Bitvavo's 1,000 weight points per minute per IP address. Until 2026-12-26 it was
+// 180, which made this throttle, not Bitvavo, the reason a candle run took minutes.
+const MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE = 450;
+// Exceeding the limit without an API key blocks the IP address for 15 minutes, so stop well before it:
+// below this remaining budget (other users of the same IP count too) wait for the counter to reset.
+const RATE_LIMIT_MINIMUM_REMAINING_POINTS = 300;
+const RATE_LIMIT_MAXIMUM_WAIT_MS = 61_000;
+const RATE_LIMIT_BLOCK_MS = 15 * 60_000;
 const PUBLIC_RATE_LIMIT_POINT_INTERVAL_MS = Math.ceil(
   60_000 / MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE
 );
@@ -40,7 +47,13 @@ export class BitvavoProviderError extends Error {
   }
 }
 
+// What Bitvavo said about the budget of this IP address. Clients that share one state also share it.
+export function createBitvavoRateState() {
+  return { waitUntil: 0, blockedUntil: 0 };
+}
+
 export function createBitvavoPublicClient({
+  rateState = createBitvavoRateState(),
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES
@@ -120,6 +133,10 @@ export function createBitvavoPublicClient({
 
   async function requestJson(path, rateLimitWeight = 1) {
     let response;
+    // After a 429 nothing is sent until the block has passed: more requests only risk a longer one.
+    if (Date.now() < rateState.blockedUntil) {
+      throw new BitvavoProviderError("RATE_LIMITED", "Bitvavo rate limit block is still active.");
+    }
     try {
       await waitForPublicRequestSlot(rateLimitWeight);
       response = await fetchImpl(`${BITVAVO_API_BASE}${path}`, {
@@ -139,7 +156,9 @@ export function createBitvavoPublicClient({
       );
     }
 
+    noteRateLimit(response);
     if (response.status === 429) {
+      rateState.blockedUntil = Date.now() + RATE_LIMIT_BLOCK_MS;
       throw new BitvavoProviderError("RATE_LIMITED", "Bitvavo rate limit was reached.", {
         httpStatus: response.status
       });
@@ -187,10 +206,18 @@ export function createBitvavoPublicClient({
     }
   }
 
+  function noteRateLimit(response) {
+    const remaining = readHeaderNumber(response, "bitvavo-ratelimit-remaining");
+    const resetAt = readHeaderNumber(response, "bitvavo-ratelimit-resetat");
+    if (remaining !== null && resetAt !== null && remaining < RATE_LIMIT_MINIMUM_REMAINING_POINTS) {
+      rateState.waitUntil = Math.min(resetAt + 500, Date.now() + RATE_LIMIT_MAXIMUM_WAIT_MS);
+    }
+  }
+
   function waitForPublicRequestSlot(rateLimitWeight) {
     const scheduledRequest = requestSchedule.then(async () => {
       const currentTime = performance.now();
-      const waitMs = Math.max(0, nextRequestAt - currentTime);
+      const waitMs = Math.max(0, nextRequestAt - currentTime, rateState.waitUntil - Date.now());
       if (waitMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
@@ -200,6 +227,15 @@ export function createBitvavoPublicClient({
     requestSchedule = scheduledRequest.then(() => undefined, () => undefined);
     return scheduledRequest;
   }
+}
+
+function readHeaderNumber(response, name) {
+  const text = response.headers?.get?.(name);
+  if (typeof text !== "string" || text.trim() === "") {
+    return null;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
 }
 
 async function readBoundedJson(response, maxBytes) {
