@@ -272,3 +272,39 @@ Question: CFG-EUR is rising but fails the EUR 200k turnover filter (Trend Pullba
 ### Profit lock research (2026-12-26, operator question)
 
 Evidence: [PROFIT_LOCK_RESEARCH_2026-12-26.md](PROFIT_LOCK_RESEARCH_2026-12-26.md). Operator 2026-12-26: floor +6% -> +0.7% and +11% -> +8% switched on (replay +14 EUR in two years, small). Open: the same floor for Squeeze Breakout and Crash Rebound is untested; shadow candidate "4 h breadth >= 80% down and gain > 6% -> trail 2%" (+13 to +17). Rejected: locks closer than about 4 points under the peak, any lock below +6%, take-profit under +30%, volatility-based stops, a sell right for Claude.
+
+### Market turn: can the loss be limited by selling? (2026-12-26, operator question)
+
+Trigger: 2026-12-26, four AI push buys closed at -9.79 EUR after the market turned around 02:40 UTC (first strong BTC/ETH 5m candle); Claude stated RISK_OFF at 03:06 UTC. All times UTC. Position size EUR 100.
+
+**Real trades, sell at the turn** (difference against the actual result, EUR):
+
+| Rule | Result |
+|---|---|
+| Claude switches to RISK_OFF (3 moments since 2026-12-21) | -17.7 (of which CC-EUR, still open, -15.4); 2026-12-26 alone +4.3 |
+| Claude leaves OK (LATE or RISK_OFF) | -26.1 |
+| 70% of liquid markets down over 4 h and 6 h median < 0 (since 12-16) | -10.5: days 20/21 +51.5, days 18/23 -63.9 |
+| BTC -0.5% / -0.75% / -1% in 15 min | AI Trader trades -111 / -111 / -82; Trend Pullback +22 / +22 / -14 |
+
+**Two-year replay of the real Trend Pullback engine** (`replay-exits.mjs`, `EXITS='{"btcDrop":0.5}'`, watched list of 2026-12-26, both years): no trigger +357; BTC 15m drop 0.5% +93; 0.75% +119; 1% +369; 1.5% +362. Selling only the positions in profit at the trigger: 0.5% +113, 1% +354.
+
+**Simulated AI-like entries, two years** (`research-engine/scripts/ai-trader-sim/market-turn-exit-sim.mjs`: 11,275 + 12,947 entries, target +5%, stop -3%, 36 h, costs 0.7% per round trip; 7 triggers x 9 actions, then 7 x 5 with a placebo). Selling or tightening at a broad turn looks positive in both years (up to +0.08% per trade, +1% on the worst 10% of days), but the **same triggers shifted by 3 and 11 days give as much or more**. The excess over the placebo is at most +0.006% per trade. The "gain" is only less time in a sample with negative drift; the triggers have no skill in seeing a further fall. Faster signals (1 h breadth >= 85/90%, BTC -0.7% in 30 min) did not change this.
+
+**Entry conditions on the same entries** (`market-turn-entry-sim.mjs`): BTC near its 7 d high on thin volume (the state of the night of 12-26), thin volume alone and night hours do not separate. 4 h breadth >= 50% down is worse in both years but small (-0.29 and -0.11 point).
+
+**Cap on simultaneous push positions** (51 real push buys 12-16 to 12-26, blocked buys simply removed, sale days in CET):
+
+| Cap | Buys | P&L | Largest fall of the running total | Worst day |
+|---|---|---|---|---|
+| none | 51 | +29.6 | 55.1 | -25.0 |
+| 5 | 34 | +27.3 | 33.1 | -20.8 |
+| 4 | 30 | +23.5 | 29.9 | -17.5 |
+| 3 | 22 | +19.3 | 21.6 | -12.4 |
+| 2 | 16 | +17.7 | 16.0 | -7.0 |
+
+On 2026-12-26 a cap of 3 would have skipped HYPE (+2.7 EUR).
+
+**Verdict:**
+- **No sell-at-the-turn rule.** Rejected for Claude's phase, breadth, BTC drop and fast variants; do not re-propose without a placebo test that shows an excess.
+- **What does limit a turn loss is less exposure beforehand.** A cap on open push positions is the candidate (cap 3 or 4). It is a risk limit, not a better forecast: it gives up some profit (about -10 EUR at cap 3 in this sample), the sample is 8 buy days and the cap values were compared after the fact. **Not built; operator decision.**
+- Model confidence 60-62 is only the entry gate (minimum 60); all AI buys are at 62 or lower, so raising it amounts to no buys.

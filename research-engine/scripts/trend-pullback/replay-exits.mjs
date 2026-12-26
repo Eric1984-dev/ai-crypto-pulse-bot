@@ -182,6 +182,8 @@ for (let hourStart = Math.floor(FROM / H) * H; hourStart < TO; hourStart += H) {
       barExits(sym, p, b, t);
     }
     if (MID && t + Q < closeT && open.size) midCycle(t + Q);
+    // EXITS btcDrop (percent): a closed 15m BTC candle that fell this much sells everything at the next open; btcKeep: only positions above entry+btcKeep%.
+    if (EX.btcDrop && open.size) { const bm = M.get("BTC-EUR"); const j = bm.idx.get(t); if (j > 0 && (bm.q[j].c / bm.q[j - 1].c - 1) * 100 <= -EX.btcDrop) for (const [sym, p] of [...open]) { if (p.t > t) continue; if (EX.btcKeep !== undefined && closeAt(sym, t + Q) < p.entry * (1 + EX.btcKeep / 100)) continue; const px = priceAt(sym, t + Q); if (px) closePos(sym, px, t + Q, "BTC_DROP"); } }
   }
   // 2) engine cycle five minutes after the hourly close; fills at the next 15m open
   const now = closeT + 5 * 60e3;
