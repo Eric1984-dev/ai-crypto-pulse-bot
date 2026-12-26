@@ -10,6 +10,24 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment: faster candle runs, Bitvavo pace 180 to 450 requests per minute (pull and runtime restart on the Raspberry Pi, no migration)
+
+### Summary
+
+Operator request (research and, if tested, deploy). Cause: the client paced public requests at 180 per minute (one per 0.33 s) while a request takes about 0.16 s from the Pi and Bitvavo allows 1,000 weight points per minute per IP (15-minute block when exceeded without a key). Test from the Pi before deployment, new client, no database, bot running: 292 candle requests in 39.7 s, no errors, lowest remaining budget 656. Commit `d4868d6` pulled on the Pi, 104 tests passed there, runtime restarted at 00:41:58 UTC right after a completed cycle (NRestarts 0).
+
+Candle ingestion duration, before (median 12-24/12-25) and after (measured 00:45 to 01:15 UTC): ordinary cycle 105 to 110 s, now 46 to 63 s (4 runs); quarter hour 165 to 170 s, now 102 s (1 run); full hour 235 to 249 s, now 160 s (1 run, ingestion partial after one Bitvavo timeout; Bitvavo answered slowly in the first two minutes of the hour); first cycle after a restart about 320 s, now 149 s. No RATE_LIMITED. Timeouts before: 122 in 552 cycles.
+
+Load, 15 min before against 17 min after (the second window includes a full hour): CPU busy 3.8 against 3.7 percent (peak 5 s 36 against 35), Node CPU 82 against 89 s, SSD writes 0.072 against 0.065 MB/s, SD card 0.016 against 0.016 MB/s, 37 C both, throttled 0x0. Rollback: set MAX_PUBLIC_RATE_LIMIT_POINTS_PER_MINUTE back to 180 and restart.
+
+---
+
+### Date
+
+2026-12-26
+
+### Event Type
+
 Deployment: Trend Pullback profit floor switched on (pull and runtime restart on the Raspberry Pi, no migration)
 
 ### Summary
