@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-26
+
+### Event Type
+
+Deployment: Trend Pullback profit floor switched on (pull and runtime restart on the Raspberry Pi, no migration)
+
+### Summary
+
+Operator decision after docs/reports/PROFIT_LOCK_RESEARCH_2026-12-26.md. Commit `cbecce6` was pulled on the Pi (`e0149db` to `cbecce6`, `git pull --ff-only`); there `node --check` and 91 tests (trend-pullback-strategy, strategy-watch, ai-trader) passed on Node 20.19.2. The runtime was restarted at 00:07:00 UTC (01:07 CET), right after a completed cycle and with no Claude process running (old pid 1054, new 9487, NRestarts 0, database connected, contracts valid). The first cycle (slot 00:10 UTC) completed at 00:15:26 UTC after 318 s of candle ingestion (the known slow first cycle), ingestion status partial (the 1m summary showed one market missing, none failed), trading completed. CC-EUR, open, got its floor at once: the 00:15 UTC decision is HOLD with profitFloorPrice 0.0802 (peak +11.8%), trailing stop 0.081, price 0.0829. Trend Pullback trades before and after are separated by this restart time (the version string is unchanged).
+
+---
+
+### Date
+
 2026-12-25
 
 ### Event Type
