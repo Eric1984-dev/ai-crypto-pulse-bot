@@ -2134,6 +2134,16 @@
       reasonEl.title = known && typeof info.reason === "string" ? info.reason : "";
     }
     text("[data-market-phase-meaning]", known ? meaningNl[info.phase] : "Bekend na de volgende AI-review.");
+    // Turn-risk measurement: the AI's rating of a sharp fall within 2 hours. Shown only; the bot does nothing with it.
+    const turn = data.turnRisk && typeof data.turnRisk === "object" && Number.isFinite(data.turnRisk.risk) ? data.turnRisk : null;
+    const turnEl = documentRef.querySelector("[data-market-turn-risk]");
+    if (turnEl) {
+      turnEl.dataset.state = !turn ? "unknown" : turn.warning ? "error" : "idle";
+      turnEl.textContent = turn
+        ? `Omslagrisico komende 2 uur: ${turn.risk}/100${turn.warning ? " · waarschuwing" : ""} (om ${clock(turn.evaluatedAt)}). Alleen een meting: de bot doet hier niets mee.`
+        : "Omslagrisico komende 2 uur: bekend na de volgende AI-review.";
+      turnEl.title = turn && typeof turn.note === "string" ? turn.note : "";
+    }
     const effects = documentRef.querySelector("[data-market-phase-effects]");
     if (effects) {
       const restricted = new Set(fresh && Array.isArray(info.restrictedStrategies) ? info.restrictedStrategies : []);
@@ -2797,6 +2807,10 @@
       ...(() => {
         const shadow = formatters.describeShadowExit(trade);
         return shadow ? [`Shadow: ${shadow.text}`] : [];
+      })(),
+      ...(() => {
+        const turn = formatters.describeTurnWarning?.(trade);
+        return turn ? [turn.text] : [];
       })()
     ];
     if (trade.strategy_version === "3.2.0-inventory-scalper") {

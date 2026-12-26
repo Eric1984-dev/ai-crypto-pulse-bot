@@ -29,7 +29,54 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
 // (average -1.4%), buys of markets under it that were turning up won 14 of 19 (+3.1%).
 export const LATE_RISE_PERCENT = 4;
 // Bumped whenever the prompt or the brief changes in a way that matters for comparing reviews; stored with each run.
-export const AI_TRADER_PROMPT_VERSION = "2026-12-21-phase";
+export const AI_TRADER_PROMPT_VERSION = "2026-12-26-phase-turnrisk";
+
+// Turn-risk measurement (2026-12-26): the model also rates the chance of a sharp broad fall in the next hours.
+// Recorded only; nothing in the engine, the Risk Manager or the executor reads it.
+export const TURN_WARNING_RISK = 60;
+export const parseTurnRisk = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100
+  ? Math.round(value) : null);
+
+const PULSE_MINUTES = [15, 30, 60];
+const FIVE_MINUTES_MS = 300_000;
+
+// Short-term picture for the turn-risk rating: how BTC and ETH moved over the last minutes and how many liquid
+// markets fell over the last hour. five: Map(symbol -> 5m candles, oldest first). Missing or stale data gives null.
+export function computeMarketPulse({ five, features, now }) {
+  const change = (symbol, price, minutes) => {
+    const cutoff = now.getTime() - minutes * 60_000;
+    const list = five?.get(symbol) ?? [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const end = new Date(list[i].timestamp).getTime() + FIVE_MINUTES_MS;
+      if (end <= cutoff) {
+        return cutoff - end <= 3 * FIVE_MINUTES_MS && list[i].close > 0 && price > 0 ? (price / list[i].close - 1) * 100 : null;
+      }
+    }
+    return null;
+  };
+  const liquid = (Array.isArray(features) ? features : []).filter((item) =>
+    item && item.turnoverEur >= AI_TRADER_BRIEF_LIMITS.minTurnoverEur && !isStablecoinSymbol(item.symbol));
+  const majors = {};
+  for (const symbol of ["BTC-EUR", "ETH-EUR"]) {
+    const item = (features ?? []).find((feature) => feature?.symbol === symbol);
+    majors[symbol] = PULSE_MINUTES.map((minutes) => change(symbol, item?.price, minutes));
+  }
+  const hour = liquid.map((item) => change(item.symbol, item.price, 60)).filter((value) => value !== null);
+  if (hour.length < SIGNIFICANT_LIQUID_MARKETS && majors["BTC-EUR"].every((value) => value === null)) {
+    return null;
+  }
+  return {
+    btc: majors["BTC-EUR"], eth: majors["ETH-EUR"],
+    down1hPercent: hour.length >= SIGNIFICANT_LIQUID_MARKETS ? Math.round(hour.filter((value) => value < 0).length / hour.length * 100) : null,
+    median1hPercent: hour.length >= SIGNIFICANT_LIQUID_MARKETS ? median(hour) : null
+  };
+}
+
+function describePulse(pulse) {
+  const moves = (list) => PULSE_MINUTES.map((minutes, i) => `${minutes}m ${signed(list[i], 2)}%`).join(", ");
+  return `Last minutes (for turn_risk): BTC ${moves(pulse.btc)}; ETH ${moves(pulse.eth)}`
+    + (pulse.down1hPercent === null ? "." : `; ${pulse.down1hPercent}% of liquid markets are down over 1h (median ${signed(pulse.median1hPercent, 2)}%).`);
+}
 
 // Observation only (2026-12-21): the model also judges the open positions of the OTHER strategies, so we can measure
 // whether its exit calls would have protected profit or avoided losses. It can never act on them.
@@ -266,7 +313,7 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   `Each candidate carries a tag: LATE means it already rose ${LATE_RISE_PERCENT}% or more in 24 h. In our results entries after such a rise lost more often than they won, while markets that had not risen yet and were turning up did best, so prefer NOT_LATE candidates.`,
   "Manage held positions too. EXIT when the thesis is broken, in any market. A target is a ceiling, not something to lower: in a STRONG or MIXED market (the brief states the market situation) do not lower a target. To protect a winner raise the stop in steps with ADJUST and keep it at least 2.5% under the current price so normal noise does not stop you out, then let the target or the stop decide. stop_pct is measured from the entry price (3.5 means 3.5% below entry, -0.5 means 0.5% above entry); for a position up 4% a stop 2.5% under the price is stop_pct -1.4. In a WEAK market protect profit earlier: put the stop just above entry once a position is up 1.5%, and you may lower the target when momentum fades. A stop can never be loosened.",
   "Answer with ONE JSON object and nothing else, in exactly this shape:",
-  '{"analysis":"<=700 chars: think first, in plain sentences: what the market is doing, which 2-3 candidates are most interesting and why, what argues against each, then your decision","market_view":"<=280 chars","market_phase":"OK or LATE or RISK_OFF","actions":[',
+  '{"analysis":"<=700 chars: think first, in plain sentences: what the market is doing, which 2-3 candidates are most interesting and why, what argues against each, then your decision","market_view":"<=280 chars","market_phase":"OK or LATE or RISK_OFF","turn_risk":0-100,"turn_note":"<=160 chars","actions":[',
   '{"type":"BUY","symbol":"XXX-EUR","confidence":0-100,"target_pct":2-25,"stop_pct":2-10,"max_hold_hours":4-240,"thesis":"<=400 chars"},',
   '{"type":"EXIT","symbol":"XXX-EUR","reason":"<=200 chars"},',
   '{"type":"ADJUST","symbol":"XXX-EUR","target_pct":2-25,"stop_pct":-10..10,"reason":"<=200 chars"}],',
@@ -274,6 +321,7 @@ export const buildSystemPrompt = ({ minConfidence = AI_TRADER_BRIEF_LIMITS.minCo
   '"positions":[{"symbol":"XXX-EUR","verdict":"HOLD or EXIT","reason":"<=160 chars"}],',
   '"next_review_minutes":15-120}',
   "market_phase is your judgement of the WHOLE market, not of one coin, and you must give it in every answer. OK = a healthy market, or a move that still has room to run. LATE = a broad rally that is overbought, stalling or fading (late-stage, momentum rolling over, a pullback is the main risk). RISK_OFF = broad weakness, most markets falling, rebounds unconfirmed: cash is the right position. The bot uses it: in LATE and RISK_OFF the experiment push to buy is switched off, and in RISK_OFF the Trend Pullback and Squeeze Breakout strategies open nothing. Be honest and early: calling LATE while the rally still looks fine costs little; calling OK too long costs real money. Once you call LATE or RISK_OFF, only your own strong, specific reason should lead to a new entry.",
+  "turn_risk is your estimate of the chance (0 = none, 100 = certain) that the broad market falls sharply within the next 2 hours, or keeps falling sharply if it already is: a typical liquid market losing 1% or more. turn_note says what you base it on. Look at the latest minutes of BTC and ETH and how many markets are falling. This is only measured to learn whether you see turns early: it must not change your actions, verdicts or market_phase.",
   "next_review_minutes can only bring the next review forward (15 or more); the operator's interval is the maximum, so omit it unless something needs attention sooner.",
   `Use only symbols listed in the brief. A BUY needs confidence of at least ${minConfidence}, otherwise leave it out. At most 3 BUY actions.`,
   "watchlist: at most 3 markets you are following but are not buying yet; closeness is how near you are to a BUY (0 = far, 100 = would buy now). Leave it empty if nothing is close.",
@@ -285,7 +333,7 @@ export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null, entriesBlockedReason = null, phaseNote = null }) {
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null, entriesBlockedReason = null, phaseNote = null, pulse = null }) {
   const observed = positions.filter(({ strategy_version: version }) => version !== "4.0.0-ai-trader");
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
@@ -294,6 +342,9 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
   if (breadth) {
     lines.push(`Market breadth (${breadth.markets} liquid markets): ${breadth.h4.downPercent}% are down over 4h (median ${signed(breadth.h4.median)}%), `
       + `${breadth.h24.downPercent}% are down over 24h (median ${signed(breadth.h24.median)}%).`);
+  }
+  if (pulse) {
+    lines.push(describePulse(pulse));
   }
   if (situation && typeof situation.label === "string") {
     lines.push(`Market situation: ${situation.label}${Number.isFinite(situation.downPercent) ? ` (${situation.downPercent}% of liquid markets are down over 24h; WEAK from ${situation.weakFrom}%)` : ""}. Manage positions accordingly: in STRONG or MIXED do not lower targets, in WEAK protect profit earlier.`);
@@ -538,6 +589,8 @@ export function validateModelOutput(text, context) {
     actions,
     marketView: cleanText(parsed.market_view, limits.maxMarketViewLength),
     marketPhase: parseMarketPhase(parsed.market_phase),
+    turnRisk: parseTurnRisk(parsed.turn_risk),
+    turnNote: cleanText(parsed.turn_note, 160) || null,
     nextReviewMinutes: review
   };
 }

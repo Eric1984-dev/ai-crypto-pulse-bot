@@ -162,3 +162,8 @@ ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `ras
 Automated: `raspberry-pi/tests/system-metrics.test.mjs` (6 tests, 2 new: the SSD is reported only when its path is a separate mount point, and an unmounted or missing SSD gives `null` instead of the SD card's numbers) and `tests/dashboard.test.js` (49 tests: SSD usage, sizes and meter). `raspberry-pi/tests/data-api.test.mjs` (27) and `tests/project-setup.test.js` (20) pass unchanged.
 
 Manual, on the Pi (results in [OPERATIONS_LOG.md](OPERATIONS_LOG.md) and [POSTGRES_SSD_MIGRATION.md](POSTGRES_SSD_MIGRATION.md)): `pg_dump` backup and `pg_restore --list` check, `diff -r` of old and new data directory (identical), row counts of positions, trades and portfolios before and after (equal), 1.2 GB write and read stress test with `get_throttled` polling (`0x0`), SD card write load before and after (2.30 MB/s to 0.01 MB/s), SD and SSD speed comparison, and a reboot test (SSD mounted by itself, PostgreSQL started after the mount, runtime and first cycle clean, open position intact). Not covered: SSD SMART health (no `smartmontools`), a boot with the SSD unplugged, a power loss.
+
+
+## Turn-risk measurement (2026-12-26)
+
+`raspberry-pi`: `node --test` 638/638 passed (includes the rating, the market pulse and the `turn_warning` query). Root: `node --test` 860 of 862 ran tests passed; the two failures (Agent Brain animation CSS, iPad header media query) fail the same way without this change. `npm run build` passed.

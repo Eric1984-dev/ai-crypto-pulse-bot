@@ -6,6 +6,7 @@ All notable project changes should be documented here.
 
 This is the single changelog of the project (merged on 2026-12-20 from the former root `CHANGELOG.md` and this file). Entries below `## [Unreleased]` are ordered newest first by the date their line was last committed; older sections follow after it.
 
+- Turn-risk measurement (2026-12-26, operator request; no migration, nothing acts on it): every AI review now also rates the chance of a sharp market fall within 2 hours (`turn_risk` 0-100 plus a note), with BTC/ETH moves over 15/30/60 minutes and the 1 h breadth added to the brief. Stored with the run and with each position verdict; shown on the dashboard Market phase card and, per trade, as the price at the first warning (60+) next to the real sale. Prompt version `2026-12-26-phase-turnrisk`.
 ## [Unreleased]
 
 - Faster candle runs (2026-12-26): public Bitvavo requests are paced at 450 per minute instead of 180 (limit 1,000), with a wait below 300 remaining points and a 15-minute stop after an HTTP 429, shared by all runtime stages. Same number of requests and database writes. No strategy, risk, schema or cadence change.

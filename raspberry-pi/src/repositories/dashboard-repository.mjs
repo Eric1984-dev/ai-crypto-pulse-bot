@@ -135,6 +135,42 @@ const SHADOW_JOIN = `
       ), NOW())
   ) AS shadow ON TRUE`;
 
+// Turn-risk measurement (all strategies, since 2026-12-26): the reviews made while the position was open carry the
+// model's rating of a sharp market fall. warn* is the FIRST review rating it 60 or higher, with the price the model
+// saw for this market. Recorded only; nothing sells on it.
+const TURN_SELECT = `,
+         CASE WHEN turn.reviews > 0 THEN json_build_object(
+           'reviews', turn.reviews, 'maxRisk', turn.max_risk, 'warnAt', turn.warn_at, 'warnPrice', turn.warn_price,
+           'warnRisk', turn.warn_risk, 'warnNote', turn.warn_note) END AS turn_warning`;
+const TURN_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT COUNT(*)::integer AS reviews,
+           MAX((verdict.item ->> 'turnRisk')::numeric) AS max_risk,
+           MIN(run.started_at) FILTER (WHERE (verdict.item ->> 'turnRisk')::numeric >= 60) AS warn_at,
+           (ARRAY_AGG((verdict.item ->> 'price')::numeric ORDER BY run.started_at)
+             FILTER (WHERE (verdict.item ->> 'turnRisk')::numeric >= 60))[1] AS warn_price,
+           (ARRAY_AGG((verdict.item ->> 'turnRisk')::numeric ORDER BY run.started_at)
+             FILTER (WHERE (verdict.item ->> 'turnRisk')::numeric >= 60))[1] AS warn_risk,
+           (ARRAY_AGG(left(verdict.item ->> 'turnNote', 160) ORDER BY run.started_at)
+             FILTER (WHERE (verdict.item ->> 'turnRisk')::numeric >= 60))[1] AS warn_note
+    FROM public."AI_Crypto_Bot_AI_Trader_Runs" AS run
+    CROSS JOIN LATERAL jsonb_array_elements(run.actions) AS verdict(item)
+    WHERE trade.position_id IS NOT NULL
+      AND run.status = 'COMPLETED'
+      AND verdict.item ->> 'type' IN ('SHADOW', 'OBSERVE')
+      AND verdict.item ->> 'symbol' = trade.symbol
+      -- Nothing was rated before the measurement started, so older reviews are never read.
+      AND run.started_at >= TIMESTAMPTZ '2026-12-25 00:00:00+00'
+      AND jsonb_typeof(verdict.item -> 'turnRisk') = 'number'
+      AND jsonb_typeof(verdict.item -> 'price') = 'number'
+      AND run.started_at >= position.created_at
+      AND run.started_at <= COALESCE((
+        SELECT MIN(closing.created_at)
+        FROM public."AI_Crypto_Bot_Trades" AS closing
+        WHERE closing.position_id = trade.position_id AND closing.side = 'SELL'
+      ), NOW())
+  ) AS turn ON TRUE`;
+
 const RECENT_TRADES_SQL = `
   SELECT trade.id, trade.position_id,
          COALESCE(position.strategy_version, trade.strategy_version) AS strategy_version,
@@ -142,11 +178,11 @@ const RECENT_TRADES_SQL = `
          trade.side, trade.price, trade.quantity, trade.fees, trade.realized_pnl,
          trade.execution_reason, trade.created_at, position.entry_price,
          position.target_price, position.stop_price, position.expiry_timestamp,
-         position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}
+         position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}${TURN_SELECT}
   FROM public."AI_Crypto_Bot_Trades" AS trade
   LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
     ON position.id = trade.position_id
-   AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}
+   AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}${TURN_JOIN}
   WHERE trade.portfolio_id = $1::uuid
   ORDER BY trade.created_at DESC, trade.id DESC
   LIMIT $2
@@ -1066,11 +1102,11 @@ export class DashboardRepository {
               trade.symbol, trade.side, trade.price, trade.quantity, trade.fees,
               trade.realized_pnl, trade.execution_reason, trade.created_at,
               position.entry_price, position.target_price, position.stop_price,
-              position.expiry_timestamp, position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}
+              position.expiry_timestamp, position.target_net_profit_pct,${ENTRY_ORIGIN_SELECT}${SHADOW_SELECT}${TURN_SELECT}
        FROM public."AI_Crypto_Bot_Trades" AS trade
        LEFT JOIN public."AI_Crypto_Bot_Positions" AS position
          ON position.id = trade.position_id
-        AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}
+        AND position.portfolio_id = trade.portfolio_id${ENTRY_ORIGIN_JOIN}${SHADOW_JOIN}${TURN_JOIN}
        WHERE ${where}
        ORDER BY ${HISTORY_SORTS[sort]}
        LIMIT $7 OFFSET $8`,
@@ -1709,6 +1745,22 @@ function normalizeShadowExit(value) {
   };
 }
 
+function normalizeTurnWarning(value) {
+  if (!value || typeof value !== "object" || !Number.isInteger(value.reviews) || value.reviews < 1) {
+    return null;
+  }
+  const number = (input) => (input === null || input === undefined || !Number.isFinite(Number(input)) ? null : Number(input));
+  const warnAt = value.warnAt ? new Date(value.warnAt) : null;
+  return {
+    reviews: value.reviews,
+    maxRisk: number(value.maxRisk),
+    warnAt: warnAt && Number.isFinite(warnAt.getTime()) ? warnAt.toISOString() : null,
+    warnPrice: number(value.warnPrice),
+    warnRisk: number(value.warnRisk),
+    warnNote: typeof value.warnNote === "string" ? value.warnNote.slice(0, 160) : null
+  };
+}
+
 function normalizeTrade(row) {
   for (const field of ["price", "quantity", "fees", "realized_pnl"]) {
     row[field] = readFiniteNumber(row[field], `trade ${field}`);
@@ -1741,6 +1793,7 @@ function normalizeTrade(row) {
   row.entry_origin = ["AI_CHOICE", "EXPERIMENT_PICK"].includes(row.entry_origin)
     ? row.entry_origin : null;
   row.shadow_exit = normalizeShadowExit(row.shadow_exit);
+  row.turn_warning = normalizeTurnWarning(row.turn_warning);
   row.created_at = readExportTimestamp(row.created_at, "trade timestamp");
   return row;
 }

@@ -147,3 +147,16 @@ The AI Trader may hold at most a share of the starting capital that depends on t
 ## Live view (2026-12-19)
 
 In LIVE mode the status shows only reviews from the moment of going live (the `AI_Crypto_Bot_AI_Trader_Runs` table is not tied to a portfolio). In PAPER mode all reviews are shown.
+
+
+## Turn-risk measurement (2026-12-26)
+
+Measurement only: no engine, Risk Manager or executor code reads it. The brief gets one extra line (`computeMarketPulse`: BTC and ETH over 15, 30 and 60 minutes from 5m candles, share of liquid markets down over 1 h) and the model answers two extra fields, `turn_risk` (0-100: chance that a typical liquid market falls 1% or more within 2 hours) and `turn_note`. They are stored in `review_context.turnRisk` and `review_context.pulse`, as a `TURN` action of the run, and as `turnRisk` (and `turnNote` when 60 or higher) on every SHADOW and OBSERVE verdict of that review. A missing or invalid value stores nothing and never fails the review. The dashboard status carries `turnRisk`; recent trades and trade history carry `turn_warning` for the positions of every strategy (first review at 60+ while open, with that review's price).
+
+**Evaluation, fixed before the data came in (not before 2027-01-09, at least 2 weeks):**
+1. Turn hit: after a review, the median liquid market is 1% or more lower at some point in the next 2 hours.
+2. Compare the hit rate of reviews rated 60+ with that of all reviews, and count episodes (warnings within 2 hours of each other are one).
+3. Compare with the same ratings shifted by 3 and 11 days (placebo), as in the market-turn research.
+4. Per trade: add up `selling at the warning` minus the real result, winners included.
+
+Only if the warnings beat the base rate and the placebo in at least 8 episodes and item 4 is positive is an action on them proposed to the operator. The prompt change also means AI buys from 2026-12-26 are a new prompt version when results are compared.

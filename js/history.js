@@ -283,6 +283,14 @@
           note.textContent = shadow.text;
           cell.append(note);
         }
+        const turn = formatters.describeTurnWarning(trade);
+        if (turn) {
+          const note = documentRef.createElement("div");
+          note.className = "ai-verdict-note";
+          note.dataset.verdictTone = turn.tone;
+          note.textContent = turn.text;
+          cell.append(note);
+        }
       } else if (index === 1) {
         cell.append(formatters.createMarketSymbol(documentRef, value));
       } else if (index === 3) {

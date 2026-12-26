@@ -308,3 +308,8 @@ On 2026-12-26 a cap of 3 would have skipped HYPE (+2.7 EUR).
 - **No sell-at-the-turn rule.** Rejected for Claude's phase, breadth, BTC drop and fast variants; do not re-propose without a placebo test that shows an excess.
 - **What does limit a turn loss is less exposure beforehand.** A cap on open push positions is the candidate (cap 3 or 4). It is a risk limit, not a better forecast: it gives up some profit (about -10 EUR at cap 3 in this sample), the sample is 8 buy days and the cap values were compared after the fact. **Not built; operator decision.**
 - Model confidence 60-62 is only the entry gate (minimum 60); all AI buys are at 62 or lower, so raising it amounts to no buys.
+
+
+### Turn-risk measurement built (2026-12-26)
+
+Operator request after the market-turn research: does Claude see a turn earlier with faster data? Built as measurement only (docs/AI_TRADER_FLOW.md, "Turn-risk measurement", with the evaluation rules). Evaluate not before 2027-01-09. Do not act on the rating before that.

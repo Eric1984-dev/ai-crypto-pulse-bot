@@ -396,3 +396,13 @@ test("trade history shows the AI shadow exit in both directions", () => {
   assert.equal(note(rows.children[2]).dataset.verdictTone, "neutral");
   assert.match(note(rows.children[2]).textContent, /no sell signal in 3 reviews/);
 });
+
+test("a turn warning shows the price at the warning next to the real sale", () => {
+  const trade = { side: "SELL", price: 95, quantity: 2, turn_warning: { reviews: 6, maxRisk: 80, warnAt: "2026-12-26T02:00:00.000Z", warnPrice: 98, warnRisk: 75 } };
+  const better = formatters.describeTurnWarning(trade);
+  assert.equal(better.tone, "positive");
+  assert.match(better.text, /risk 75\/100.*selling at the warning was .*better/);
+  assert.equal(formatters.describeTurnWarning({ ...trade, price: 99 }).tone, "negative");
+  assert.match(formatters.describeTurnWarning({ ...trade, turn_warning: { reviews: 2, maxRisk: 20, warnAt: null } }).text, /none in 2 reviews \(highest risk 20\/100\)/);
+  assert.equal(formatters.describeTurnWarning({ side: "SELL" }), null);
+});

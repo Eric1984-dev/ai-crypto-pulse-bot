@@ -1074,6 +1074,14 @@ test("AI Trader trades carry the shadow verdicts of the reviews made while the p
     // an open position that only got HOLD verdicts
     const ada = bySymbolSide("ADA-EUR", "BUY").shadow_exit;
     assert.deepEqual([ada.reviews, ada.exitVotes, ada.exitAt, ada.exitPrice, ada.lastVerdict], [3, 0, null, null, "HOLD"]);
+    // Turn-risk measurement: the first rating of 60+ made while the position was open, with that review's price.
+    assert.equal(bySymbolSide("ETH-EUR", "SELL").turn_warning, null);
+    await run("-5 hours", "COMPLETED", [{ ...shadow("ETH-EUR", "HOLD", 99, -1), turnRisk: 30 }]);
+    await run("-4 hours", "COMPLETED", [{ type: "OBSERVE", symbol: "ETH-EUR", status: "EXIT", price: 98, pnlPct: -2, turnRisk: 75, turnNote: "BTC slipping" }]);
+    await run("-210 minutes", "COMPLETED", [{ ...shadow("ETH-EUR", "EXIT", 97, -3), turnRisk: 90 }]);
+    const rated = await repository.getTradeHistory({ side: "all", period: "all", now: new Date(Date.now() + 1000) });
+    const warning = rated.items.find((t) => t.symbol === "ETH-EUR" && t.side === "SELL").turn_warning;
+    assert.deepEqual([warning.reviews, warning.maxRisk, warning.warnPrice, warning.warnRisk, warning.warnNote], [3, 90, 98, 75, "BTC slipping"]);
     // no verdicts, no field
     const other = history.items.find((t) => t.strategy_version !== "4.0.0-ai-trader");
     assert.ok(!other || other.shadow_exit === null);

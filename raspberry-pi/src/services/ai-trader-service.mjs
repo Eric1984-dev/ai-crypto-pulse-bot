@@ -7,7 +7,7 @@ import {
   buildBrief,
   buildSystemPrompt,
   computeFeatures,
-  computePositionFacts, describeShortlistForLog, AI_TRADER_PROMPT_VERSION,
+  computePositionFacts, describeShortlistForLog, AI_TRADER_PROMPT_VERSION, computeMarketPulse, TURN_WARNING_RISK,
   marketBreadth,
   selectCandidates,
   validateModelOutput
@@ -417,7 +417,15 @@ export function createAiTraderService({
     } catch {
       positionFacts = new Map(); // facts are only extra information: a review never fails because of them
     }
+    // Extra information for the turn-risk rating only; a failed read just leaves the line out.
+    let pulse = null;
+    try {
+      pulse = computeMarketPulse({ five: await market.readCandles("5m", 16), features: data.features, now: data.current });
+    } catch {
+      log("warn", "ai_trader_pulse_unavailable");
+    }
     const brief = buildBrief({
+      pulse,
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
       breadth, cooldowns: data.cooldowns, positionFacts, entriesBlockedReason: weakBlock.blocked ? weakBlock.reason : null,
@@ -449,6 +457,8 @@ export function createAiTraderService({
         weakBlock: { blocked: weakBlock.blocked === true, limit: config.weakBlockDownPercent ?? 0 },
         push: { wanted: wantedDrive !== null, paused: gate.paused === true, phaseOff: phasePushOff === true, active: tradeDrive !== null },
         marketPhase: null,
+        pulse,
+        turnRisk: null,
         entriesAllowed: allowEntries === true, slotsFree, budgetRemainingEur: Math.round(budgetRemainingEur),
         observedPositions: observed.size,
         shortlist: describeShortlistForLog(data.candidates)
@@ -485,6 +495,22 @@ export function createAiTraderService({
         run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push paused: ${gate.reason}`.slice(0, 200) });
       }
       run.marketView = checked.marketView || null;
+      // Measurement only: the rating is stored with the run and with each position verdict (with that verdict's
+      // price), so a closed trade can show what the price was when the model first warned.
+      if (checked.ok && checked.turnRisk !== null) {
+        for (const action of run.actions) {
+          if (action.type === "SHADOW" || action.type === "OBSERVE") {
+            action.turnRisk = checked.turnRisk;
+            if (checked.turnRisk >= TURN_WARNING_RISK && checked.turnNote) {
+              action.turnNote = checked.turnNote;
+            }
+          }
+        }
+        run.actions.push({ type: "TURN", symbol: null, status: "INFO", risk: checked.turnRisk, detail: checked.turnNote });
+        if (run.reviewContext) {
+          run.reviewContext.turnRisk = checked.turnRisk;
+        }
+      }
       if (run.reviewContext && checked.marketPhase) {
         run.reviewContext.marketPhase = checked.marketPhase;
       }
@@ -589,7 +615,7 @@ export function createAiTraderService({
       marketView: run.market_view ?? null,
       errorCode: run.error_code ?? null,
       // Shadow verdicts have their own place on the trade pages; the activity panel keeps its actions.
-      actions: (Array.isArray(run.actions) ? run.actions : []).filter((action) => !["SHADOW", "OBSERVE"].includes(action?.type)).slice(0, 14).map((action) => ({
+      actions: (Array.isArray(run.actions) ? run.actions : []).filter((action) => !["SHADOW", "OBSERVE", "TURN"].includes(action?.type)).slice(0, 14).map((action) => ({
         type: String(action.type ?? "?").slice(0, 10),
         symbol: typeof action.symbol === "string" ? action.symbol.slice(0, 20) : null,
         status: action.status === "ACCEPTED" ? "ACCEPTED" : action.status === "WATCHING" ? "WATCHING"
@@ -624,7 +650,15 @@ export function createAiTraderService({
         });
       }
     }
+    const turnRun = runs.find((run) => run.status === "COMPLETED");
+    const turnItem = (Array.isArray(turnRun?.actions) ? turnRun.actions : []).find((action) => action?.type === "TURN");
     return Object.freeze({
+      // Measurement only (nothing acts on it): the newest review's rating of a sharp fall within 2 hours.
+      turnRisk: turnItem && Number.isFinite(turnItem.risk) ? {
+        risk: turnItem.risk, warning: turnItem.risk >= TURN_WARNING_RISK,
+        note: typeof turnItem.detail === "string" ? turnItem.detail.slice(0, 160) : null,
+        evaluatedAt: new Date(turnRun.started_at).toISOString()
+      } : null,
       ...describeAiTraderConfig(config),
       maxCallsPerDay: settings.maxCallsPerDay,
       scanIntervalMinutes: settings.scanIntervalMinutes,

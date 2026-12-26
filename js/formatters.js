@@ -377,6 +377,38 @@
     return null;
   }
 
+  // Turn-risk measurement: what the price was when the AI first rated a sharp market fall as likely (60+).
+  // Recorded only, nothing sells on it. Returns { text, tone } or null when the trade was not measured.
+  function describeTurnWarning(trade) {
+    const turn = trade && typeof trade === "object" ? trade.turn_warning : null;
+    if (!turn || typeof turn !== "object") {
+      return null;
+    }
+    const reviews = numericValue(turn.reviews) || 0;
+    const warnPrice = numericValue(turn.warnPrice);
+    const when = turn.warnAt ? formatTimestamp(turn.warnAt) : null;
+    if (!when || warnPrice === null) {
+      const highest = numericValue(turn.maxRisk);
+      return { text: `Turn warning: none in ${reviews} review${reviews === 1 ? "" : "s"}${highest === null ? "" : ` (highest risk ${highest}/100)`}`, tone: "neutral" };
+    }
+    let text = `Turn warning (risk ${numericValue(turn.warnRisk)}/100) ${when}: price then ${formatPrice(warnPrice)}`;
+    if (String(trade.side).toUpperCase() !== "SELL") {
+      return { text, tone: "warning" };
+    }
+    const quantity = numericValue(trade.quantity);
+    const actualPrice = numericValue(trade.price);
+    if (quantity === null || actualPrice === null) {
+      return { text, tone: "neutral" };
+    }
+    // Price difference times quantity; the fee of a sale is about the same either way and is left out.
+    const diff = finiteAmount((warnPrice - actualPrice) * quantity);
+    text += ` · sold at ${formatPrice(actualPrice)}`;
+    if (diff !== null) {
+      text += diff >= 0 ? ` · selling at the warning was ${formatCurrency(diff)} better` : ` · selling at the warning was ${formatCurrency(-diff)} worse`;
+    }
+    return { text, tone: diff === null || diff === 0 ? "neutral" : diff > 0 ? "positive" : "negative" };
+  }
+
   function getClosedTradeMetrics(trade) {
     if (!trade || typeof trade !== "object" || String(trade.side).toUpperCase() !== "SELL") {
       return null;
@@ -479,6 +511,7 @@
     formatTradeValueDetails,
     getClosedTradeMetrics,
     describeShadowExit,
+    describeTurnWarning,
     getOpenPositionMetrics,
     setMarketSymbolText,
     setTradeActionText,

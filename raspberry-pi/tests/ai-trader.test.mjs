@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_TRADER_PROMPT_VERSION } from "../src/services/ai-trader-brief.mjs";
+import { AI_TRADER_PROMPT_VERSION, computeMarketPulse, parseTurnRisk } from "../src/services/ai-trader-brief.mjs";
 import {
   AI_TRADER_STRATEGY_VERSION,
   analyzePaperStrategies
@@ -495,6 +495,38 @@ test("a due run stores the run and the validated entry signal", async () => {
   assert.ok(["symbol", "price", "late", "r24h", "rsi1h"].every((key) => key in run.reviewContext.shortlist[0]));
   assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "paused", "phaseOff", "wanted"]);
   assert.equal(typeof run.reviewContext.marketSituation.label, "string");
+});
+
+test("the turn-risk rating is recorded with the run and the position verdicts, and changes nothing else", async () => {
+  const positions = [{ symbol: "BTC-EUR", strategy_version: "3.5.1-trend-pullback", entry_price: 90, amount: 1, current_price: 100, created_at: new Date(NOW.getTime() - 3_600_000) }];
+  const answer = { market_view: "calm", actions: [buy()], positions: [{ symbol: "BTC-EUR", verdict: "EXIT", reason: "turning" }] };
+  const plain = serviceFixture({ positions, text: JSON.stringify(answer) });
+  await plain.service.tick();
+  let brief = "";
+  const rated = serviceFixture({ positions, onBrief: (user) => { brief = user; }, text: JSON.stringify({ ...answer, turn_risk: 72.4, turn_note: "BTC slipping" }) });
+  await rated.service.tick();
+  const { run, signals } = rated.stored[0];
+  assert.deepEqual(signals, plain.stored[0].signals);
+  assert.equal(run.reviewContext.turnRisk, 72);
+  const observed = run.actions.find(({ type }) => type === "OBSERVE");
+  assert.deepEqual([observed.turnRisk, observed.turnNote, observed.status], [72, "BTC slipping", "EXIT"]);
+  assert.deepEqual(run.actions.find(({ type }) => type === "TURN"), { type: "TURN", symbol: null, status: "INFO", risk: 72, detail: "BTC slipping" });
+  // Without a rating (or with an invalid one) nothing is added.
+  assert.equal(plain.stored[0].run.reviewContext.turnRisk, null);
+  assert.ok(!plain.stored[0].run.actions.some(({ type }) => type === "TURN"));
+  assert.equal(parseTurnRisk(150), null);
+  assert.equal(parseTurnRisk("80"), null);
+  assert.equal(typeof brief, "string");
+});
+
+test("the market pulse needs fresh five minute candles", () => {
+  const five = new Map([["BTC-EUR", Array.from({ length: 16 }, (_, i) => ({ timestamp: new Date(NOW.getTime() - (16 - i) * 300_000).toISOString(), close: 100 }))]]);
+  const features = [{ symbol: "BTC-EUR", price: 99, turnoverEur: 1_000_000 }];
+  const pulse = computeMarketPulse({ five, features, now: NOW });
+  assert.deepEqual(pulse.btc.map((value) => Math.round(value * 10) / 10), [-1, -1, -1]);
+  assert.equal(pulse.down1hPercent, null);
+  assert.equal(computeMarketPulse({ five: new Map(), features, now: NOW }), null);
+  assert.equal(computeMarketPulse({ five, features, now: new Date(NOW.getTime() + 3 * 3_600_000) }), null);
 });
 
 test("a switched-off AI Trader never reaches the model", async () => {

@@ -86,7 +86,7 @@ export class AiTraderRepository {
 
   // Candles per symbol, oldest first.
   async readCandles(interval, limit) {
-    if (!["1h", "1d"].includes(interval) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    if (!["5m", "1h", "1d"].includes(interval) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
       throw new TypeError("A supported interval and a bounded limit are required.");
     }
     const result = await queryReadOnly(this.pool, CANDLES_SQL, [interval, limit], {
