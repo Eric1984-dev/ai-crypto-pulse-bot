@@ -162,7 +162,7 @@ The historical objects live in the `public` schema. The `auth.users` references 
 ### User, portfolio, and trading tables
 
 - `AI_Crypto_Bot_Profiles`: `id uuid` primary key and foreign key to `auth.users.id`; nullable unique `email`; `created_at` and `updated_at` timestamps.
-- `AI_Crypto_Bot_Portfolios`: UUID ID, `user_id`, starting/available balances, portfolio value, and timestamps. Balances use exact numeric types and cannot be negative.
+- `AI_Crypto_Bot_Portfolios`: UUID ID, `user_id`, starting/available balances, portfolio value, and timestamps. Balances use exact numeric types and cannot be negative. `peak_reset_at` (migration 8.40, nullable) marks a manual reset of the drawdown peak; `created_at` is shown on the dashboard as the start date.
 - `AI_Crypto_Bot_Positions`: portfolio and watched-market references, positive amount/prices, unrealized P&L, and `OPEN`/`CLOSED` status.
 - `AI_Crypto_Bot_Trades`: portfolio and watched-market references, optional AI decision reference for legacy compatibility, required unique idempotency key, `BUY`/`SELL` side, positive price/quantity, nonnegative fees/slippage, realized P&L, and creation time.
 - `AI_Crypto_Bot_Paper_Execution_Audit`: evaluation-run ID, portfolio and decision IDs, symbol/action/confidence, decision/evaluation timestamps, `EXECUTED`/`SKIPPED`/`DUPLICATE` outcome, reason code, nullable trade ID, analysis-run ID, and the execution-time market price/snapshot timestamp/bid/ask when available. A unique `(evaluation_run_id, portfolio_id, decision_id)` key prevents duplicate attempts when the same transaction run is retried while retaining later evaluations as separate records. The table was created by Phase 8.15 and extended by Phase 8.21.

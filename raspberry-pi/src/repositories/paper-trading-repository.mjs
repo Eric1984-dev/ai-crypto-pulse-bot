@@ -454,9 +454,41 @@ const INSERT_SNAPSHOT_SQL = `
   VALUES ($1, $2::numeric, $3::numeric, $4::integer)
 `;
 
+// The peak follows realized profit only (operator decision 2026-12-28): starting capital plus the
+// highest cumulative realized result of the trades. A gain that exists only in open positions never
+// raises it; the portfolio value compared with it does include open positions. After a manual reset
+// (peak_reset_at) the peak starts again at the realized value of that moment.
 const DRAWDOWN_SNAPSHOT_SQL = `
-  SELECT GREATEST($2::numeric, COALESCE(MAX(snapshot.portfolio_value), $2::numeric))
-           AS peak_value,
+  WITH portfolio AS (
+    SELECT created_at, peak_reset_at
+    FROM public."AI_Crypto_Bot_Portfolios"
+    WHERE id = $1
+  ),
+  realized AS (
+    SELECT trade.created_at,
+           pg_catalog.sum(COALESCE(trade.realized_pnl, 0)) OVER (ORDER BY trade.created_at)
+             AS cumulative
+    FROM public."AI_Crypto_Bot_Trades" AS trade
+    CROSS JOIN portfolio
+    WHERE trade.portfolio_id = $1
+      AND trade.created_at >= portfolio.created_at
+  ),
+  baseline AS (
+    SELECT portfolio.peak_reset_at,
+           CASE WHEN portfolio.peak_reset_at IS NULL THEN 0
+                ELSE COALESCE((
+                  SELECT realized.cumulative FROM realized
+                  WHERE realized.created_at <= portfolio.peak_reset_at
+                  ORDER BY realized.created_at DESC
+                  LIMIT 1
+                ), 0)
+           END AS result
+    FROM portfolio
+  )
+  SELECT $2::numeric + GREATEST(baseline.result, COALESCE((
+           SELECT MAX(realized.cumulative) FROM realized
+           WHERE baseline.peak_reset_at IS NULL OR realized.created_at > baseline.peak_reset_at
+         ), baseline.result)) AS peak_value,
          COALESCE((
            SELECT previous.portfolio_value
            FROM public."AI_Crypto_Bot_Portfolio_Snapshots" AS previous
@@ -465,8 +497,7 @@ const DRAWDOWN_SNAPSHOT_SQL = `
            ORDER BY previous.captured_at DESC, previous.snapshot_order DESC
            LIMIT 1
          ), $2::numeric) AS daily_start_value
-  FROM public."AI_Crypto_Bot_Portfolio_Snapshots" AS snapshot
-  WHERE snapshot.portfolio_id = $1
+  FROM baseline
 `;
 
 const LATEST_EMERGENCY_SQL = `

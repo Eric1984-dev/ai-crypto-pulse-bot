@@ -304,7 +304,14 @@ test("paper repository uses snapshot sequence for same-time daily baselines", as
         id uuid PRIMARY KEY,
         starting_balance numeric NOT NULL,
         available_balance numeric NOT NULL,
-        portfolio_value numeric NOT NULL
+        portfolio_value numeric NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT '2026-03-01T00:00:00Z',
+        peak_reset_at timestamptz
+      );
+      CREATE TABLE public."AI_Crypto_Bot_Trades" (
+        portfolio_id uuid NOT NULL,
+        realized_pnl numeric,
+        created_at timestamptz NOT NULL
       );
       CREATE TABLE public."AI_Crypto_Bot_Positions" (
         id uuid PRIMARY KEY,
@@ -345,7 +352,30 @@ test("paper repository uses snapshot sequence for same-time daily baselines", as
     );
 
     assert.equal(state.dailyStartValue, "900");
-    assert.equal(state.peakValue, "1000");
+    // Snapshot values never raise the peak; without trades it is the starting capital.
+    assert.equal(Number(state.peakValue), 1000);
+
+    const peak = async () => Number((await repository.refreshPortfolioState(
+      database, portfolioId, new Date("2026-03-20T00:00:00.000Z")
+    )).peakValue);
+    const trade = (result, at) => database.exec(
+      `INSERT INTO public."AI_Crypto_Bot_Trades" (portfolio_id, realized_pnl, created_at)
+       VALUES ('${portfolioId}', ${result}, '${at}')`);
+    await database.exec(`
+      INSERT INTO public."AI_Crypto_Bot_Portfolio_Snapshots"
+        (portfolio_id, portfolio_value, available_balance, open_positions)
+      VALUES ('${portfolioId}', 1500, 900, 1)`);
+    await trade(120, "2026-03-10T00:00:00Z");
+    await trade(-70, "2026-03-11T00:00:00Z");
+    assert.equal(await peak(), 1120);
+
+    // A reset starts again at the realized value of that moment, and rises with later profit.
+    await database.exec(`UPDATE public."AI_Crypto_Bot_Portfolios" SET peak_reset_at = '2026-03-12T00:00:00Z'`);
+    assert.equal(await peak(), 1050);
+    await trade(-20, "2026-03-13T00:00:00Z");
+    assert.equal(await peak(), 1050);
+    await trade(45, "2026-03-14T00:00:00Z");
+    assert.equal(await peak(), 1075);
   } finally {
     await database.close();
   }

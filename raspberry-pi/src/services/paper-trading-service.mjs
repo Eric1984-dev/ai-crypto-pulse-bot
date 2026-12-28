@@ -722,7 +722,6 @@ export function createPaperTradingService({
               if (Number(quote.realized_pnl) < 0) {
                 lossExitCooldowns.set(position.symbol, currentTime);
               }
-              state = updatePeak(state);
               result.tradesExecuted += 1;
               result.automaticExits += 1;
               logPositionExitExecuted(
@@ -1052,7 +1051,6 @@ export function createPaperTradingService({
               if (decision.decision === "SELL" && Number(executedTrades.at(-1)?.realizedPnl) < 0) {
                 lossExitCooldowns.set(decision.symbol, currentTime);
               }
-              state = updatePeak(state);
               result.tradesExecuted += 1;
             }
 
@@ -1568,12 +1566,6 @@ function summarizeSignals(decisions) {
       Object.freeze(counts)
     ])
   ));
-}
-
-function updatePeak(state) {
-  return decimalCompare(state.portfolioValue, state.peakValue) > 0
-    ? Object.freeze({ ...state, peakValue: state.portfolioValue })
-    : state;
 }
 
 function isAtOrBelowFraction(value, reference, fraction) {

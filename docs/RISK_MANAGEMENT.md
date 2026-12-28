@@ -184,13 +184,15 @@ Daily drawdown limit: 5% from the most recent stored portfolio snapshot before t
 
 ## Portfolio Risk Controls
 
-Maximum portfolio drawdown: 15% from the portfolio's stored peak value (at least its starting balance). New entries are blocked at or beyond this limit.
+Maximum portfolio drawdown: 15% from the portfolio's peak. New entries are blocked at or beyond this limit.
+
+The peak follows realized profit only (operator decision 2026-12-28, migration 8.40): starting capital plus the highest cumulative realized result of the trades. A gain that exists only in open positions never raises it, while the value compared with it does include open positions, so open losses still trigger the limits. A manual peak reset sets `AI_Crypto_Bot_Portfolios.peak_reset_at`; the peak then starts again at the realized value of that moment. The historical drawdown charts on the Analytics page still use the stored portfolio values (open positions included).
 
 ---
 
 ## Emergency Controls
 
-Emergency stop level: 20% drawdown from the stored portfolio peak.
+Emergency stop level: 20% drawdown from the same portfolio peak.
 
 When triggered:
 

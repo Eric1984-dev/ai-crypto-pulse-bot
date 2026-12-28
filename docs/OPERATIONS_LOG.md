@@ -6,6 +6,22 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-28
+
+### Event Type
+
+Production data change: paper budget from EUR 2,000 to EUR 1,000 (operator request; no migration, no restart)
+
+### Summary
+
+Applied at 20:00:29 UTC in one transaction on the system portfolio, with 0 open positions. Starting balance 2,000.00 to 1,000.00, available balance and portfolio value 2,051.81 to 1,051.81; realized profit of 51.81 is kept and stays locked. All 17,274 portfolio snapshots were lowered by EUR 1,000 too, so profit and drawdown keep the same euro amounts and the drawdown guard does not see a false 51% fall. Historical cash below EUR 1,000 (3,128 snapshots) was floored at 0. Peak is now 1,149.76, so current drawdown is 8.5% (was 4.6% on the old base): the 15% entry block is at 977.29 and the 20% emergency stop at 919.81. Trades, positions and decisions are unchanged; percentages before and after this time use a different base. Backup of the old rows on the Pi: `~/cryptopulse-backups/Portfolios-before-budget-1000-2026-12-28.csv` and `Portfolio_Snapshots-before-budget-1000-2026-12-28.csv`.
+
+Follow-up the same evening (operator decision): the drawdown peak was reset to the current value. 8,000 snapshots above EUR 1,051.81 were capped at that value, so the current drawdown is 0%, the entry block is at 894.04 and the emergency stop at 841.45. The earlier peak (1,149.76 on the new base) is no longer in the database; the backup files above contain it (subtract 1,000).
+
+---
+
+### Date
+
 2026-12-26
 
 ### Event Type

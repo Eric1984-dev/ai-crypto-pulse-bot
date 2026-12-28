@@ -303,7 +303,8 @@ export const REQUIRED_PAPER_TRADING_COLUMNS = Object.freeze({
     starting_balance: "numeric",
     available_balance: "numeric",
     portfolio_value: "numeric",
-    created_at: "timestamp with time zone"
+    created_at: "timestamp with time zone",
+    peak_reset_at: "timestamp with time zone"
   }),
   AI_Crypto_Bot_Positions: Object.freeze({
     id: "uuid",
