@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  MARKET_PHASE_FRESH_MS, PHASE_ENTRY_RESTRICTIONS, parseMarketPhase, phaseBlocksEntry, pushOffForPhase, resolveMarketPhase
+  MARKET_PHASE_FRESH_MS, PHASE_ENTRY_RESTRICTIONS, parseMarketPhase, phaseBlocksEntry, pushOffForPhase, resolveMarketPhase,
+  restrictedStrategyVersions
 } from "../src/services/ai-trader-market-phase.mjs";
 
 const NOW = Date.parse("2026-12-21T20:00:00Z");
@@ -44,6 +45,22 @@ test("only Trend Pullback and Squeeze Breakout are restricted, only in RISK_OFF,
   assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", resolveMarketPhase([row(60, "RISK_OFF")], NOW)), null, "stale phase");
   assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", resolveMarketPhase([], NOW)), null, "unknown phase");
   assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", null), null);
+});
+
+test("Trend Pullback pauses in RISK_OFF only from 70% of markets down over 24 h; Squeeze Breakout always", () => {
+  const at = (down24, phase = "RISK_OFF") => resolveMarketPhase([{ ...row(5, phase), down24 }], NOW);
+  for (const down24 of ["70", "93"]) {
+    assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", at(down24)), "MARKET_PHASE_RISK_OFF", down24);
+  }
+  for (const down24 of ["69.9", "55", "0"]) {
+    assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", at(down24)), null, down24);
+    assert.equal(phaseBlocksEntry("3.6.0-squeeze-breakout", at(down24)), "MARKET_PHASE_RISK_OFF", down24);
+  }
+  assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", at(null)), "MARKET_PHASE_RISK_OFF", "an unknown number keeps the pause");
+  assert.equal(phaseBlocksEntry("3.5.1-trend-pullback", at("90", "LATE")), null, "a high number alone pauses nothing");
+  assert.deepEqual(restrictedStrategyVersions(at("60")), ["3.6.0-squeeze-breakout"]);
+  assert.deepEqual(restrictedStrategyVersions(at("80")).sort(), ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"]);
+  assert.deepEqual(restrictedStrategyVersions(resolveMarketPhase([], NOW)), []);
 });
 
 test("resolveMarketPhase passes the stored market numbers on and tolerates missing ones", () => {

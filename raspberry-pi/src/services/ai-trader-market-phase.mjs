@@ -6,8 +6,9 @@
 //
 // The model states it in every review (field market_phase). It is stored in review_context.marketPhase and used for:
 //   - the AI Trader's own experiment push: off in LATE and RISK_OFF (the model may still buy by itself);
-//   - the other strategies: Trend Pullback and Squeeze Breakout open nothing in RISK_OFF. Deep Dip and Crash
-//     Rebound buy weakness on purpose and are never restricted.
+//   - the other strategies: Squeeze Breakout opens nothing in RISK_OFF; Trend Pullback only when RISK_OFF is also
+//     broad (at least 70% of the liquid markets down over 24 h, 2026-12-29). Deep Dip and Crash Rebound buy
+//     weakness on purpose and are never restricted.
 // An unknown, invalid or stale (older than 45 minutes) phase restricts nothing: this is an extra filter, not a
 // safety fuse. Basis: docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md (AI trades by market phase). The mapping
 // from the model's wording to a phase was only back-tested with keywords on 62 trades, so every entry is
@@ -22,6 +23,13 @@ const SQUEEZE_BREAKOUT_VERSION = "3.6.0-squeeze-breakout";
 export const PHASE_ENTRY_RESTRICTIONS = Object.freeze({
   [TREND_PULLBACK_VERSION]: Object.freeze(["RISK_OFF"]),
   [SQUEEZE_BREAKOUT_VERSION]: Object.freeze(["RISK_OFF"])
+});
+
+// Strategy version -> the restriction applies only while at least this share of the liquid markets is down over
+// 24 h. A missing number keeps the restriction. In practice the model stays RISK_OFF from about 55% down; the
+// replay (docs/reports/MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md) found Trend Pullback loses trades there.
+export const PHASE_MIN_DOWN_24H_PERCENT = Object.freeze({
+  [TREND_PULLBACK_VERSION]: 70
 });
 
 export const parseMarketPhase = (value) => {
@@ -72,5 +80,17 @@ export function phaseBlocksEntry(strategyVersion, resolved) {
   if (!restricted || !resolved || resolved.fresh !== true || !resolved.phase) {
     return null;
   }
-  return restricted.includes(resolved.phase) ? `MARKET_PHASE_${resolved.phase}` : null;
+  if (!restricted.includes(resolved.phase)) {
+    return null;
+  }
+  const minDown = PHASE_MIN_DOWN_24H_PERCENT[strategyVersion];
+  const down24 = resolved.numbers?.down24;
+  if (minDown !== undefined && Number.isFinite(down24) && down24 < minDown) {
+    return null;
+  }
+  return `MARKET_PHASE_${resolved.phase}`;
 }
+
+// The strategy versions that open nothing right now (for the status and the dashboard).
+export const restrictedStrategyVersions = (resolved) =>
+  Object.keys(PHASE_ENTRY_RESTRICTIONS).filter((version) => phaseBlocksEntry(version, resolved) !== null);

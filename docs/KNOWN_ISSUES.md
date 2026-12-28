@@ -240,3 +240,7 @@ The scheduler starts with all six candle intervals pending, so the first cycle a
 ## The market phase rule rests on a keyword back-test (2026-12-21)
 
 The phase restriction was justified by classifying the market-view sentence of each past review with keywords and joining it to the executed trades (62 trades, one market turn, five days). The keyword list was chosen after reading the weekend, so the claimed +64 EUR is an upper bound and a different list would give a different figure. The real model may also label phases differently from the keywords. Plan: after about two weeks compare the trades per real `marketPhase`; if the restricted phases do not lose clearly more than the others, loosen the rule. The two-year replay of the real engine showed that fixed breadth filters on Trend Pullback cost 50 to 235 EUR (docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md); the phase rule relies on the model's judgement instead and cannot be replayed.
+
+## Agent Brain animation test fails (noticed 2026-12-29)
+
+`tests/agent-brain.test.js`, "animations are gated on running states and removed for reduced motion", fails on commit `79da6d6` (themes): an `animation` declaration is found where the test allows none. Display only; not investigated yet.

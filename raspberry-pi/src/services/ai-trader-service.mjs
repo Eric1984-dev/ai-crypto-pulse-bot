@@ -18,7 +18,7 @@ import {
   createClaudeCliProvider
 } from "./ai-trader-providers.mjs";
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
-import { PHASE_ENTRY_RESTRICTIONS, pushOffForPhase, resolveMarketPhase } from "./ai-trader-market-phase.mjs";
+import { pushOffForPhase, resolveMarketPhase, restrictedStrategyVersions } from "./ai-trader-market-phase.mjs";
 import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
 import { createPushGateState, describeMarketSituation, evaluatePushGate, restorePushGateState } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
@@ -687,8 +687,7 @@ export function createAiTraderService({
       marketPhase: await loadPhase(current.getTime()).then((phase) => ({
         phase: phase.phase, fresh: phase.fresh, evaluatedAt: phase.evaluatedAt, reason: phase.reason, numbers: phase.numbers, changes: phase.changes,
         pushOff: phase.fresh === true && pushOffForPhase(phase.phase),
-        restrictedStrategies: phase.fresh === true && phase.phase
-          ? Object.entries(PHASE_ENTRY_RESTRICTIONS).filter(([, phases]) => phases.includes(phase.phase)).map(([version]) => version) : []
+        restrictedStrategies: restrictedStrategyVersions(phase)
       })),
       weakBlock: state.weakBlock ? { ...state.weakBlock, reason: typeof state.weakBlock.reason === "string" ? state.weakBlock.reason.slice(0, 200) : null } : null,
       // Display only. Null until the first review after a restart.

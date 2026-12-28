@@ -4,6 +4,17 @@ Alle wijzigingen aan strategieën moeten hier worden geregistreerd.
 
 ---
 
+### Trend Pullback: marktfase pauzeert pas bij 70% dalers (2026-12-29)
+
+Paper trading; versie blijft `3.5.1-trend-pullback`, geen migratie. Besluit van de operator na [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](reports/MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md). Uitroltijd: zie docs/OPERATIONS_LOG.md.
+
+- Was: bij AI-fase `RISK_OFF` koopt Trend Pullback niets. Nu: alleen als ook minstens 70% van de liquide markten over 24 uur daalt. Onbekend percentage: de pauze blijft.
+- Replay met de echte engine, twee jaar, EUR 150: rem vanaf 55% (ongeveer het oude gedrag) +€118, vanaf 70% +€321. Het verschil komt van 17 trades, vooral twee dagen in september 2026.
+- Squeeze Breakout, AI Trader, Deep Dip en Crash Rebound: ongewijzigd.
+- Terugdraaien: verwijder `PHASE_MIN_DOWN_24H_PERCENT` voor Trend Pullback in `ai-trader-market-phase.mjs`.
+
+---
+
 ### Trend Pullback: vangnet (winstvloer) aan met ruime niveaus (2026-12-26)
 
 Paper trading; versie blijft `3.5.1-trend-pullback`, geen migratie. Besluit van de operator na [PROFIT_LOCK_RESEARCH_2026-12-26.md](reports/PROFIT_LOCK_RESEARCH_2026-12-26.md). Uitroltijd: zie docs/OPERATIONS_LOG.md.

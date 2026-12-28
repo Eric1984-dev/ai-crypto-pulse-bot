@@ -387,7 +387,7 @@ export function createPaperTradingService({
           }));
         }
       }
-      // Market phase (ai-trader-market-phase.mjs): Trend Pullback and Squeeze Breakout open nothing in RISK_OFF.
+      // Market phase (ai-trader-market-phase.mjs): in RISK_OFF Squeeze Breakout opens nothing, Trend Pullback only when the weakness is broad.
       let marketPhaseNow = null;
       if (!exitOnly && typeof marketPhase === "function") {
         marketPhaseNow = await Promise.resolve().then(() => marketPhase()).catch(() => null);

@@ -157,6 +157,10 @@ ADJUST audit fields (2026-12-20): `node --test tests/ai-trader.test.mjs` in `ras
 `raspberry-pi/tests/ai-trader-market-phase.test.mjs` (phase parsing, freshness, history, which strategies are restricted), the market phase tests in `raspberry-pi/tests/ai-trader.test.mjs` (validation, storage, push off in LATE and RISK_OFF, stale phase ignored, status) and `raspberry-pi/tests/paper-trading-service.test.mjs` (RISK_OFF stops Trend Pullback and Squeeze Breakout, not Deep Dip; LATE, a stale or unknown phase and a failing source restrict nothing), plus `tests/dashboard.test.js` (card, header badge, push badge, buy-watch BLOCKED). Layout checked by screenshot at 1440, 820 and 390 px wide on a static copy of the card markup, not on the live dashboard.
 
 
+### Trend Pullback phase pause at 70% (2026-12-29)
+
+`raspberry-pi/tests/ai-trader-market-phase.test.mjs` (new test: 70% and above pauses, below does not, unknown keeps the pause, LATE pauses nothing, Squeeze Breakout unchanged, list of restricted strategies). Run with `ai-trader.test.mjs` and `paper-trading-service.test.mjs`: 175 passing; `tests/dashboard.test.js`: 49 passing. `tests/agent-brain.test.js`: 19 of 20; "animations are gated on running states" fails identically on the unchanged previous commit (not caused by this change). Not tested: the dashboard texts in a browser.
+
 # SSD storage and database move (2026-12-25)
 
 Automated: `raspberry-pi/tests/system-metrics.test.mjs` (6 tests, 2 new: the SSD is reported only when its path is a separate mount point, and an unmounted or missing SSD gives `null` instead of the SD card's numbers) and `tests/dashboard.test.js` (49 tests: SSD usage, sizes and meter). `raspberry-pi/tests/data-api.test.mjs` (27) and `tests/project-setup.test.js` (20) pass unchanged.

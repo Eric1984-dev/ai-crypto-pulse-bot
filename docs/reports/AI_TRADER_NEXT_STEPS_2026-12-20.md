@@ -381,3 +381,7 @@ Daily Bitvavo candles 2020-01 to 2026-12-25, 0.35% per side, signal on the daily
 **Trade size (no new rule, operator setting):** replay over two years at EUR 150: Trend Pullback +357, Deep Dip +180 (40 trades, worst -22.6). Live since 12-13: Trend Pullback -23 (16 sales, 3 wins), Deep Dip +15 (3), AI Trader +47 (54 sales, fees 37; not proven). A size per strategy would need a code change.
 
 Operator 2026-12-26: also take a first look at the turn-risk measurement on 2026-12-30, together with the AI Trader re-measurement. It is an interim look (about 4 days of data): report it with the number of ratings and sharp falls, and decide nothing from it; the evaluation from 2027-01-09 in docs/AI_TRADER_FLOW.md stays.
+
+### Market phase timing (2026-12-29, operator question)
+
+Evidence: [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md). The phase follows the 24 h breadth (164 of 165 reviews RISK_OFF at >= 70% down) and turns a median 11-12 h after the first 4 h recovery; over two years the market moved on average less than the costs in that gap, so no earlier switch for the AI Trader. Built 2026-12-29 (operator approval): Trend Pullback pauses only at RISK_OFF **and** 24 h breadth >= 70% down (replay +321 against +118 for today's behaviour; the gain rests on two days in September 2026). At the next measurement, judge the live Trend Pullback buys made at RISK_OFF with 55-70% down.

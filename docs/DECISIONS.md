@@ -392,3 +392,21 @@ Reden:
 Status:
 
 Accepted
+
+---
+
+## 2026-12-29
+
+### Trend Pullback pauses on the market phase only in broad weakness
+
+Besluit:
+
+Trend Pullback opens nothing only while the AI phase is RISK_OFF and at least 70% of the liquid markets are down over 24 h. No earlier phase switch for the AI Trader.
+
+Reden:
+
+Two-year replay +321 EUR against +118 for a pause from 55% (about the old behaviour), with 3 instead of 14 buys on the losing weekend of 2026-12-20. Evidence that it earns more rests on one episode. See docs/reports/MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md.
+
+Status:
+
+Accepted

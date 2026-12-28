@@ -2055,7 +2055,7 @@
     sellAll.textContent = `Sell all · ${total >= 0 ? "+" : "−"}${formatCurrency(Math.abs(total))}`;
   }
 
-  // While the AI calls the market RISK-OFF, Trend Pullback and Squeeze Breakout open nothing (the Pi enforces it). The
+  // While the AI calls the market RISK-OFF, Squeeze Breakout (and Trend Pullback in broad weakness) open nothing (the Pi enforces it). The
   // buy-watch rows (and with them the Agent Brain lobes, which read these pills) say so instead of promising a buy.
   function applyMarketPhasePause(documentRef, status) {
     const info = status && typeof status === "object" && status.marketPhase && typeof status.marketPhase === "object" ? status.marketPhase : null;
@@ -2086,12 +2086,12 @@
     const fresh = known && info.fresh === true;
     const states = { OK: "active", LATE: "paused", RISK_OFF: "error" };
     const labels = { OK: "OK", LATE: "LATE", RISK_OFF: "RISK-OFF" };
-    const hint = { OK: "A healthy market, or a move that still has room.", LATE: "A rally that is tiring: the AI Trader's experiment push is off.", RISK_OFF: "Broad weakness: the push is off and Trend Pullback and Squeeze Breakout open nothing." };
-    const hintNl = { OK: "Een gezonde markt, of een stijging die nog ruimte heeft.", LATE: "Een stijging die moe wordt: de AI Trader krijgt geen duwtje meer om te kopen.", RISK_OFF: "Brede zwakte: geen duwtje voor de AI Trader en Trend Pullback en Squeeze Breakout kopen niets." };
+    const hint = { OK: "A healthy market, or a move that still has room.", LATE: "A rally that is tiring: the AI Trader's experiment push is off.", RISK_OFF: "Broad weakness: the push is off, Squeeze Breakout opens nothing, and neither does Trend Pullback while at least 70% of markets are down over 24 h." };
+    const hintNl = { OK: "Een gezonde markt, of een stijging die nog ruimte heeft.", LATE: "Een stijging die moe wordt: de AI Trader krijgt geen duwtje meer om te kopen.", RISK_OFF: "Brede zwakte: geen duwtje voor de AI Trader en Squeeze Breakout koopt niets. Trend Pullback ook niet zolang minstens 70% van de markten over 24 uur daalt." };
     const meaningNl = {
       OK: "OK: de markt is gezond of de stijging heeft nog ruimte. Alles werkt zoals normaal.",
       LATE: "LATE: de stijging is al ver en wordt moe. Een terugval is het grootste risico. De AI Trader krijgt geen duwtje meer om te kopen, de andere strategieën gaan gewoon door.",
-      RISK_OFF: "RISK-OFF: bijna alles daalt en herstel is nog niet bevestigd. Cash houden is dan het veiligst: de AI Trader krijgt geen duwtje en Trend Pullback en Squeeze Breakout kopen niets. Deep Dip en Crash Rebound kopen juist zwakte en blijven open."
+      RISK_OFF: "RISK-OFF: bijna alles daalt en herstel is nog niet bevestigd. Cash houden is dan het veiligst: de AI Trader krijgt geen duwtje en Squeeze Breakout koopt niets. Trend Pullback koopt ook niets zolang minstens 70% van de markten over 24 uur daalt. Deep Dip en Crash Rebound kopen juist zwakte en blijven open."
     };
     const state = fresh ? states[info.phase] : known ? "idle" : "unknown";
     const label = known ? `PHASE ${labels[info.phase]}${fresh ? "" : " · OLD"}` : "PHASE —";
@@ -2157,10 +2157,10 @@
         // Trend Pullback has its own block besides the phase: Bitcoin below its 6-day average (the same BLOCKED pill
         // as in the buy-watch row and the brain). The phase pause wins; otherwise the card shows that block too.
         restricted.has("3.5.1-trend-pullback")
-          ? ["Trend Pullback", "PAUSED", "error", "Opens nothing in RISK-OFF."]
+          ? ["Trend Pullback", "PAUSED", "error", "Opens nothing in RISK-OFF while at least 70% of markets are down over 24 h."]
           : watches && watches.trendPullback && watches.trendPullback.status === "BLOCKED"
             ? ["Trend Pullback", "BLOCKED", "idle", "Not because of the market phase: Bitcoin is below its 6-day average, so Trend Pullback buys nothing until it is back above."]
-            : ["Trend Pullback", "OPEN", "active", "Opens nothing in RISK-OFF."],
+            : ["Trend Pullback", "OPEN", "active", "Opens nothing in RISK-OFF while at least 70% of markets are down over 24 h."],
         ["Squeeze Breakout", restricted.has("3.6.0-squeeze-breakout") ? "PAUSED" : "OPEN", restricted.has("3.6.0-squeeze-breakout") ? "error" : "active", "Opens nothing in RISK-OFF."],
         ["Deep Dip", "OPEN", "active", "Buys weakness on purpose: never restricted."],
         ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."]
