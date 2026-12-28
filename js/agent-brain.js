@@ -913,7 +913,8 @@
       if (signature === renderedSignature) {
         return;
       }
-      container.innerHTML = createBrainMarkup(currentStatus.status, currentTelemetry, { nowMs });
+      const markup = createBrainMarkup(currentStatus.status, currentTelemetry, { nowMs });
+      container.innerHTML = globalThis.CryptoPulseTheme?.color(markup) ?? markup;
       renderedSignature = signature;
     }
 

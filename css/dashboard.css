@@ -210,6 +210,8 @@ button { font: inherit; color: inherit; }
 .kpi-info-trigger:hover { background: rgba(250, 183, 66, 0.25); }
 .kpi-info-popover { position: absolute; z-index: 40; top: 100%; right: 0; margin-top: 10px; width: min(300px, 80vw); padding: 14px 16px; border-radius: 16px; font-family: var(--sans); font-size: 13px; line-height: 1.45; color: var(--ink); background: rgba(9, 6, 19, 0.96); border: 1px solid var(--line-2); box-shadow: 0 24px 50px -10px #000; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .hero-value .kpi-info-popover { top: 100%; left: 0; right: auto; }
+/* an open info popover may reach into the next column: its card and column rise above the rest */
+.metric-card:has(.kpi-info-popover:not([hidden])), .stage-col:has(.kpi-info-popover:not([hidden])) { position: relative; z-index: 30; }
 .dashboard-extra-metrics summary { cursor: pointer; padding: 14px 18px; font-weight: 600; color: var(--teal); list-style: none; display: flex; justify-content: space-between; }
 .dashboard-extra-metrics summary::-webkit-details-marker, summary::-webkit-details-marker { display: none; }
 .dashboard-extra-metrics summary::after, .strategy-details > summary::after { content: "+"; font-family: var(--mono); font-size: 20px; line-height: 1; transition: transform 0.3s; }

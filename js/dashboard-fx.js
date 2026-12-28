@@ -1,6 +1,7 @@
 // Dashboard effects. Pure presentation: a decoding-number effect, a pointer spotlight
 // on the glass cards, the clock and the section chips. It never reads or changes dashboard data.
 (function dashboardFx(windowRef, documentRef) {
+  const themeColor = (value) => globalThis.CryptoPulseTheme?.color(value) ?? value;
   const reduceMotion = windowRef.matchMedia && windowRef.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // --- decoding numbers --------------------------------------------------------------------
@@ -90,8 +91,8 @@
   // --- chart look: no dots, soft grid, readable dates (Chart.js defaults, set before the first chart is drawn) ---
   if (windowRef.Chart && windowRef.Chart.defaults) {
     const defaults = windowRef.Chart.defaults;
-    defaults.color = "#78a29d";
-    defaults.borderColor = "rgba(130, 255, 235, 0.07)";
+    defaults.color = themeColor("#78a29d");
+    defaults.borderColor = themeColor("rgba(130, 255, 235, 0.07)");
     defaults.font.family = "Instrument Sans, system-ui, sans-serif";
     if (defaults.elements && defaults.elements.point) {
       defaults.elements.point.radius = 0;
@@ -114,10 +115,10 @@
       beforeUpdate(chart) {
         const first = chart.data.datasets[0];
         if (first) {
-          first.borderColor = "#c4a6ff";
+          first.borderColor = themeColor("#c4a6ff");
           first.pointRadius = 0;
           first.pointHoverRadius = 5;
-          first.pointBackgroundColor = "#c4a6ff";
+          first.pointBackgroundColor = themeColor("#c4a6ff");
           const xScale = chart.options.scales && chart.options.scales.x;
           if (xScale && xScale.ticks) {
             xScale.ticks.maxTicksLimit = 5;
@@ -125,10 +126,10 @@
           }
           first.backgroundColor = (context) => {
             const area = context.chart.chartArea;
-            if (!area) { return "rgba(169, 139, 255, 0.12)"; }
+            if (!area) { return themeColor("rgba(169, 139, 255, 0.12)"); }
             const gradient = context.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
-            gradient.addColorStop(0, "rgba(169, 139, 255, 0.42)");
-            gradient.addColorStop(1, "rgba(169, 139, 255, 0)");
+            gradient.addColorStop(0, themeColor("rgba(169, 139, 255, 0.42)"));
+            gradient.addColorStop(1, themeColor("rgba(169, 139, 255, 0)"));
             return gradient;
           };
         }

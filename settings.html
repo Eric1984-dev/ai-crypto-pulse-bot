@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/css/hud-site.css">
     <link rel="stylesheet" href="/css/theme-v2.css">
     <link rel="stylesheet" href="/css/rail.css">
+    <script src="/js/theme.js"></script>
     <script src="/js/main.js" defer></script>
     <script src="/js/rail.js" defer></script>
     <script src="/js/runtime-api-config.js" defer></script>
@@ -85,6 +86,12 @@
       <p class="eyebrow">Configuration</p>
       <h1>Settings</h1>
       <p class="page-description">Manage the trade size, the AI Trader limits, live trading and push notifications for this dashboard installation.</p>
+      <section class="placeholder-card settings-appearance-card" id="settings-appearance" aria-labelledby="settings-appearance-heading">
+        <h2 id="settings-appearance-heading">Theme</h2>
+        <p class="card-description">Choose how the whole app looks. The choice is kept on this device only.</p>
+        <div class="theme-picker" role="radiogroup" aria-labelledby="settings-appearance-heading" data-theme-picker></div>
+        <p class="card-description" data-theme-status role="status" aria-live="polite"></p>
+      </section>
       <section class="placeholder-card settings-trading-mode-card" id="settings-trading-mode" aria-labelledby="settings-trading-mode-heading" data-trading-mode-card>
         <h2 id="settings-trading-mode-heading">Trading mode</h2>
         <p class="card-description">CryptoPulse trades either on <strong>paper</strong> (simulated money) or <strong>live</strong> with real money on your Bitvavo account. In live mode the same strategies and the same Risk Manager decide, but every BUY and SELL becomes a real market order. The whole dashboard shows a red LIVE banner while real money is in use.</p>

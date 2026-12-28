@@ -10,6 +10,7 @@
     api.startAnalytics({ windowRef: window, documentRef: document });
   }
 })(globalThis, function createAnalyticsApi(formatters) {
+  const themeColor = (value) => globalThis.CryptoPulseTheme?.color(value) ?? value;
   const currencyFormat = new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: "EUR",
@@ -418,8 +419,8 @@
           labels: points.map((point) => point.period),
           datasets: [{
             data: points.map((point) => isEquity ? point.portfolioValue : point.drawdownPercent),
-            borderColor: isEquity ? "#5b9cff" : "#ff6078",
-            backgroundColor: isEquity ? "rgb(91 156 255 / 14%)" : "rgb(255 96 120 / 12%)",
+            borderColor: isEquity ? themeColor("#5b9cff") : themeColor("#ff6078"),
+            backgroundColor: isEquity ? themeColor("rgb(91 156 255 / 14%)") : themeColor("rgb(255 96 120 / 12%)"),
             fill: true,
             tension: 0.25,
             pointRadius: points.length > 90 ? 0 : 2
@@ -432,13 +433,13 @@
           plugins: { legend: { display: false } },
           scales: {
             x: {
-              grid: { color: "rgb(255 255 255 / 5%)" },
-              ticks: { color: "#9ca8ba", maxTicksLimit: 8 }
+              grid: { color: themeColor("rgb(255 255 255 / 5%)") },
+              ticks: { color: themeColor("#9ca8ba"), maxTicksLimit: 8 }
             },
             y: {
-              grid: { color: "rgb(255 255 255 / 7%)" },
+              grid: { color: themeColor("rgb(255 255 255 / 7%)") },
               ticks: {
-                color: "#9ca8ba",
+                color: themeColor("#9ca8ba"),
                 callback: (value) => isEquity ? formatCurrency(value) : `${formatNumber(value)}%`
               }
             }

@@ -13,6 +13,7 @@
     api.startDashboard({ windowRef: window, documentRef: document });
   }
 })(globalThis, function createDashboardApi(formatters, plainLanguage) {
+  const themeColor = (value) => globalThis.CryptoPulseTheme?.color(value) ?? value;
   const numberFormat = new Intl.NumberFormat("en-GB");
   const percentFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
   const currencyFormat = new Intl.NumberFormat("en-GB", {
@@ -20,7 +21,7 @@
     currency: "EUR",
     maximumFractionDigits: 2
   });
-  const chartColors = ["#5b9cff", "#34d399", "#fbbf24", "#a78bfa", "#ff6078"];
+  const chartColors = [themeColor("#5b9cff"), themeColor("#34d399"), themeColor("#fbbf24"), themeColor("#a78bfa"), themeColor("#ff6078")];
   const supportedAgentStatuses = ["ACTIVE", "ANALYZING", "IDLE", "STOPPED", "ERROR"];
   const agentStatusPollIntervalMs = 15000;
   const dashboardRefreshIntervalMs = 30000;
@@ -645,11 +646,11 @@
         pointRadius: 2.5,
         pointHoverRadius: 5,
         pointHitRadius: 12,
-        pointBackgroundColor: "#111418",
+        pointBackgroundColor: themeColor("#111418"),
         pointBorderColor: chartColors[index % chartColors.length],
         pointBorderWidth: 2,
         pointHoverBackgroundColor: chartColors[index % chartColors.length],
-        pointHoverBorderColor: "#edf1f7",
+        pointHoverBorderColor: themeColor("#edf1f7"),
         tension: 0.3,
         spanGaps: false
       };
@@ -662,7 +663,7 @@
         data: timestamps.map((_, timestampIndex) => openingValues.length === 1 || timestampIndex === 0
           ? openingValues[0]
           : null),
-        borderColor: "rgba(156, 168, 186, 0.45)",
+        borderColor: themeColor("rgba(156, 168, 186, 0.45)"),
         borderWidth: 1,
         borderDash: [5, 5],
         pointRadius: 0,
@@ -692,7 +693,7 @@
           legend: {
             display: portfolioIds.length > 1,
             labels: {
-              color: "#9ca8ba",
+              color: themeColor("#9ca8ba"),
               generateLabels(chart) {
                 const labels = typeof defaultGenerateLabels === "function"
                   ? defaultGenerateLabels.call(legendLabels, chart)
@@ -708,8 +709,8 @@
                   }));
                 return labels.map((label) => ({
                   ...label,
-                  fillStyle: "#8792a1",
-                  strokeStyle: "#8792a1"
+                  fillStyle: themeColor("#8792a1"),
+                  strokeStyle: themeColor("#8792a1")
                 }));
               }
             }
@@ -720,11 +721,11 @@
             displayColors: false,
             padding: 12,
             cornerRadius: 8,
-            backgroundColor: "rgba(17, 20, 24, 0.96)",
-            borderColor: "rgba(156, 168, 186, 0.2)",
+            backgroundColor: themeColor("rgba(17, 20, 24, 0.96)"),
+            borderColor: themeColor("rgba(156, 168, 186, 0.2)"),
             borderWidth: 1,
-            titleColor: "#edf1f7",
-            bodyColor: "#c7d0dd",
+            titleColor: themeColor("#edf1f7"),
+            bodyColor: themeColor("#c7d0dd"),
             callbacks: {
               filter(item) {
                 return item.dataset.label !== "Starting value";
@@ -746,13 +747,13 @@
           x: {
             grid: { display: false },
             border: { display: false },
-            ticks: { color: "#9ca8ba", maxTicksLimit: 5, maxRotation: 0 }
+            ticks: { color: themeColor("#9ca8ba"), maxTicksLimit: 5, maxRotation: 0 }
           },
           y: {
-            grid: { color: "rgba(156, 168, 186, 0.09)" },
+            grid: { color: themeColor("rgba(156, 168, 186, 0.09)") },
             border: { display: false },
             ticks: {
-              color: "#9ca8ba",
+              color: themeColor("#9ca8ba"),
               callback(value) {
                 return currencyFormat.format(value);
               }
@@ -2886,6 +2887,24 @@
     return Number.isFinite(number) ? number : null;
   }
 
+  // Shifts an opened info popover sideways so it stays inside the page area (narrow cards at the edge
+  // are smaller than the popover itself).
+  function keepKpiInfoInView(trigger, popover, documentRef) {
+    if (typeof popover.getBoundingClientRect !== "function") {
+      return;
+    }
+    popover.style.transform = "";
+    const box = popover.getBoundingClientRect();
+    const area = trigger.closest?.(".content")?.getBoundingClientRect();
+    const viewport = documentRef.documentElement.clientWidth;
+    const left = Math.max(area ? area.left : 0, 0) + 8;
+    const right = Math.min(area ? area.right : viewport, viewport) - 8;
+    const shift = box.left < left ? left - box.left : Math.min(0, right - box.right);
+    if (shift) {
+      popover.style.transform = `translateX(${Math.round(shift)}px)`;
+    }
+  }
+
   function initializeKpiInfo(documentRef) {
     const triggers = Array.from(documentRef.querySelectorAll("[data-dashboard-kpi-info]"));
     let openInfo = null;
@@ -2917,6 +2936,7 @@
         popover.hidden = false;
         trigger.setAttribute("aria-expanded", "true");
         openInfo = { trigger, popover };
+        keepKpiInfoInView(trigger, popover, documentRef);
       };
       trigger.addEventListener("click", onClick);
       return { trigger, onClick };

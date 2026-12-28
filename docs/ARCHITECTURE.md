@@ -793,3 +793,7 @@ The chain is unchanged (AI engine, Risk Manager, executor). In LIVE the executor
 ## Pages added 2026-12-19
 
 - `strategies.html`: strategy overview and the per-strategy on/off switches (moved from the dashboard and Settings). Uses `GET/PUT /api/v1/strategy-switches`.
+
+## Themes
+
+The browser picks one of five themes (Settings, stored per device in `localStorage`). Indigo, the default, uses the original stylesheets. For the others `js/theme.js` points the stylesheet links at `css/themes/<theme>/` and recolours the colours that scripts draw (Agent Brain, charts). Profit and loss colours are the same in every theme. The files in `css/themes/` are generated: after any change in `css/`, run `node scripts/build-themes.js`.

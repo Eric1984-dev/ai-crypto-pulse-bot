@@ -3784,3 +3784,12 @@ body[data-trading-mode="live"] .footer-inner [data-text-live] {
 .glossary-item:target { border-color: var(--accent-border); background: var(--accent-dark); }
 .glossary-item dt { font-weight: 700; margin: 0 0 4px; }
 .glossary-item dd { margin: 0; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
+
+/* Settings: style picker (js/theme.js) */
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.theme-picker .theme-option { display: flex; flex-direction: row; align-items: center; gap: 12px; margin: 0; padding: 12px; border: 1px solid rgba(171, 146, 239, 0.24); border-radius: 14px; cursor: pointer; }
+.theme-picker .theme-option:has(input:checked) { border-color: #fab742; box-shadow: 0 0 18px -6px #fab742; }
+.theme-picker .theme-option input { width: auto; min-height: 0; margin: 0; flex: none; accent-color: #fab742; }
+.theme-swatch { width: 40px; height: 40px; border-radius: 10px; flex: none; border: 1px solid rgba(255, 255, 255, 0.25); }
+.theme-option strong, .theme-option small { display: block; }
+.theme-option small { opacity: 0.75; font-weight: 400; }
