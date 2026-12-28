@@ -10,6 +10,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Event Type
 
+Deployment: drawdown peak follows realized profit only (migration 8.40, pull and runtime restart on the Raspberry Pi), dashboard start date changed
+
+### Summary
+
+Operator decision. Commit `6d08675`; the other commits pulled with it (`bd3af8b` to `c829672`) hold only research scripts and reports. Migration 8.40 added `AI_Crypto_Bot_Portfolios.peak_reset_at`. Then on the system portfolio: `peak_reset_at` = 20:12:37 UTC (keeps the evening's peak reset) and `created_at` from 2026-11-11 to 2026-12-16 21:03:46 UTC, the first trade, so the dashboard reads "Started with €1,000.00 on 16 Dec 2026". Peak 1,051.81, entry block 894.04, emergency stop 841.45. Tests: 207 local, 128 on the Pi (Node 20.19.2), all passed. Runtime restarted at 20:17:55 UTC right after a completed cycle (NRestarts 0, database connected, contracts valid). First cycle (slot 20:20) completed at about 20:23 UTC: trading and position exits completed, no open positions, no trades (2 AI Trader BUY signals skipped as STALE_DECISION).
+
+---
+
+### Date
+
+2026-12-28
+
+### Event Type
+
 Production data change: paper budget from EUR 2,000 to EUR 1,000 (operator request; no migration, no restart)
 
 ### Summary
