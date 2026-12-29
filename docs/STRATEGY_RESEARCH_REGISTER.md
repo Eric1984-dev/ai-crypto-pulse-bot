@@ -238,6 +238,8 @@ Reports: [pattern families](reports/EXTRA_STRATEGY_PATTERN_RESEARCH_2026-12-16.m
   trading days; it competes with them for slots and budget. Measure the portfolio delta,
   not the strategy's own P&L.
 - Market phase timing (2026-12-29): buying at the first 4 h recovery after a weak episode earned nothing on average over two years; Trend Pullback pause from 70% down over 24 h instead of about 55% (built). See reports/MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md.
+- Bottom trading in a broad weak market (2026-12-29): no coin selection, exit or entry style held up on the other year; rejected. Same report, third part.
+- Claude's own coin criteria and blind Claude picks in a recovering weak market (2026-12-29): no better than the average coin, negative after costs; rejected. Same report, fourth part.
 - Classic indicators lose on intraday bars. On daily bars only trend-following (EMA cross)
   makes money, and that money comes from a few big trends a year. Check the top-trade rule
   before anything else.

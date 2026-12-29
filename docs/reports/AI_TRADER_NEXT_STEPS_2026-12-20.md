@@ -385,3 +385,11 @@ Operator 2026-12-26: also take a first look at the turn-risk measurement on 2026
 ### Market phase timing (2026-12-29, operator question)
 
 Evidence: [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md). The phase follows the 24 h breadth (164 of 165 reviews RISK_OFF at >= 70% down) and turns a median 11-12 h after the first 4 h recovery; over two years the market moved on average less than the costs in that gap, so no earlier switch for the AI Trader. Built 2026-12-29 (operator approval): Trend Pullback pauses only at RISK_OFF **and** 24 h breadth >= 70% down (replay +321 against +118 for today's behaviour; the gain rests on two days in September 2026). At the next measurement, judge the live Trend Pullback buys made at RISK_OFF with 55-70% down.
+
+### LATE sticks to itself; volume figure distorted (2026-12-29, operator question)
+
+Evidence: second part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md). No buys missed overnight. Model replay: the push-off sentence naming the previous phase makes LATE repeat (LATE 8/8 with it, OK 9/9 without). `volumeRatio` is low every night by construction. Candidates, not built, after the 2026-12-30 measurement: remove the previous phase from that sentence; volume against the same hours of the previous days. More facts in the brief did not change the phase and no replay showed profit from an earlier OK.
+
+**Rejected (2026-12-29):** buying at the bottom of a broad weak market, including small targets, coin selection, retest, breakout, two-step buying and large coins only. See the third part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md).
+
+**Rejected (2026-12-29):** coin picking by Claude's own criteria, as fixed rules (two years) and as blind model picks at 100 recovering weak moments (equal to the average coin, -0.75% per trade after costs). A 2-of-3 winning night is mostly the market. See the fourth part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md).

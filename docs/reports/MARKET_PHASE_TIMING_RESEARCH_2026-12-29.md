@@ -75,3 +75,59 @@ Possible display-only addition: show the 4 h breadth next to the AI phase, so an
 ## Limits
 
 The watched list is a survivor set. The model cannot be replayed, so the AI part uses breadth proxies. The AI-like entry is a mechanical stand-in, not Claude's selection.
+
+## Second look: the LATE phase of the night of 2026-12-28/29 (operator question)
+
+Data to 2026-12-29 07:45 UTC (export with the bot's read role), 26 moments replayed against the model (claude-sonnet-5-5) on the Pi.
+
+**Missed buys: none.** No strategy made a BUY decision overnight. The AI push was paused by the 24 h gate until 04:39 whatever the phase said. From every review since 00:01 the not-late shortlist was lower at 07:45 (-0.03% to -1.6% on average). The rise ran from about 22:00 to 04:00; the profitable window was the weak bottom (28th 18:00-23:00), which the weak-market brakes block by design. At 08:16 94% of markets were down over 4 h.
+
+**Why LATE and not OK.** The same stored data gave: without the "your previous market_phase was X: the experiment push is off" sentence, OK 9 of 9; with the sentence naming the true previous phase (LATE), LATE 8 of 8 in two runs (the first, after RISK_OFF, gave OK). The sentence the brief adds after LATE makes the next answer LATE again.
+
+**More information for the model** (26 moments: 17 of this night, 5 of the failed bounce of the 28th, 4 of the recovery of the 27th):
+
+| Variant | First non-RISK_OFF this night | OK moments, average simulated trade on the shortlist |
+|---|---|---|
+| A: brief as is (reconstructed) | 01:33 OK | -2.34% (13) |
+| B: plus breadth trend, same-hour volume, distance from the 24 h low, new highs | 01:33 OK | -2.27% (12) |
+| C: B plus clearer OK/LATE definitions | 21:28 OK | -1.24% (24) |
+
+No variant proposed a BUY of its own. A more eager OK did not earn anything in these moments.
+
+**Since 2026-12-21** (every review, not-late shortlist, AI-like trade +5% / -3% / 36 h, 0.7% costs): OK -0.49% (91 reviews), LATE -0.81% (164), RISK_OFF +0.14% (213). The phase has not predicted the following hours.
+
+**Volume figure is distorted.** `volumeRatio` compares the last 6 h with the 24 h before them: the median is 0.59 at 06:00 UTC and 1.06 at 18:00, and the reviews write "low/thin volume" 79% against 26%. In the replay a corrected BTC figure did not change the phase.
+
+**Two years** (`extra-info-study.mjs`, every second hour, mechanical entry): of the extra facts only market turnover against the same hours of the previous 7 days helped in both years (recovering and >2x: -0.38% / -0.17% against -0.87% / -0.85% for all hours; better in 86% / 89% of day resamples). Still below zero after costs, and per coin it does not pick better entries. New 24 h highs, distance from the low, BTC momentum, breadth thrust and washouts: no consistent gain.
+
+Proposals (no code changed): (1) drop the previous phase from the push-off sentence; (2) compare volume with the same hours; both after the 2026-12-30 measurement, so its sample is not mixed. Profit effect unproven; this night an earlier OK would have added losing push buys after 04:39.
+
+Limits: one night and one episode; reconstructed briefs lack a few fields; model answers vary; most simulated trades were still open.
+
+## Third part: can the bottom be traded profitably? (2026-12-29, operator request)
+
+Question: during a broad weak market (70% / 85%+ of liquid watched coins down over 24 h), can coins be picked, with clear target and stop, so that buying pays? Costs 0.7% per round trip. Scripts: `research-engine/scripts/market-phase/bottom-study.mjs` and `bottom-ideas.mjs`; two years of 15m data, plus the last two weeks.
+
+- **Every coin, 10 exits (targets +1.5% to +8%, trails, market and -2% limit entry):** negative in both years. Small targets win often (up to 72% with +1.5/-6) but the losses are larger than the wins.
+- **Picking coins (18 features, single and paired, 28,620 rule/exit combinations):** 511 profitable on year 1, 53 of them also on year 2; 324 on year 2, 39 also on year 1. The 50 best of one year averaged -0.34% / -0.12% per day on the other. The rules that were positive in both years were found afterwards and mostly lost in the last two weeks.
+- **Coins that bounce:** not stable (12-13 coins with enough cases; the best ten of year 1 did no better than the rest in year 2).
+- **Own ideas:** retest of the low -0.70% to -1.15% per trade; breakout after the washout -0.64% to -1.09%; two-step buying -0.56% to -1.13% (loses less, partly because often only half is invested).
+- **12 large coins, 2021-11 to 2026-12:** buying after a median 24 h fall of 4% or 7%: -0.39% to -0.60%; after 10% or more: -0.51% to +0.01% over 48 days in five years, swinging from about -3% to +1.5% by year.
+
+**Conclusion:** no rule found that can be trusted to add profit; the weak-market brakes stay. Nothing changed in the bot.
+
+## Fourth part: can Claude's own choice of coins be used? (2026-12-29, operator request)
+
+Trigger: the operator asked Claude for three theoretical buys on 2026-12-29 00:28 CET. ALGO and UNI rose, MON did not; 24 of 28 liquid coins rose that night (average +1.23% to 08:28). Stated criteria: stronger than the market over 24 h and 7 days, above the 1h EMA50 and 1d EMA20, RSI not stretched, liquid, volume as confirmation. Costs 0.7% per round trip.
+
+**The criteria as fixed rules** (`pillar-rules-study.mjs`, two years, watched markets): every variant lost money in both years, in broad weak hours (70%+ down over 24 h) and over all hours. In weak hours, per trade, 8 h +3/-2.5 (year 1 / year 2): all coins -0.81% / -0.79%, stronger than the market -0.83% / -0.75%, plus trend and RSI 50-65 -0.83% / -0.75%, plus volume 2x -0.87% / -0.71%. The narrow RSI 57-60 variant was 0.2-0.5 points above the average coin of the same hour in both years on the target exits, inside the noise and far below the costs.
+
+**Claude's judgement itself** (`blind-picks-build.mjs`, `-run.mjs`, `-eval.mjs`; claude-sonnet-5-6): 100 historical moments (50 per year; broad weak market that is recovering over 4 h), coins anonymised, no dates, figures only, average 15 coins. Three picks each with own target and stop. Bar set before the run: net above zero and above the average coin in both years.
+
+| Exit | Net per trade (y1 / y2) | All coins (y1 / y2) | Difference, both years (2 standard errors) |
+|---|---|---|---|
+| Own target/stop, 8 h (primary) | -0.67% / -0.82% | -0.56% / -0.94% | 0.00% (±0.19) |
+| Hold 8 h | -0.12% / -0.80% | -0.50% / -1.04% | +0.31% (±0.20) |
+| +5% / -3%, 36 h | -0.96% / -0.50% | -0.81% / -0.78% | +0.07% (±0.27) |
+
+35% of the primary trades won; 2 or 3 of the 3 picks won in 35 of 100 moments. **Bar not met; rejected.** The 8 h hold difference is a secondary measure and still below zero after costs. Limits: figures only, one model, 100 moments, so a small edge cannot be excluded. Nothing changed in the bot; the calls ran on the Pi through the Claude CLI (100 of 100 answered, 5-hour plan usage 36% to 40%), temp directory removed.
