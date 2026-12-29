@@ -6,6 +6,20 @@ Belangrijke operationele gebeurtenissen worden hier geregistreerd.
 
 ### Date
 
+2026-12-29
+
+### Event Type
+
+Deployment (pull and runtime restart on the Raspberry Pi): Trend Pullback phase pause from 70% of markets down over 24 h
+
+### Summary
+
+Operator-approved, commit `70da40a`, no migration. The Pi was pulled from `6d08675` to `70da40a` (`git pull --ff-only`); there `node --check` on the three changed files and 175 focused tests passed. `cryptopulse-runtime` was restarted at 00:11:12 UTC (01:11 CET), right after the cycle of slot 00:10 had completed, so the 4-hour and daily candles of 00:00 were already in. The service is active (PID 139375, NRestarts 0); the first cycle (slot 00:15) completed at about 00:17:50 with analysis, trading and exits COMPLETED and no warning or error lines. Ingestion status `partial`, as in the cycles before the restart. Last AI review before the restart (00:01 UTC): RISK_OFF, 71% down over 24 h, so Trend Pullback was still paused.
+
+---
+
+### Date
+
 2026-12-28
 
 ### Event Type
