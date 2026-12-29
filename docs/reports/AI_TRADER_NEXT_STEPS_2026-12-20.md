@@ -393,3 +393,38 @@ Evidence: second part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHA
 **Rejected (2026-12-29):** buying at the bottom of a broad weak market, including small targets, coin selection, retest, breakout, two-step buying and large coins only. See the third part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md).
 
 **Rejected (2026-12-29):** coin picking by Claude's own criteria, as fixed rules (two years) and as blind model picks at 100 recovering weak moments (equal to the average coin, -0.75% per trade after costs). A 2-of-3 winning night is mostly the market. See the fourth part of [MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md](MARKET_PHASE_TIMING_RESEARCH_2026-12-29.md).
+
+### Re-measurement, run on 2026-12-29 instead of 12-30 (operator request)
+
+Data to about 2026-12-29 09:20 UTC, Pi database through the tunnel. **The go-live condition is not met: 58 closed AI trades of the 100 required.**
+
+| Closed AI trades | n | wins | net EUR (fees) | mean EUR (95%) | versus liquid basket, same hold, gross (95%) |
+|---|---|---|---|---|---|
+| Before the phase (buys 16-19 Dec) | 43 | 21 | +46.27 (31.35) | +1.08 (±1.73) | +0.15% (±0.95) |
+| Since the phase (buys 23-27 Dec) | 15 | 5 | +0.18 (7.52) | +0.01 (±1.92) | +0.56% (±1.67) |
+| All | 58 | 26 | +46.45 (38.87) | +0.80 (±1.37) | +0.25% (±0.82) |
+
+- All 58 are push buys. Without the 3 best: +6.98.
+- Against the other not-late shortlist coins with the same target/stop/time (15 trades): pick +0.13%, others -0.62%, difference +0.75 (±2.04), pick better in 7.
+- 24 h rise before the buy: no buy at 4% or more since the phase went live, so C1/C2 have nothing to act on now; do not build. Since the phase: under 2% 9 trades -11.66, 2-4% 6 trades +11.84.
+- EXIT versus the original plan: 14 closes, +2.2 points in total (before 12-23 +2.6 on 4, since -0.4 on 10): neutral. ADJUST without an EXIT: -3.0 points on 3 trades since the new prompt (older prompt -14.7 on 20): too few.
+- OBSERVE verdicts: 6 closed calls, -11.66 EUR (CC -15.22), needs 15.
+- Turn risk (interim): 178 ratings; a fall of 1% within 2 h in 10 large coins (approximation of the defined measure) followed 35. Mean rating before a fall 31, otherwise 29. Ratings >= 50: 11, 6 followed by a fall. No conclusion.
+- Portfolio 1051.81 (start 1000 since 12-28), no open positions. 419 reviews since 12-23, all completed, USD 28.78.
+
+### Why the AI Trader never buys without the push (2026-12-29)
+
+Script `research-engine/scripts/ai-trader-sim/push-why-replay.mjs`, claude-sonnet-5-5: 16 stored moments where entries were allowed and the push was not active, one change per variant.
+
+| Variant | Moments with a BUY |
+|---|---|
+| as is | 0 of 16 |
+| without volRatio on the candidates | 0 of 16 |
+| without the caution sentences in the system prompt | 0 of 16 |
+| without the previous review | 0 of 16 |
+| asked for its best coin and honest confidence | 0 of 16; confidence 40-50 (threshold 60) |
+| with the push | 16 of 16, confidence 60-62 |
+
+The model's own conviction in its best coin is below the threshold; the push asks for 60+ and the answer states 60-62. The confidence of a push buy therefore carries no information. In the live data 533 reviews without the push had no BUY proposal at all. Limits: variants were not combined; replayed briefs have no open positions. **Decision proposed: keep the push unchanged** (it is the only source of trades and its result is not negative); no evidence that its picks beat the market.
+
+Push rules re-run on fresh rows (`push-pacing-rows-2026-12-29.json`, 56 matched push buys, +41.50 EUR): 4 h breadth >= 50% down -39.44, one buy per 2 h -14.86 (was +10.03 on 12-23: noise), both -47.21. **Neither is supported; do not build.**

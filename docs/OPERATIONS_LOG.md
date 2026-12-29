@@ -1139,3 +1139,7 @@ including the rejected ideas, is in docs/reports/SQUEEZE_BREAKOUT_STRATEGY_RESEA
 
 
 Date: 2026-12-22. Event type: Deployment. At the operator's request the Pi was pulled from `f839287` to `cd72851` (`git pull --ff-only`, clean working tree, syntax check passed, no migration) and `cryptopulse-runtime` was restarted at 22:08:15 CET, right after the completed cycle of slot 21:05Z (22:07:01) and before the 21:10Z slot. Reason: the dashboard now shows the last 10 recent trades (`recentTradeLimit` default 5 to 10). No database write was made.
+
+## 2026-12-29: router DNS outage; Pi DNS servers changed (operator)
+
+From about 10:00 local the router (192.168.0.1) stopped answering DNS (seen from the Pi and the PC). The Pi listed it first, so every other lookup took 5 s: about 60 BITVAVO_TIMEOUT per minute, cycles of about 9 minutes, stale decisions, one AI review with unknown breadth (entries blocked, fail safe; no open positions). Fixed about 10:30 by the operator with nmcli: eth0 ipv4.dns '1.1.1.1 9.9.9.9'; wlan0 the same with ipv4.ignore-auto-dns yes; both reapplied, no restart. No timeouts after 10:30. Why the router failed is unknown; a test of Claude calls ran on the Pi when it began.
