@@ -1177,3 +1177,18 @@ Deployment
 ### Description
 
 AI Trader news log: the Pi was pulled from `521fde4` to `9549ea0` (`git pull --ff-only`, no migration, no database write; `review_context` is an existing jsonb column). Syntax checks and 86 tests passed on the Pi (Node 20); the three RSS feeds answered from the Pi (15, 30 and 33 items). `cryptopulse-runtime` was restarted at 21:03:23 UTC, right after the completed 21:00 cycle; PID 226524, `NRestarts` 0, `runtime_started` logged with database connected and contracts valid. `AI_TRADER_NEWS_LOG` is not set in the Pi `.env`, so the default (on) applies. Rollback: set `AI_TRADER_NEWS_LOG=false` and restart, or check out `521fde4`.
+
+
+---
+
+### Date
+
+2026-12-30
+
+### Event Type
+
+Deployment
+
+### Description
+
+AI Trader news experiment: the Pi was pulled from `2caaaac` to `df4f516` (`git pull --ff-only`, no migration, no database write). Syntax checks and 92 tests passed on the Pi. `cryptopulse-runtime` was restarted at 21:21:01 UTC, right after the completed 21:20 cycle; PID 227872, `NRestarts` 0, `runtime_started` with database connected and contracts valid. From the first review on, a random half of the reviews shows news headlines to the model (`AI_TRADER_NEWS_SHOW` is not set in the Pi `.env`, default `alternate`); prompt version `2026-12-30-phase-news-ab`. Rollback: `AI_TRADER_NEWS_SHOW=never` (headlines stored but not shown) or `AI_TRADER_NEWS_LOG=false`, then restart; or check out `521fde4`.
