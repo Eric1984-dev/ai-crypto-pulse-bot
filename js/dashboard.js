@@ -2210,9 +2210,9 @@
     } else {
       const down = Number.isFinite(gate.downPercent) ? `${Math.round(gate.downPercent)}% down` : "breadth unknown";
       const when = typeof gate.evaluatedAt === "string" ? new Date(gate.evaluatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
-      const states = { STRONG: "active", MIXED: "paused", WEAK: "error" };
-      set(situation, states[gate.situation] || "unknown", Number.isFinite(gate.downPercent) ? `24H ${gate.situation || "UNKNOWN"} ${Math.round(gate.downPercent)}%` : (gate.situation || "UNKNOWN"),
-        `Looks at the last 24 hours only: ${down} of ${gate.markets ?? "?"} liquid markets, as of the AI review at ${when}. This is the slow, big picture. The phase and the buy block next to it also look at the last few hours, so they can be stricter when the market has just started to fall.`
+      // A neutral fact, not a verdict: the colours of the phase and buy pills say whether buying is favourable now.
+      set(situation, "idle", Number.isFinite(gate.downPercent) ? `24H: ${Math.round(gate.downPercent)}% DOWN` : "24H: —",
+        `Fact only: ${down} of ${gate.markets ?? "?"} liquid markets over the last 24 hours, as of the AI review at ${when}. This is the slow, big picture and is not a verdict. The phase and buy pills next to it say whether buying is favourable right now.`
           + (data.capitalShare && Number.isFinite(data.capitalShare.share)
             ? ` In this market the AI may hold up to ${Math.round(data.capitalShare.share * 100)}% of the capital; the rest stays free for the other strategies.` : ""));
     }

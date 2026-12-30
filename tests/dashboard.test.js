@@ -2464,12 +2464,12 @@ test("the market badges show the situation and whether the push is paused", () =
     return documentRef;
   };
   const strong = render({ enabled: true, pushGate: gate({ downPercent: 14, situation: "STRONG" }) });
-  assert.deepEqual([badge(strong, "situation").dataset.state, badge(strong, "situation").textContent], ["active", "24H STRONG 14%"]);
+  assert.deepEqual([badge(strong, "situation").dataset.state, badge(strong, "situation").textContent], ["idle", "24H: 14% DOWN"]);
   assert.deepEqual([badge(strong, "push").dataset.state, badge(strong, "push").textContent], ["active", "PUSH ON"]);
   const mixed = render({ enabled: true, pushGate: gate({ downPercent: 47, situation: "MIXED" }) });
-  assert.equal(badge(mixed, "situation").dataset.state, "paused");
+  assert.equal(badge(mixed, "situation").dataset.state, "idle");
   const weak = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", paused: true, reason: "62% of 120 liquid markets are down over 24h (limit 55%)" }) });
-  assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["error", "24H WEAK 62%"]);
+  assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["idle", "24H: 62% DOWN"]);
   assert.deepEqual([badge(weak, "push").dataset.state, badge(weak, "push").textContent], ["paused", "PUSH PAUSED"]);
   assert.match(badge(weak, "push").title, /62% of 120 liquid markets/);
   const off = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", enabled: false }) });
