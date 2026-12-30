@@ -410,3 +410,13 @@ Two-year replay +321 EUR against +118 for a pause from 55% (about the old behavi
 Status:
 
 Accepted
+
+## AI Trader push size (2026-12-30)
+
+- The experiment push keeps running (no filter improved its trades, see docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md of 2026-12-30), but its buys carry less risk: a separate size in Settings (`PUSH`, default EUR 50). The operator set it to EUR 75 on 2026-12-30 22:18 UTC and raises it when the market is clearly healthy.
+- Only buys with the `[experiment pick]` thesis use it; the AI's own buys and the other strategies keep the normal size. In live trading it never exceeds the live trade size (the largest single order). The Risk Manager, the AI capital share and the minimum position size use the same size for these buys.
+- Compare results across 2026-12-30 in percent or per euro: earlier push positions were EUR 150 (or the then-set size).
+
+Status:
+
+Accepted

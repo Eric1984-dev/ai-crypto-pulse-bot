@@ -25,7 +25,7 @@ The project is developed by the operator together with Claude (Claude Code); unt
 
 ### Current paper strategies (2026-12-20)
 
-Five paper strategies are active. They share one paper portfolio and the capital model of [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md): positions of the Trade size set on the Settings page (default EUR 150), the whole starting capital usable, realized profit locked and never reused, 60 open positions as a safety ceiling, plus the cooldowns, the daily 5% and portfolio 15% drawdown limits and the emergency states:
+Five paper strategies are active. They share one paper portfolio and the capital model of [RISK_MANAGEMENT.md](docs/RISK_MANAGEMENT.md): positions of the Trade size set on the Settings page (default EUR 150; AI Trader experiment-push buys have their own push size, default EUR 50), the whole starting capital usable, realized profit locked and never reused, 60 open positions as a safety ceiling, plus the cooldowns, the daily 5% and portfolio 15% drawdown limits and the emergency states:
 
 | Strategy | Version | Buys when | Exits |
 |---|---|---|---|

@@ -287,7 +287,7 @@ The Shadow Exit Scenarios were prospective simulations, not risk controls or exe
 
 ## Capital model (operator decision 2026-12-19)
 
-Paper and live use the same rule. The bot may use the whole starting capital of the active portfolio, in positions of the trade size set on the Settings page (default EUR 150, separate for paper and live; minimum a third of it), and is limited only by usable capital. Realized profit is never used: usable capital = starting capital - invested cost, capped by the cash that exists. The earlier 15% position size, the 32 open-position maximum, the per-strategy slot limits and the separate strategy budgets no longer apply; the daily 5% / portfolio 15% drawdown limits, cooldowns, emergency states and the 60-position safety ceiling do. In live the trade size is also the largest single order.
+Paper and live use the same rule. The bot may use the whole starting capital of the active portfolio, in positions of the trade size set on the Settings page (default EUR 150, separate for paper and live; minimum a third of it), and is limited only by usable capital. Realized profit is never used: usable capital = starting capital - invested cost, capped by the cash that exists. The earlier 15% position size, the 32 open-position maximum, the per-strategy slot limits and the separate strategy budgets no longer apply; the daily 5% / portfolio 15% drawdown limits, cooldowns, emergency states and the 60-position safety ceiling do. In live the trade size is also the largest single order. AI Trader experiment-push buys use their own push size (default EUR 50, never above the live trade size in live), see the exception under the position size rule above.
 
 ## AI Trader entry rules added 2026-12-19
 
