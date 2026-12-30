@@ -494,3 +494,9 @@ Question from the operator: lock small profits (even EUR 0.30) instead of hoping
 - Made conditional on a falling market at the moment of the hit (basket 4h < 0, or >= 60% of markets down over 4h): still -25 to -44 against actual, worse in both halves.
 - Two years, random push-like entries (about 7,000 moments per year, plan 6%/3.5%/48h): small take-profit gains only +0.1 to +0.3 points per trade (best: +1% when the basket fell over the last hour, -0.62 against -0.87 and -0.65 against -0.93), but the trade stays negative net, so it softens losses and does not create profit.
 - Conclusion: no small take-profit is built. It helps in a falling market and costs much in a rising one, and the real trades show the switch cannot be detected in time. Consistent with 2026-12-25 and 2026-12-26 (tighter exits lose).
+
+## Stricter push gate (option "fewer, clearer trades") replayed (2026-12-30)
+
+- Real AI trades (63, +25.3 EUR): every stricter gate would have blocked the best trades. 24h breadth down < 30%: allowed 49 trades -27.9, blocked 14 trades +53.3; < 40%: allowed -12.1, blocked 8 trades +37.5; < 50%: allowed -8.6, blocked 5 trades +34.0. The same for 4h and 1h breadth and for the basket return (blocked trades average +1.3 to +7 EUR, allowed -0.5 to +0.5). The trades bought in a weak market were rebounds that won; in the second half (25-30 Dec) the allowed sum is about -55 whatever the gate.
+- Two years, random push-like entries (about 7,000 per year), net per trade by 24h breadth down: year 1 -0.85 / -1.07 / -0.36 / -1.19 / -0.88 for 0-30 / 30-45 / 45-55 / 55-70 / 70-100%; year 2 -0.94 / -1.45 / -1.12 / -1.04 / -0.73. By 4h breadth: no order either. No band is positive and none is consistently better.
+- Conclusion: a stricter gate only means fewer trades, not better trades (every band loses about 0.7-1.4% per trade after costs). Not built. The current gates stay.
