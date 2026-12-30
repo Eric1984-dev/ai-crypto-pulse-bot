@@ -136,6 +136,8 @@ and fee. The old 15% position cap and the separate strategy budgets (`maxPositio
 `regularPortfolioReserve`, `squeezeBreakoutReserve`, `aiTraderReserve`) remain in the code
 constants but are not used for decisions; see "Capital model" below.
 
+Exception (2026-12-30): an AI Trader buy that came from the experiment push (thesis starts with `[experiment pick]`) uses the separate push size from Settings (default EUR 50, paper and live; in live it is capped at the live size, which stays the largest single order). The AI share check and the minimum position use the same size. Buys the AI makes on its own, and all other strategies, use the normal size.
+
 Maximum Open Positions (safety ceiling):
 
 60

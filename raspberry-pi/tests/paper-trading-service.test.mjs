@@ -1862,3 +1862,31 @@ test("the market phase RISK_OFF stops Trend Pullback and Squeeze Breakout but no
     }
   });
 });
+
+test("an AI Trader push buy uses the push size, other AI buys and other strategies the normal size", async () => {
+  const AI_VERSION = "4.0.0-ai-trader";
+  async function notionalFor({ thesis, sizes, strategyVersion = AI_VERSION }) {
+    let quoteInput;
+    const repository = makeRepository({
+      listLatestDecisions: async () => [makeDecision({
+        strategy_name: "AI Trader", strategy_version: strategyVersion, indicators: { thesis }
+      })],
+      quoteBuy: async (_client, input) => {
+        quoteInput = input;
+        return { amount: "1", execution_price: "100.1", entry_price: "100.35025", cash_required: "100.35025", affordable: true };
+      }
+    });
+    const service = createPaperTradingService({
+      repository, strategyLimits: LEGACY_LIMITS, now: () => NOW,
+      tradeSize: { get: (mode) => sizes[mode] }
+    });
+    await service.run();
+    return quoteInput?.maxNotional;
+  }
+  const sizes = { PAPER: 150, LIVE: 150, PUSH: 50 };
+  assert.equal(await notionalFor({ thesis: "[experiment pick] moderate pick", sizes }), "50.000000000000");
+  assert.equal(await notionalFor({ thesis: "[experiment pick] moderate pick", sizes: { ...sizes, PUSH: 400 } }), "400.000000000000");
+  assert.equal(await notionalFor({ thesis: "own conviction", sizes }), "150.000000000000");
+  assert.equal(await notionalFor({ thesis: "[experiment pick] x", sizes, strategyVersion: DEFAULT_VERSION }), "150.000000000000",
+    "only the AI Trader has a push size");
+});

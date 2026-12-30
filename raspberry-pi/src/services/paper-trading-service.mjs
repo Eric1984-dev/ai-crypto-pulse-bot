@@ -175,6 +175,21 @@ export function createPaperTradingService({
     }
   }
 
+  // The AI Trader's experiment-push buys ("[experiment pick]" thesis) have their own size (Settings, "PUSH").
+  // In live trading the live trade size stays the largest single order, so the push size never exceeds it.
+  function readBuySize(decision, isLive) {
+    const base = readTradeSize(isLive ? "LIVE" : "PAPER");
+    if (!isPushBuy(decision)) {
+      return base;
+    }
+    try {
+      const push = tradeSize?.get("PUSH");
+      return Number.isFinite(push) ? (isLive ? Math.min(push, base) : push) : base;
+    } catch {
+      return base;
+    }
+  }
+
   function readAiShare() {
     try {
       const share = aiCapitalShare?.();
@@ -808,7 +823,7 @@ export function createPaperTradingService({
                   lossExitAt: lossExitCooldowns.get(decision.symbol),
                   state,
                   limits: readStrategyLimits(isLive ? "LIVE" : "PAPER"),
-                  tradeSizeEur: readTradeSize(isLive ? "LIVE" : "PAPER"),
+                  tradeSizeEur: readBuySize(decision, isLive),
                   aiShare: readAiShare(),
                   strategyDisabled: strategySwitchesUnavailable
                     || disabledStrategyVersions.has(decision.strategy_version)
@@ -849,7 +864,7 @@ export function createPaperTradingService({
                   openPositions
                 });
                 const maximumNotional = Math.min(
-                  readTradeSize(isLive ? "LIVE" : "PAPER"),
+                  readBuySize(decision, isLive),
                   capital.usable / (1 + PAPER_TRADING_RULES.feeRate)
                 );
                 const quote = await repository.quoteBuy(client, {
@@ -1202,6 +1217,12 @@ async function recordExecutionAttempt(repository, client, {
     marketBid: market?.bid ?? null,
     marketAsk: market?.ask ?? null
   });
+}
+
+// A buy the AI Trader opened on the experiment push: its thesis starts with "[experiment pick]".
+export function isPushBuy(decision) {
+  return decision?.strategy_version === AI_TRADER_STRATEGY_VERSION
+    && /^\[experiment pick\]/.test(String(decision?.indicators?.thesis ?? ""));
 }
 
 function getBuySkipReason({

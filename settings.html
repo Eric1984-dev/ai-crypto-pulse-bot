@@ -155,6 +155,10 @@
           <label>Live trading: EUR per position
             <input type="number" inputmode="decimal" step="1" min="10" data-trade-size-live required>
           </label>
+          <label>AI Trader experiment push: EUR per position
+            <input type="number" inputmode="decimal" step="1" min="10" data-trade-size-push required>
+          </label>
+          <p class="card-description">Applies to AI Trader buys that come from the experiment push (marked "[experiment pick]"). Smaller than the normal size on purpose: the push collects trades to judge the AI, so each one carries less risk. Raise it when the market is clearly healthy. In live trading it never exceeds the live amount above. Buys the AI makes on its own use the normal size.</p>
           <button type="submit" class="button-link">Save trade size</button>
         </form>
         <p class="card-description" data-trade-size-status role="status" aria-live="polite">Loading…</p>

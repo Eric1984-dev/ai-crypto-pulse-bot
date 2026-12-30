@@ -31,7 +31,8 @@
     const show = (view) => {
       $("[data-trade-size-paper]").value = String(view.sizes.PAPER);
       $("[data-trade-size-live]").value = String(view.sizes.LIVE);
-      for (const input of [$("[data-trade-size-paper]"), $("[data-trade-size-live]")]) {
+      $("[data-trade-size-push]").value = String(view.sizes.PUSH ?? view.pushDefaultSize ?? 50);
+      for (const input of [$("[data-trade-size-paper]"), $("[data-trade-size-live]"), $("[data-trade-size-push]")]) {
         input.min = String(view.min);
         input.max = String(view.max);
       }
@@ -69,7 +70,8 @@
       call("PUT", {
         sizes: {
           PAPER: $("[data-trade-size-paper]").value.trim(),
-          LIVE: $("[data-trade-size-live]").value.trim()
+          LIVE: $("[data-trade-size-live]").value.trim(),
+          PUSH: $("[data-trade-size-push]").value.trim()
         }
       }).then((view) => { show(view); setStatus("Saved. The next trading cycle uses these sizes.", "ok"); })
         .catch((error) => setStatus(error.message || "The trade size could not be saved.", "error"));

@@ -174,3 +174,7 @@ Measurement only: no engine, Risk Manager or executor code reads it. The brief g
 4. Per trade: add up `selling at the warning` minus the real result, winners included.
 
 Only if the warnings beat the base rate and the placebo in at least 8 episodes and item 4 is positive is an action on them proposed to the operator. The prompt change also means AI buys from 2026-12-26 are a new prompt version when results are compared.
+
+## Push size (2026-12-30)
+
+Buys that come from the experiment push (thesis prefix `[experiment pick]`) use their own size, set in Settings, Trade size, "AI Trader experiment push" (default EUR 50; limits EUR 10 to 5,000). Reason: the push only collects trades to judge the AI, and the research of 2026-12-30 found no filter that improves them, so each one carries less risk; raise it when the market is clearly healthy. Buys the AI makes on its own, and the other strategies, keep the normal size. In live trading the push size is capped at the live trade size (the largest single order). The Risk Manager, the AI share and the minimum position size use the same push size for these buys. Code: `isPushBuy` and `readBuySize` in `paper-trading-service.mjs`, `trade-size-store.mjs` (mode `PUSH`). Compare results in euros across 2026-12-30: positions before it were EUR 150 (or the then-set size).

@@ -571,3 +571,15 @@ test("trade size defaults to 150, is set per mode, validated and read back", () 
   assert.throws(() => store.save({ OTHER: 100 }), { code: "INVALID_TRADE_SIZE" });
   assert.equal(store.get("LIVE"), 75);
 });
+
+test("the push trade size defaults to 50, is saved separately and validated", () => {
+  const dir = mkdtempSync(joinPath(tmpdir(), "cp-push-"));
+  const store = createTradeSizeStore({ filePath: joinPath(dir, "size.json") });
+  assert.equal(store.get("PUSH"), 50);
+  assert.equal(store.view().sizes.PUSH, 50);
+  store.save({ PUSH: "120" }, "op");
+  assert.equal(store.get("PUSH"), 120);
+  assert.equal(store.get("PAPER"), 150);
+  assert.throws(() => store.save({ PUSH: 5 }), { code: "INVALID_TRADE_SIZE" });
+  assert.equal(store.get("PUSH"), 120);
+});
