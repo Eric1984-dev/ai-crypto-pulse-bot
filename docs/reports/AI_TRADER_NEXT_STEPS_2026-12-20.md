@@ -500,3 +500,14 @@ Question from the operator: lock small profits (even EUR 0.30) instead of hoping
 - Real AI trades (63, +25.3 EUR): every stricter gate would have blocked the best trades. 24h breadth down < 30%: allowed 49 trades -27.9, blocked 14 trades +53.3; < 40%: allowed -12.1, blocked 8 trades +37.5; < 50%: allowed -8.6, blocked 5 trades +34.0. The same for 4h and 1h breadth and for the basket return (blocked trades average +1.3 to +7 EUR, allowed -0.5 to +0.5). The trades bought in a weak market were rebounds that won; in the second half (25-30 Dec) the allowed sum is about -55 whatever the gate.
 - Two years, random push-like entries (about 7,000 per year), net per trade by 24h breadth down: year 1 -0.85 / -1.07 / -0.36 / -1.19 / -0.88 for 0-30 / 30-45 / 45-55 / 55-70 / 70-100%; year 2 -0.94 / -1.45 / -1.12 / -1.04 / -0.73. By 4h breadth: no order either. No band is positive and none is consistently better.
 - Conclusion: a stricter gate only means fewer trades, not better trades (every band loses about 0.7-1.4% per trade after costs). Not built. The current gates stay.
+
+## New signal sources: futures funding and Fear & Greed (2026-12-30)
+
+Not tried before (checked against STRATEGY_RESEARCH_REGISTER.md and the reports: only price/volume features and candle seasonality were tested, never external data). Public data fetched: Binance perpetual funding rates (126 of the watched coins, from 2024-12-01) and the Fear & Greed index (alternative.me, daily). Same two-year simulation as before (random push-like entries, plan 6/3.5/48, 0.7% costs; about 3,800 / 4,300 moments).
+
+- Coin funding does not rank coins. Terciles low/mid/high: year 1 -0.72 / -0.72 / -0.92, year 2 -1.07 / -0.93 / -0.89 (no common order). The two lowest-funding candidates per moment: -0.75 / -1.11 (all candidates -0.77 / -0.94).
+- BTC funding low (below 0.3 bp per 8 h) is better in both years but still negative: year 1 -0.64 against -0.77, year 2 -0.53 against -0.94. Combined with coin funding below 0: -0.43 / -0.64. Effect +0.2 to +0.5 points per trade, never positive, few independent regimes behind it.
+- Fear & Greed has no order in either year (0-15: -1.92 / -0.81; 15-25: +0.16 / -0.89).
+- Why nothing makes it positive: with a 6% target and a 3.5% stop a random entry has about zero gross result, so the net result is the 0.7% costs (-0.8% to -1.0% per trade measured). A signal needs a gross edge above 0.7% per trade to pay.
+- Pattern across all research (register "Lessons"): frequent small trades lose to costs; the profit sits in rare large moves (crashes, deep dips, dips in strong trends). The AI Trader push is the frequent kind; its real-money result so far follows the market during the hold.
+- Order book depth/imbalance: no public history exists (only the live book), so it cannot be replayed; it would need forward collection on the Pi (a new table = migration, operator approval needed).
