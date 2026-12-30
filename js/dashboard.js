@@ -2152,8 +2152,10 @@
       // the same condition as the PUSH PAUSED badge at the top, so both places always agree.
       const gatePaused = data.pushGate && typeof data.pushGate === "object" && data.pushGate.enabled !== false && data.pushGate.paused === true;
       const pushOff = (fresh && info.pushOff === true) || gatePaused;
+      // "Proof first": the push waits while too many earlier AI buys are not yet 1% up.
+      const pushWaiting = !pushOff && Boolean(data.pushGate && data.pushGate.held === true);
       const rows = [
-        ["AI Trader push", pushOff ? "OFF" : "ON", pushOff ? "paused" : "active", pushOff ? (gatePaused && !(fresh && info.pushOff === true) ? "Paused by the weak-market gate: it resumes after 3 hours below the limit. The AI may still buy on its own strong reason." : "The AI may still buy on its own strong reason.") : "Nudges the AI to pick after reviews without a buy."],
+        ["AI Trader push", pushOff ? "OFF" : pushWaiting ? "WAITING" : "ON", pushOff || pushWaiting ? "paused" : "active", pushWaiting ? "Earlier AI buys are not yet 1% up: the push waits. The AI may still buy on its own strong reason." : pushOff ? (gatePaused && !(fresh && info.pushOff === true) ? "Paused by the weak-market gate: it resumes after 3 hours below the limit. The AI may still buy on its own strong reason." : "The AI may still buy on its own strong reason.") : "Nudges the AI to pick after reviews without a buy."],
         // Trend Pullback has its own block besides the phase: Bitcoin below its 6-day average (the same BLOCKED pill
         // as in the buy-watch row and the brain). The phase pause wins; otherwise the card shows that block too.
         restricted.has("3.5.1-trend-pullback")
@@ -2218,6 +2220,8 @@
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {
       set(push, "stopped", "GATE OFF", "The weak-market gate is switched off (AI_TRADER_PUSH_PAUSE_DOWN_PERCENT=0).");
+    } else if (!gate.paused && gate.held === true) {
+      set(push, "paused", "PUSH WAITING", `${gate.heldReason || "Earlier AI buys are not yet in profit"}: the push waits until they are. The AI may still buy on its own.`);
     } else if (gate.paused) {
       set(push, "paused", "PUSH PAUSED", `Weak market: ${gate.reason || "the experiment push is paused"}. The AI may still buy on its own.`);
     } else {

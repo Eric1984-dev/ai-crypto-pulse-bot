@@ -20,7 +20,7 @@ import {
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
 import { pushOffForPhase, resolveMarketPhase, restrictedStrategyVersions } from "./ai-trader-market-phase.mjs";
 import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
-import { createPushGateState, describeMarketSituation, evaluatePushGate, restorePushGateState } from "./ai-trader-push-gate.mjs";
+import { createPushGateState, describeMarketSituation, evaluatePushGate, evaluatePushProof, restorePushGateState } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
@@ -76,6 +76,8 @@ export function readAiTraderConfig(env = process.env) {
     forceAfterScans: readNumber(env.AI_TRADER_FORCE_AFTER_SCANS, 3, { min: 0, max: 20 }),
     // The push is paused while this percentage of the liquid markets is down over 24 h (0 = gate off).
     pushPauseDownPercent: readNumber(env.AI_TRADER_PUSH_PAUSE_DOWN_PERCENT, 55, { min: 0, max: 100 }),
+    // The push waits while this many open AI positions are not yet 1% above their entry (0 = off).
+    pushMaxUnproven: readNumber(env.AI_TRADER_PUSH_MAX_UNPROVEN, 3, { min: 0, max: 20 }),
     // No new AI positions while this percentage of the liquid markets is down over 4 h and the 6 h median is
     // negative (0 = block off). Open positions are never touched.
     weakBlockDownPercent: readNumber(env.AI_TRADER_WEAK_BLOCK_DOWN_PERCENT, 70, { min: 0, max: 100 }),
@@ -113,6 +115,7 @@ export function describeAiTraderConfig(config) {
     minConfidence: config.minConfidence ?? null,
     forceAfterScans: config.forceAfterScans ?? null,
     pushPauseDownPercent: config.pushPauseDownPercent ?? null,
+    pushMaxUnproven: config.pushMaxUnproven ?? null,
     weakBlockDownPercent: config.weakBlockDownPercent ?? null,
     weakBlockResumeHours: config.weakBlockResumeHours ?? null
   });
@@ -387,7 +390,9 @@ export function createAiTraderService({
     const phaseBefore = await loadPhase(data.current.getTime());
     const phasePushOff = phaseBefore.fresh === true && pushOffForPhase(phaseBefore.phase);
     // A weak market takes the push away; the model is still asked and may propose a buy by itself.
-    const tradeDrive = gate.paused || phasePushOff ? null : wantedDrive;
+    const proof = evaluatePushProof(aiPositions, { maxUnproven: config.pushMaxUnproven ?? 0, prices: new Map(data.features.map((f) => [f.symbol, f.price])) });
+    state.gate = { ...state.gate, held: proof.held, heldReason: proof.reason, unproven: proof.unproven, maxUnproven: proof.limit };
+    const tradeDrive = gate.paused || phasePushOff || proof.held ? null : wantedDrive;
     const previous = completed[0] ?? null;
     const previousRun = previous ? {
       at: new Date(previous.started_at),
@@ -455,7 +460,7 @@ export function createAiTraderService({
           downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null,
           down4hPercent: breadth?.h4?.downPercent ?? null, median6hPercent: breadth?.h6?.median ?? null },
         weakBlock: { blocked: weakBlock.blocked === true, limit: config.weakBlockDownPercent ?? 0 },
-        push: { wanted: wantedDrive !== null, paused: gate.paused === true, phaseOff: phasePushOff === true, active: tradeDrive !== null },
+        push: { wanted: wantedDrive !== null, paused: gate.paused === true, phaseOff: phasePushOff === true, held: proof.held, unproven: proof.unproven, active: tradeDrive !== null },
         marketPhase: null,
         pulse,
         turnRisk: null,
@@ -516,6 +521,10 @@ export function createAiTraderService({
       }
       if (wantedDrive && phasePushOff && !gate.paused) {
         run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push off: market phase ${phaseBefore.phase} at the previous review`.slice(0, 200) });
+      }
+      if (wantedDrive && proof.held && !gate.paused && !phasePushOff) {
+        // Logged so the rule can be judged later: the push was due but earlier buys had not proven themselves.
+        run.actions.push({ type: "PUSH", symbol: null, status: "INFO", detail: `Push waiting: ${proof.reason}`.slice(0, 200) });
       }
       run.nextReviewMinutes = checked.nextReviewMinutes;
       if (checked.ok) {
@@ -694,6 +703,8 @@ export function createAiTraderService({
       pushGate: state.gate ? {
         enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,
         downPercent: state.gate.downPercent, markets: state.gate.markets,
+        held: state.gate.held === true, unproven: state.gate.unproven ?? null, maxUnproven: state.gate.maxUnproven ?? null,
+        heldReason: state.gate.heldReason ?? null,
         situation: describeMarketSituation(state.gate.downPercent, state.gate.limit),
         reason: typeof state.gate.reason === "string" ? state.gate.reason.slice(0, 200) : null,
         evaluatedAt: state.gate.evaluatedAt

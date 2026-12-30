@@ -493,7 +493,7 @@ test("a due run stores the run and the validated entry signal", async () => {
   assert.equal(run.reviewContext.promptVersion, AI_TRADER_PROMPT_VERSION);
   assert.ok(run.reviewContext.shortlist.length > 0);
   assert.ok(["symbol", "price", "late", "r24h", "rsi1h"].every((key) => key in run.reviewContext.shortlist[0]));
-  assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "paused", "phaseOff", "wanted"]);
+  assert.deepEqual(Object.keys(run.reviewContext.push).sort(), ["active", "held", "paused", "phaseOff", "unproven", "wanted"]);
   assert.equal(typeof run.reviewContext.marketSituation.label, "string");
 });
 
@@ -1259,4 +1259,33 @@ test("a restart restores the push pause from the stored reviews instead of endin
   assert.equal(restorePushGateState([{ started_at: new Date(T).toISOString(), down24: "20" }], { pausePercent: 55 }), null, "an old review without the flag changes nothing");
   assert.equal(restorePushGateState([], { pausePercent: 55 }), null);
   assert.equal(restorePushGateState(rows, { pausePercent: 0 }), null, "gate switched off");
+});
+
+test("the push waits while three open AI positions are not yet 1% up, and the model is still asked", async () => {
+  const runs = Array.from({ length: 3 }, (_, i) => ({ status: "COMPLETED", started_at: new Date(NOW.getTime() - (i + 1) * 3_600_000), actions: [{ type: "BUY", status: "REJECTED" }] }));
+  const held = (symbol, entry_price) => ({ symbol, strategy_version: "4.0.0-ai-trader", entry_price, amount: 1, current_price: 100, created_at: new Date(NOW.getTime() - 3_600_000).toISOString() });
+  const run = async (positions, pushMaxUnproven = 3) => {
+    let brief = "";
+    const config = { ...CONFIG, pushPauseDownPercent: 0, weakBlockDownPercent: 0, forceAfterScans: 3, pushMaxUnproven };
+    const fixture = serviceFixture({ runs, positions, config, onBrief: (text) => { brief = text; } });
+    await fixture.service.tick({ force: true });
+    return { brief, fixture };
+  };
+  const flat = [held("B1-EUR", 100), held("B2-EUR", 100), held("B3-EUR", 99.5)];
+  const waiting = await run(flat);
+  assert.doesNotMatch(waiting.brief, /Experiment: your last/);
+  assert.equal(waiting.fixture.calls(), 1);
+  assert.match(waiting.fixture.stored[0].run.actions.find((a) => a.type === "PUSH").detail, /Push waiting: 3 open AI positions are below \+1%/);
+  assert.equal(waiting.fixture.stored[0].run.reviewContext.push.held, true);
+  assert.equal((await waiting.fixture.service.readStatus()).pushGate.held, true);
+  assert.match((await run(flat.slice(0, 2))).brief, /Experiment: your last/, "two unproven: the push stays");
+  assert.match((await run([flat[0], flat[1], held("B3-EUR", 98)])).brief, /Experiment: your last/, "a position 2% up is proven");
+  assert.match((await run(flat, 0)).brief, /Experiment: your last/, "0 switches the rule off");
+});
+
+test("the proof-first setting defaults to 3 and rejects nonsense", () => {
+  const env = { AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" };
+  assert.equal(readAiTraderConfig(env).pushMaxUnproven, 3);
+  assert.equal(readAiTraderConfig({ ...env, AI_TRADER_PUSH_MAX_UNPROVEN: "0" }).pushMaxUnproven, 0);
+  assert.equal(readAiTraderConfig({ ...env, AI_TRADER_PUSH_MAX_UNPROVEN: "99" }).enabled, false);
 });

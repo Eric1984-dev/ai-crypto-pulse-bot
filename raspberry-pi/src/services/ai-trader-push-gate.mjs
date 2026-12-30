@@ -93,3 +93,20 @@ export function restorePushGateState(rows, { pausePercent } = {}) {
   }
   return { paused: true, belowSinceMs };
 }
+
+// "Proof first" (operator decision 2026-12-30): the push adds a position only while fewer than `maxUnproven` open AI
+// positions are still below +PUSH_PROVEN_PERCENT versus their entry. It limits how many pushed buys can stand open on
+// the same market bet; it does not predict anything. The model's own buys are not affected. maxUnproven 0 = off.
+// Evidence: docs/reports/AI_TRADER_NEXT_STEPS_2026-12-20.md, section "Losing day 2026-12-30".
+export const PUSH_PROVEN_PERCENT = 1;
+
+export function evaluatePushProof(positions, { maxUnproven, prices = new Map() }) {
+  // A position without a usable price counts as not proven: no data, no extra pushed entry.
+  const unproven = positions.filter((position) => {
+    const price = Number(prices.get(position.symbol) ?? position.current_price);
+    return !((price / Number(position.entry_price) - 1) * 100 >= PUSH_PROVEN_PERCENT);
+  }).length;
+  const held = maxUnproven > 0 && unproven >= maxUnproven;
+  return { held, unproven, limit: maxUnproven,
+    reason: held ? `${unproven} open AI positions are below +${PUSH_PROVEN_PERCENT}% (limit ${maxUnproven})` : null };
+}

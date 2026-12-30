@@ -428,3 +428,60 @@ Script `research-engine/scripts/ai-trader-sim/push-why-replay.mjs`, claude-sonne
 The model's own conviction in its best coin is below the threshold; the push asks for 60+ and the answer states 60-62. The confidence of a push buy therefore carries no information. In the live data 533 reviews without the push had no BUY proposal at all. Limits: variants were not combined; replayed briefs have no open positions. **Decision proposed: keep the push unchanged** (it is the only source of trades and its result is not negative); no evidence that its picks beat the market.
 
 Push rules re-run on fresh rows (`push-pacing-rows-2026-12-29.json`, 56 matched push buys, +41.50 EUR): 4 h breadth >= 50% down -39.44, one buy per 2 h -14.86 (was +10.03 on 12-23: noise), both -47.21. **Neither is supported; do not build.**
+
+## Losing day 2026-12-30: cause, and why 17 and 23 December did win (2026-12-30, operator question)
+
+Read-only, database until 2026-12-30 about 20:30 CET; times CET. 64 AI buys (one, AAVE, still open and marked at the last price).
+
+**Today.** Five push buys at 12:02, 13:03, 14:11, 15:11 and 16:16 (SUI, ONDO, SOL, HBAR, AAVE), while the model's own market view said "no clean early entry" at most of the reviews around them. Peaks only +0.5% to +1.2% against targets of 5-7%; four hit the stop between 18:55 and 20:03 when the whole market turned. It was one market bet taken five times, about one per hour (reviews every 15 minutes since 2026-12-18, push at every 4th).
+
+**Winning against losing days.** The day result follows the market after the buy, not anything visible before it.
+
+| Buy days | Buys | P&L (EUR) | Liquid basket 24 h after the buy | Target reached |
+|---|---|---|---|---|
+| 16-18 | 24 | +95.8 | +1.4% to +6.4% | 18 |
+| 19-20 | 19 | -49.5 | -0.4% to -3% | 4 |
+| 23-24 | 7 | +10.3 | +2.8% | 3 |
+| 25-30 | 14 | -31.2 | -3.5% to +0.2% | 2 |
+
+Coins' typical daily range fell from about 8% (16-18) to 6% (25-30) while targets stayed 5-6%.
+
+**Claude's choice.** Against the other not-late shortlist coins with the same plan (6% / 3.5% / 48 h, 0.7% costs, 18 buys with a stored shortlist): +0.41 point per trade, 95% interval ±1.96. Not distinguishable from zero. No shortlist feature (1 h to 7 d returns, RSI, distance from the 7 d high, volume ratio, turnover, spread; 4,107 rows) ranks coins consistently in both halves.
+
+**Two years of simulated push-like entries** (liquid, 24 h rise under 4%, rising over 1 h; 1,312 moments per year). Net per trade is -0.77% / -0.88% with plan 6/3.5/48 and between -0.71% and -1.00% with every other plan tried (3/3/24, 4/6/48, 10/5/48, 12/3.5/48, hold 48 h, volatility-scaled). Sixteen market features known before the buy (returns 1 h to 7 d, breadth, BTC, volume, volatility, share of candidates, result of the buys of the previous 12-48 h), split in fifths: no fifth is positive in both years.
+
+**Candidate (not built, operator decision): push adds a position only while fewer than N open AI positions are below +1%.** The model's own buys stay free. Real trades, blocked buys removed:
+
+| Rule | Buys | P&L (EUR) | Largest fall | 17 / 18 / 23 Dec | 30 Dec |
+|---|---|---|---|---|---|
+| actual | 64 | +21.6 | 73.1 | +25 / +66 / +10 | -21 |
+| N=3 | 40 | +32.2 | 28.7 | +20 / +36 / +8 | -14 |
+| N=2 | 31 | +12.7 | 26.4 | +13 / +22 / +7 | -9 |
+| N=1 | 19 | -12.1 | 23.1 | -3 / +7 / -1 | -5 |
+
+Limits: chosen after the fact, P&L is not monotonic in N, and in the two-year portfolio simulation (5 random seeds, one buy per hour) none of the open-position rules or caps changes the result per trade (-0.82% to -1.01%); they only lower exposure, total loss and the worst day. It limits damage, it does not predict.
+
+Not tested: whether a stronger model ranks the stored shortlists better (needs model calls).
+
+### Opus against Sonnet, and a richer brief (2026-12-30, operator question)
+
+Replays through the Claude CLI, no tools, nothing traded. Net results include 0.7% costs; ± is a 95% interval.
+
+**Where the money came from (63 closed AI trades):** market during the hold +76.1, coin choice and exit together +7.5, costs -58.3, total +25.3 EUR. Market rose during the hold: 31 trades, 23 won, +102.9. Market fell: 32 trades, 3 won, -77.5. Over two years of simulated entries about 30% of days were good; three days after a good day the result is the same as after any other day.
+
+**Buying (93 moments, 1 Nov to 28 Dec, every 15 h; each model scores every candidate; plan +6% / -3.5% / 48 h).** Richer brief: hourly paths of BTC, market and coins, normal day range, 30-day base rate of target before stop, breadth over 48 h, volume against the coin's own 7 days, 30-day position. Average candidate -1.68% net.
+
+| Model and brief | Ranking (rank correlation, 0 = guess) | Its best coin against the average candidate |
+|---|---|---|
+| Sonnet 5.5, current brief (live) | -0.07 ±0.06 | -0.66 ±0.50 |
+| Sonnet 5.5, richer brief | -0.03 ±0.06 | -0.54 ±0.58 |
+| Opus 5.6, current brief | -0.04 ±0.07 | -0.35 ±0.58 |
+| Opus 5.6, richer brief | -0.05 ±0.07 | -0.55 ±0.54 |
+
+No arm ranks coins better than chance. Opus minus Sonnet (current brief): +0.30 ±0.52 on the best coin. The richer brief seemed to improve the judgement of the whole market (correlation 0.25 Sonnet, 0.19 Opus), but it is not stable (first half -0.04 / -0.16), equals the plain base-rate fact in the brief (0.24), and even the most hopeful third lost 0.8% per trade.
+
+**Turns (104 moments, 20 to 30 Dec, 13 followed by a fall of 1% within 2 h).** Turn-risk AUC 0.71 Sonnet, 0.72 Opus (0.5 = guess): some skill, no difference. At risk 40 or more: Sonnet 30 warnings, 7 right; Opus 7 warnings, 3 right. Too few falls to act on.
+
+**Selling (39 closed positions, about every 2 h).** Selling at the first EXIT: Sonnet +9.07 EUR, Opus +15.29 against the real result; selling at random moments with the same frequency +20.55 / +21.57. In this mostly falling period selling early always helped, so neither model shows skill. After an Opus EXIT the coin did -1.22% in 12 h, after a HOLD +0.21% (Sonnet -0.85% / +0.04%): a hint, from one falling period.
+
+**Verdict:** stay on Sonnet (Opus costs about twice as much per call), do not build the richer brief, no exit right. Limits: briefs without positions or previous review in the buying test; one two-month, mostly falling period.

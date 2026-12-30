@@ -67,6 +67,8 @@
       set("push", "unknown", "PUSH —");
     } else if (gate.enabled === false) {
       set("push", "stopped", "GATE OFF");
+    } else if (!gate.paused && gate.held === true) {
+      set("push", "paused", "PUSH WAITING");
     } else if (gate.paused) {
       set("push", "paused", "PUSH PAUSED");
     } else {
