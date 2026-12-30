@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+import { NEWS_EXPERIMENT_START, summarizeNewsExperiment } from "./ai-trader-news-experiment.mjs";
 import {
   AI_TRADER_RULES,
   AI_TRADER_STRATEGY_VERSION,
@@ -5,6 +7,7 @@ import {
 } from "./paper-strategy-engine.mjs";
 import {
   buildBrief,
+  describeNews,
   buildSystemPrompt,
   computeFeatures,
   computePositionFacts, describeShortlistForLog, AI_TRADER_PROMPT_VERSION, computeMarketPulse, TURN_WARNING_RISK,
@@ -80,6 +83,8 @@ export function readAiTraderConfig(env = process.env) {
     pushMaxUnproven: readNumber(env.AI_TRADER_PUSH_MAX_UNPROVEN, 3, { min: 0, max: 20 }),
     // Store news headlines with each review (measurement only; AI_TRADER_NEWS_LOG=false switches it off).
     newsLog: String(env.AI_TRADER_NEWS_LOG ?? "true").toLowerCase() !== "false",
+    // Which reviews show the headlines to the model: alternate (a random half, default), always, never (log only).
+    newsShow: ["alternate", "always", "never"].includes(String(env.AI_TRADER_NEWS_SHOW ?? "alternate").toLowerCase()) ? String(env.AI_TRADER_NEWS_SHOW ?? "alternate").toLowerCase() : "alternate",
     // No new AI positions while this percentage of the liquid markets is down over 4 h and the 6 h median is
     // negative (0 = block off). Open positions are never touched.
     weakBlockDownPercent: readNumber(env.AI_TRADER_WEAK_BLOCK_DOWN_PERCENT, 70, { min: 0, max: 100 }),
@@ -196,6 +201,17 @@ export function decideAiTraderRun({ config, now, lastRun, usage, switchEnabled, 
   return { run: false, reason: "NOT_DUE" };
 }
 
+// The news block of a review as the dashboard shows it (also rebuilt from a stored review after a restart).
+export function summarizeNews(news, at) {
+  const feeds = Array.isArray(news?.feeds) ? news.feeds : [];
+  const matched = Array.isArray(news?.matched) ? news.matched : [];
+  return {
+    at, fetchedAt: news?.fetchedAt ?? null, arm: typeof news?.arm === "string" ? news.arm : null, shown: Number(news?.shown) || 0,
+    feedsOk: feeds.filter((f) => f?.ok).length, feedsTotal: feeds.length, matched: matched.length,
+    headlines: matched.slice(0, 12).map(({ symbol, title, source, ageMin }) => ({ symbol, title: String(title).slice(0, 140), source, ageMin }))
+  };
+}
+
 export function createAiTraderService({
   config, market, paper, logger = console, now = () => new Date(), providerFactory = null, notifyPlanUsage = null,
   // Euro the portfolio can still invest (starting capital minus invested, profit excluded). Without
@@ -205,7 +221,9 @@ export function createAiTraderService({
   // () => Date|null: in LIVE mode the status shows only reviews from the live start on.
   readLiveSince = null,
   // Optional { collect(symbols) }: headlines stored with each review for a later measurement. Never shown to the model.
-  newsCollector = null
+  newsCollector = null,
+  // () => boolean: true = this review shows the news to the model (random half by default).
+  pickNewsArm = () => randomInt(2) === 0
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -433,7 +451,18 @@ export function createAiTraderService({
     } catch {
       log("warn", "ai_trader_pulse_unavailable");
     }
+    // Headlines of the last hours for the watched coins. They are always stored with the run; half of the reviews (chosen at random,
+    // AI_TRADER_NEWS_SHOW) also show them to the model, so the result with news can be compared with the result without it.
+    const news = newsCollector ? await newsCollector.collect(data.features.map((f) => f.symbol)) : null;
+    const newsArm = !news ? "OFF" : config.newsShow === "always" ? "NEWS" : config.newsShow === "never" ? "LOG" : pickNewsArm() ? "NEWS" : "CONTROL";
+    const newsBrief = newsArm === "NEWS" ? describeNews(news.matched, data.candidates, data.positions) : null;
+    if (news) {
+      news.arm = newsArm;
+      news.shown = newsBrief ? newsBrief.shown : 0;
+    }
+    state.news = news ? summarizeNews(news, startedAt.toISOString()) : state.news ?? null;
     const brief = buildBrief({
+      newsLines: newsBrief ? newsBrief.lines : null,
       pulse,
       now: data.current, btc, candidates: data.candidates, positions: data.positions,
       plans: data.plans, entriesAllowed: allowEntries, slotsFree, budgetRemainingEur, previousRun, tradeDrive,
@@ -450,10 +479,6 @@ export function createAiTraderService({
     // Positions of the other strategies: judged by the model for learning only, never traded.
     const observed = new Map(data.positions.filter((p) => p.strategy_version !== AI_TRADER_STRATEGY_VERSION)
       .map((p) => [p.symbol, { entryPrice: Number(p.entry_price), strategyVersion: p.strategy_version }]));
-    // Headlines of the last hours for the watched coins, stored with the run only (measurement, no influence on the review).
-    const news = newsCollector ? await newsCollector.collect(data.features.map((f) => f.symbol)) : null;
-    state.news = news ? { at: startedAt instanceof Date ? startedAt.toISOString() : String(startedAt), fetchedAt: news.fetchedAt, feedsOk: news.feeds.filter((f) => f.ok).length, feedsTotal: news.feeds.length,
-      matched: news.matched.length, headlines: news.matched.slice(0, 12).map(({ symbol, title, source, ageMin }) => ({ symbol, title: String(title).slice(0, 140), source, ageMin })) } : state.news ?? null;
     const run = {
       startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
       status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
@@ -496,7 +521,7 @@ export function createAiTraderService({
       const checked = validateModelOutput(reply.text, {
         prices: prices_, occupied: new Set(data.positions.map(({ symbol }) => symbol)),
         plans: data.plans, entryPrices, observed, entriesAllowed: allowEntries, slotsFree, now: data.current,
-        validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null,
+        validForMs: SIGNAL_VALID_MS, minConfidence, experiment: tradeDrive !== null, newsShown: newsArm === "NEWS" && (news?.shown ?? 0) > 0,
         cooldownSymbols: new Set(data.cooldowns.map(({ symbol }) => symbol))
       });
       run.actions = checked.actions;
@@ -574,6 +599,16 @@ export function createAiTraderService({
   async function readStatus() {
     const current = now();
     const liveSince = await Promise.resolve(readLiveSince?.()).catch(() => null);
+    // After a restart the news of the last review is read back from the database instead of showing WAITING.
+    let newsExperiment = null;
+    if (newsCollector && typeof paper.readAiTraderNewsOutcomes === "function") {
+      newsExperiment = await paper.readAiTraderNewsOutcomes({ since: NEWS_EXPERIMENT_START }).then((rows) => summarizeNewsExperiment(rows)).catch(() => null);
+    }
+    let storedNews = null;
+    if (newsCollector && !state.news && typeof paper.readAiTraderLatestNews === "function") {
+      const row = await paper.readAiTraderLatestNews().catch(() => null);
+      storedNews = row?.news ? summarizeNews(row.news, new Date(row.started_at).toISOString()) : null;
+    }
     const [allRuns, usage, settingsRow, daily] = await Promise.all([
       paper.readAiTraderRuns({ limit: 8 }),
       paper.readAiTraderUsage({ since: startOfUtcDay(current) }),
@@ -709,7 +744,7 @@ export function createAiTraderService({
       })),
       weakBlock: state.weakBlock ? { ...state.weakBlock, reason: typeof state.weakBlock.reason === "string" ? state.weakBlock.reason.slice(0, 200) : null } : null,
       // Headline log (measurement only): null when switched off. Display only.
-      newsLog: newsCollector ? (state.news ?? { waiting: true }) : null,
+      newsLog: newsCollector ? { ...(state.news ?? storedNews ?? { waiting: true }), show: config.newsShow ?? "alternate", experiment: newsExperiment } : null,
       // Display only. Null until the first review after a restart.
       pushGate: state.gate ? {
         enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,

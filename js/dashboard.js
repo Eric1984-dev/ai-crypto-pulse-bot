@@ -2077,7 +2077,75 @@
 
   // The market phase the AI states at every review (OK, LATE, RISK_OFF) and what it does per strategy.
   // Display only: the Pi applies the rules; the text is written with textContent only.
-  function renderMarketPhase(documentRef, status, watches = {}) {
+  // "Does news help the AI Trader?": two plain comparisons of realized results, computed on the Pi (see ai-trader-news-experiment.mjs).
+function renderNewsExperiment(documentRef, box, news) {
+  const exp = news && typeof news.experiment === "object" ? news.experiment : null;
+  box.hidden = !exp;
+  if (!exp) {
+    box.replaceChildren();
+    return;
+  }
+  const el = (tag, className, text) => {
+    const node = documentRef.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    return node;
+  };
+  const pct = (value) => (Number.isFinite(value) ? `${value > 0 ? "+" : ""}${String(value).replace(".", ",")}%` : "n.v.t.");
+  const side = (label, group) => {
+    const cell = el("div", "market-news-side");
+    cell.append(el("span", "market-news-side-label", label));
+    cell.append(el("strong", "market-news-side-value", group.closed ? pct(group.avgPct) : "—"));
+    cell.append(el("span", "market-news-side-note", `${group.closed} afgerond${group.open ? ` · ${group.open} open` : ""}${group.closed ? ` · ${group.wins} winst` : ""}`));
+    return cell;
+  };
+  const sentence = (cmp) => {
+    if (!cmp || cmp.verdict === "TOO_FEW") {
+      return `Nog te weinig afgeronde trades (minimaal ${exp.minPerGroup} per kant) om iets te zeggen.`;
+    }
+    const diff = Math.abs(cmp.differencePct);
+    return cmp.verdict === "BETTER" ? `Met nieuws ging het beter: ${String(diff).replace(".", ",")} procentpunt per trade, en dat is groter dan toeval.`
+      : cmp.verdict === "WORSE" ? `Met nieuws ging het slechter: ${String(diff).replace(".", ",")} procentpunt per trade, en dat is groter dan toeval.`
+        : "Geen verschil dat groter is dan toeval.";
+  };
+  const block = (title, explain, left, right, cmp) => {
+    const wrap = el("div", "market-news-compare");
+    wrap.append(el("p", "market-news-compare-title", title), el("p", "market-news-compare-explain", explain));
+    const sides = el("div", "market-news-sides");
+    sides.append(side(left[0], left[1]), side(right[0], right[1]));
+    const verdict = el("p", "market-news-verdict", sentence(cmp));
+    verdict.dataset.state = cmp && (cmp.verdict === "BETTER" ? "active" : cmp.verdict === "WORSE" ? "error" : "idle") || "idle";
+    wrap.append(sides, verdict);
+    return wrap;
+  };
+  const modeText = news.show === "always" ? "Elke AI-review krijgt het nieuws te zien."
+    : news.show === "never" ? "De AI krijgt het nieuws niet te zien; het wordt alleen bewaard."
+      : "Een willekeurige helft van de AI-reviews krijgt het nieuws te zien, de andere helft niet. Zo kunnen we eerlijk vergelijken.";
+  const recent = Array.isArray(exp.recent) ? exp.recent : [];
+  const recentList = el("ul", "market-news-trades");
+  for (const trade of recent) {
+    const li = el("li");
+    li.append(el("strong", "market-news-coin", String(trade.symbol).replace("-EUR", "")),
+      el("span", "market-news-trade-result", trade.open ? "nog open" : pct(trade.pct)),
+      el("span", "market-news-trade-why", trade.thesis || ""));
+    recentList.append(li);
+  }
+  box.replaceChildren(
+    el("p", "market-news-heading-strong", "Helpt nieuws de AI Trader?"),
+    el("p", "market-news-compare-explain", modeText),
+    block("Reviews met nieuws tegenover reviews zonder", "Alle AI-trades, gesplitst naar of de review het nieuws zag. Dit is de eerlijkste vergelijking.",
+      ["Met nieuws", exp.shown], ["Zonder nieuws", exp.hidden], exp.shownVersusHidden),
+    block("Trades waarvoor de AI zelf nieuws als reden noemde", "Gemiddeld resultaat per trade, na kosten, tegenover alle andere AI-trades.",
+      ["Nieuws als reden", exp.used], ["Andere trades", exp.notUsed], exp.usedVersusNot),
+    ...(recent.length ? [el("p", "market-news-compare-title", "Trades waarbij nieuws meespeelde"), recentList] : [el("p", "market-news-compare-explain", "Nog geen trade waarbij de AI nieuws als reden noemde.")])
+  );
+}
+
+function renderMarketPhase(documentRef, status, watches = {}) {
     const data = status && typeof status === "object" ? status : {};
     const info = data.marketPhase && typeof data.marketPhase === "object" ? data.marketPhase : null;
     const card = documentRef.querySelector("[data-market-phase-card]");
@@ -2213,6 +2281,10 @@
           li.append(top, text);
           return li;
         }));
+      }
+      const experimentBox = documentRef.querySelector("[data-market-news-experiment]");
+      if (experimentBox) {
+        renderNewsExperiment(documentRef, experimentBox, news);
       }
       effects.replaceChildren(...rows.map(([name, value, tone, title]) => {
         const item = documentRef.createElement("li");

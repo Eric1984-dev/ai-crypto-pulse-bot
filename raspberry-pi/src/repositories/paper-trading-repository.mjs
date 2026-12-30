@@ -74,6 +74,44 @@ const AI_TRADER_SIGNALS_SQL = `
   ORDER BY created_at ASC, id ASC
   LIMIT 500
 `;
+// Every AI Trader buy with its entry signal (the newest ENTRY signal for the coin in the three hours before the buy), the
+// review arm of that signal (news shown to the model or not) and the realized result. Read only.
+const AI_TRADER_NEWS_OUTCOMES_SQL = `
+  WITH buys AS (
+    SELECT position_id, symbol, created_at AS bought_at, price * quantity AS eur
+    FROM public."AI_Crypto_Bot_Trades"
+    WHERE side = 'BUY' AND strategy_version = '4.0.0-ai-trader' AND created_at >= $1::timestamptz
+  ), sells AS (
+    SELECT position_id, pg_catalog.sum(realized_pnl) AS pnl, pg_catalog.max(created_at) AS closed_at
+    FROM public."AI_Crypto_Bot_Trades"
+    WHERE side = 'SELL' AND strategy_version = '4.0.0-ai-trader' AND created_at >= $1::timestamptz
+    GROUP BY position_id
+  )
+  SELECT b.symbol, b.bought_at, b.eur::float8 AS eur, s.pnl::float8 AS pnl, s.closed_at,
+         sig.thesis, run.review_context #>> '{news,arm}' AS arm,
+         (run.review_context #>> '{news,shown}')::int AS shown
+  FROM buys AS b
+  LEFT JOIN sells AS s ON s.position_id = b.position_id
+  LEFT JOIN LATERAL (
+    SELECT g.thesis, g.run_id
+    FROM public."AI_Crypto_Bot_AI_Trader_Signals" AS g
+    WHERE g.kind = 'ENTRY' AND g.symbol = b.symbol
+      AND g.created_at <= b.bought_at AND g.created_at > b.bought_at - interval '3 hours'
+    ORDER BY g.created_at DESC, g.id DESC
+    LIMIT 1
+  ) AS sig ON true
+  LEFT JOIN public."AI_Crypto_Bot_AI_Trader_Runs" AS run ON run.id = sig.run_id
+  ORDER BY b.bought_at DESC
+  LIMIT 400
+`;
+// The news block of the newest review that has one, so the dashboard still shows it after a runtime restart.
+const AI_TRADER_LATEST_NEWS_SQL = `
+  SELECT started_at, review_context -> 'news' AS news
+  FROM public."AI_Crypto_Bot_AI_Trader_Runs"
+  WHERE review_context -> 'news' IS NOT NULL AND pg_catalog.jsonb_typeof(review_context -> 'news') = 'object'
+  ORDER BY started_at DESC, id DESC
+  LIMIT 1
+`;
 const AI_TRADER_RUNS_SQL = `
   SELECT id, started_at, finished_at, provider, model, status, trigger, input_tokens,
          output_tokens, cost_usd, latency_ms, candidates, market_view, actions, error_code,
@@ -1704,6 +1742,15 @@ export class PaperTradingRepository {
   // "no signals, no runs".
   async readAiTraderSignals({ since }) {
     return this.#readAiTraderTable(AI_TRADER_SIGNALS_SQL, [since], "paper_ai_trader_signals");
+  }
+
+  async readAiTraderLatestNews() {
+    const rows = await this.#readAiTraderTable(AI_TRADER_LATEST_NEWS_SQL, [], "paper_ai_trader_latest_news");
+    return rows[0] ?? null;
+  }
+
+  async readAiTraderNewsOutcomes({ since }) {
+    return this.#readAiTraderTable(AI_TRADER_NEWS_OUTCOMES_SQL, [since], "paper_ai_trader_news_outcomes");
   }
 
   async readAiTraderSettings() {

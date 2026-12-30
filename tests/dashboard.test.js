@@ -2601,6 +2601,29 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   assert.deepEqual(cards[0].children[0].children.map((c) => c.textContent), ["ETH", "SOL", "Decrypt · 4 u 3 min geleden"]);
   assert.equal(cards[1].children[0].children[1].textContent, "Cointelegraph · zojuist");
   assert.equal(node(phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: null }), "[data-market-news-list]").hidden, true);
+  // The experiment box: plain sentences, no verdict with too few trades, BETTER/WORSE only from the Pi.
+  const grp = (closed, avgPct, extra = {}) => ({ trades: closed, closed, open: 0, wins: Math.round(closed / 2), avgPct, sumEur: 0, ...extra });
+  const exp = (over) => ({ minPerGroup: 10, shown: grp(4, 1.5), hidden: grp(5, -0.5), used: grp(2, 3), notUsed: grp(7, 0),
+    shownVersusHidden: { verdict: "TOO_FEW", differencePct: 2, needed: 10 }, usedVersusNot: { verdict: "TOO_FEW", differencePct: 3, needed: 10 }, recent: [], ...over });
+  const boxText = (experiment, show = "alternate") => {
+    const box = node(phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: { feedsOk: 3, feedsTotal: 3, matched: 0, headlines: [], show, experiment } }), "[data-market-news-experiment]");
+    const flat = (n) => [n.textContent ?? "", ...(n.children ?? []).map(flat)].join(" ");
+    return { hidden: box.hidden, text: box.children.map(flat).join(" | ") };
+  };
+  const early = boxText(exp({}));
+  assert.equal(early.hidden, false);
+  assert.match(early.text, /Helpt nieuws de AI Trader\?/);
+  assert.match(early.text, /Een willekeurige helft/);
+  assert.match(early.text, /Nog te weinig afgeronde trades \(minimaal 10 per kant\)/);
+  assert.match(early.text, /\+1,5%/);
+  assert.match(early.text, /Nog geen trade waarbij de AI nieuws als reden noemde/);
+  const better = boxText(exp({ shownVersusHidden: { verdict: "BETTER", differencePct: 2.5, needed: 10 }, recent: [{ symbol: "SOL-EUR", pct: 1.2, open: false, thesis: "Mainnet launch" }, { symbol: "ADA-EUR", pct: null, open: true, thesis: "" }] }), "always");
+  assert.match(better.text, /Met nieuws ging het beter: 2,5 procentpunt/);
+  assert.match(better.text, /Elke AI-review krijgt het nieuws te zien/);
+  assert.match(better.text, /SOL .*\+1,2%.*Mainnet launch/);
+  assert.match(better.text, /ADA .*nog open/);
+  assert.match(boxText(exp({ usedVersusNot: { verdict: "WORSE", differencePct: -1.4, needed: 10 } })).text, /Met nieuws ging het slechter: 1,4 procentpunt/);
+  assert.equal(boxText(null).hidden, true, "no experiment data, no box");
 
   const risk = phaseDoc(info("RISK_OFF", { pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] }));
   assert.deepEqual([node(risk, "[data-market-phase-badge]").dataset.state, node(risk, "[data-market-phase-badge]").textContent], ["error", "RISK-OFF"]);

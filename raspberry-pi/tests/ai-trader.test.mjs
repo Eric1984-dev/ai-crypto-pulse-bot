@@ -434,7 +434,7 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG, phaseRows = [], newsCollector = null } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG, phaseRows = [], newsCollector = null, pickNewsArm = () => false, newsOutcomes = null, latestNews = null } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
@@ -451,7 +451,7 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
     high24h: 101, low24h: 99, capturedAt: new Date(NOW.getTime() - 60_000).toISOString() });
   const service = createAiTraderService({
     config: { ...config, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
-    notifyPlanUsage: notify, newsCollector,
+    notifyPlanUsage: notify, newsCollector, pickNewsArm,
     providerFactory: () => ({ name: "fake", model: "fake-model", complete: async ({ user }) => {
       calls += 1;
       onBrief?.(user);
@@ -475,7 +475,9 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
       readAiTraderPhases: async () => phaseRows,
       readAiTraderUsage: async () => usage,
       readAiTraderSignals: async () => [],
-      recordAiTraderRun: async (run, signals) => { stored.push({ run, signals }); return 1; }
+      recordAiTraderRun: async (run, signals) => { stored.push({ run, signals }); return 1; },
+      ...(newsOutcomes ? { readAiTraderNewsOutcomes: async () => newsOutcomes } : {}),
+      ...(latestNews ? { readAiTraderLatestNews: async () => latestNews } : {})
     }
   });
   return { service, stored, calls: () => calls };
@@ -1306,4 +1308,36 @@ test("news headlines are stored with the run, never shown to the model, and a fa
   assert.equal((await serviceFixture().service.readStatus()).newsLog, null, "no collector, no news row");
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).newsLog, true);
   assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_NEWS_LOG: "false" }).newsLog, false);
+});
+
+test("the news experiment: the news arm shows headlines for coins in the brief and tags the buy, the control arm shows nothing", async () => {
+  const headline = { symbol: "AAA-EUR", via: "ticker", source: "coindesk", title: "AAA mainnet goes live", publishedAt: "2026-12-30T10:00:00.000Z", ageMin: 30 };
+  const other = { symbol: "ZZZ-EUR", via: "ticker", source: "decrypt", title: "ZZZ unrelated coin news", publishedAt: "2026-12-30T10:00:00.000Z", ageMin: 10 };
+  const collector = { collect: async () => ({ fetchedAt: "x", feeds: [{ source: "coindesk", ok: true, items: 1 }], matched: [headline, other] }) };
+  const reply = JSON.stringify({ market_view: "calm", actions: [{ ...buy(), news_used: true }], next_review_minutes: 60 });
+  let seen = "";
+  const news = serviceFixture({ text: reply, newsCollector: collector, pickNewsArm: () => true, onBrief: (text) => { seen = text; } });
+  await news.service.tick();
+  assert.match(seen, /AAA-EUR \[(LATE|NOT_LATE)\] coindesk, 30 min ago: AAA mainnet goes live/);
+  assert.equal(seen.includes("ZZZ unrelated"), false, "headlines are limited to coins in the brief");
+  assert.match(news.stored[0].signals[0].thesis, /^\[news\] /);
+  assert.deepEqual([news.stored[0].run.reviewContext.news.arm, news.stored[0].run.reviewContext.news.shown], ["NEWS", 1]);
+  assert.equal(news.stored[0].run.actions.find((a) => a.type === "BUY").newsUsed, true);
+  let seenControl = "";
+  const control = serviceFixture({ text: reply, newsCollector: collector, pickNewsArm: () => false, onBrief: (text) => { seenControl = text; } });
+  await control.service.tick();
+  assert.equal(seenControl.includes("mainnet"), false);
+  assert.equal(seenControl.includes("How to use the news"), false);
+  assert.doesNotMatch(control.stored[0].signals[0].thesis, /\[news\]/);
+  assert.equal(control.stored[0].run.reviewContext.news.arm, "CONTROL");
+});
+
+test("the status carries the stored news after a restart and the experiment summary", async () => {
+  const latest = { started_at: "2026-12-30T21:04:27.000Z", news: { arm: "NEWS", shown: 2, feeds: [{ ok: true }, { ok: true }, { ok: false }], matched: [{ symbol: "SOL-EUR", title: "t", source: "decrypt", ageMin: 5 }] } };
+  const rows = Array.from({ length: 12 }, (_, i) => ({ symbol: "AAA-EUR", bought_at: "2026-12-30T22:00:00Z", eur: 100, pnl: i % 2 ? 2 : -1, thesis: "[news] x", arm: "NEWS", shown: 1 }));
+  const fixture = serviceFixture({ newsCollector: { collect: async () => null }, latestNews: latest, newsOutcomes: rows });
+  const status = await fixture.service.readStatus();
+  assert.deepEqual([status.newsLog.arm, status.newsLog.feedsOk, status.newsLog.feedsTotal, status.newsLog.matched], ["NEWS", 2, 3, 1]);
+  assert.equal(status.newsLog.experiment.used.closed, 12);
+  assert.equal(status.newsLog.show, "alternate");
 });

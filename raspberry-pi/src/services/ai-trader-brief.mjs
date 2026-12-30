@@ -29,7 +29,7 @@ export const AI_TRADER_BRIEF_LIMITS = Object.freeze({
 // (average -1.4%), buys of markets under it that were turning up won 14 of 19 (+3.1%).
 export const LATE_RISE_PERCENT = 4;
 // Bumped whenever the prompt or the brief changes in a way that matters for comparing reviews; stored with each run.
-export const AI_TRADER_PROMPT_VERSION = "2026-12-26-phase-turnrisk";
+export const AI_TRADER_PROMPT_VERSION = "2026-12-30-phase-news-ab";
 
 // Turn-risk measurement (2026-12-26): the model also rates the chance of a sharp broad fall in the next hours.
 // Recorded only; nothing in the engine, the Risk Manager or the executor reads it.
@@ -333,7 +333,30 @@ export const AI_TRADER_SYSTEM_PROMPT = buildSystemPrompt();
 
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} h`; };
 
-export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null, entriesBlockedReason = null, phaseNote = null, pulse = null }) {
+// News section of the brief (only for the review arm that sees news). Headlines are limited to the coins the model can act on
+// (the shortlist and its own open positions). The rules sit next to the headlines, so the arm without news gets an unchanged brief.
+export const NEWS_MAX_LINES = 12;
+export function describeNews(matched, candidates, positions) {
+  const tags = new Map((Array.isArray(candidates) ? candidates : []).map((item) => [item.symbol, isLate(item) ? "LATE" : "NOT_LATE"]));
+  for (const position of Array.isArray(positions) ? positions : []) {
+    if (!tags.has(position.symbol)) {
+      tags.set(position.symbol, "HELD");
+    }
+  }
+  const shown = (Array.isArray(matched) ? matched : []).filter((item) => tags.has(item.symbol)).slice(0, NEWS_MAX_LINES);
+  const lines = ["", "News (public crypto-news RSS headlines of the last 6 hours that name a coin from this brief; unverified, may be wrong or already priced in):"];
+  if (shown.length === 0) {
+    lines.push("no headline for these coins.");
+  }
+  for (const item of shown) {
+    lines.push(`${item.symbol} [${tags.get(item.symbol)}] ${item.source}, ${item.ageMin} min ago: ${String(item.title).slice(0, 160)}`);
+  }
+  lines.push("How to use the news: a headline is context, never a reason on its own. News on a LATE coin, or on a coin that already moved, is probably priced in and is not a reason to buy. A concrete, unexpected catalyst (new listing, mainnet launch, approval, partnership, upgrade) on a coin that has not reacted yet can raise your confidence. Analyst opinions, price predictions and general market updates are noise. A hack, exploit, lawsuit or delisting is a reason to avoid the coin or to exit. "
+    + "In every BUY action add \"news_used\": true only if one of these headlines was part of your reason (and name it in a few words in the thesis), otherwise false.");
+  return { lines, shown: shown.length, symbols: [...new Set(shown.map((item) => item.symbol))] };
+}
+
+export function buildBrief({ now, btc, candidates, positions, plans, entriesAllowed, slotsFree, budgetRemainingEur, previousRun = null, tradeDrive = null, breadth = null, cooldowns = [], situation = null, positionFacts = null, entriesBlockedReason = null, phaseNote = null, pulse = null, newsLines = null }) {
   const observed = positions.filter(({ strategy_version: version }) => version !== "4.0.0-ai-trader");
   const lines = [`Time (UTC): ${now.toISOString()}`];
   if (btc) {
@@ -409,6 +432,9 @@ export function buildBrief({ now, btc, candidates, positions, plans, entriesAllo
   lines.push("", "Candidate markets (percent changes are versus now; r1h/r4h/r24h from hourly closes):");
   for (const item of candidates) {
     lines.push(featureLine(item));
+  }
+  if (Array.isArray(newsLines) && newsLines.length) {
+    lines.push(...newsLines);
   }
   return lines.join("\n");
 }
@@ -486,10 +512,10 @@ export function validateModelOutput(text, context) {
       signals.push({
         kind: "ENTRY", symbol: action.symbol, referencePrice: price, targetPct: target, stopPct: stop,
         maxHoldHours: action.max_hold_hours, confidence: action.confidence,
-        thesis: ((context.experiment ? "[experiment pick] " : "") + cleanText(action.thesis, limits.maxThesisLength)).trim() || null,
+        thesis: ((context.experiment ? "[experiment pick] " : "") + (context.newsShown === true && action.news_used === true ? "[news] " : "") + cleanText(action.thesis, limits.maxThesisLength)).trim() || null,
         validUntil: new Date(context.now.getTime() + context.validForMs)
       });
-      record(action, "ACCEPTED", null);
+      record(action, "ACCEPTED", null, context.newsShown === true ? { newsUsed: action.news_used === true } : {});
     } else if (action.type === "EXIT") {
       if (!context.plans.has(action.symbol)) {
         record(action, "REJECTED", "NOT_HELD");
