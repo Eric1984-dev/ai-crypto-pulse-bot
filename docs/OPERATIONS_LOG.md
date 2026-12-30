@@ -1143,3 +1143,22 @@ Date: 2026-12-22. Event type: Deployment. At the operator's request the Pi was p
 ## 2026-12-29: router DNS outage; Pi DNS servers changed (operator)
 
 From about 10:00 local the router (192.168.0.1) stopped answering DNS (seen from the Pi and the PC). The Pi listed it first, so every other lookup took 5 s: about 60 BITVAVO_TIMEOUT per minute, cycles of about 9 minutes, stale decisions, one AI review with unknown breadth (entries blocked, fail safe; no open positions). Fixed about 10:30 by the operator with nmcli: eth0 ipv4.dns '1.1.1.1 9.9.9.9'; wlan0 the same with ipv4.ignore-auto-dns yes; both reapplied, no restart. No timeouts after 10:30. Why the router failed is unknown; a test of Claude calls ran on the Pi when it began.
+
+
+---
+
+### Date
+
+2026-12-30
+
+### Event Type
+
+Deployment and watched-market change
+
+### Description
+
+Deployment: the Pi was pulled from `70da40a` to `521fde4` (`git pull --ff-only`, clean tree, no migration, no database write: AI Trader push "proof first", `AI_TRADER_PUSH_MAX_UNPROVEN`, default 3). `node --check` and the AI Trader tests on the Pi passed (82/82). `cryptopulse-runtime` was restarted at 20:11:06 UTC, 12 s after a completed cycle; PID 223930, `NRestarts` 0, no warnings since the restart. The first cycle after a restart is slow (about 5.5 minutes, see KNOWN_ISSUES).
+
+Watched markets: with the operator's approval `MLN-EUR` was set to `enabled = false` in `AI_Crypto_Bot_Watched_Markets` (one UPDATE with `sudo -u postgres psql`, no open position). Reason: Bitvavo returns HTTP 400 `MARKET_NOT_FOUND` for it (probably delisted), which made every cycle `partial` for at least 26 hours. Rollback: `UPDATE ... SET enabled = true WHERE symbol = 'MLN-EUR'`.
+
+USDC research (no change made): Bitvavo fees confirmed by the operator from the fee page: EUR markets 0.15% maker / 0.25% taker; USDC markets 0.05% / 0.05%; the conversion EUR/USDC (stablecoin pair) costs 0.10% at the lowest tier. Only BTC, ETH, SOL, XRP, ADA have a USDC market that is liquid enough; they were about EUR 1,250 of EUR 21,500 traded 16-30 Dec, so the saving is about EUR 2-4 per 15 days before the conversion cost. Not worth building.
