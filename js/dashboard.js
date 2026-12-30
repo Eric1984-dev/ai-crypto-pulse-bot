@@ -2181,15 +2181,36 @@
         if (newsTitle) {
           newsTitle.hidden = heads.length === 0;
         }
-        newsList.replaceChildren(...heads.map((h) => {
+        // One card per headline: a headline that names several coins shows them as chips on the same card.
+        const grouped = [];
+        for (const h of heads) {
+          const found = grouped.find((g) => g.title === h.title && g.source === h.source);
+          if (found) {
+            found.coins.push(String(h.symbol).replace("-EUR", ""));
+          } else {
+            grouped.push({ title: String(h.title), source: String(h.source), ageMin: Number(h.ageMin) || 0, coins: [String(h.symbol).replace("-EUR", "")] });
+          }
+        }
+        const ageText = (min) => (min < 1 ? "zojuist" : min < 60 ? `${min} min geleden` : `${Math.floor(min / 60)} u ${min % 60 ? `${min % 60} min ` : ""}geleden`);
+        const sourceName = { coindesk: "CoinDesk", cointelegraph: "Cointelegraph", decrypt: "Decrypt" };
+        newsList.replaceChildren(...grouped.map((g) => {
           const li = documentRef.createElement("li");
-          const who = documentRef.createElement("strong");
-          who.textContent = String(h.symbol).replace("-EUR", "");
+          const top = documentRef.createElement("div");
+          top.className = "market-news-top";
+          for (const coin of g.coins) {
+            const chip = documentRef.createElement("strong");
+            chip.className = "market-news-coin";
+            chip.textContent = coin;
+            top.append(chip);
+          }
           const meta = documentRef.createElement("span");
-          meta.textContent = ` ${h.source} · ${Number(h.ageMin) || 0} min geleden · `;
-          const text = documentRef.createElement("span");
-          text.textContent = String(h.title);
-          li.append(who, meta, text);
+          meta.className = "market-news-meta";
+          meta.textContent = `${sourceName[g.source] ?? g.source} · ${ageText(g.ageMin)}`;
+          top.append(meta);
+          const text = documentRef.createElement("p");
+          text.className = "market-news-title";
+          text.textContent = g.title;
+          li.append(top, text);
           return li;
         }));
       }

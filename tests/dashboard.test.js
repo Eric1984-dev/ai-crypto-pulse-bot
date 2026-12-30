@@ -2591,7 +2591,15 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   const list = node(newsDoc, "[data-market-news-list]");
   assert.equal(list.hidden, false);
   assert.equal(list.children.length, 1);
-  assert.match(list.children[0].children.map((c) => c.textContent).join(""), /SOL.*coindesk.*25 min geleden.*Solana upgrade live/);
+  const [top, title] = list.children[0].children;
+  assert.equal(title.textContent, "Solana upgrade live");
+  assert.deepEqual(top.children.map((c) => c.textContent), ["SOL", "CoinDesk · 25 min geleden"]);
+  const grouped = phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: { feedsOk: 3, feedsTotal: 3, matched: 3, headlines: [
+    { symbol: "ETH-EUR", title: "ETFs closing", source: "decrypt", ageMin: 243 }, { symbol: "SOL-EUR", title: "ETFs closing", source: "decrypt", ageMin: 243 }, { symbol: "TAO-EUR", title: "Hack", source: "cointelegraph", ageMin: 0 }] } });
+  const cards = node(grouped, "[data-market-news-list]").children;
+  assert.equal(cards.length, 2, "one card per headline");
+  assert.deepEqual(cards[0].children[0].children.map((c) => c.textContent), ["ETH", "SOL", "Decrypt · 4 u 3 min geleden"]);
+  assert.equal(cards[1].children[0].children[1].textContent, "Cointelegraph · zojuist");
   assert.equal(node(phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: null }), "[data-market-news-list]").hidden, true);
 
   const risk = phaseDoc(info("RISK_OFF", { pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] }));
