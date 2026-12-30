@@ -1192,3 +1192,18 @@ Deployment
 ### Description
 
 AI Trader news experiment: the Pi was pulled from `2caaaac` to `df4f516` (`git pull --ff-only`, no migration, no database write). Syntax checks and 92 tests passed on the Pi. `cryptopulse-runtime` was restarted at 21:21:01 UTC, right after the completed 21:20 cycle; PID 227872, `NRestarts` 0, `runtime_started` with database connected and contracts valid. From the first review on, a random half of the reviews shows news headlines to the model (`AI_TRADER_NEWS_SHOW` is not set in the Pi `.env`, default `alternate`); prompt version `2026-12-30-phase-news-ab`. Rollback: `AI_TRADER_NEWS_SHOW=never` (headlines stored but not shown) or `AI_TRADER_NEWS_LOG=false`, then restart; or check out `521fde4`.
+
+
+---
+
+### Date
+
+2026-12-30
+
+### Event Type
+
+Deployment
+
+### Description
+
+AI Trader push size: the Pi was pulled from `df4f516` to `1379648` (`git pull --ff-only`, clean tree, no migration, no database write). Syntax checks and 127 tests (`live-trading`, `paper-trading-service`, Node 20) passed on the Pi. `cryptopulse-runtime` was restarted at 22:17:33 UTC, 37 s after the completed 22:15 cycle; PID 229506, `NRestarts` 0, `runtime_started` with database connected and contracts valid. Push-buy positions are now EUR 50 by default (Settings, Trade size, "AI Trader experiment push"; no value stored yet, so the default applies). Rollback: set the push size to the normal size in Settings, or check out `df4f516` and restart.
