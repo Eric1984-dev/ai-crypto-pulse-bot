@@ -2464,12 +2464,12 @@ test("the market badges show the situation and whether the push is paused", () =
     return documentRef;
   };
   const strong = render({ enabled: true, pushGate: gate({ downPercent: 14, situation: "STRONG" }) });
-  assert.deepEqual([badge(strong, "situation").dataset.state, badge(strong, "situation").textContent], ["active", "STRONG 14%"]);
+  assert.deepEqual([badge(strong, "situation").dataset.state, badge(strong, "situation").textContent], ["active", "24H STRONG 14%"]);
   assert.deepEqual([badge(strong, "push").dataset.state, badge(strong, "push").textContent], ["active", "PUSH ON"]);
   const mixed = render({ enabled: true, pushGate: gate({ downPercent: 47, situation: "MIXED" }) });
   assert.equal(badge(mixed, "situation").dataset.state, "paused");
   const weak = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", paused: true, reason: "62% of 120 liquid markets are down over 24h (limit 55%)" }) });
-  assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["error", "WEAK 62%"]);
+  assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["error", "24H WEAK 62%"]);
   assert.deepEqual([badge(weak, "push").dataset.state, badge(weak, "push").textContent], ["paused", "PUSH PAUSED"]);
   assert.match(badge(weak, "push").title, /62% of 120 liquid markets/);
   const off = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", enabled: false }) });
@@ -2579,6 +2579,14 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   assert.match(node(noNl, "[data-market-phase-reason]").textContent, /Brede zwakte/, "without a Dutch text the Dutch phase hint is shown");
   const lateRows = node(late, "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent]);
   assert.deepEqual(lateRows, [["AI Trader push", "OFF"], ["Trend Pullback", "OPEN"], ["Squeeze Breakout", "OPEN"], ["Deep Dip", "OPEN"], ["Crash Rebound", "OPEN"]]);
+  // The headline log row (measurement only): waiting, then feeds and hits with the latest headlines as tooltip, and absent when switched off.
+  const newsRows = (newsLog) => node(phaseDoc({ ...info("LATE", { pushOff: true }), newsLog }), "[data-market-phase-effects]").children.map((item) => [item.children[0].textContent, item.children[1].textContent, item.children[1].dataset.state, item.title]);
+  assert.deepEqual(newsRows({ waiting: true }).at(-1).slice(0, 3), ["News log", "WAITING", "idle"]);
+  const live = newsRows({ feedsOk: 3, feedsTotal: 3, matched: 2, headlines: [{ symbol: "SOL-EUR", title: "Solana upgrade live", source: "coindesk", ageMin: 25 }] }).at(-1);
+  assert.deepEqual(live.slice(0, 3), ["News log", "3/3 feeds · 2 hits", "active"]);
+  assert.match(live[3], /SOL \(coindesk, 25 min\): Solana upgrade live/);
+  assert.equal(newsRows({ feedsOk: 0, feedsTotal: 3, matched: 0, headlines: [] }).at(-1)[2], "error");
+  assert.equal(newsRows(null).length, 5, "no row when the log is switched off");
 
   const risk = phaseDoc(info("RISK_OFF", { pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] }));
   assert.deepEqual([node(risk, "[data-market-phase-badge]").dataset.state, node(risk, "[data-market-phase-badge]").textContent], ["error", "RISK-OFF"]);

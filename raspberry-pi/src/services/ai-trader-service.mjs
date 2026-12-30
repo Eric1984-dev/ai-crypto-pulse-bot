@@ -78,6 +78,8 @@ export function readAiTraderConfig(env = process.env) {
     pushPauseDownPercent: readNumber(env.AI_TRADER_PUSH_PAUSE_DOWN_PERCENT, 55, { min: 0, max: 100 }),
     // The push waits while this many open AI positions are not yet 1% above their entry (0 = off).
     pushMaxUnproven: readNumber(env.AI_TRADER_PUSH_MAX_UNPROVEN, 3, { min: 0, max: 20 }),
+    // Store news headlines with each review (measurement only; AI_TRADER_NEWS_LOG=false switches it off).
+    newsLog: String(env.AI_TRADER_NEWS_LOG ?? "true").toLowerCase() !== "false",
     // No new AI positions while this percentage of the liquid markets is down over 4 h and the 6 h median is
     // negative (0 = block off). Open positions are never touched.
     weakBlockDownPercent: readNumber(env.AI_TRADER_WEAK_BLOCK_DOWN_PERCENT, 70, { min: 0, max: 100 }),
@@ -201,7 +203,9 @@ export function createAiTraderService({
   readUsableCapital = null,
   readStartingCapital = null,
   // () => Date|null: in LIVE mode the status shows only reviews from the live start on.
-  readLiveSince = null
+  readLiveSince = null,
+  // Optional { collect(symbols) }: headlines stored with each review for a later measurement. Never shown to the model.
+  newsCollector = null
 }) {
   if (!market || !paper) {
     throw new TypeError("Market and paper data sources are required.");
@@ -215,7 +219,7 @@ export function createAiTraderService({
   const pushGate = createPushGateState();
   const shareState = createCapitalShareState();
   const weakMarketGate = createWeakMarketGateState();
-  const state = { phaseCache: null, share: null, gate: null, weakBlock: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
+  const state = { news: null, phaseCache: null, share: null, gate: null, weakBlock: null, thinking: false, lastSkipReason: null, lastCheckAt: null, planUsage: null, planObservedAt: null };
   let inFlight = false;
   // One push per window and reset period (kept in memory: a restart may repeat one).
   const notifiedWindows = new Set();
@@ -446,6 +450,10 @@ export function createAiTraderService({
     // Positions of the other strategies: judged by the model for learning only, never traded.
     const observed = new Map(data.positions.filter((p) => p.strategy_version !== AI_TRADER_STRATEGY_VERSION)
       .map((p) => [p.symbol, { entryPrice: Number(p.entry_price), strategyVersion: p.strategy_version }]));
+    // Headlines of the last hours for the watched coins, stored with the run only (measurement, no influence on the review).
+    const news = newsCollector ? await newsCollector.collect(data.features.map((f) => f.symbol)) : null;
+    state.news = news ? { at: startedAt instanceof Date ? startedAt.toISOString() : String(startedAt), fetchedAt: news.fetchedAt, feedsOk: news.feeds.filter((f) => f.ok).length, feedsTotal: news.feeds.length,
+      matched: news.matched.length, headlines: news.matched.slice(0, 5).map(({ symbol, title, source, ageMin }) => ({ symbol, title: String(title).slice(0, 140), source, ageMin })) } : state.news ?? null;
     const run = {
       startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
       status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
@@ -466,7 +474,8 @@ export function createAiTraderService({
         turnRisk: null,
         entriesAllowed: allowEntries === true, slotsFree, budgetRemainingEur: Math.round(budgetRemainingEur),
         observedPositions: observed.size,
-        shortlist: describeShortlistForLog(data.candidates)
+        shortlist: describeShortlistForLog(data.candidates),
+        news
       };
     } catch {
       run.reviewContext = null;
@@ -699,6 +708,8 @@ export function createAiTraderService({
         restrictedStrategies: restrictedStrategyVersions(phase)
       })),
       weakBlock: state.weakBlock ? { ...state.weakBlock, reason: typeof state.weakBlock.reason === "string" ? state.weakBlock.reason.slice(0, 200) : null } : null,
+      // Headline log (measurement only): null when switched off. Display only.
+      newsLog: newsCollector ? (state.news ?? { waiting: true }) : null,
       // Display only. Null until the first review after a restart.
       pushGate: state.gate ? {
         enabled: state.gate.limit > 0, paused: state.gate.paused, limit: state.gate.limit,

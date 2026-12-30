@@ -118,6 +118,12 @@ How to read a rejection: `STOP_NOT_TIGHTER` rejects the whole ADJUST, including 
 
 Every run stores `review_context` (migration 8.38): prompt version, shortlist with numbers and LATE flag, market situation, push state, entry permission, slots and budget. Purpose: measure whether the model's pick beats the other candidates of the same review. Bump `AI_TRADER_PROMPT_VERSION` in `ai-trader-brief.mjs` when the prompt or brief changes.
 
+## News log (2026-12-30, measurement only)
+
+At every review the service reads three public crypto-news RSS feeds (CoinDesk, Cointelegraph, Decrypt; no key, cached 10 minutes, 8 second timeout) and stores the headlines of the last 6 hours that name a watched coin in `review_context.news` (`fetchedAt`, per-feed status and item count, and up to 40 `matched` items with symbol, `via` = ticker or name, source, title, publication time and age in minutes). Nothing is sent to the model, no brief, prompt or decision changes, and a failing feed or parse only leaves the news out (`news` null). Matching is deliberately simple: upper-case tickers of three letters or more as a word, two-letter tickers only as `(XX)` or `$XX`, plus the common names of the biggest coins; a headline can name several coins, and short or common-word tickers can still match wrongly, so the later analysis must read the matches before trusting them. Switch: `AI_TRADER_NEWS_LOG` (default true, `false` = off). Code: `ai-trader-news.mjs`. Dashboard: the News log row in the market phase card (feeds up, hits in the last review, latest headlines as tooltip).
+
+Purpose: after a few weeks a read-only job compares the 48 h result of NOT_LATE coins with a headline at review time against the other shortlist coins of the same reviews (same method as the pick measurement), split by headline type labelled afterwards (hard catalyst, noise, negative). Only if that shows an edge after the 0.7% costs is it worth showing news to the model; see AI_TRADER_NEXT_STEPS_2026-12-20.md.
+
 ## Cooldown list and reward/risk tolerance (2026-12-19)
 
 The brief carries a line "Markets in cooldown after a recent trade" (any trade in the last hour, a losing sell in the last 24 hours, with the time left). The same list makes the validator reject a proposal as `MARKET_IN_COOLDOWN`. The Risk Manager still enforces the real cooldown. The validator accepts a reward/risk of 1.4 or better, computed as (target - 0.7) / stop; the prompt still asks for 1.5.

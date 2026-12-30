@@ -434,7 +434,7 @@ test("the Claude CLI provider reads the JSON result of a fake CLI", async () => 
 
 // ---- service ---------------------------------------------------------------------------------
 
-function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG, phaseRows = [] } = {}) {
+function serviceFixture({ switches = [], runs = [], usage = idle, text = null, positions = [], failProvider = false, plan = undefined, notify = null, cooldowns = undefined, onBrief = null, breadthDownOf = null, config = CONFIG, phaseRows = [], newsCollector = null } = {}) {
   const stored = [];
   let calls = 0;
   const candles1h = new Map([["BTC-EUR", Array.from({ length: 50 }, () => ({ close: 100, volume: 10 }))],
@@ -451,7 +451,7 @@ function serviceFixture({ switches = [], runs = [], usage = idle, text = null, p
     high24h: 101, low24h: 99, capturedAt: new Date(NOW.getTime() - 60_000).toISOString() });
   const service = createAiTraderService({
     config: { ...config, maxCallsPerDay: 30 }, now: () => NOW, logger: { info() {}, warn() {}, error() {} },
-    notifyPlanUsage: notify,
+    notifyPlanUsage: notify, newsCollector,
     providerFactory: () => ({ name: "fake", model: "fake-model", complete: async ({ user }) => {
       calls += 1;
       onBrief?.(user);
@@ -1288,4 +1288,22 @@ test("the proof-first setting defaults to 3 and rejects nonsense", () => {
   assert.equal(readAiTraderConfig(env).pushMaxUnproven, 3);
   assert.equal(readAiTraderConfig({ ...env, AI_TRADER_PUSH_MAX_UNPROVEN: "0" }).pushMaxUnproven, 0);
   assert.equal(readAiTraderConfig({ ...env, AI_TRADER_PUSH_MAX_UNPROVEN: "99" }).enabled, false);
+});
+
+test("news headlines are stored with the run, never shown to the model, and a failing collector changes nothing", async () => {
+  let brief = "";
+  const item = { symbol: "AAA-EUR", via: "ticker", source: "coindesk", title: "AAA mainnet goes live", publishedAt: "2026-12-30T10:00:00.000Z", ageMin: 30 };
+  const withNews = serviceFixture({ onBrief: (text) => { brief = text; }, newsCollector: { collect: async () => ({ fetchedAt: "x", feeds: [], matched: [item] }) } });
+  await withNews.service.tick();
+  assert.deepEqual(withNews.stored[0].run.reviewContext.news.matched, [item]);
+  assert.equal(brief.includes("mainnet"), false);
+  const broken = serviceFixture({ newsCollector: { collect: async () => null } });
+  const result = await broken.service.tick();
+  assert.equal(result.status, "COMPLETED");
+  assert.equal(broken.stored[0].run.reviewContext.news, null);
+  const status = await withNews.service.readStatus();
+  assert.deepEqual([status.newsLog.feedsTotal, status.newsLog.matched, status.newsLog.headlines[0].symbol], [0, 1, "AAA-EUR"]);
+  assert.equal((await serviceFixture().service.readStatus()).newsLog, null, "no collector, no news row");
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli" }).newsLog, true);
+  assert.equal(readAiTraderConfig({ AI_TRADER_ENABLED: "true", AI_TRADER_PROVIDER: "claude-cli", AI_TRADER_NEWS_LOG: "false" }).newsLog, false);
 });

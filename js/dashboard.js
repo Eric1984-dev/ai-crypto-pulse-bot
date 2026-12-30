@@ -2154,6 +2154,11 @@
       const pushOff = (fresh && info.pushOff === true) || gatePaused;
       // "Proof first": the push waits while too many earlier AI buys are not yet 1% up.
       const pushWaiting = !pushOff && Boolean(data.pushGate && data.pushGate.held === true);
+      const news = data.newsLog && typeof data.newsLog === "object" ? data.newsLog : null;
+      const newsRow = !news ? null : news.waiting === true
+        ? ["News log", "WAITING", "idle", "Stores crypto-news headlines with each AI review, for a measurement in a few weeks. The AI does not see them. First review after the restart is awaited."]
+        : ["News log", `${Number(news.feedsOk) || 0}/${Number(news.feedsTotal) || 0} feeds · ${Number(news.matched) || 0} hits`, Number(news.feedsOk) > 0 ? "active" : "error",
+          `Headlines of the last 6 hours that name a watched coin, stored with each AI review (measurement only, the AI does not see them).${Array.isArray(news.headlines) && news.headlines.length ? " Latest: " + news.headlines.map((h) => `${String(h.symbol).replace("-EUR", "")} (${h.source}, ${h.ageMin} min): ${h.title}`).join(" | ") : " No matching headline in the last review."}`];
       const rows = [
         ["AI Trader push", pushOff ? "OFF" : pushWaiting ? "WAITING" : "ON", pushOff || pushWaiting ? "paused" : "active", pushWaiting ? "Earlier AI buys are not yet 1% up: the push waits. The AI may still buy on its own strong reason." : pushOff ? (gatePaused && !(fresh && info.pushOff === true) ? "Paused by the weak-market gate: it resumes after 3 hours below the limit. The AI may still buy on its own strong reason." : "The AI may still buy on its own strong reason.") : "Nudges the AI to pick after reviews without a buy."],
         // Trend Pullback has its own block besides the phase: Bitcoin below its 6-day average (the same BLOCKED pill
@@ -2165,7 +2170,8 @@
             : ["Trend Pullback", "OPEN", "active", "Opens nothing in RISK-OFF while at least 70% of markets are down over 24 h."],
         ["Squeeze Breakout", restricted.has("3.6.0-squeeze-breakout") ? "PAUSED" : "OPEN", restricted.has("3.6.0-squeeze-breakout") ? "error" : "active", "Opens nothing in RISK-OFF."],
         ["Deep Dip", "OPEN", "active", "Buys weakness on purpose: never restricted."],
-        ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."]
+        ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."],
+        ...(newsRow ? [newsRow] : [])
       ];
       effects.replaceChildren(...rows.map(([name, value, tone, title]) => {
         const item = documentRef.createElement("li");
@@ -2205,15 +2211,15 @@
       const down = Number.isFinite(gate.downPercent) ? `${Math.round(gate.downPercent)}% down` : "breadth unknown";
       const when = typeof gate.evaluatedAt === "string" ? new Date(gate.evaluatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
       const states = { STRONG: "active", MIXED: "paused", WEAK: "error" };
-      set(situation, states[gate.situation] || "unknown", Number.isFinite(gate.downPercent) ? `${gate.situation || "UNKNOWN"} ${Math.round(gate.downPercent)}%` : (gate.situation || "UNKNOWN"),
-        `${down} of ${gate.markets ?? "?"} liquid markets over 24 h, as of the AI review at ${when}.`
+      set(situation, states[gate.situation] || "unknown", Number.isFinite(gate.downPercent) ? `24H ${gate.situation || "UNKNOWN"} ${Math.round(gate.downPercent)}%` : (gate.situation || "UNKNOWN"),
+        `Looks at the last 24 hours only: ${down} of ${gate.markets ?? "?"} liquid markets, as of the AI review at ${when}. This is the slow, big picture. The phase and the buy block next to it also look at the last few hours, so they can be stricter when the market has just started to fall.`
           + (data.capitalShare && Number.isFinite(data.capitalShare.share)
             ? ` In this market the AI may hold up to ${Math.round(data.capitalShare.share * 100)}% of the capital; the rest stays free for the other strategies.` : ""));
     }
     if (data.unavailable || data.enabled === false || switchedOff) {
       set(push, "stopped", "AI OFF", "The AI Trader is switched off, so there is no push.");
     } else if (data.weakBlock && data.weakBlock.blocked === true) {
-      set(push, "error", "BUYS BLOCKED", `Weak market: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the market is no longer weak.`);
+      set(push, "error", "BUYS BLOCKED", `The market is falling right now, even if the 24 h picture still looks fine: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the fall eases.`);
     } else if (data.marketPhase && data.marketPhase.pushOff === true) {
       set(push, "paused", "PUSH OFF", `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`);
     } else if (!gate) {

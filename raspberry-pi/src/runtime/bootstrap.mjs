@@ -12,6 +12,7 @@ import { createOperationalHealthSnapshot } from "../monitoring/operational-healt
 import { createRequestMetrics } from "../monitoring/request-metrics.mjs";
 import { AiTraderRepository } from "../repositories/ai-trader-repository.mjs";
 import { createAiTraderService, readAiTraderConfig } from "../services/ai-trader-service.mjs";
+import { createNewsCollector } from "../services/ai-trader-news.mjs";
 import { AiDecisionsRepository } from "../repositories/ai-decisions-repository.mjs";
 import { DashboardRepository } from "../repositories/dashboard-repository.mjs";
 import { MarketDataRepository } from "../repositories/market-data-repository.mjs";
@@ -299,8 +300,10 @@ export async function startRuntime(config, {
     });
     // The AI Trader (a language model proposing paper trades) runs on its own timer, never inside
     // the analysis cycle. Without AI_TRADER_ENABLED=true it makes no call and uses no tokens.
+    const aiTraderConfig = readAiTraderConfig(env);
     const aiTrader = createAiTraderService({
-      config: readAiTraderConfig(env),
+      config: aiTraderConfig,
+      newsCollector: aiTraderConfig.enabled && aiTraderConfig.newsLog ? createNewsCollector() : null,
       market: new AiTraderRepository(pool, { logger, readTradingMode }),
       paper: paperRepository,
       // Usable capital of the active portfolio (starting capital minus invested, never the profit).
