@@ -2173,6 +2173,26 @@
         ["Crash Rebound", "OPEN", "active", "Buys weakness on purpose: never restricted."],
         ...(newsRow ? [newsRow] : [])
       ];
+      const newsList = documentRef.querySelector("[data-market-news-list]");
+      const newsTitle = documentRef.querySelector("[data-market-news-title]");
+      if (newsList) {
+        const heads = news && Array.isArray(news.headlines) ? news.headlines : [];
+        newsList.hidden = heads.length === 0;
+        if (newsTitle) {
+          newsTitle.hidden = heads.length === 0;
+        }
+        newsList.replaceChildren(...heads.map((h) => {
+          const li = documentRef.createElement("li");
+          const who = documentRef.createElement("strong");
+          who.textContent = String(h.symbol).replace("-EUR", "");
+          const meta = documentRef.createElement("span");
+          meta.textContent = ` ${h.source} · ${Number(h.ageMin) || 0} min geleden · `;
+          const text = documentRef.createElement("span");
+          text.textContent = String(h.title);
+          li.append(who, meta, text);
+          return li;
+        }));
+      }
       effects.replaceChildren(...rows.map(([name, value, tone, title]) => {
         const item = documentRef.createElement("li");
         item.title = title;

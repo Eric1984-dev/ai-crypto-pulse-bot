@@ -2587,6 +2587,12 @@ test("the market phase card and the header badge show OK, LATE and RISK-OFF, and
   assert.match(live[3], /SOL \(coindesk, 25 min\): Solana upgrade live/);
   assert.equal(newsRows({ feedsOk: 0, feedsTotal: 3, matched: 0, headlines: [] }).at(-1)[2], "error");
   assert.equal(newsRows(null).length, 5, "no row when the log is switched off");
+  const newsDoc = phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: { feedsOk: 3, feedsTotal: 3, matched: 1, headlines: [{ symbol: "SOL-EUR", title: "Solana upgrade live", source: "coindesk", ageMin: 25 }] } });
+  const list = node(newsDoc, "[data-market-news-list]");
+  assert.equal(list.hidden, false);
+  assert.equal(list.children.length, 1);
+  assert.match(list.children[0].children.map((c) => c.textContent).join(""), /SOL.*coindesk.*25 min geleden.*Solana upgrade live/);
+  assert.equal(node(phaseDoc({ ...info("LATE", { pushOff: true }), newsLog: null }), "[data-market-news-list]").hidden, true);
 
   const risk = phaseDoc(info("RISK_OFF", { pushOff: true, restrictedStrategies: ["3.5.1-trend-pullback", "3.6.0-squeeze-breakout"] }));
   assert.deepEqual([node(risk, "[data-market-phase-badge]").dataset.state, node(risk, "[data-market-phase-badge]").textContent], ["error", "RISK-OFF"]);

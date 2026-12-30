@@ -453,7 +453,7 @@ export function createAiTraderService({
     // Headlines of the last hours for the watched coins, stored with the run only (measurement, no influence on the review).
     const news = newsCollector ? await newsCollector.collect(data.features.map((f) => f.symbol)) : null;
     state.news = news ? { at: startedAt instanceof Date ? startedAt.toISOString() : String(startedAt), fetchedAt: news.fetchedAt, feedsOk: news.feeds.filter((f) => f.ok).length, feedsTotal: news.feeds.length,
-      matched: news.matched.length, headlines: news.matched.slice(0, 5).map(({ symbol, title, source, ageMin }) => ({ symbol, title: String(title).slice(0, 140), source, ageMin })) } : state.news ?? null;
+      matched: news.matched.length, headlines: news.matched.slice(0, 12).map(({ symbol, title, source, ageMin }) => ({ symbol, title: String(title).slice(0, 140), source, ageMin })) } : state.news ?? null;
     const run = {
       startedAt, finishedAt: startedAt, provider: provider.name, model: provider.model,
       status: "FAILED", trigger, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0,
