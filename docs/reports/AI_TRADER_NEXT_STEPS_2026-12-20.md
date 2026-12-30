@@ -511,3 +511,11 @@ Not tried before (checked against STRATEGY_RESEARCH_REGISTER.md and the reports:
 - Why nothing makes it positive: with a 6% target and a 3.5% stop a random entry has about zero gross result, so the net result is the 0.7% costs (-0.8% to -1.0% per trade measured). A signal needs a gross edge above 0.7% per trade to pay.
 - Pattern across all research (register "Lessons"): frequent small trades lose to costs; the profit sits in rare large moves (crashes, deep dips, dips in strong trends). The AI Trader push is the frequent kind; its real-money result so far follows the market during the hold.
 - Order book depth/imbalance: no public history exists (only the live book), so it cannot be replayed; it would need forward collection on the Pi (a new table = migration, operator approval needed).
+
+## Relative strength, liquidity and longer horizons (2026-12-30, outside suggestions checked)
+
+Same two-year simulation, random push-like entries, 0.7% costs.
+- Relative strength against BTC (24 h, 7 d), distance to the 20 d and 7 d average: no order that holds in both years. Strongest 7 d leaders (>= +10 points) are worst in both years (-1.02, -1.06). Far below the 20 d average: -0.38 in year 1 but -0.86 in year 2; the middle band (-10..-3%) is worst in both.
+- Turnover (0.3M to above 20M per day): no benefit from higher liquidity in the simulation (-0.63..-0.97 in year 1, -0.92..-1.05 in year 2). A higher floor is only a live-trading precaution (real slippage on thin books is not in the paper model).
+- Longer horizons (plan target/stop/max hold): 6/3.5/2d -0.78 / -0.92; 12/5/7d -0.92 / -1.15; 15/6/10d -1.09 / -1.07; 10/5/5d -0.87 / -1.17; 20/8/10d -1.61 / -0.89; 30/10/10d -2.40 / -0.64; no target, stop 8%, 10d -2.03 / -0.29 (year 1 / year 2). A random entry has no gross edge, so a longer horizon changes the spread of results and follows the market drift of that year, not the 0.7% cost.
+- Not testable on history: news and catalysts (no point-in-time news archive; a look-ahead-free test needs headlines stored at review time). Can only be collected forward.
