@@ -485,3 +485,12 @@ No arm ranks coins better than chance. Opus minus Sonnet (current brief): +0.30 
 **Selling (39 closed positions, about every 2 h).** Selling at the first EXIT: Sonnet +9.07 EUR, Opus +15.29 against the real result; selling at random moments with the same frequency +20.55 / +21.57. In this mostly falling period selling early always helped, so neither model shows skill. After an Opus EXIT the coin did -1.22% in 12 h, after a HOLD +0.21% (Sonnet -0.85% / +0.04%): a hint, from one falling period.
 
 **Verdict:** stay on Sonnet (Opus costs about twice as much per call), do not build the richer brief, no exit right. Limits: briefs without positions or previous review in the buying test; one two-month, mostly falling period.
+
+## Small fixed take-profit for the AI Trader (2026-12-30)
+
+Question from the operator: lock small profits (even EUR 0.30) instead of hoping for more.
+
+- Real AI trades (63 closed, 16-30 Dec, 15m candles, costs 0.7% round trip): selling at +0.8/1/1.5/2% gross gives -42 to -63 EUR against +25.3 actual, because the winners (average peak +6.4%) are cut. First half (16-24 Dec, rising market) -74 to -95; second half (25-30 Dec, falling market) only +4 to +18.
+- Made conditional on a falling market at the moment of the hit (basket 4h < 0, or >= 60% of markets down over 4h): still -25 to -44 against actual, worse in both halves.
+- Two years, random push-like entries (about 7,000 moments per year, plan 6%/3.5%/48h): small take-profit gains only +0.1 to +0.3 points per trade (best: +1% when the basket fell over the last hour, -0.62 against -0.87 and -0.65 against -0.93), but the trade stays negative net, so it softens losses and does not create profit.
+- Conclusion: no small take-profit is built. It helps in a falling market and costs much in a rising one, and the real trades show the switch cannot be detected in time. Consistent with 2026-12-25 and 2026-12-26 (tighter exits lose).
