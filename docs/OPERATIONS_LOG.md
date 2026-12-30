@@ -1162,3 +1162,18 @@ Deployment: the Pi was pulled from `70da40a` to `521fde4` (`git pull --ff-only`,
 Watched markets: with the operator's approval `MLN-EUR` was set to `enabled = false` in `AI_Crypto_Bot_Watched_Markets` (one UPDATE with `sudo -u postgres psql`, no open position). Reason: Bitvavo returns HTTP 400 `MARKET_NOT_FOUND` for it (probably delisted), which made every cycle `partial` for at least 26 hours. Rollback: `UPDATE ... SET enabled = true WHERE symbol = 'MLN-EUR'`.
 
 USDC research (no change made): Bitvavo fees confirmed by the operator from the fee page: EUR markets 0.15% maker / 0.25% taker; USDC markets 0.05% / 0.05%; the conversion EUR/USDC (stablecoin pair) costs 0.10% at the lowest tier. Only BTC, ETH, SOL, XRP, ADA have a USDC market that is liquid enough; they were about EUR 1,250 of EUR 21,500 traded 16-30 Dec, so the saving is about EUR 2-4 per 15 days before the conversion cost. Not worth building.
+
+
+---
+
+### Date
+
+2026-12-30
+
+### Event Type
+
+Deployment
+
+### Description
+
+AI Trader news log: the Pi was pulled from `521fde4` to `9549ea0` (`git pull --ff-only`, no migration, no database write; `review_context` is an existing jsonb column). Syntax checks and 86 tests passed on the Pi (Node 20); the three RSS feeds answered from the Pi (15, 30 and 33 items). `cryptopulse-runtime` was restarted at 21:03:23 UTC, right after the completed 21:00 cycle; PID 226524, `NRestarts` 0, `runtime_started` logged with database connected and contracts valid. `AI_TRADER_NEWS_LOG` is not set in the Pi `.env`, so the default (on) applies. Rollback: set `AI_TRADER_NEWS_LOG=false` and restart, or check out `521fde4`.
