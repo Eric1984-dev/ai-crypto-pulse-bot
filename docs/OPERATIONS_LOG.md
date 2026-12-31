@@ -1207,3 +1207,18 @@ Deployment
 ### Description
 
 AI Trader push size: the Pi was pulled from `df4f516` to `1379648` (`git pull --ff-only`, clean tree, no migration, no database write). Syntax checks and 127 tests (`live-trading`, `paper-trading-service`, Node 20) passed on the Pi. `cryptopulse-runtime` was restarted at 22:17:33 UTC, 37 s after the completed 22:15 cycle; PID 229506, `NRestarts` 0, `runtime_started` with database connected and contracts valid. Push-buy positions are EUR 50 by default (Settings, Trade size, "AI Trader experiment push"); the operator set EUR 75 at 22:18:23 UTC (stored in `~/.cryptopulse/trade-size.json`). Rollback: set the push size to the normal size in Settings, or check out `df4f516` and restart.
+
+
+---
+
+### Date
+
+2026-12-31
+
+### Event Type
+
+Deployment
+
+### Description
+
+Push return time on the badge: the Pi was pulled from `1379648` to `895e9ab` (`git pull --ff-only`, clean tree, no migration, no database write; display only). Syntax check and 76 AI Trader tests passed on the Pi (Node 20). `cryptopulse-runtime` was restarted at 00:47:30 UTC, right after the completed 00:45 cycle and before the 00:50 slot, with no Claude process running; PID 233594, `NRestarts` 0, `runtime_started` with database connected and contracts valid. `pushGate.resumeAt` is null until the first AI review after the restart. The first cycle after a restart is slow (about 5.5 minutes, see KNOWN_ISSUES). The dashboard files are deployed by Vercel from git. Rollback: check out `1379648` and restart.
