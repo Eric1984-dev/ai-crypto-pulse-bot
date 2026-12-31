@@ -2342,7 +2342,13 @@ function renderMarketPhase(documentRef, status, watches = {}) {
     } else if (!gate.paused && gate.held === true) {
       set(push, "paused", "PUSH WAITING", `${gate.heldReason || "Earlier AI buys are not yet in profit"}: the push waits until they are. The AI may still buy on its own.`);
     } else if (gate.paused) {
-      set(push, "paused", "PUSH PAUSED", `Weak market: ${gate.reason || "the experiment push is paused"}. The AI may still buy on its own.`);
+      // Subtle hint: the earliest time the pause can end (3 h after the first review below the limit).
+      const resumeMs = typeof gate.resumeAt === "string" ? new Date(gate.resumeAt).getTime() : NaN;
+      const resumeTime = Number.isFinite(resumeMs) ? new Date(resumeMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+      set(push, "paused", resumeTime ? `PUSH PAUSED · ~${resumeTime}` : "PUSH PAUSED",
+        `Weak market: ${gate.reason || "the experiment push is paused"}. ${resumeTime
+          ? `The 3 h clock is running; the push can return at the first AI review from about ${resumeTime}, if the market stays below the limit and the market phase is OK.`
+          : "The 3 h resume clock has not started yet: it starts at the first AI review below the limit."} The AI may still buy on its own.`);
     } else {
       set(push, "active", "PUSH ON", `The market is not weak (limit ${gate.limit}% down): the AI is nudged to pick after reviews without a buy.`);
     }

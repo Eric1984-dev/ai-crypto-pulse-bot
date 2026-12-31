@@ -70,7 +70,11 @@
     } else if (!gate.paused && gate.held === true) {
       set("push", "paused", "PUSH WAITING");
     } else if (gate.paused) {
-      set("push", "paused", "PUSH PAUSED");
+      const resumeMs = typeof gate.resumeAt === "string" ? new Date(gate.resumeAt).getTime() : NaN;
+      const resumeTime = Number.isFinite(resumeMs) ? new Date(resumeMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+      set("push", "paused", resumeTime ? `PUSH PAUSED · ~${resumeTime}` : "PUSH PAUSED",
+        resumeTime ? `The push can return at the first AI review from about ${resumeTime}, if the market stays below the limit and the phase is OK.`
+          : "The 3 h resume clock has not started yet: it starts at the first AI review below the limit.");
     } else {
       set("push", "active", "PUSH ON");
     }

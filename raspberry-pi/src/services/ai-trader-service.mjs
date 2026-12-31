@@ -23,7 +23,7 @@ import {
 import { buildStrategySwitchView } from "./strategy-switches.mjs";
 import { pushOffForPhase, resolveMarketPhase, restrictedStrategyVersions } from "./ai-trader-market-phase.mjs";
 import { createWeakMarketGateState, evaluateWeakMarketGate } from "./ai-trader-weak-market-gate.mjs";
-import { createPushGateState, describeMarketSituation, evaluatePushGate, evaluatePushProof, restorePushGateState } from "./ai-trader-push-gate.mjs";
+import { PUSH_GATE_RESUME_HOURS, createPushGateState, describeMarketSituation, evaluatePushGate, evaluatePushProof, restorePushGateState } from "./ai-trader-push-gate.mjs";
 import { AI_CAPITAL_SHARES, aiShareRoomEur, createCapitalShareState, evaluateCapitalShare } from "./ai-capital-share.mjs";
 import { AI_TRADER_SETTING_BOUNDS, resolveAiTraderSettings } from "./ai-trader-settings.mjs";
 
@@ -402,7 +402,10 @@ export function createAiTraderService({
     const gate = evaluatePushGate(pushGate, { breadth, pausePercent: config.pushPauseDownPercent ?? 0, nowMs: data.current.getTime() });
     // Kept for the dashboard badges: the market situation and whether the push is paused, as of this review.
     state.gate = { evaluatedAt: data.current.toISOString(), paused: gate.paused, reason: gate.reason ?? null,
-      downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null, limit: config.pushPauseDownPercent ?? 0 };
+      downPercent: breadth?.h24?.downPercent ?? null, markets: breadth?.h24?.count ?? null, limit: config.pushPauseDownPercent ?? 0,
+      // Earliest moment the pause can end: 3 h after the first review below the limit. Null while that clock has not started.
+      belowSince: gate.paused && pushGate.belowSinceMs !== null ? new Date(pushGate.belowSinceMs).toISOString() : null,
+      resumeAt: gate.paused && pushGate.belowSinceMs !== null ? new Date(pushGate.belowSinceMs + PUSH_GATE_RESUME_HOURS * 3_600_000).toISOString() : null };
     const wantedDrive = allowEntries && config.forceAfterScans > 0 && completed.length >= config.forceAfterScans
       && completed.slice(0, config.forceAfterScans).every((run) => !(Array.isArray(run.actions) ? run.actions : [])
         .some((action) => action?.type === "BUY" && action?.status === "ACCEPTED"))
@@ -751,6 +754,7 @@ export function createAiTraderService({
         downPercent: state.gate.downPercent, markets: state.gate.markets,
         held: state.gate.held === true, unproven: state.gate.unproven ?? null, maxUnproven: state.gate.maxUnproven ?? null,
         heldReason: state.gate.heldReason ?? null,
+        belowSince: state.gate.belowSince ?? null, resumeAt: state.gate.resumeAt ?? null,
         situation: describeMarketSituation(state.gate.downPercent, state.gate.limit),
         reason: typeof state.gate.reason === "string" ? state.gate.reason.slice(0, 200) : null,
         evaluatedAt: state.gate.evaluatedAt

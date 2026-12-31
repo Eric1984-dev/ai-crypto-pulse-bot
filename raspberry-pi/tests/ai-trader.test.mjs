@@ -909,6 +909,7 @@ test("the status carries the push gate and the market situation for the dashboar
   const gate = (await fixture.service.readStatus()).pushGate;
   assert.deepEqual([gate.enabled, gate.paused, gate.situation, gate.limit], [true, true, "WEAK", 55]);
   assert.ok(gate.downPercent >= 55 && gate.markets >= 20);
+  assert.deepEqual([gate.belowSince, gate.resumeAt], [null, null], "the resume clock has not started while the market is weak");
   assert.deepEqual([(await fixture.service.readStatus()).capitalShare.situation, fixture.service.capitalShare()], ["WEAK", 0.55]);
   const calm = serviceFixture({ runs, breadthDownOf: 2, config });
   await calm.service.tick({ force: true });

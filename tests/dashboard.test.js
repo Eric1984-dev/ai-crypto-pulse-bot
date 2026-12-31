@@ -2472,6 +2472,10 @@ test("the market badges show the situation and whether the push is paused", () =
   assert.deepEqual([badge(weak, "situation").dataset.state, badge(weak, "situation").textContent], ["idle", "24H: 62% DOWN"]);
   assert.deepEqual([badge(weak, "push").dataset.state, badge(weak, "push").textContent], ["paused", "PUSH PAUSED"]);
   assert.match(badge(weak, "push").title, /62% of 120 liquid markets/);
+  assert.match(badge(weak, "push").title, /clock has not started/);
+  const counting = render({ enabled: true, pushGate: gate({ downPercent: 30, situation: "STRONG", paused: true, resumeAt: "2026-12-31T21:48:00.000Z" }) });
+  assert.match(badge(counting, "push").textContent, /^PUSH PAUSED · ~\d{2}:\d{2}$/);
+  assert.match(badge(counting, "push").title, /clock is running/);
   const off = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", enabled: false }) });
   assert.equal(badge(off, "push").textContent, "GATE OFF");
   const unknown = render({ enabled: true });
