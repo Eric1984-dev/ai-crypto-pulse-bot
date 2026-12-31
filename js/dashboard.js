@@ -2334,7 +2334,12 @@ function renderMarketPhase(documentRef, status, watches = {}) {
     } else if (data.weakBlock && data.weakBlock.blocked === true) {
       set(push, "error", "BUYS BLOCKED", `The market is falling right now, even if the 24 h picture still looks fine: ${data.weakBlock.reason || "the AI Trader opens no new positions"}. Open positions stay managed; new buys open again as soon as the fall eases.`);
     } else if (data.marketPhase && data.marketPhase.pushOff === true) {
-      set(push, "paused", "PUSH OFF", `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`);
+      // While the weak-market clock is also running, show when it can end: the push then only waits for phase OK.
+      const offMs = gate && gate.paused === true && typeof gate.resumeAt === "string" ? new Date(gate.resumeAt).getTime() : NaN;
+      const offTime = Number.isFinite(offMs) ? new Date(offMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+      set(push, "paused", offTime ? `PUSH OFF · klok ~${offTime}` : "PUSH OFF",
+        `Market phase ${String(data.marketPhase.phase).replace("_", "-")}: the experiment push is off. The AI may still buy on its own strong reason.`
+          + (offTime ? ` The weak-market clock can end from about ${offTime}; the push also needs market phase OK.` : ""));
     } else if (!gate) {
       set(push, "unknown", "PUSH —", "Known after the next AI review.");
     } else if (gate.enabled === false) {

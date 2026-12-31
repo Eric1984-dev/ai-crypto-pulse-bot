@@ -2478,6 +2478,12 @@ test("the market badges show the situation and whether the push is paused", () =
   assert.match(badge(counting, "push").title, /clock is running/);
   const off = render({ enabled: true, pushGate: gate({ downPercent: 62, situation: "WEAK", enabled: false }) });
   assert.equal(badge(off, "push").textContent, "GATE OFF");
+  const phaseOff = render({ enabled: true, marketPhase: { phase: "LATE", fresh: true, pushOff: true },
+    pushGate: gate({ downPercent: 30, situation: "STRONG", paused: true, resumeAt: "2026-12-31T21:48:00.000Z" }) });
+  assert.match(badge(phaseOff, "push").textContent, /^PUSH OFF · klok ~\d{2}:\d{2}$/);
+  assert.match(badge(phaseOff, "push").title, /phase OK/);
+  const phaseOnly = render({ enabled: true, marketPhase: { phase: "LATE", fresh: true, pushOff: true }, pushGate: gate({ downPercent: 30, situation: "STRONG" }) });
+  assert.equal(badge(phaseOnly, "push").textContent, "PUSH OFF");
   const unknown = render({ enabled: true });
   assert.deepEqual([badge(unknown, "situation").textContent, badge(unknown, "push").textContent], ["—", "PUSH —"]);
   const blocked = render({ enabled: true, pushGate: gate({ downPercent: 20, situation: "STRONG" }),

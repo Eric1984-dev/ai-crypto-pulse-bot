@@ -62,7 +62,10 @@
     } else if (ai.weakBlock && ai.weakBlock.blocked === true) {
       set("push", "error", "BUYS BLOCKED");
     } else if (ai.marketPhase && ai.marketPhase.pushOff === true) {
-      set("push", "paused", "PUSH OFF");
+      const offMs = gate && gate.paused === true && typeof gate.resumeAt === "string" ? new Date(gate.resumeAt).getTime() : NaN;
+      const offTime = Number.isFinite(offMs) ? new Date(offMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+      set("push", "paused", offTime ? `PUSH OFF · klok ~${offTime}` : "PUSH OFF",
+        offTime ? `The weak-market clock can end from about ${offTime}; the push also needs market phase OK.` : "The push is off in this market phase.");
     } else if (!gate) {
       set("push", "unknown", "PUSH —");
     } else if (gate.enabled === false) {
